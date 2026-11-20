@@ -1,0 +1,71 @@
+import json
+
+import pytest
+from conftest import write_contract
+
+from opinion_gallery.contract import ContractError, load_contract
+from opinion_gallery.llm import BedrockLLM, LLMError, complete_json
+
+
+class Client:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def converse(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.response
+
+
+def response(text='{"stories": []}', stop="end_turn"):
+    return {"output": {"message": {"content": [{"reasoningContent": {}}, {"text": text}]}}, "stopReason": stop, "usage": {"inputTokens": 10, "outputTokens": 5}}
+
+
+def test_bedrock_runs_the_same_json_validation_without_native_structured_output():
+    client = Client(response())
+    model = BedrockLLM("openai.gpt-oss-20b-1:0", "us-west-2", client=client)
+    schema = {"type": "object", "required": ["stories"], "properties": {"stories": {"type": "array"}}}
+    assert complete_json(model, "persona", "news", schema, max_tokens=12000) == {"stories": []}
+    request = client.calls[0]
+    assert request["system"] == [{"text": "persona"}]
+    assert json.dumps(schema) in request["messages"][0]["content"][0]["text"]
+    assert request["inferenceConfig"] == {"maxTokens": 12000}
+    assert model.usage == [{"inputTokens": 10, "outputTokens": 5}]
+
+
+@pytest.mark.parametrize("stop", ["max_tokens", "guardrail_intervened", "content_filtered", "tool_use"])
+def test_bedrock_incomplete_or_blocked_output_is_not_a_valid_answer(stop):
+    model = BedrockLLM("model", "us-west-2", client=Client(response(stop=stop)))
+    with pytest.raises(LLMError, match="incomplete or blocked"):
+        model.complete("system", "user")
+
+
+def test_bedrock_explicit_profile_and_region_reach_the_sdk(monkeypatch):
+    import boto3
+
+    seen = {}
+
+    class Session:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+        def client(self, name, **kwargs):
+            seen["service"] = name
+            return Client(response("ok"))
+
+    monkeypatch.setattr(boto3, "Session", Session)
+    assert BedrockLLM("model", "us-west-2", profile="org-only").complete("s", "u") == "ok"
+    assert seen == {"profile_name": "org-only", "region_name": "us-west-2", "service": "bedrock-runtime"}
+
+
+def test_bedrock_contract_requires_region_and_needs_no_model_api_key(tmp_path):
+    path = write_contract(tmp_path, overrides={"provider": {"kind": "bedrock", "model": "model", "region": "us-west-2", "profile": "org-only", "api_key_env": ""}})
+    cfg = load_contract(path).config
+    assert cfg.api_key({}) == "" and cfg.provider.profile == "org-only"
+    import yaml
+
+    raw = yaml.safe_load((path / "config.yml").read_text())
+    raw["provider"]["region"] = ""
+    (path / "config.yml").write_text(yaml.safe_dump(raw))
+    with pytest.raises(ContractError, match="provider.region"):
+        load_contract(path)
