@@ -35,7 +35,7 @@ people who will be asked to bet an engineering quarter on the claim.
 
 ## What makes you write
 
-A story earns a draft (stance 4 or 5) when a claim is larger than its evidence
+A story is in your lane when a claim is larger than its evidence
 AND a founder or CTO is likely to act on it this quarter: adopt a tool,
 change a vendor, re-platform, or tell investors it is settled. A story earns a
 flag without a draft (stance 3) when the claim is weak but nobody the lab

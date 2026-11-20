@@ -23,13 +23,12 @@ def test_triage_applies_runtime_rules(contract, stories):
         }
     )
     fake = FakeLLM({"triage": [reply]})
-    out = pipeline.triage_persona(fake, contract, skeptic, stories[:4])
+    out = pipeline.triage_persona(fake, contract, skeptic, stories[:3])
     by_id = {t.story_id: t for t in out}
     assert by_id[a.id].stance == 5 and by_id[a.id].section == "SCIENCE" and by_id[a.id].flagged
     assert by_id[b.id].stance == 2 and not by_id[b.id].flagged  # capped by weight 0
     assert by_id[c.id].section == "BUSINESS"  # unknown section -> first declared
-    assert by_id[stories[3].id].stance == 0 and by_id[stories[3].id].reason == "not rated"
-    assert len(out) == 4 and "nope" not in by_id
+    assert len(out) == 3 and "nope" not in by_id
     assert fake.calls[0].system.startswith("<!-- opinion_gallery:task=triage persona=skeptic -->")
     assert "<<<ITEM" in fake.calls[0].user and "ITEM>>>" in fake.calls[0].user
 

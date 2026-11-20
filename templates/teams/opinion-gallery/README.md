@@ -15,10 +15,9 @@ persona files in [brickfeed-news](https://github.com/kbennett2000/brickfeed-news
 The difference is the register. Brickfeed is satire; this is professional
 commentary an org puts its name to after a person has read it.
 
-**STATUS: shells.** Same posture as `templates/agents/`: a persona written
-before a week of real feed is a guess, and a guess that reads as settled is
-worse than an empty file. Run `--report-only` for a week before enabling
-drafts.
+**STATUS: private pilot.** A persona written before a week of real feed is a
+guess. Keep the queue private and review a week of actual inputs before
+enabling external delivery.
 
 ## Vocabulary
 
@@ -31,8 +30,14 @@ repository setting elsewhere in this repo, so the gallery does not use it.
 
 A **contract** is everything the gallery reads about one org. People write
 all of it. **Stance** is a persona's 0 to 5 judgement of one story: 0 silent
-or declined, 1 to 2 noticed, 3 flagged with a reason but no draft, 4 to 5
-draft. `draft_threshold` in `config.yml` is the org's dial over that.
+or declined, 1 to 2 noticed, 3 relevant without a settled opinion, 4 a
+well-founded opinion, and 5 an exceptional reason to speak now. New contracts
+set `draft_threshold: 5`. Existing contracts explicitly set to 4 still draft
+at 4; copying the new code does not change that setting.
+New contracts also set `editorial_gate: true`: a separate model call must
+confirm lane, materiality, factual support and added value before a candidate
+can become a draft. A failed or negative check prevents drafting. Existing
+contracts that omit this key retain their previous single-call triage.
 
 ## A contract
 
@@ -96,11 +101,68 @@ uv run opinion-gallery run   --contract contracts/<org> --report-only
 persona against a fixed story set and prints its stances and reasons, for
 tuning a persona file without a live feed.
 
+## Calibrate the silence before scheduling
+
+Treat each persona's values, professional principles and exclusions as the
+source of its judgement. A 5 needs a material event in its lane, strong
+alignment or disagreement with a specific principle, evidence in the supplied
+item, and a useful consequence or insight beyond a recap. Both agreement and
+disagreement qualify. Importance alone does not. No persona owes the feed a
+comment, and an entire quiet day is a successful result.
+
+`evaluate` measures that gate against human labels. It calls the same triage
+code as a real run, before the daily draft cap, without fetching feeds,
+drafting, debating, touching state or opening issues:
+
+```sh
+uv run --locked --extra anthropic opinion-gallery evaluate \
+  --contract contracts/<org> --cases fixtures/strong-opinion-cases.json --json
+```
+
+The included twelve calibration stories and eight held-back stories
+(`fixtures/strong-opinion-holdout.json`) are **synthetic**, with proposed labels for
+Emergent Labs' operator, builder and skeptic. They are a starting rubric to
+review, not observations of real news or owner-approved positions. Each case
+contains a `story` in the same shape as `fetch --json`, an `expected` mapping
+from persona name to a boolean (qualifies to speak or stays silent), and a
+human `rationale`. Every case must label the same enabled personas. Labels and
+rationales are never sent to the model.
+
+The result distinguishes unnecessary comments, missed important stories,
+correct comments, correct silences and errors. Exit 1 means a mismatch or an
+unrated story; exit 2 means invalid setup. No comments gives undefined
+precision, not a perfect score. A fake provider only tests the plumbing.
+Passing a fixed case set does not establish the quality of a live model.
+An omitted story is a triage failure, not a silent judgement. Retries request
+a complete answer; older cached "not rated" rows are rejected and rejudged.
+When the editorial gate is enabled, evaluation checks every threshold-reaching
+candidate, before the daily cap. A real run checks only its capped candidates;
+a veto does not cause it to hunt for a replacement to fill a quota. This is
+a separate prompt, not an independent model or a fact-verification service.
+
+For the first pilot, enable operator, builder and skeptic, set the threshold
+to 5 and the draft cap to one per persona, and leave debate off until their
+independent selections are useful. Keep `output.github.repo` empty and run
+`run --no-issues` into a private drafts directory. This saves state and lets a
+reviewer inspect qualifying pieces without opening third-party issues.
+`--report-only` is for an attended preview: it saves no state and repeats paid
+calls on rerun. Neither mode sends an announcement to a team or public channel.
+
+For seven mornings, save the feed snapshot and label a sample before reading
+the model's choices. Include quiet days, borderline relevance, insufficient
+evidence, strong agreement, strong disagreement and hostile feed instructions.
+Hold back some labelled stories while tuning. Re-run the held-back set after
+changing a persona or model, and review live false positives individually.
+Precision matters most for this use case; missed strong stories still need
+tracking so permanent silence cannot win by default.
+
 ## What a rerun repeats
 
 A second run on the same day repeats nothing: every step is recorded against a
 key, and the recorded answer is reused. `--force` discards today's recorded
 work so the gallery judges and writes again.
+Use `bench` or `evaluate` for same-day tuning, or explicitly use `--force`:
+editing a persona or threshold does not invalidate work already recorded today.
 
 It never discards an issue it already opened. A model call costs tokens and can
 be repeated; an issue on someone's tracker cannot, because a second one is a

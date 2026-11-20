@@ -33,13 +33,15 @@ provider:
   # first thing to break on a live feed.
   max_tokens:
     triage: 12000
+    qualify: 12000
     draft: 12000
     debate: 12000
 
 personas:
   enabled: [operator, skeptic, builder, strategist] # advocate off: the lab writes for founders, not a public it represents
-  draft_threshold: 4
+  draft_threshold: 5 # exceptional alignment or disagreement; 4 stays in the tuning report
   max_drafts_per_persona: 1 # a lab this size can review one piece per persona per day
+  editorial_gate: true
 
 debate:
   enabled: true
