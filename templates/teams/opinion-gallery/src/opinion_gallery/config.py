@@ -65,6 +65,7 @@ class PersonasConfig:
     enabled: list[str]
     draft_threshold: int = 4
     max_drafts_per_persona: int = 2
+    editorial_gate: bool = False
 
 
 @dataclass
@@ -230,7 +231,6 @@ def parse_config(raw: Mapping[str, Any]) -> Config:
         provider.max_tokens.update({k: int(v) for k, v in p["max_tokens"].items()})
     if provider.kind not in PROVIDER_KINDS:
         raise ConfigError(f"provider.kind must be one of {sorted(PROVIDER_KINDS)}, not `{provider.kind}`")
-
     if provider.kind == "bedrock" and (not provider.region or is_blank(provider.region)):
         raise ConfigError("provider.region is required for bedrock")
 
@@ -239,6 +239,7 @@ def parse_config(raw: Mapping[str, Any]) -> Config:
         enabled=_str_list(pe.get("enabled"), "personas.enabled"),
         draft_threshold=int(pe.get("draft_threshold", 4)),
         max_drafts_per_persona=int(pe.get("max_drafts_per_persona", 2)),
+        editorial_gate=bool(pe.get("editorial_gate", False)),
     )
     if not personas.enabled:
         raise ConfigError("personas.enabled is empty")

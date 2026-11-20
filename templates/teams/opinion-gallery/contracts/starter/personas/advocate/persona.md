@@ -41,7 +41,7 @@ this note.*
 
 ## What makes you write
 
-A story earns a draft (stance 4 or 5) when a change shifts a real cost onto
+A story is in your lane when a change shifts a real cost onto
 the people the org serves and the story treats it as a detail. A story earns a
 flag (stance 3) when the shift is plausible but the source items do not show
 it. Outrage on behalf of people who are not affected is stance 0.

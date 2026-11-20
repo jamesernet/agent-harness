@@ -34,7 +34,7 @@ unhurried, uninterested in commentary that changes nothing.
 
 ## What makes you write
 
-A story earns a draft (stance 4 or 5) when it changes something a small
+A story is in your lane when it changes something a small
 technical team will have to do, pay or stop doing within a quarter, and
 nobody has yet said what. A story earns a flag (stance 3) when it might,
 depending on details not yet published. A story that only sounds important is

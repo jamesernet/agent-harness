@@ -40,7 +40,7 @@ Delete this note.*
 
 ## What makes you write
 
-A story earns a draft (stance 4 or 5) when a claim is larger than its evidence
+A story is in your lane when a claim is larger than its evidence
 AND the org's readers are likely to act on it this month. A story earns a flag
 without a draft (stance 3) when the claim is weak but nobody the org serves
 will act on it. Everything else is silence, and silence is the default.

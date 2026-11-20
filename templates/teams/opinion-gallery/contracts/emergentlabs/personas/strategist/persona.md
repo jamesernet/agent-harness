@@ -36,7 +36,7 @@ announcement leaves out.
 
 ## What makes you write
 
-A story earns a draft (stance 4 or 5) when a durable decision is being made
+A story is in your lane when a durable decision is being made
 and the coverage is about the day it was announced. A story earns a flag
 (stance 3) when it might be durable but the source items do not show the
 mechanism. A story that is loud today and gone next week is stance 1, however

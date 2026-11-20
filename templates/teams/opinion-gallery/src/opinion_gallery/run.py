@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Mapping
@@ -14,7 +14,7 @@ from .contract import Contract, ContractError
 from .feeds import Fetcher, Story
 from .ledger import Ledger
 from .llm import LLM
-from .pipeline import Draft, Outcome, Reply, Triage
+from .pipeline import Draft, Outcome, Qualification, Reply, Triage
 
 
 @dataclass
@@ -139,6 +139,15 @@ def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: Run
     return report.stories
 
 
+def _cached_triages(rows: list[dict], by_id: dict[str, Story]) -> list[Triage]:
+    triages = [Triage(**row) for row in rows if row["story_id"] in by_id]
+    # Older releases filled omitted answers with a silent "not rated" row.
+    if (len(triages) != len(by_id) or {t.story_id for t in triages} != set(by_id)
+            or any(t.reason == "not rated" for t in triages)):
+        raise ValueError("cached triage is incomplete")
+    return triages
+
+
 def _triage(
     contract: Contract,
     llm: LLM,
@@ -157,13 +166,26 @@ def _triage(
             "triage",
             persona.name,
             produce=lambda p=persona: pipeline.triage_persona(llm, contract, p, selected),
-            decode=lambda rows: [Triage(**row) for row in rows if row["story_id"] in by_id],
+            decode=lambda rows: _cached_triages(rows, by_id),
             encode=lambda ts: [t.__dict__ for t in ts],
         )
         if triages is None:
             continue
+        # Vetoes change the report, not the cached selection on a same-day rerun.
+        triages = [replace(t) for t in triages]
         report.triages.extend(triages)
         for flag in pipeline.select_flags(triages, contract.config.personas.max_drafts_per_persona):
+            if contract.config.personas.editorial_gate:
+                admission = ledger.once(
+                    "qualify", persona.name, flag.story_id,
+                    produce=lambda p=persona, f=flag: pipeline.qualify_candidate(llm, contract, p, by_id[f.story_id]),
+                    decode=lambda value: Qualification(**value),
+                    encode=lambda value: value.__dict__,
+                )
+                if admission is None or not admission.admitted:
+                    flag.flagged = False
+                    flag.reason = "editorial check: " + (admission.reason if admission else "failed; no draft")
+                    continue
             picks.setdefault(flag.story_id, []).append(flag)
     return picks
 

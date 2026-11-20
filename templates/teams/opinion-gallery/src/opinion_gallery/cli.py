@@ -1,4 +1,4 @@
-"""opinion_gallery run | triage | bench | fetch | check"""
+"""opinion-gallery run | triage | bench | evaluate | fetch | check"""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import feeds, pipeline
+from . import evaluation, feeds, pipeline
 from .config import ConfigError
 from .contract import Contract, ContractError, load_contract
 from .llm import LLMError, build_llm
@@ -126,9 +126,7 @@ def cmd_run(args: argparse.Namespace, triage_only: bool = False) -> int:
         print(json.dumps([t.__dict__ for t in report.triages], indent=2))
     else:
         print(format_report(report, contract), end="")
-    nothing_ran = not report.stories and report.feed_errors
-    all_failed = report.triages == [] and report.failures
-    return EXIT_RUNTIME if (nothing_ran or all_failed) else EXIT_OK
+    return EXIT_RUNTIME if (report.feed_errors or report.failures) else EXIT_OK
 
 
 def cmd_triage(args: argparse.Namespace) -> int:
@@ -185,11 +183,32 @@ def cmd_bench(args: argparse.Namespace) -> int:
             print("nothing reached the draft threshold; nothing drafted")
             return EXIT_OK
         try:
+            if contract.config.personas.editorial_gate:
+                admission = pipeline.qualify_candidate(llm, contract, persona, by_id[top.story_id])
+                if not admission.admitted:
+                    print(f"editorial check declined; nothing drafted: {admission.reason}")
+                    return EXIT_OK
             draft = pipeline.write_draft(llm, contract, persona, by_id[top.story_id], top)
         except LLMError as e:
             _die(str(e), EXIT_RUNTIME)
         print("\n" + draft.body)
     return EXIT_OK
+
+
+def cmd_evaluate(args: argparse.Namespace) -> int:
+    contract = _contract(args.contract)
+    if args.provider:
+        contract.config.provider.kind = args.provider
+    try:
+        cases = evaluation.load_cases(Path(args.cases), contract)
+    except evaluation.EvaluationError as e:
+        _die(str(e))
+    problems = preflight(contract, os.environ)
+    if problems:
+        _die("; ".join(problems))
+    report = evaluation.evaluate(_llm(contract, args.fake_replies), contract, cases)
+    print(json.dumps(report, indent=2) if args.json else evaluation.format_evaluation(report), end="\n" if args.json else "")
+    return EXIT_OK if report["passed"] else EXIT_RUNTIME
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -223,6 +242,12 @@ def build_parser() -> argparse.ArgumentParser:
     be.add_argument("--stories", help="stories.json from `opinion_gallery fetch --json` (default: live fetch)")
     be.add_argument("--draft", action="store_true", help="also draft the top story and print it")
     be.set_defaults(func=cmd_bench)
+
+    ev = sub.add_parser("evaluate", help="score human-labelled cases; no feeds, drafts, state or issues")
+    common(ev)
+    ev.add_argument("--cases", required=True, help="JSON array of story, expected persona decisions, and human rationale")
+    ev.add_argument("--json", action="store_true", help="print all decisions and counts as JSON")
+    ev.set_defaults(func=cmd_evaluate)
 
     fe = sub.add_parser("fetch", help="fetch and select stories; prints them")
     common(fe)

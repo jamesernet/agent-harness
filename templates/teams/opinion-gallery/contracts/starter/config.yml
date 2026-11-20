@@ -43,14 +43,16 @@ provider:
   # first thing to break on a live feed.
   max_tokens:
     triage: 12000
+    qualify: 12000
     draft: 12000
     debate: 12000
 
 # --- Who writes, and how easily --------------------------------------------------
 personas:
   enabled: [operator, skeptic, builder, advocate, strategist]
-  draft_threshold: 4 # stance (0-5) at or above which a persona drafts; 3 flags only
+  draft_threshold: 5 # exceptional reason to speak; 3-4 stay in the tuning report
   max_drafts_per_persona: 2 # per run; silence is the default
+  editorial_gate: true # a separate model check must admit each candidate before drafting
 
 # --- When two or more flag the same story ----------------------------------------
 debate:

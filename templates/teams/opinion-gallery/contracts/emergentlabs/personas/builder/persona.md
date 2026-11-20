@@ -37,7 +37,7 @@ forked.
 
 ## What makes you write
 
-A story earns a draft (stance 4 or 5) when a change makes something newly
+A story is in your lane when a change makes something newly
 possible, or newly impossible, for the kind of team the lab serves, and the
 story does not say which. A story earns a flag (stance 3) when the change is
 real but only matters to teams much larger or smaller than the lab's readers.
