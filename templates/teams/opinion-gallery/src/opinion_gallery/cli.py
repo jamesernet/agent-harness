@@ -82,7 +82,9 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"blank: {b}")
     for p in problems:
         print(f"problem: {p}")
-    if cfg.provider.kind != "fake" and not cfg.provider.api_key_env:
+    if cfg.provider.kind == "bedrock":
+        print(f"note: bedrock uses AWS profile {cfg.provider.profile or '(SDK identity chain; use the task role on AWS)'} in {cfg.provider.region}; no model API key")
+    elif cfg.provider.kind != "fake" and not cfg.provider.api_key_env:
         source = "the Anthropic SDK's own resolution (its environment variables, or an `ant auth login` profile)"
         if cfg.provider.kind != "anthropic":
             source = "no Authorization header, which suits a local endpoint"
@@ -197,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
     def common(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("--contract", required=True, help="directory holding config.yml, shared.md, guardrails.md, personas/")
         sp.add_argument("--fake-replies", help="for provider.kind fake: path to scripted replies (default fixtures/fake_replies.json)")
-        sp.add_argument("--provider", choices=["openai", "anthropic", "fake"], help="override provider.kind for this invocation")
+        sp.add_argument("--provider", choices=["openai", "anthropic", "bedrock", "fake"], help="override provider.kind for this invocation")
 
     run = sub.add_parser("run", help="full cycle: fetch, triage, draft, debate, write drafts, open issues")
     common(run)

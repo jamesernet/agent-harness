@@ -9,7 +9,7 @@ from typing import Any, Mapping
 import yaml
 
 KNOWN_TOP_LEVEL = {"org", "feed", "provider", "personas", "debate", "output", "review", "guardrails", "run"}
-PROVIDER_KINDS = {"openai", "anthropic", "fake"}
+PROVIDER_KINDS = {"openai", "anthropic", "bedrock", "fake"}
 DEBATE_OUTCOMES = {"auto", "two-views"}
 # What render_disclosure fills in, named for the error a wrong template gets.
 DISCLOSURE_PLACEHOLDERS = {"display_name", "org"}
@@ -53,6 +53,8 @@ class ProviderConfig:
     base_url: str = ""
     model: str = ""
     api_key_env: str = ""
+    region: str = ""
+    profile: str = ""
     json_mode: bool = False
     timeout_s: int = 120
     max_tokens: dict[str, int] = field(default_factory=lambda: {"triage": 2048, "draft": 4096, "debate": 4096})
@@ -151,7 +153,7 @@ class Config:
         Authorization header, which is what a local endpoint wants. Naming a
         variable and leaving it unset is still a mistake, and still an error.
         """
-        if self.provider.kind == "fake":
+        if self.provider.kind in {"fake", "bedrock"}:
             return ""
         name = self.provider.api_key_env
         if not name:
@@ -219,6 +221,8 @@ def parse_config(raw: Mapping[str, Any]) -> Config:
         base_url=str(p.get("base_url", "") or ""),
         model=str(p.get("model", "") or ""),
         api_key_env=str(p.get("api_key_env", "") or ""),
+        region=str(p.get("region", "") or ""),
+        profile=str(p.get("profile", "") or ""),
         json_mode=bool(p.get("json_mode", False)),
         timeout_s=int(p.get("timeout_s", 120)),
     )
@@ -226,6 +230,9 @@ def parse_config(raw: Mapping[str, Any]) -> Config:
         provider.max_tokens.update({k: int(v) for k, v in p["max_tokens"].items()})
     if provider.kind not in PROVIDER_KINDS:
         raise ConfigError(f"provider.kind must be one of {sorted(PROVIDER_KINDS)}, not `{provider.kind}`")
+
+    if provider.kind == "bedrock" and (not provider.region or is_blank(provider.region)):
+        raise ConfigError("provider.region is required for bedrock")
 
     pe = _section(raw, "personas")
     personas = PersonasConfig(

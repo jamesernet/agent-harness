@@ -109,7 +109,45 @@ leaves the existing issue pointing at the story, rather than filing it twice.
 Each record says which kind it is, so this does not depend on how a key is
 spelled.
 
-## API key or local model
+## Model providers
+
+The same personas, prompts, threshold and local JSON validation apply to all
+providers. Choose a model by its measured behaviour on the labelled cases and
+live mornings. A larger model is not automatically more selective, and a
+smaller one is not useful if it only achieves silence by missing everything.
+
+`provider.kind: bedrock` uses AWS Converse (`uv sync --extra bedrock`). It can
+run open-weight models without a separate model API key. For example:
+
+```yaml
+provider:
+  kind: bedrock
+  model: qwen.qwen3-32b-v1:0
+  region: us-west-2
+  profile: org-sandbox          # your explicit local AWS profile
+  api_key_env: ""              # Converse uses AWS identity, not a model key
+  timeout_s: 120
+  max_tokens:
+    triage: 12000
+    qualify: 12000
+    draft: 12000
+    debate: 12000
+```
+
+On AWS, remove `profile` and give the worker an IAM role with access to the
+chosen model. Locally, name the intended org's profile so an absent credential
+cannot silently route to a personal one. Model and regional availability do
+not prove invocation access; test a call with that identity. Converse models
+can differ in system-prompt support and output limits. The adapter reports
+blocked or truncated output as a failure, and `evaluate --json` includes
+Bedrock token usage, elapsed time and prompt/case hashes. Native structured
+output is not assumed: the same schema is requested in text and validated
+locally, with one retry on malformed JSON.
+
+AWS also offers an
+[OpenAI-compatible Chat Completions endpoint](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html).
+That can use `kind: openai` with a Bedrock API key; the native adapter above
+lets an AWS worker use its IAM role instead.
 
 `provider.kind: openai` speaks the OpenAI chat-completions shape, which is what
 Ollama, LM Studio, vLLM, OpenRouter, Groq and xAI also serve. Point `base_url`
