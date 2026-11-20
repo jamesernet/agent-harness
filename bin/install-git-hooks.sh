@@ -29,6 +29,8 @@ set -euo pipefail
 #     the repo's own checks keep running.
 #   - Re-running is idempotent: our hook is recognised by its "llmctx-hook"
 #     marker and simply refreshed in place.
+#   - Declared repo-owned or unmanaged hooks are left untouched, including
+#     during a registry-wide refresh. Invalid ownership is reported and skipped.
 #   - Repos where a hook framework has set core.hooksPath (husky, lefthook) are
 #     SKIPPED with a warning: copying into .git/hooks there would be silently
 #     inert. Add the branch check through that framework's config instead.
@@ -104,6 +106,32 @@ for repo in "${REPOS[@]}"; do
     echo "skip: $repo (not a git repo)"
     n_skipped=$((n_skipped + 1))
     continue
+  fi
+
+  # Ownership belongs to the project. A registry entry must not override a
+  # deliberate opt-out or adopt a fresh repo-owned clone before its framework
+  # is configured. Never remove an existing installation to resolve a conflict.
+  policy_root="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$repo")"
+  policy_file="$policy_root/.llmctx.json"
+  if [[ -e "$policy_file" || -L "$policy_file" ]]; then
+    if ! hooks_owner="$(jq -r 'if type == "object" then .hooks else error("policy must be an object") end' "$policy_file" 2>/dev/null)"; then
+      echo "skip: $repo (cannot read hook ownership; jq and valid .llmctx.json are required)" >&2
+      n_skipped=$((n_skipped + 1))
+      continue
+    fi
+    case "$hooks_owner" in
+      "" | null | managed) ;;
+      repo-owned | unmanaged)
+        echo "skip: $repo (hooks=$hooks_owner; managed installation declined)"
+        n_skipped=$((n_skipped + 1))
+        continue
+        ;;
+      *)
+        echo "skip: $repo (invalid hooks ownership in .llmctx.json)" >&2
+        n_skipped=$((n_skipped + 1))
+        continue
+        ;;
+    esac
   fi
 
   hooks_path="$(git -C "$repo" config --get core.hooksPath || true)"

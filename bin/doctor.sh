@@ -46,11 +46,11 @@ fi
 if ! command -v jq >/dev/null 2>&1; then
   if [[ "$quiet" -eq 0 ]]; then
     if [[ "$output_json" -eq 1 ]]; then
-      printf '%s\n' '{"healthy":false,"checks":[{"id":"dependency-jq","status":"FAIL","detail":"jq is not installed","remediation":"install jq, then rerun llmctx doctor"}]}'
+      printf '%s\n' '{"scope":"installation-and-accounts","estateChecked":false,"healthy":false,"checks":[{"id":"dependency-jq","status":"FAIL","detail":"jq is not installed","remediation":"install jq, then rerun llmctx doctor"}]}'
     else
       echo "FAIL  dependency-jq           jq is not installed"
       echo "      fix: install jq, then rerun llmctx doctor"
-      echo "Result: 1 check(s) failed"
+      echo "Result: 1 check(s) failed (installation and accounts; estate not checked)"
     fi
   fi
   exit 1
@@ -743,7 +743,7 @@ fi
 if [[ "$quiet" -eq 0 ]]; then
   if [[ "$output_json" -eq 1 ]]; then
     jq -s --argjson healthy "$([[ "$failures" -eq 0 ]] && echo true || echo false)" \
-      '{healthy:$healthy,checks:.}' "$findings"
+      '{scope:"installation-and-accounts",estateChecked:false,healthy:$healthy,checks:.}' "$findings"
   else
     while IFS= read -r finding; do
       status="$(jq -r '.status' <<<"$finding")"
@@ -754,9 +754,9 @@ if [[ "$quiet" -eq 0 ]]; then
       [[ -z "$remediation" ]] || printf '      fix: %s\n' "$remediation"
     done <"$findings"
     if [[ "$failures" -eq 0 ]]; then
-      echo "Result: healthy"
+      echo "Result: healthy (installation and accounts; estate not checked)"
     else
-      echo "Result: $failures check(s) failed"
+      echo "Result: $failures check(s) failed (installation and accounts; estate not checked)"
     fi
   fi
 fi
