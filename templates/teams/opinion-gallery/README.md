@@ -158,9 +158,10 @@ tracking so permanent silence cannot win by default.
 
 ## What a rerun repeats
 
-A second run on the same day repeats nothing: every step is recorded against a
-key, and the recorded answer is reused. `--force` discards today's recorded
-work so the gallery judges and writes again.
+A same-input rerun on the same day reuses completed steps. A local run that
+selects new stories rejudges triage; AWS retries reuse the frozen morning
+snapshot. Every step is recorded against a key. `--force` discards today's
+recorded work so the gallery judges and writes again.
 Use `bench` or `evaluate` for same-day tuning, or explicitly use `--force`:
 editing a persona or threshold does not invalidate work already recorded today.
 
@@ -268,9 +269,20 @@ commits the drafts and state, and opens issues with the runner's own token.
 `scheduling/crontab.example` is the same for a machine you own. Both are
 copies to adapt, not files the runtime reads.
 
-A cycle costs one triage call per enabled persona, one draft call per flag,
-and for each debated story one call per participant plus at most one merge
-call. With five personas and two drafts each the ceiling is about 25 calls.
+The [AWS deployment](scheduling/aws/README.md) uses EventBridge Scheduler,
+Lambda and private S3 snapshots, checkpoints and drafts. It starts disabled
+and verifies a real cycle and zero-call replay before activation. It requires
+an explicitly approved AWS profile; the deployed worker uses its task role.
+For a cycle that outgrows Lambda's invocation limit, consider a scheduled ECS
+task. An existing EC2 host can use the cron example, with persistent local
+state and a single writer. Atomic local state replacement is not a process
+lock. An Amplify-hosted website does not itself provide the scheduled worker.
+
+A cycle uses one triage call per enabled persona, one editorial check per
+capped candidate when enabled, one draft per admitted candidate, and for
+each debated story one call per participant plus at most one merge call.
+Provider retries and malformed-JSON retries can add calls. Any feed or step
+failure makes the CLI exit 1, including a failed check on a day with no drafts.
 
 ## What it never does
 
@@ -287,4 +299,10 @@ this repository.
 A story is identified by its canonical link, so the same event from two
 outlets is two stories and two personas only debate when they flag the same
 link. Section labels come from the model, against the closed list in
-`config.yml`. One debate round, by design.
+`config.yml`. One debate round, by design. A score of 5 is a model judgement,
+not an independent fact check. Feed summaries alone may be insufficient;
+missing evidence should keep a story below the threshold. There is no
+semantic event deduplication or published-position history. Local runs have
+no process lock, and a corrupt local state file is treated as absent, which
+can repeat work. The AWS worker uses a duration-bounded lease and conditional durable
+checkpoints; corrupt cloud state stops the run instead of resetting it.

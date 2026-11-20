@@ -79,6 +79,8 @@ def run_cycle(
     personas: list[str] | None = None,
     fetch: Fetcher | None = None,
     gh_runner: delivery.Runner | None = None,
+    state_store: state_mod.State | None = None,
+    input_stories: list[Story] | None = None,
 ) -> RunReport:
     cfg = contract.config
     fetch = fetch or feeds.http_fetch
@@ -90,12 +92,12 @@ def run_cycle(
 
     # State is always read, so a preview selects the stories a real run would
     # select. Only a writing run records anything.
-    st = state_mod.State.load(Path(cfg.run.state_file))
+    st = state_store if state_store is not None else state_mod.State.load(Path(cfg.run.state_file))
     ledger = Ledger(state=st, day=day, failures=report.failures, writable=writing)
     if force:
         ledger.forget_redoable()
 
-    selected = _select(cfg, st, fetch, now, report)
+    selected = _select(cfg, st, fetch, now, report, input_stories)
     if not selected:
         return report
 
@@ -125,9 +127,12 @@ def run_cycle(
     return report
 
 
-def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: RunReport) -> list[Story]:
+def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: RunReport, input_stories: list[Story] | None = None) -> list[Story]:
     """Every story worth reading today: recent, not recently seen, newest first."""
-    stories, report.feed_errors = feeds.fetch_all(cfg.feed.sources, fetch=fetch, summary_chars=cfg.feed.summary_chars)
+    if input_stories is None:
+        stories, report.feed_errors = feeds.fetch_all(cfg.feed.sources, fetch=fetch, summary_chars=cfg.feed.summary_chars)
+    else:
+        stories = input_stories
     report.stories = feeds.select(
         stories,
         now=now,
@@ -135,6 +140,7 @@ def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: Run
         seen=st.seen,
         skip_seen_days=cfg.feed.skip_seen_days,
         max_stories=cfg.feed.max_stories,
+        selection_day=report.day,
     )
     return report.stories
 
