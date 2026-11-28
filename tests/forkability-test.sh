@@ -46,7 +46,7 @@ allow=(
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
   "tests/forkability-test.sh"                                     # this file
   "tests/git-hook-test.sh"                                        # asserts the default REPOS entry is skipped when absent: changes with bin/install-git-hooks.sh
-  "tests/install-agents-test.sh"                                  # asserts the frozen marker value: must NOT change
+  "tests/agents-install-test.sh"                                  # asserts the frozen marker value: must NOT change
   "tests/skills-install-test.sh"                                  # asserts the frozen marker value: must NOT change
 )
 
