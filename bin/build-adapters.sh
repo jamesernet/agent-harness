@@ -423,10 +423,10 @@ render_codex() {
 }
 
 # A LINKED WORKTREE MUST NOT INSTALL. $SRC is this script's own parent, and the
-# Claude adapter references the global files BY PATH rather than inlining them —
+# Claude adapter references the rules files BY PATH rather than inlining them —
 # so running from a worktree writes `@import <worktree>/rules/...` into every
 # registered account's CLAUDE.md. That path dies with the worktree, and a missing
-# @import target is SILENT: every session afterwards loses the global rules with
+# @import target is SILENT: every session afterwards loses the rules with
 # no error, and nothing connects the loss to the cause. Observed 2026-09-03.
 #
 # Refusing rather than silently resolving to the primary checkout: someone who
@@ -485,7 +485,7 @@ error: refusing to install adapters from a linked worktree.
   running from: $SRC
   primary:      $primary
 
-The Claude adapter @imports the global files by path, so installing from here
+The Claude adapter @imports the rules files by path, so installing from here
 would point every account's CLAUDE.md at this worktree. Remove the worktree and
 those imports resolve to nothing — silently, with no error in any later session.
 

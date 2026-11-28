@@ -11,6 +11,9 @@ set -euo pipefail
 #
 # What this cannot prove is that Claude Code follows the link when it reads the
 # file. That is checked by hand on a real account at release time.
+#
+# This file goes when the link does: the release after the rename removes both
+# (the last item on the ADR-003 checklist, issue 159).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -43,23 +46,36 @@ fail() {
 # --- a fresh install names rules/ only ---------------------------------------
 "$SRC/bin/build-adapters.sh" >/dev/null
 claude_md="$HOME/.claude/CLAUDE.md"
-grep -q "^@$SRC/rules/" "$claude_md" || fail "the adapter does not import from rules/"
-if grep -q -F "$SRC/global/" "$claude_md"; then
-  fail "a fresh adapter still names global/"
-fi
+codex_md="$HOME/.codex/AGENTS.md"
+grep -q "^@$SRC/rules/" "$claude_md" || fail "the Claude adapter does not import from rules/"
+# Codex inlines the rules, so the one path its adapter carries is the Git
+# workflow reference.
+grep -q -F "<$SRC/rules/git-workflow.md>" "$codex_md" ||
+  fail "the Codex adapter does not name the Git workflow reference under rules/"
+for adapter in "$claude_md" "$codex_md"; do
+  if grep -q -F "$SRC/global/" "$adapter"; then
+    fail "a fresh adapter still names global/: $adapter"
+  fi
+done
 
 # --- an account as the previous release left it ------------------------------
-awk -v old="$SRC/rules/" -v new="$SRC/global/" '{
-  out = ""
-  while ((i = index($0, old)) > 0) {
-    out = out substr($0, 1, i - 1) new
-    $0 = substr($0, i + length(old))
-  }
-  print out $0
-}' "$claude_md" >"$tmp/previous.md"
-imports="$(grep -c "^@$SRC/global/" "$tmp/previous.md" || true)"
+as_previous_release() {
+  awk -v old="$SRC/rules/" -v new="$SRC/global/" '{
+    out = ""
+    while ((i = index($0, old)) > 0) {
+      out = out substr($0, 1, i - 1) new
+      $0 = substr($0, i + length(old))
+    }
+    print out $0
+  }' "$1" >"$tmp/previous.md"
+  cp "$tmp/previous.md" "$1"
+}
+as_previous_release "$claude_md"
+as_previous_release "$codex_md"
+imports="$(grep -c "^@$SRC/global/" "$claude_md" || true)"
 [[ "$imports" -ge 3 ]] || fail "the fixture has $imports imports from global/, expected the shared rules"
-cp "$tmp/previous.md" "$claude_md"
+grep -q -F "<$SRC/global/git-workflow.md>" "$codex_md" ||
+  fail "the Codex fixture does not name the Git workflow reference under global/"
 
 # Every import the previous release wrote still resolves, to the same bytes.
 out="$(bash -c "source '$SRC/bin/lib/accounts.sh'; llmctx_unresolved_imports '$claude_md'")"
@@ -78,17 +94,24 @@ grep -q -F "<$SRC/global/git-workflow.md>" "$claude_md" ||
   fail "the fixture does not name the Git workflow reference under global/"
 [[ -r "$SRC/global/git-workflow.md" ]] || fail "the Git workflow reference is not readable through global/"
 
-# Resolving is not the same as current: the account must still read as stale,
-# or nothing would ever send it to the install that moves it off the link.
-if "$SRC/bin/build-adapters.sh" --check >/dev/null 2>&1; then
-  fail "--check passed an account that still imports from global/"
+# Resolving is not the same as current: both adapters must still read as
+# stale, by name, or nothing would ever send the account to the install that
+# moves it off the link.
+if check_out="$("$SRC/bin/build-adapters.sh" --check 2>&1)"; then
+  fail "--check passed an account that still names global/"
 fi
+for adapter in "$claude_md" "$codex_md"; do
+  grep -q -x -F "drift: $adapter" <<<"$check_out" ||
+    fail "--check did not report $adapter as drift: $check_out"
+done
 
 # --- one install moves it ----------------------------------------------------
 "$SRC/bin/build-adapters.sh" >/dev/null
-if grep -q -F "$SRC/global/" "$claude_md"; then
-  fail "an install left a path under global/ in the adapter"
-fi
+for adapter in "$claude_md" "$codex_md"; do
+  if grep -q -F "$SRC/global/" "$adapter"; then
+    fail "an install left a path under global/ in $adapter"
+  fi
+done
 "$SRC/bin/build-adapters.sh" --check >/dev/null || fail "--check reports drift straight after an install"
 
 echo "rules-rename tests: passed"
