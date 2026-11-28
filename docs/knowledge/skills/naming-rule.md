@@ -1,0 +1,42 @@
+---
+type: Concept
+title: Naming a skill
+description: Verb first, name the outcome, and keep the provider out of the name; with the ten renames that applied it.
+tags: [skills, naming]
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+status: draft
+sources:
+  - id: catalogue
+    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/skills/README.md
+    title: "Skill catalogue"
+  - id: adr
+    resource: https://github.com/jamesernet/agent-harness/issues/159
+    title: "ADR-003, naming"
+---
+
+# Naming a skill
+
+A skill's name starts with a verb and says the outcome: `review-money-movement`,
+`audit-metadata`, `create-motion`. No provider or model appears in the name,
+because a skill outlives the provider it calls today. A platform may appear when
+it is the subject of the work, as in `review-shopify-storefront`.[^catalogue]
+
+The rule applies to new skills. Ten existing skills were renamed to it in
+2026-11, and the catalogue keeps the old-to-new table under "Renamed". The
+others keep the names people already type.[^catalogue][^adr]
+
+A rename moves four things together: the directory, the `name` in the skill's
+frontmatter, its lines in the [bundle](../language/bundle.md) file, and every
+cross-reference. An installed copy the harness owns is replaced on the next
+install; a copy made by hand keeps its old name until someone removes
+it.[^catalogue]
+
+A name that already exists outside this repository is not renamed with its
+skill. See [Frozen names](../language/frozen-names.md) for the two directories
+kept that way.
+
+Scripts in `bin/` follow a related rule, stated in `CONTRIBUTING.md`: a script is
+named for the `llmctx` subcommand it backs.
+
+[^catalogue]: Skill catalogue, `skills/README.md`.
+[^adr]: ADR-003, naming.

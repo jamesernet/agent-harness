@@ -1,0 +1,43 @@
+---
+type: Concept
+title: Policy resolution
+description: The four tiers a setting is looked up through, and how to see which tier answered.
+tags: [guardrails, policy]
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+status: draft
+sources:
+  - id: policy
+    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/docs/repository-policy.md
+    title: "Repository policy reference, Resolution"
+  - id: lib
+    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/bin/lib/policy.sh
+    title: "Policy library"
+---
+
+# Policy resolution
+
+A policy value is looked up in four places, and the first that answers wins:[^policy]
+
+1. the repository's local Git configuration;
+2. the committed `.llmctx.json`;
+3. global Git configuration, where the key supports it;
+4. the built-in default.
+
+So a strict setting can be committed with a repository, and a local override
+stays local. `bin/lib/policy.sh` is the authority for the lookup, and both the
+branch [gate](gates.md) and the [Git backstop](git-backstop.md) read through
+it.[^lib]
+
+`llmctx explain <key>` prints the effective value and names the tier that
+supplied it.[^policy]
+
+Three keys share the ladder. `branchPolicy` and `irreversiblePolicy` are read by
+hooks. `mergePolicy` is read by skills: it says what a session may do with a pull
+request it has finished, and it does not change the rule that nothing is pushed
+or opened without being asked.[^policy]
+
+The keys themselves are described under
+[Repository policy](../language/repository-policy.md).
+
+[^policy]: Repository policy reference, Resolution, `docs/repository-policy.md`.
+[^lib]: Policy library, `bin/lib/policy.sh`.

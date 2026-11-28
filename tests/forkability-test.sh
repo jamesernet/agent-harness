@@ -51,7 +51,11 @@ allow=(
 )
 
 expected="$(printf '%s\n' "${allow[@]}" | sort)"
-actual="$(git -C "$SRC" grep -l -- "$IDENTIFIER" -- . ':(exclude)vendor' | sort)"
+# docs/knowledge/ is excluded as a directory, not listed file by file: every
+# concept there cites its sources as URLs into this repository at one commit, so
+# every file carries the identifier for the same reason. A fork re-pins those
+# URLs to its own repository, or drops the library.
+actual="$(git -C "$SRC" grep -l -- "$IDENTIFIER" -- . ':(exclude)vendor' ':(exclude)docs/knowledge' | sort)"
 
 # Sites the list does not know about: the list has rotted forward.
 unlisted="$(comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual"))"
