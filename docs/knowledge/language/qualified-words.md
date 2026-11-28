@@ -19,8 +19,8 @@ sources:
 
 # Words that are always qualified
 
-Five words drifted into several meanings each. They are now written with a
-qualifier, every time.[^adr]
+Several words drifted into more than one meaning each. They are now written
+with a qualifier, every time.[^adr]
 
 | Say | For | Not |
 |---|---|---|
@@ -32,8 +32,8 @@ qualifier, every time.[^adr]
 | [hosting target](hosting-target.md) | a kind of deployment destination | "target" for a publish destination |
 
 The rule for "profile" is older than the rest: it was set when the repository
-was renamed and had drifted since.[^adr1] The three axes that the first rows
-separate are stated in the README.[^readme]
+was renamed and had drifted since.[^adr1] The README states why an account, a
+repository profile and a work context are three different things.[^readme]
 
 `workstation` is written lowercase, as the repository's name.
 

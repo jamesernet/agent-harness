@@ -28,9 +28,11 @@ setting governs every committer. It maps the values differently, and says why: a
 Git hook cannot prompt, so `ask` and `remind` both become a warning that lets
 the commit through, and only `deny` blocks.[^hook]
 
-After its own check it scans staged changes for secrets when `gitleaks` is
-installed, then hands over to `pre-commit.local`, where a repository's own hook
-is kept.[^hook]
+That mapping is about the branch check only. Two later steps can still stop a
+commit under any policy: the hook scans staged changes for secrets when
+`gitleaks` is installed and blocks on a finding, then hands over to
+`pre-commit.local`, where a repository's own hook is kept and may fail the
+commit itself.[^hook]
 
 The installed copy lives in `.git/`, which is never cloned. A release that
 changes the hook leaves every repository's copy behind until

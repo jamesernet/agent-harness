@@ -12,6 +12,9 @@ sources:
   - id: registry
     resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/bin/lib/accounts.sh
     title: "Account registry library"
+  - id: adr
+    resource: https://github.com/jamesernet/agent-harness/issues/159
+    title: "ADR-003, naming"
 ---
 
 # Account
@@ -32,8 +35,9 @@ login a session runs on, how strict a repository is, and whose identity and
 security boundary the work sits inside.[^readme]
 
 Use "account" as the noun. "Home" and "config directory" described the same
-thing in older prose and are no longer used for it. What reaches an account is
+thing in older prose and are no longer used for it.[^adr] What reaches an account is
 described in [Source to installed](../install/data-flow.md).
 
 [^readme]: README, Provider accounts, `README.md`.
 [^registry]: Account registry library, `bin/lib/accounts.sh`.
+[^adr]: ADR-003, naming.

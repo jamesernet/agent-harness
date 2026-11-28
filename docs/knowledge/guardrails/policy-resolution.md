@@ -16,7 +16,8 @@ sources:
 
 # Policy resolution
 
-A policy value is looked up in four places, and the first that answers wins:[^policy]
+A policy value is looked up in up to four places, and the first that answers
+wins:[^policy]
 
 1. the repository's local Git configuration;
 2. the committed `.llmctx.json`;
@@ -31,7 +32,11 @@ it.[^lib]
 `llmctx explain <key>` prints the effective value and names the tier that
 supplied it.[^policy]
 
-Three keys share the ladder. `branchPolicy` and `irreversiblePolicy` are read by
+The keys `llmctx explain` accepts are resolved this way. Not every key has every
+tier: the repository profile has no global tier, so it comes from the
+repository or from the default.[^lib]
+
+Who reads a key differs. `branchPolicy` and `irreversiblePolicy` are read by
 hooks. `mergePolicy` is read by skills: it says what a session may do with a pull
 request it has finished, and it does not change the rule that nothing is pushed
 or opened without being asked.[^policy]

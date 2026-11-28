@@ -15,6 +15,9 @@ sources:
   - id: retired
     resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/bin/claude-hooks/retired.conf
     title: "Retired hook names"
+  - id: account
+    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/bin/claude-hooks/account-gate.sh
+    title: "Account gate"
 ---
 
 # Gates
@@ -43,7 +46,14 @@ reaches outside the repository. Its default is `ask` in every repository, and
 `remind` is treated as `ask`, because warning once and then allowing every
 destructive command protects nothing.[^readme]
 
-Five hook files were renamed in 2026-11. `bin/claude-hooks/retired.conf` lists
+A gate fails open. When it cannot decide, because a tool it needs is missing, a
+library is missing or the policy does not resolve, it allows the call; the
+account gate says so in its header, and says the branch gate does the
+same.[^account] The account gate can also be suspended on purpose with a marker
+file in the account directory.[^readme] A gate is a strong default, not a
+guarantee.
+
+The hook files were renamed in 2026-11. `bin/claude-hooks/retired.conf` lists
 each old name with its successor, so an install drops the old registration
 and does not leave it running beside the new one.[^retired]
 
@@ -53,3 +63,4 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^settings]: Managed Claude settings, `claude/settings.json`.
 [^readme]: README, Provider accounts and Repository policy, `README.md`.
 [^retired]: Retired hook names, `bin/claude-hooks/retired.conf`.
+[^account]: Account gate, `bin/claude-hooks/account-gate.sh`.

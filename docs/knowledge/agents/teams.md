@@ -28,7 +28,7 @@ A team runs on its own. It does not run inside Claude Code and does not inherit
 the rules in `rules/`.[^teams] It never publishes, deploys or merges; it produces
 something a person reviews.[^teams]
 
-There is one today. In `opinion-gallery`, a handful of personas read a news feed
+`opinion-gallery` is the first. In it, a handful of personas read a news feed
 on an organisation's behalf, stay quiet by default, draft when one has a strong
 opinion, and hand the result to a person. Its README is the authority for how it
 runs.[^gallery]

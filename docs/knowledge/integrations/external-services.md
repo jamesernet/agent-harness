@@ -21,6 +21,9 @@ sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/README.md
     title: "README, Provider accounts"
+  - id: ux
+    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/skills/review-product-ux/SKILL.md
+    title: "review-product-ux skill"
 ---
 
 # External services
@@ -32,13 +35,16 @@ outside, and the catalogue keeps the list for skills.[^catalogue]
 |---|---|---|
 | `create-motion` | Google's Gemini API, for video, images and animation code | `GEMINI_API_KEY` in the environment; the video path is paid[^motion] |
 | the intake pipeline | an issue tracker | the `gh` or `glab` command-line client, or local Markdown[^catalogue] |
-| `site-visual-baseline`, `review-product-ux` | a browser | a page-driving tool such as Playwright[^catalogue] |
+| `site-visual-baseline` | a browser | the owner's Site Snapshot Explorer by preference, otherwise Playwright[^catalogue] |
+| `review-product-ux` | a browser | whatever page-driving tool the agent has; in Claude Code, the Chrome extension[^ux] |
 | `web-perf` | Chrome's developer tools | the Chrome DevTools MCP server, which the skill checks for first[^perf] |
 | `review-prose` | the author's voice guide | a file; here `brand/voice-and-style.md`[^catalogue] |
 | the Git backstop | `gitleaks`, a secret scanner | optional; skipped when absent[^hook] |
 | account routing | `direnv` | it carries the account variable into the session[^readme] |
 
-Two skills prefer tools the owner built and say how to work without them.[^catalogue]
+`site-visual-baseline` and `review-shopify-storefront` each prefer a tool
+published under the owner's brand, and each says how to work without
+it.[^catalogue]
 
 Nothing here stores a credential. A key is read from the environment by the
 skill that needs it, and a project declares only the *names* of its secrets; see
@@ -56,3 +62,4 @@ matter; see [Account connectors](account-connectors.md).
 [^perf]: Vendored web-perf skill, `vendor/web-perf/SKILL.md`.
 [^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.
 [^readme]: README, Provider accounts, `README.md`.
+[^ux]: review-product-ux skill, `skills/review-product-ux/SKILL.md`.

@@ -12,6 +12,9 @@ sources:
   - id: teams
     resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/templates/teams/README.md
     title: "Teams"
+  - id: adr
+    resource: https://github.com/jamesernet/agent-harness/issues/159
+    title: "ADR-003, naming"
 ---
 
 # Agent template and team
@@ -25,10 +28,11 @@ because "profile" already means something else (see
 A **team** is a directory under `templates/teams/`: several personas, a brief
 they all read, rules for how they argue, and code that schedules them. It runs
 on its own and never publishes, deploys or merges.[^teams] It was once called a
-pack.
+pack.[^adr]
 
 Neither is installed by the harness. The agents that are installed are
 [managed agents](../agents/managed-agents.md).
 
 [^templates]: Agent templates, `templates/agents/README.md`.
 [^teams]: Teams, `templates/teams/README.md`.
+[^adr]: ADR-003, naming.

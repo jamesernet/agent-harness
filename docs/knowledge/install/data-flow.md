@@ -19,7 +19,7 @@ sources:
 
 # Source to installed
 
-Installing copies or renders five things into every registered
+Installing copies or renders the following into every registered
 [account](../language/account.md). The README's data-flow diagram is the short
 form.[^readme]
 
@@ -39,8 +39,9 @@ and does not contain them, and Claude Code reports nothing when an import does
 not resolve: the session simply runs without those rules.[^readme] Three things
 follow from that:
 
-- `bin/build-adapters.sh` refuses to install from a linked worktree, because the
-  paths it would write die with the worktree.[^builder]
+- `bin/build-adapters.sh` refuses to install from a linked worktree unless told
+  to with an explicit override, because the paths it would write die with the
+  worktree.[^builder]
 - `llmctx doctor` reads the import lines out of each account's adapter and fails
   on a target that is not on disk.[^ops]
 - When `global/` was renamed to `rules/`, the old name stayed for one release as

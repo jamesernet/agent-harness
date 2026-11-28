@@ -27,7 +27,7 @@ a default that travels with it; a hook can see a subagent start but cannot
 change its model. A caller can still override per call, so it is a default and
 not a cap.[^agents]
 
-There are four: `scout` for read-only enumeration, `reviewer` for an independent
+They are `scout` for read-only enumeration, `reviewer` for an independent
 read of code or a diff, `prose-reviewer` for one pass of a prose review, and
 `implementer` for one slice built from a brief. The table in `agents/README.md`
 is the routing record and the authority for each one's model, effort and turn
