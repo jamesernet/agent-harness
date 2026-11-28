@@ -11,13 +11,13 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=/dev/null
-source "$SCRIPT_DIR/../bin/sync-published-context.sh"
+source "$SCRIPT_DIR/../bin/publish-sync.sh"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 fail() {
-  echo "sync-published tests: FAILED — $1" >&2
+  echo "publish-sync tests: FAILED — $1" >&2
   exit 1
 }
 
@@ -47,6 +47,10 @@ grep -q 'trailing line' "$dest" || fail "content below the marker was lost"
 grep -q 'new body line two' "$dest" || fail "body was not replaced"
 grep -q 'old body' "$dest" && fail "old body survived"
 [[ "$(grep -c 'llmctx:begin' "$dest")" == "1" ]] || fail "marker duplicated"
+# The marker names the command through the dispatcher, which outlives a rename
+# of the script behind it.
+grep -q 'then run llmctx publish sync\.' "$dest" ||
+  fail "the marker does not name the dispatcher command"
 
 # 2. A destination with NO marker gets the same marker text. One definition,
 #    both paths — the asymmetry is what allowed the bug.
@@ -61,4 +65,4 @@ before="$(cat "$dest")"
 sync_block "brand/voice-and-style.md" "$src" "$dest"
 [[ "$before" == "$(cat "$dest")" ]] || fail "sync is not idempotent"
 
-echo "sync-published tests: passed"
+echo "publish-sync tests: passed"

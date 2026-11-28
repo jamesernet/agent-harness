@@ -38,7 +38,7 @@ allow=(
   "bin/git-hooks/pre-commit"                                      # the hook header names its source repository: a fork renames it
   "bin/install-git-hooks.sh"                                      # the default REPOS list: a fork replaces it (the llmctx.repo registry is the per-machine way)
   "bin/lib/skills.sh"                                             # LLMCTX_SKILL_MANAGED_BY -- a fork must NOT change this; see the comment on the line and ADR-001
-  "bin/sync-published-context.sh"                                 # SYNC_MAP, which files publish to which website repository: a fork replaces it or empties it
+  "bin/publish-sync.sh"                                           # SYNC_MAP, which files publish to which website repository: a fork replaces it or empties it
   "skills/README.md"                                              # clone URL: a fork edits it
   "skills/shopify-storefront-review/scripts/storefront-prices.sh" # the User-Agent names the repository: a fork renames it
   "skills/tech-due-diligence/SKILL.md"                            # points at the owner's website repository for playbook templates: a fork edits or drops it
