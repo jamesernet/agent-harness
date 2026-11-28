@@ -47,7 +47,7 @@ allow=(
   "tests/forkability-test.sh"                                     # this file
   "tests/git-hook-test.sh"                                        # asserts the default REPOS entry is skipped when absent: changes with bin/install-git-hooks.sh
   "tests/install-agents-test.sh"                                  # asserts the frozen marker value: must NOT change
-  "tests/install-skills-test.sh"                                  # asserts the frozen marker value: must NOT change
+  "tests/skills-install-test.sh"                                  # asserts the frozen marker value: must NOT change
 )
 
 expected="$(printf '%s\n' "${allow[@]}" | sort)"

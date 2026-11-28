@@ -42,7 +42,7 @@ bootstrap_args=("$@")
 # a reason to leave the repository without its guard. The hooks do not depend
 # on the skills directory at all.
 skills_status=0
-"$SCRIPT_DIR/install-skills.sh" "$@" || skills_status=$?
+"$SCRIPT_DIR/skills-install.sh" "$@" || skills_status=$?
 
 hooks_status=0
 "$SCRIPT_DIR/install-git-hooks.sh" "$SRC" || hooks_status=$?
@@ -109,7 +109,7 @@ echo
 failed=0
 if ((skills_status != 0)); then
   failed=$((failed + 1))
-  echo "bootstrap: install-skills.sh exited $skills_status; the skills named 'conflict:' above were NOT installed." >&2
+  echo "bootstrap: skills-install.sh exited $skills_status; the skills named 'conflict:' above were NOT installed." >&2
   echo "  each is a directory agent-harness does not own; decide per skill (see issue #36), then re-run bin/llmctx skills install." >&2
 fi
 if ((hooks_status != 0)); then

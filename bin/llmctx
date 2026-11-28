@@ -58,7 +58,7 @@ case "$command_name" in
       exit 2
     }
     shift 2
-    exec "$SCRIPT_DIR/install-skills.sh" "$@"
+    exec "$SCRIPT_DIR/skills-install.sh" "$@"
     ;;
   agents)
     [[ "${2:-}" == "install" ]] || {

@@ -108,7 +108,7 @@ reset_bundles
 printf '%s\n' 'all|owned' 'webapp|+all' >>"$bundles"
 lint
 [ "$rc" -ne 0 ] || fail "defining or including all passed lint: $out"
-grep -q 'bundle "all" is computed by install-skills.sh' <<<"$out" || fail "the all definition line was not reported: $out"
+grep -q 'bundle "all" is computed by skills-install.sh' <<<"$out" || fail "the all definition line was not reported: $out"
 grep -q 'bundle "webapp" includes "+all", which is computed' <<<"$out" || fail "the +all inclusion was not reported: $out"
 
 # 10. A dollar sign before a digit in SKILL.md is not text: invoked with
