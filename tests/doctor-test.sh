@@ -195,7 +195,7 @@ jq -e 'any(.checks[]; .id == "claude-hooks" and .status == "PASS" and .detail ==
 # adapters still cannot do is say WHICH path died: its detail is "missing or
 # stale" and its remedy is install.sh. So the assertion is on the filename, not
 # on being the only witness.
-mv "$copy/global/handoff-and-briefs.md" "$tmp/handoff-and-briefs.md"
+mv "$copy/rules/handoff-and-briefs.md" "$tmp/handoff-and-briefs.md"
 if HOME="$test_home" "$copy/bin/llmctx" doctor --json --account default >"$tmp/imports.json"; then
   fail "an unresolvable @import target was reported healthy"
 fi
@@ -203,11 +203,11 @@ jq -e 'any(.checks[]; .id == "claude-imports" and .status == "FAIL" and (.detail
   "$tmp/imports.json" >/dev/null || fail "the dead @import target was not named"
 jq -e 'any(.checks[]; .id == "adapters" and (.detail | contains("handoff-and-briefs.md"))) | not' \
   "$tmp/imports.json" >/dev/null || fail "adapters named the dead path, so this check adds nothing"
-mv "$tmp/handoff-and-briefs.md" "$copy/global/handoff-and-briefs.md"
+mv "$tmp/handoff-and-briefs.md" "$copy/rules/handoff-and-briefs.md"
 
 # The hand-edited row of the table in #30. Any hand edit is also adapter drift,
 # so assert on this check's id alone, never on all(.checks[]; ...).
-printf '@%s\n' "$copy/global/typo-does-not-exist.md" >>"$test_home/.claude/CLAUDE.md"
+printf '@%s\n' "$copy/rules/typo-does-not-exist.md" >>"$test_home/.claude/CLAUDE.md"
 if HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/imports-typo.json"; then
   fail "a hand-edited dead @import line was reported healthy"
 fi
@@ -243,14 +243,14 @@ jq -e 'any(.checks[]; .id == "claude-imports" and .status == "PASS" and (.detail
   "$tmp/spaced-ok.json" >/dev/null ||
   fail "imports under a space-bearing path were not actually checked"
 
-mv "$spaced/global/handoff-and-briefs.md" "$tmp/spaced-stash.md"
+mv "$spaced/rules/handoff-and-briefs.md" "$tmp/spaced-stash.md"
 if HOME="$spaced_home" "$spaced/bin/llmctx" doctor --json --account default >"$tmp/spaced-dead.json"; then
   fail "a dead @import under a space-bearing path was reported healthy"
 fi
 jq -e 'any(.checks[]; .id == "claude-imports" and .status == "FAIL" and (.detail | contains("handoff-and-briefs.md")))' \
   "$tmp/spaced-dead.json" >/dev/null ||
   fail "the dead target under a space-bearing path was not named"
-mv "$tmp/spaced-stash.md" "$spaced/global/handoff-and-briefs.md"
+mv "$tmp/spaced-stash.md" "$spaced/rules/handoff-and-briefs.md"
 
 # "direct" is the one-level limit disclosing itself on the line a reader trusts.
 # Pinning the word stops the wording quietly becoming a claim of completeness.

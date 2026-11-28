@@ -74,7 +74,7 @@ fi
 # vocabulary is the assertion: `drift` means the installed file differs from
 # what would be generated, and this is the case where it does not differ and is
 # still wrong -- so calling it drift would send the reader to a remedy that
-# cannot fix it. $SRC/global cannot be renamed from here, so the dead target is
+# cannot fix it. $SRC/rules cannot be renamed from here, so the dead target is
 # introduced by hand instead; that also makes it drift, which is why the test
 # looks for the import line rather than merely a non-zero exit.
 HOME="$test_home" "$SRC/bin/build-adapters.sh" >/dev/null

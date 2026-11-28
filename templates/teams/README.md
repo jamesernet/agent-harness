@@ -8,7 +8,7 @@ This is the other half of `templates/agents/`. An agent template there is one
 point of view, one file, copied into `.claude/agents/` and run inside Claude
 Code. A team here is several voices, a brief they all read, rules on how they
 argue, and code that schedules them; it runs on its own and inherits nothing
-from `global/`.
+from `rules/`.
 
 | team | what it does | runtime |
 |---|---|---|
