@@ -394,7 +394,7 @@ docs/             detailed operating references
 
 ```sh
 bin/lint-skills.sh
-bin/check-vendor-lock.sh
+bin/vendor-check.sh
 tests/run.sh
 pre-commit run --all-files
 ```

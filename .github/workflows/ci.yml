@@ -25,7 +25,7 @@ jobs:
       - name: Lint repository
         run: bin/lint-skills.sh
       - name: Verify vendor lock
-        run: bin/check-vendor-lock.sh
+        run: bin/vendor-check.sh
       - name: Install uv (templates/teams/opinion-gallery tests)
         uses: astral-sh/setup-uv@v6
         with:

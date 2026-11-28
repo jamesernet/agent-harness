@@ -26,7 +26,7 @@ Run `bin/llmctx skills install --dev` to replace managed copies with links into 
 
 ## Release
 
-1. Run `bin/lint-skills.sh`, `bin/check-vendor-lock.sh`, and `tests/run.sh`.
+1. Run `bin/lint-skills.sh`, `bin/vendor-check.sh`, and `tests/run.sh`.
 2. Run `pre-commit run --all-files`.
 3. Merge the reviewed change to `main`.
 4. Create a signed `vMAJOR.MINOR.PATCH` tag on that exact tested commit.

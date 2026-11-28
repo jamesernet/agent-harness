@@ -74,6 +74,6 @@ jq -n \
 mv "$lock_tmp" "$SRC/vendor.lock.json"
 
 bash "$SCRIPT_DIR/lint-skills.sh"
-"$SCRIPT_DIR/check-vendor-lock.sh"
+"$SCRIPT_DIR/vendor-check.sh"
 echo
 echo "pinned commit: $pin — review git diff, then commit."

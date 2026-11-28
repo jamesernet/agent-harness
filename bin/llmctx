@@ -94,7 +94,7 @@ case "$command_name" in
       usage >&2
       exit 2
     }
-    exec "$SCRIPT_DIR/check-vendor-lock.sh" "$@"
+    exec "$SCRIPT_DIR/vendor-check.sh" "$@"
     ;;
   env)
     case "${2:-}" in

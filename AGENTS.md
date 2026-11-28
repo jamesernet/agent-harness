@@ -25,7 +25,7 @@ Run these checks before considering a change complete:
 
 ```sh
 bin/lint-skills.sh
-bin/check-vendor-lock.sh
+bin/vendor-check.sh
 tests/run.sh
 pre-commit run --all-files
 ```
