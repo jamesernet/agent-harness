@@ -74,7 +74,7 @@ case "$command_name" in
       exit 2
     }
     shift 2
-    exec "$SCRIPT_DIR/client-apply.sh" "$@"
+    exec "$SCRIPT_DIR/context-apply.sh" "$@"
     ;;
   context)
     [[ "${2:-}" == "apply" ]] || {
@@ -82,7 +82,7 @@ case "$command_name" in
       exit 2
     }
     shift 2
-    exec "$SCRIPT_DIR/client-apply.sh" "$@"
+    exec "$SCRIPT_DIR/context-apply.sh" "$@"
     ;;
   vendor)
     [[ "${2:-}" == "check" ]] || {
