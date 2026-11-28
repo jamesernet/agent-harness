@@ -46,7 +46,7 @@ case "$command_name" in
     ;;
   explain)
     shift
-    exec "$SCRIPT_DIR/explain-policy.sh" "$@"
+    exec "$SCRIPT_DIR/explain.sh" "$@"
     ;;
   account)
     shift
