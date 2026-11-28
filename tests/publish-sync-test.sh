@@ -49,7 +49,7 @@ grep -q 'old body' "$dest" && fail "old body survived"
 [[ "$(grep -c 'llmctx:begin' "$dest")" == "1" ]] || fail "marker duplicated"
 # The marker names the command through the dispatcher, which outlives a rename
 # of the script behind it.
-grep -q 'then run llmctx publish sync\.' "$dest" ||
+grep -q 'then run bin/llmctx publish sync\.' "$dest" ||
   fail "the marker does not name the dispatcher command"
 
 # 2. A destination with NO marker gets the same marker text. One definition,

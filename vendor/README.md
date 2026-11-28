@@ -5,7 +5,7 @@ Third-party skills, vendored so the setup is reproducible. Not authored here
 The machine-readable full commit and content hash live in `vendor.lock.json`.
 
 Installed into `~/.claude/skills/` and `~/.codex/skills/` by
-`bin/install-skills.sh`, same as `skills/`.
+`bin/skills-install.sh`, same as `skills/`.
 
 ## Contents
 
@@ -18,6 +18,6 @@ Only `web-perf` is vendored: it is the one Cloudflare skill a bundle installs
 too. The rest of the set was vendored for a `cloudflare` bundle no account
 activated, while the Cloudflare plugin keeps the full current set in
 `~/.claude/skills` by itself — see issue #36 for the decision. When that plugin
-writes the same upstream commit this pin names, `install-skills.sh` adopts the
+writes the same upstream commit this pin names, `skills-install.sh` adopts the
 identical directory (writes the marker) rather than reporting a conflict; a
 newer upstream still surfaces as a conflict, which is the cue to re-pin.
