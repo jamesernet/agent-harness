@@ -15,6 +15,9 @@ sources:
   - id: contributing
     resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/CONTRIBUTING.md
     title: "Contributing, Make changes at the source"
+  - id: lint
+    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/bin/lint-skills.sh
+    title: "Skill lint"
 ---
 
 # Naming a skill
@@ -28,9 +31,10 @@ The rule applies to new skills. Ten existing skills were renamed to it in
 2026-11, and the catalogue keeps the old-to-new table under "Renamed". The
 others keep the names people already type.[^catalogue][^adr]
 
-A rename moves the directory, the `name` in the skill's frontmatter, its lines
-in the [bundle](../language/bundle.md) file and every cross-reference in one
-commit.[^adr] An installed copy the harness owns is replaced on the next
+A rename has to move the directory, the `name` in the skill's frontmatter and
+its lines in the [bundle](../language/bundle.md) file together:
+`bin/lint-skills.sh` fails when the name and the directory disagree, or when a
+bundle names a skill that is not there.[^lint] An installed copy the harness owns is replaced on the next
 install; a copy made by hand keeps its old name until someone removes
 it.[^catalogue]
 
@@ -45,3 +49,4 @@ older scripts keep their names, and that file lists them.[^contributing]
 [^catalogue]: Skill catalogue, `skills/README.md`.
 [^adr]: ADR-003, naming.
 [^contributing]: Contributing, Make changes at the source, `CONTRIBUTING.md`.
+[^lint]: Skill lint, `bin/lint-skills.sh`.

@@ -34,8 +34,9 @@ An account is not a [repository profile](repository-profile.md) and not a
 login a session runs on, how strict a repository is, and whose identity and
 security boundary the work sits inside.[^readme]
 
-Use "account" as the noun. "Home" and "config directory" described the same
-thing in older prose and are no longer used for it.[^adr] What reaches an account is
+Use "account" as the noun for what is registered and installed into. "Home"
+and "config directory" are retired as names for it.[^adr] A sentence can still
+say config directory when it means the directory on disk, as the README does. What reaches an account is
 described in [Source to installed](../install/data-flow.md).
 
 [^readme]: README, Provider accounts, `README.md`.
