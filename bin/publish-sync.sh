@@ -50,7 +50,7 @@ extract_block() {
 # the repository and expected one resync to update every mirror's marker; it
 # would not have, because of this. The marker now follows the source.
 marker_line() {
-  printf '<!-- llmctx:begin — synced from agent-harness/%s; edit there, then run llmctx publish sync. Do not edit between these markers. -->' "$1"
+  printf '<!-- llmctx:begin — synced from agent-harness/%s; edit there, then run bin/llmctx publish sync. Do not edit between these markers. -->' "$1"
 }
 
 sync_block() {
