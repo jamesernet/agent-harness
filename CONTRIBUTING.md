@@ -29,6 +29,8 @@ changing or reusing content across those boundaries.
 - Treat `vendor/` as immutable upstream content. Update it only with
   `bin/update-vendor.sh <tag-or-commit>`; floating branches are not accepted.
 - Keep shell code portable across supported macOS and Linux environments.
+- Name a script in `bin/` for the `llmctx` subcommand it backs: `skills-install.sh`
+  backs `llmctx skills install`. A script with no subcommand is verb-noun.
 - Keep each change small and limited to one concern.
 
 ## Verify the change
