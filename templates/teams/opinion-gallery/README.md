@@ -22,12 +22,12 @@ drafts.
 
 ## Vocabulary
 
-A **skill** (`skills/`) is a procedure: load it and follow the steps. A
-**profile** (`templates/agents/`) is a reviewer's point of view aimed at code;
-it runs inside Claude Code and inherits the house rules from `rules/`. A
+A **skill** (`skills/`) is a procedure: load it and follow the steps. An
+**agent template** (`templates/agents/`) is a reviewer's point of view aimed at
+code; it runs inside Claude Code and inherits the house rules from `rules/`. A
 **persona** is a public voice aimed at the news; it runs in its own runtime
-and inherits nothing but `guardrails.md`. The word "profile" also names a
-repository policy elsewhere in this repo, so the gallery does not use it.
+and inherits nothing but `guardrails.md`. The word "profile" names a
+repository setting elsewhere in this repo, so the gallery does not use it.
 
 A **contract** is everything the gallery reads about one org. People write
 all of it. **Stance** is a persona's 0 to 5 judgement of one story: 0 silent
