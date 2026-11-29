@@ -24,7 +24,7 @@ source "$SCRIPT_DIR/lib/policy.sh"
 source "$SCRIPT_DIR/lib/context-policy.sh"
 
 mode="${1:-check}"
-# With no argument, the REPOSITORY the cwd is in, as explain-policy.sh and
+# With no argument, the REPOSITORY the cwd is in, as explain.sh and
 # repo-diff.sh resolve it -- not the cwd itself. The declaration lives at the
 # root, and from a package subdirectory this used to print "no .llmctx.json in
 # <subdir> -- nothing declared, nothing to check" and exit 0, which reads as a

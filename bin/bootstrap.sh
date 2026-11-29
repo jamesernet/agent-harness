@@ -42,7 +42,7 @@ bootstrap_args=("$@")
 # a reason to leave the repository without its guard. The hooks do not depend
 # on the skills directory at all.
 skills_status=0
-"$SCRIPT_DIR/install-skills.sh" "$@" || skills_status=$?
+"$SCRIPT_DIR/skills-install.sh" "$@" || skills_status=$?
 
 hooks_status=0
 "$SCRIPT_DIR/install-git-hooks.sh" "$SRC" || hooks_status=$?
@@ -100,7 +100,7 @@ done
 # bash 3.2, which is what macOS ships and the CI runner uses.
 set -- ${bootstrap_args[@]+"${bootstrap_args[@]}"}
 agents_status=0
-"$SCRIPT_DIR/install-agents.sh" ${agent_args[@]+"${agent_args[@]}"} || agents_status=$?
+"$SCRIPT_DIR/agents-install.sh" ${agent_args[@]+"${agent_args[@]}"} || agents_status=$?
 
 adapter_status=0
 "$SCRIPT_DIR/build-adapters.sh" "$@" || adapter_status=$?
@@ -109,7 +109,7 @@ echo
 failed=0
 if ((skills_status != 0)); then
   failed=$((failed + 1))
-  echo "bootstrap: install-skills.sh exited $skills_status; the skills named 'conflict:' above were NOT installed." >&2
+  echo "bootstrap: skills-install.sh exited $skills_status; the skills named 'conflict:' above were NOT installed." >&2
   echo "  each is a directory agent-harness does not own; decide per skill (see issue #36), then re-run bin/llmctx skills install." >&2
 fi
 if ((hooks_status != 0)); then
@@ -122,8 +122,8 @@ if ((local_hook_status != 0)); then
 fi
 if ((agents_status != 0)); then
   failed=$((failed + 1))
-  echo "bootstrap: install-agents.sh exited $agents_status; the agents above were not all installed." >&2
-  echo "  resolve the conflict named, then re-run bin/install-agents.sh." >&2
+  echo "bootstrap: agents-install.sh exited $agents_status; the agents above were not all installed." >&2
+  echo "  resolve the conflict named, then re-run bin/agents-install.sh." >&2
 fi
 if ((adapter_status != 0)); then
   failed=$((failed + 1))

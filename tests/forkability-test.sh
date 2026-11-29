@@ -38,7 +38,7 @@ allow=(
   "bin/git-hooks/pre-commit"                                      # the hook header names its source repository: a fork renames it
   "bin/install-git-hooks.sh"                                      # the default REPOS list: a fork replaces it (the llmctx.repo registry is the per-machine way)
   "bin/lib/skills.sh"                                             # LLMCTX_SKILL_MANAGED_BY -- a fork must NOT change this; see the comment on the line and ADR-001
-  "bin/sync-published-context.sh"                                 # SYNC_MAP, which files publish to which website repository: a fork replaces it or empties it
+  "bin/publish-sync.sh"                                           # SYNC_MAP, which files publish to which website repository: a fork replaces it or empties it
   "skills/README.md"                                              # clone URL: a fork edits it
   "skills/review-shopify-storefront/scripts/storefront-prices.sh" # the User-Agent names the repository: a fork renames it
   "skills/tech-due-diligence/SKILL.md"                            # points at the owner's website repository for playbook templates: a fork edits or drops it
@@ -46,8 +46,8 @@ allow=(
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
   "tests/forkability-test.sh"                                     # this file
   "tests/git-hook-test.sh"                                        # asserts the default REPOS entry is skipped when absent: changes with bin/install-git-hooks.sh
-  "tests/install-agents-test.sh"                                  # asserts the frozen marker value: must NOT change
-  "tests/install-skills-test.sh"                                  # asserts the frozen marker value: must NOT change
+  "tests/agents-install-test.sh"                                  # asserts the frozen marker value: must NOT change
+  "tests/skills-install-test.sh"                                  # asserts the frozen marker value: must NOT change
 )
 
 expected="$(printf '%s\n' "${allow[@]}" | sort)"

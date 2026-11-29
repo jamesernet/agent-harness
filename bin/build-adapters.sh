@@ -24,7 +24,7 @@ set -euo pipefail
 # from a working one until the day it should have fired.
 #
 # Public website copies are a separate concern. Use
-# bin/sync-published-context.sh so installing agent configuration never creates
+# bin/publish-sync.sh so installing agent configuration never creates
 # or edits unrelated repository paths.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

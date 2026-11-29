@@ -1,7 +1,7 @@
 # Agents
 
 Managed Claude Code subagent definitions. Installed into every registered
-account's `agents/` by `bin/install-agents.sh` (`llmctx agents install`), with a
+account's `agents/` by `bin/agents-install.sh` (`llmctx agents install`), with a
 sidecar `.llmctx-managed.json` recording what is managed, so an agent file you
 add by hand is preserved and a managed one is updated or pruned. Codex has no
 subagent format, so nothing is installed there.

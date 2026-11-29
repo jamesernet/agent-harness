@@ -8,7 +8,7 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-skills-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
 fixture="$tmp/source"
 mkdir -p "$fixture/bin/lib" "$fixture/skills/owned" "$fixture/vendor/vendored"
-cp "$SRC/bin/llmctx" "$SRC/bin/account.sh" "$SRC/bin/install-skills.sh" "$fixture/bin/"
+cp "$SRC/bin/llmctx" "$SRC/bin/account.sh" "$SRC/bin/skills-install.sh" "$fixture/bin/"
 cp "$SRC/bin/lib/skills.sh" "$SRC/bin/lib/accounts.sh" "$fixture/bin/lib/"
 printf '%s\n' '# Owned skill' >"$fixture/skills/owned/SKILL.md"
 printf '%s\n' '# Vendored skill' >"$fixture/vendor/vendored/SKILL.md"
@@ -107,35 +107,35 @@ fi
 bhome="$tmp/bundle-home"
 rm -rf "$bhome" && mkdir -p "$bhome"
 
-HOME="$bhome" "$SRC/bin/install-skills.sh" >/dev/null 2>&1 || fail "default install failed"
+HOME="$bhome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 || fail "default install failed"
 all_n="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
 [ "$all_n" -gt 0 ] || fail "default install produced no skills"
 
-HOME="$bhome" "$SRC/bin/install-skills.sh" --bundle core >/dev/null 2>&1 || fail "--bundle core failed"
+HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle core >/dev/null 2>&1 || fail "--bundle core failed"
 core_n="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
 [ "$core_n" -lt "$all_n" ] || fail "core bundle did not narrow the installed set ($core_n vs $all_n)"
 [ -d "$bhome/.claude/skills/codebase-design" ] || fail "core bundle is missing codebase-design"
 [ -d "$bhome/.claude/skills/review-kyc-aml" ] && fail "core bundle installed a fintech skill"
 
 # Inclusion is transitive: website pulls in core.
-HOME="$bhome" "$SRC/bin/install-skills.sh" --bundle website >/dev/null 2>&1 || fail "--bundle website failed"
+HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle website >/dev/null 2>&1 || fail "--bundle website failed"
 [ -d "$bhome/.claude/skills/review-product-ux" ] || fail "website bundle is missing review-product-ux"
 [ -d "$bhome/.claude/skills/codebase-design" ] || fail "website bundle did not include core transitively"
 
 # Comma-separated bundles union rather than being read as one name.
-HOME="$bhome" "$SRC/bin/install-skills.sh" --bundle webapp,fintech >/dev/null 2>&1 || fail "comma-separated bundles failed"
+HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle webapp,fintech >/dev/null 2>&1 || fail "comma-separated bundles failed"
 [ -d "$bhome/.claude/skills/review-kyc-aml" ] || fail "second bundle in the list was not applied"
 [ -d "$bhome/.claude/skills/review-product-ux" ] || fail "first bundle in the list was not applied"
 
 # A typo must change nothing. Resolving an unknown name to the empty set would
 # prune every installed skill.
 before="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
-if HOME="$bhome" "$SRC/bin/install-skills.sh" --bundle nope >/dev/null 2>&1; then
+if HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle nope >/dev/null 2>&1; then
   fail "an unknown bundle was accepted"
 fi
 after="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
 [ "$before" = "$after" ] || fail "an unknown bundle changed the installed set ($before -> $after)"
-if HOME="$bhome" "$SRC/bin/install-skills.sh" --bundle core,nope >/dev/null 2>&1; then
+if HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle core,nope >/dev/null 2>&1; then
   fail "an unknown bundle inside a list was accepted"
 fi
 [ "$before" = "$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')" ] ||
@@ -144,7 +144,7 @@ fi
 # Every bundle in the shipped file must resolve to at least one real skill.
 while IFS= read -r b; do
   [ -n "$b" ] || continue
-  HOME="$bhome" "$SRC/bin/install-skills.sh" --bundle "$b" >/dev/null 2>&1 ||
+  HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle "$b" >/dev/null 2>&1 ||
     fail "shipped bundle '$b' failed to install"
   [ "$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')" -gt 0 ] ||
     fail "shipped bundle '$b' resolved to nothing"
@@ -170,7 +170,7 @@ metered_members() {
   grep '^metered|' "$SRC/skills/bundles.conf" | cut -d'|' -f2 | grep -v '^+' || true
 }
 
-HOME="$bhome" "$SRC/bin/install-skills.sh" >/dev/null 2>&1 || fail "default install failed"
+HOME="$bhome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 || fail "default install failed"
 metered_n=0
 while IFS= read -r skill; do
   [ -n "$skill" ] || continue
@@ -181,7 +181,7 @@ done < <(metered_members)
 [ "$metered_n" -gt 0 ] ||
   fail "bundles.conf lists no metered skills, so this check proves nothing"
 
-HOME="$bhome" "$SRC/bin/install-skills.sh" --bundle webapp,metered >/dev/null 2>&1 ||
+HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle webapp,metered >/dev/null 2>&1 ||
   fail "--bundle webapp,metered failed"
 while IFS= read -r skill; do
   [ -n "$skill" ] || continue
@@ -217,7 +217,7 @@ git config --global --add llmctx.claudeAccount "acme=$acme_dir"
 git config --global llmctx.skillBundle core
 git config --global llmctx.skillBundle.acme fintech
 
-HOME="$pahome" "$SRC/bin/install-skills.sh" >/dev/null 2>&1 ||
+HOME="$pahome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 ||
   fail "per-account install failed"
 [ -d "$pahome/.claude/skills/codebase-design" ] ||
   fail "default account did not get the global bundle"
@@ -229,7 +229,7 @@ HOME="$pahome" "$SRC/bin/install-skills.sh" >/dev/null 2>&1 ||
   fail "acme account fell back to the global bundle"
 
 # An explicit --bundle still wins for every target.
-HOME="$pahome" "$SRC/bin/install-skills.sh" --bundle website >/dev/null 2>&1 ||
+HOME="$pahome" "$SRC/bin/skills-install.sh" --bundle website >/dev/null 2>&1 ||
   fail "--bundle override failed"
 [ -d "$acme_dir/skills/review-product-ux" ] ||
   fail "--bundle did not override the per-account key"
@@ -237,7 +237,7 @@ HOME="$pahome" "$SRC/bin/install-skills.sh" --bundle website >/dev/null 2>&1 ||
 # A typo in one account's key must change nothing anywhere.
 git config --global llmctx.skillBundle.acme nope
 before="$(find "$pahome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
-if HOME="$pahome" "$SRC/bin/install-skills.sh" >/dev/null 2>&1; then
+if HOME="$pahome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1; then
   fail "an unknown per-account bundle was accepted"
 fi
 [ "$before" = "$(find "$pahome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')" ] ||

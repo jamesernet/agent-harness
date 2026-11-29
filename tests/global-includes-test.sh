@@ -29,7 +29,7 @@ git -C "$HOME/work" config llmctx.skillBundle all
 (
   cd "$HOME/work"
   ! "$SRC/bin/llmctx" account list | grep -q '^untrusted ' || fail "repository account was trusted"
-  "$SRC/bin/install-skills.sh" >/dev/null
+  "$SRC/bin/skills-install.sh" >/dev/null
 )
 [[ -d "$HOME/.claude/skills/codebase-design" ]] || fail "included core bundle was ignored"
 [[ ! -e "$HOME/.claude/skills/review-kyc-aml" ]] || fail "default bundle was widened"

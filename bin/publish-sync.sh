@@ -5,8 +5,8 @@ set -euo pipefail
 # This is separate from local adapter installation: missing consumer repos are
 # skipped during a normal sync and are never created as side effects.
 #
-#   bin/sync-published-context.sh           sync repositories that exist
-#   bin/sync-published-context.sh --check   report drift; missing repos fail
+#   bin/publish-sync.sh           sync repositories that exist
+#   bin/publish-sync.sh --check   report drift; missing repos fail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -50,7 +50,7 @@ extract_block() {
 # the repository and expected one resync to update every mirror's marker; it
 # would not have, because of this. The marker now follows the source.
 marker_line() {
-  printf '<!-- llmctx:begin — synced from agent-harness/%s; edit there, then run bin/sync-published-context.sh. Do not edit between these markers. -->' "$1"
+  printf '<!-- llmctx:begin — synced from agent-harness/%s; edit there, then run bin/llmctx publish sync. Do not edit between these markers. -->' "$1"
 }
 
 sync_block() {
@@ -81,7 +81,7 @@ sync_block() {
 }
 
 # Sourcing this file exposes marker_line and sync_block without running a sync,
-# which is what tests/sync-published-test.sh drives.
+# which is what tests/publish-sync-test.sh drives.
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
   return 0
 fi

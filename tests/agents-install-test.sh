@@ -8,7 +8,7 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-agents-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
 fixture="$tmp/source"
 mkdir -p "$fixture/bin/lib" "$fixture/agents"
-cp "$SRC/bin/llmctx" "$SRC/bin/install-agents.sh" "$fixture/bin/"
+cp "$SRC/bin/llmctx" "$SRC/bin/agents-install.sh" "$fixture/bin/"
 cp "$SRC/bin/lib/skills.sh" "$SRC/bin/lib/accounts.sh" "$fixture/bin/lib/"
 agent() { printf -- '---\nname: %s\ndescription: %s\nmodel: haiku\n---\n\n%s\n' "$1" "$1 agent" "${2:-body}"; }
 agent alpha >"$fixture/agents/alpha.md"
@@ -113,7 +113,7 @@ fi
 
 # The shipped definitions install and lint from this checkout.
 real_home="$tmp/real-home"
-HOME="$real_home" "$SRC/bin/install-agents.sh" >/dev/null 2>&1 || fail "shipped agents failed to install"
+HOME="$real_home" "$SRC/bin/agents-install.sh" >/dev/null 2>&1 || fail "shipped agents failed to install"
 shipped="$(find "$SRC/agents" -maxdepth 1 -name '*.md' ! -name README.md | wc -l | tr -d ' ')"
 installed="$(find "$real_home/.claude/agents" -maxdepth 1 -name '*.md' | wc -l | tr -d ' ')"
 [[ "$shipped" == "$installed" ]] || fail "shipped $shipped agents, installed $installed"
