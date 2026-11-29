@@ -15,7 +15,7 @@ set -euo pipefail
 # linter could not see.
 #
 # POLICY, not enforcement. The rule is documented in
-# global/behavioral-guidelines.md §5; this hook is one of several backstops, and
+# rules/behavioral-guidelines.md §5; this hook is one of several backstops, and
 # how hard it pushes is a per-repo decision:
 #
 #   git config llmctx.branchPolicy off      silent; no check at all

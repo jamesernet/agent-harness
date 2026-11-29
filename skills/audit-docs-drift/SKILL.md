@@ -62,7 +62,7 @@ Not everything that fails to resolve is rot.
 ### 1. Collect the doc set
 
 Start from the live instruction docs, and follow `@import` chains to a fixpoint
-(`CLAUDE.md` → `AGENTS.md` → `global/*.md`). An imported file is in scope.
+(`CLAUDE.md` → `AGENTS.md` → `rules/*.md`). An imported file is in scope.
 
 `docs/**` is opt-in — ask, or pass `--include-docs`, because most of it is
 record rather than instruction.

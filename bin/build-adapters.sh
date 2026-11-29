@@ -8,7 +8,7 @@ set -euo pipefail
 #   bin/build-adapters.sh --check            report drift and exit non-zero
 #   bin/build-adapters.sh --account <name>   restrict to one Claude account
 #
-# Adapters (from global/):
+# Adapters (from rules/):
 #   <account>/CLAUDE.md   Claude Code — supports @import, so it references the files.
 #   ~/.codex/AGENTS.md    Codex — no @import, so the files are concatenated inline.
 #
@@ -29,7 +29,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
-GLOBAL_DIR="$SRC/global"
+RULES_DIR="$SRC/rules"
 # shellcheck source=bin/lib/accounts.sh
 source "$SCRIPT_DIR/lib/accounts.sh"
 
@@ -56,7 +56,7 @@ while [[ "$#" -gt 0 ]]; do
   esac
 done
 
-# global/ files loaded into every agent session, in order.
+# rules/ files loaded into every agent session, in order.
 SHARED=(
   behavioral-guidelines.md
   communication-style.md
@@ -277,7 +277,7 @@ die() {
 }
 
 preflight_git_workflow() {
-  local reference="$GLOBAL_DIR/git-workflow.md"
+  local reference="$RULES_DIR/git-workflow.md"
   [[ -f "$reference" ]] || die "missing Git workflow reference: $reference"
   [[ -s "$reference" ]] || die "empty Git workflow reference: $reference"
   [[ -r "$reference" ]] || die "unreadable Git workflow reference: $reference"
@@ -289,8 +289,8 @@ preflight_sources() {
   local f lib
   preflight_git_workflow
   for f in "${SHARED[@]}"; do
-    [[ -f "$GLOBAL_DIR/$f" ]] || die "missing source: $GLOBAL_DIR/$f"
-    [[ -s "$GLOBAL_DIR/$f" ]] || die "empty source: $GLOBAL_DIR/$f"
+    [[ -f "$RULES_DIR/$f" ]] || die "missing source: $RULES_DIR/$f"
+    [[ -s "$RULES_DIR/$f" ]] || die "empty source: $RULES_DIR/$f"
   done
   # A library named in HOOK_LIBS but absent from bin/lib would otherwise fail
   # mid-install, after some accounts had been written, with `install: No such
@@ -306,7 +306,7 @@ preflight_sources() {
 # Render to a temp file, sanity-check it, then move it into place.
 #
 # `render_x > "$dest"` truncates $dest the moment the redirect opens — BEFORE
-# the renderer runs. So a missing global/ file, a full disk or a Ctrl-C left the
+# the renderer runs. So a missing rules/ file, a full disk or a Ctrl-C left the
 # adapter truncated, and because the missing content is simply absent rather
 # than malformed, nothing downstream noticed: you would keep working against
 # silently reduced global instructions. Verified: a render whose middle `cat`
@@ -350,7 +350,7 @@ install_rendered() {
 shared_bytes() {
   local total=0 f size
   for f in "${SHARED[@]}"; do
-    size="$(wc -c <"$GLOBAL_DIR/$f" | tr -d ' ')"
+    size="$(wc -c <"$RULES_DIR/$f" | tr -d ' ')"
     total=$((total + size))
   done
   echo "$total"
@@ -359,7 +359,7 @@ shared_bytes() {
 render_git_workflow() {
   echo "## Git workflow"
   echo
-  printf 'Before changing Git state or cleaning up worktrees, read the required [Git workflow](<%s/git-workflow.md>). If it cannot be read, stop and report the missing reference.\n\n' "$GLOBAL_DIR"
+  printf 'Before changing Git state or cleaning up worktrees, read the required [Git workflow](<%s/git-workflow.md>). If it cannot be read, stop and report the missing reference.\n\n' "$RULES_DIR"
 }
 
 render_claude() {
@@ -367,7 +367,7 @@ render_claude() {
   echo
   echo "<!-- $GEN_NOTE -->"
   echo
-  for f in "${SHARED[@]}"; do echo "@$GLOBAL_DIR/$f"; done
+  for f in "${SHARED[@]}"; do echo "@$RULES_DIR/$f"; done
   echo
   render_git_workflow
   # WHICH ACCOUNT THIS IS. Claude Code loads ~/.claude/CLAUDE.md in addition to the
@@ -408,10 +408,10 @@ render_codex() {
   # call — so without an explicit check a failed cat (unreadable file, I/O
   # error) is swallowed, the function returns 0 from its last echo, and the
   # adapter is written MISSING that file's content. Verified: chmod 000 on one
-  # global/ file produced a complete-looking 6.6KB AGENTS.md with a whole
+  # rules/ file produced a complete-looking 6.6KB AGENTS.md with a whole
   # section absent, and exit status 0.
   for f in "${SHARED[@]}"; do
-    cat "$GLOBAL_DIR/$f" || return 1
+    cat "$RULES_DIR/$f" || return 1
     echo
     echo "---"
     echo
@@ -423,10 +423,10 @@ render_codex() {
 }
 
 # A LINKED WORKTREE MUST NOT INSTALL. $SRC is this script's own parent, and the
-# Claude adapter references the global files BY PATH rather than inlining them —
-# so running from a worktree writes `@import <worktree>/global/...` into every
+# Claude adapter references the rules files BY PATH rather than inlining them —
+# so running from a worktree writes `@import <worktree>/rules/...` into every
 # registered account's CLAUDE.md. That path dies with the worktree, and a missing
-# @import target is SILENT: every session afterwards loses the global rules with
+# @import target is SILENT: every session afterwards loses the rules with
 # no error, and nothing connects the loss to the cause. Observed 2026-09-03.
 #
 # Refusing rather than silently resolving to the primary checkout: someone who
@@ -485,7 +485,7 @@ error: refusing to install adapters from a linked worktree.
   running from: $SRC
   primary:      $primary
 
-The Claude adapter @imports the global files by path, so installing from here
+The Claude adapter @imports the rules files by path, so installing from here
 would point every account's CLAUDE.md at this worktree. Remove the worktree and
 those imports resolve to nothing — silently, with no error in any later session.
 
@@ -524,7 +524,7 @@ if [[ "$check_only" -eq 1 ]]; then
     # installed file differs from what would be generated; an unresolvable
     # @import is the case where the file IS in sync and still wrong, so
     # reporting it as drift would be a false diagnosis and the generic remedy
-    # would be wrong too -- for a deleted global/ source, re-running the builder
+    # would be wrong too -- for a deleted rules/ source, re-running the builder
     # fails with "missing source:" rather than fixing anything. Guarded on the
     # file existing so a missing CLAUDE.md reports drift once instead of drift
     # plus an import flood.

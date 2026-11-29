@@ -6,12 +6,12 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-git-reference.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 fixture="$tmp/source with spaces"
 mkdir -p "$fixture" "$tmp/home"
-cp -R "$SRC/bin" "$SRC/global" "$SRC/claude" "$fixture/"
+cp -R "$SRC/bin" "$SRC/rules" "$SRC/claude" "$fixture/"
 cp "$generator" "$fixture/bin/build-adapters.sh"
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"
 git init -q "$fixture"
-reference="$fixture/global/git-workflow.md"
+reference="$fixture/rules/git-workflow.md"
 printf '\nGit-procedure-detail-sentinel\n' >>"$reference"
 "$fixture/bin/build-adapters.sh" >/dev/null
 python3 - "$fixture" "$HOME" <<'PY'
@@ -24,7 +24,7 @@ for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
     match = re.search(r'\[Git workflow\]\(<([^>]+)>\)', text)
     assert match, f'{file.name}: no reachable Git workflow locator'
     target = Path(match.group(1))
-    assert target.resolve() == (source / 'global/git-workflow.md').resolve()
+    assert target.resolve() == (source / 'rules/git-workflow.md').resolve()
     assert 'Git-procedure-detail-sentinel' in target.read_text()
     loaded = text + ''.join(Path(line[1:]).read_text() for line in text.splitlines() if line.startswith('@'))
     assert 'Git-procedure-detail-sentinel' not in loaded, 'procedures were loaded unconditionally'

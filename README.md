@@ -154,7 +154,7 @@ secret or change the environment. They do not verify IAM permissions or replace
 ## Data flow
 
 ```text
-global/ ───────────────> <claude-account>/CLAUDE.md
+rules/ ────────────────> <claude-account>/CLAUDE.md
        └───────────────> <codex-account>/AGENTS.md
 claude/settings.json ──> <claude-account>/settings.json (portable keys merged)
 bin/claude-hooks/ ─────> <claude-account>/hooks/
@@ -170,7 +170,7 @@ The default accounts and every registered account are covered by a normal instal
 Generated global adapters and portable managed settings are never edited as their source. Change files here, rebuild with `llmctx install`, and verify with `llmctx doctor`. Settings that identify private tools or grant personal permissions belong in a private machine configuration; the merge preserves keys this repository does not declare.
 
 The essential branch/worktree rules remain always loaded. Detailed Git
-procedures live in [global/git-workflow.md](global/git-workflow.md); each adapter
+procedures live in [rules/git-workflow.md](rules/git-workflow.md); each adapter
 names its path in the same source/release tree and requires reading it before
 Git state changes or cleanup. The reference is not imported or concatenated
 into every session. Adapter installation and drift checks refuse a missing,
@@ -341,7 +341,7 @@ bin/llmctx publish sync
 bin/llmctx publish sync --check
 ```
 
-Normal sync skips consumer repositories that are not cloned and never creates repository roots. Check mode treats missing repositories and marker-block drift as failures. Content intended to remain private does not belong in `global/`, `brand/`, or anything else that is published.
+Normal sync skips consumer repositories that are not cloned and never creates repository roots. Check mode treats missing repositories and marker-block drift as failures. Content intended to remain private does not belong in `rules/`, `brand/`, or anything else that is published.
 
 ## Work contexts
 
@@ -377,7 +377,8 @@ install.sh        entry point; runs bin/llmctx install
 .llmctx.json      the repository policy this repository declares for itself
 vendor.lock.json  the pin for vendor/
 .github/          the CI workflow
-global/           portable behavioral, communication, and handoff rules
+rules/            portable behavioral, communication, and handoff rules
+global            symlink to rules/, the old name; removed in the release after the rename
 claude/           portable Claude safety settings
 targets/          hosting-target descriptions for environment declarations
 skills/           owned skills

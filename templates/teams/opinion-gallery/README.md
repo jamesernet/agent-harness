@@ -24,7 +24,7 @@ drafts.
 
 A **skill** (`skills/`) is a procedure: load it and follow the steps. A
 **profile** (`templates/agents/`) is a reviewer's point of view aimed at code;
-it runs inside Claude Code and inherits the house rules from `global/`. A
+it runs inside Claude Code and inherits the house rules from `rules/`. A
 **persona** is a public voice aimed at the news; it runs in its own runtime
 and inherits nothing but `guardrails.md`. The word "profile" also names a
 repository policy elsewhere in this repo, so the gallery does not use it.

@@ -56,8 +56,8 @@ grep -q 'then run bin/llmctx publish sync\.' "$dest" ||
 #    both paths — the asymmetry is what allowed the bug.
 fresh="$tmp/fresh.md"
 : >"$fresh"
-sync_block "global/handoff-and-briefs.md" "$src" "$fresh"
-grep -q 'synced from agent-harness/global/handoff-and-briefs.md' "$fresh" ||
+sync_block "rules/handoff-and-briefs.md" "$src" "$fresh"
+grep -q 'synced from agent-harness/rules/handoff-and-briefs.md' "$fresh" ||
   fail "creation path wrote a different marker"
 
 # 3. Re-running is a no-op.

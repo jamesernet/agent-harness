@@ -54,7 +54,7 @@ starts editing, its findings stop being independent of the thing it is judging.
 ## House rules these inherit
 
 Templates do **not** restate the voice, behavioural, or communication rules — those
-live in `global/` and reach an agent through the installed adapters. A template
+live in `rules/` and reach an agent through the installed adapters. A template
 that re-states them creates a second copy free to drift. Say only what is
 specific to the point of view.
 

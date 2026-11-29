@@ -134,11 +134,11 @@ fi
 # this adds. render_claude derives these paths from the RUNNING script's own
 # location, so a moved checkout, a pruned worktree or a hand edit all make the
 # installed file differ from a fresh render and already FAIL there. And a
-# deleted global/ source is caught too, but only incidentally: render_codex cats
+# deleted rules/ source is caught too, but only incidentally: render_codex cats
 # those files, so its diff fails -- which means the catch disappears under
 # `--account`, where codex rendering is skipped.
 #
-# That is the measured hole. With a global/ source deleted and `--account`
+# That is the measured hole. With a rules/ source deleted and `--account`
 # given, `build-adapters.sh --check` reports "all local adapters in sync" and
 # exits 0, adapters PASSes, and only this check fails. render_claude names those
 # paths without ever reading them, and preflight_sources is not on the --check

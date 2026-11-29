@@ -225,7 +225,7 @@ llmctx_retired_hooks() { # <retired.conf> [account name]
 # render_claude writes are derived from the RUNNING script's own location, so a
 # moved checkout, a pruned worktree or a hand edit all make the installed file
 # differ from a fresh render and are already caught as adapter drift. What is
-# byte-identical to a correct render and still broken is a global/ source that
+# byte-identical to a correct render and still broken is a rules/ source that
 # has been deleted, made unreadable or left dangling while the checkout sits
 # where the installed file says it does — render_claude writes those paths
 # without ever reading them. The other half of the value is diagnostic: drift
@@ -233,7 +233,7 @@ llmctx_retired_hooks() { # <retired.conf> [account name]
 #
 # One level only. A target may import further files, and walking the whole graph
 # needs cycle detection for a case this repository does not generate — every
-# global/*.md is import-free. Callers say "direct" rather than imply
+# rules/*.md is import-free. Callers say "direct" rather than imply
 # completeness.
 #
 # Prints one line per import, "<status>\t<lineno>\t<raw-target>\t<resolved-path>",
