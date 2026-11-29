@@ -7,16 +7,16 @@ generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
 sources:
   - id: readme
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
     title: "README, Environments and Work contexts"
   - id: lib
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/bin/lib/context-policy.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lib/context-policy.sh
     title: "Work-context reader"
   - id: apply
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/bin/context-apply.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/context-apply.sh
     title: "Model limits renderer"
   - id: template
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/templates/work-context.example.toml
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/templates/work-context.example.toml
     title: "Work-context file template"
 ---
 

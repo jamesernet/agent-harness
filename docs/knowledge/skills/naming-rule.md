@@ -7,16 +7,16 @@ generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
 sources:
   - id: catalogue
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/skills/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/skills/README.md
     title: "Skill catalogue"
   - id: adr
     resource: https://github.com/jamesernet/agent-harness/issues/159
     title: "ADR-003, naming"
   - id: contributing
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/CONTRIBUTING.md
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/CONTRIBUTING.md
     title: "Contributing, Make changes at the source"
   - id: lint
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/bin/lint-skills.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lint-skills.sh
     title: "Skill lint"
 ---
 

@@ -13,7 +13,7 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/issues/21
     title: "ADR-001, repository rename"
   - id: readme
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
     title: "README, Provider accounts"
 ---
 

@@ -7,13 +7,13 @@ generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
 sources:
   - id: readme
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
     title: "README, Why the CLI is still called llmctx"
   - id: adr1
     resource: https://github.com/jamesernet/agent-harness/issues/21
     title: "ADR-001, repository rename"
   - id: skillslib
-    resource: https://github.com/jamesernet/agent-harness/blob/522ea473fdc7843a4baf2c93f4819679cfcb0270/bin/lib/skills.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lib/skills.sh
     title: "Skill ownership marker"
   - id: adr3
     resource: https://github.com/jamesernet/agent-harness/issues/159
