@@ -25,7 +25,10 @@ fail() {
 cited=0
 while IFS= read -r line; do
   file="${line%%:*}"
-  path="${line#*/agent-harness/}"
+  # Cut at the URL, never at the first "/agent-harness/": the checkout that
+  # holds this file is usually a directory of that name.
+  url="${line#*resource: }"
+  path="${url#https://github.com/*/agent-harness/}"
   case "$path" in
     blob/* | tree/*) ;;
     *) continue ;; # an issue or an outside source, not a path in this tree
