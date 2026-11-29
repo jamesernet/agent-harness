@@ -19,6 +19,19 @@ their project repositories.
 - Keep changes small and logically scoped. Do not combine skill, installer,
   policy, and release changes unless they are inseparable.
 
+## Knowledge
+
+[`docs/knowledge/`](docs/knowledge/index.md) describes the parts of this
+repository and how they relate: the vocabulary, the install data flow, the
+guardrails, the skill families, agents, environments and integrations. Start
+there when a term or a boundary is unclear. The code and the references under
+`docs/` remain the authority; a concept points at them and is a draft until the
+owner has reviewed it.
+
+When a change renames, moves or removes something a concept cites, update the
+concept in the same change. `tests/knowledge-test.sh` fails when a cited path is
+no longer in the tree; it cannot tell when a concept has stopped being true.
+
 ## Verification
 
 Run these checks before considering a change complete:

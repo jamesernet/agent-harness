@@ -1,0 +1,38 @@
+---
+type: Concept
+title: Mirror and publish
+description: Publish is the act of copying public text into another repository; a mirror is the copy that results.
+tags: [language, publishing]
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+status: draft
+sources:
+  - id: script
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/publish-sync.sh
+    title: "Publish script and its map"
+  - id: boundary
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/publication-boundary.md
+    title: "Publication boundary"
+  - id: adr
+    resource: https://github.com/jamesernet/agent-harness/issues/21
+    title: "ADR-001, repository rename"
+---
+
+# Mirror and publish
+
+**Publish** is the verb: `llmctx publish sync` copies intentionally public text
+from this repository into other repositories that are already cloned. A
+**mirror** is the result: a block in a file there, between an `llmctx:begin` and
+an `llmctx:end` marker.[^script]
+
+Which source goes to which file is a map at the top of `bin/publish-sync.sh`,
+and that file is the authority for it.[^script] The drift check compares the text
+between the markers and ignores the marker line itself, so a marker can be out of
+date while the check passes.[^script]
+
+Publishing is never part of installing, and only material meant to be public is
+published.[^boundary] The two words were fixed when the repository was
+renamed.[^adr]
+
+[^script]: Publish script and its map, `bin/publish-sync.sh`.
+[^boundary]: Publication boundary, `docs/publication-boundary.md`.
+[^adr]: ADR-001, repository rename.

@@ -4,6 +4,21 @@ Portable, versioned defaults for how my coding agents work across machines and r
 
 This repository is the source of truth for global behavior, communication style, portable Claude safety settings, shared skills, third-party skill pins, Git safety hooks, and intentionally public brand text. Project-specific instructions remain in each project. Personal permissions, machine-specific identities, credentials, and application setup remain in the workstation repository.
 
+## What this gives you
+
+| Part | What it is | Read more |
+|---|---|---|
+| Rules | the behaviour, communication and handoff rules every Claude Code and Codex session loads | [Source to installed](docs/knowledge/install/data-flow.md) |
+| Guardrails | hooks that refuse or warn before work lands on a protected branch, on the wrong account, or destroys something | [Guardrails](docs/knowledge/guardrails/index.md) |
+| Skills | procedures for design, intake, website audits, security and payments, installed per account in bundles | [Skills](docs/knowledge/skills/index.md) |
+| Agents | subagent definitions with a default model and budget, and copy-out templates and teams | [Agents](docs/knowledge/agents/index.md) |
+| Environment checks | a project declares what it needs by name, and a machine checks that it resolves | [Environments](docs/knowledge/environments/index.md) |
+| A vocabulary | one meaning per term, and the names that are frozen | [Language](docs/knowledge/language/index.md) |
+
+[`docs/knowledge/`](docs/knowledge/index.md) is a navigable description of all
+of it, written to be read by a person or an agent starting from a question. It
+points at the code and the references below; it does not replace them.
+
 ## What this solves
 
 - The same core rules reach Claude Code and Codex without maintaining two independent copies.
@@ -388,7 +403,7 @@ templates/        copy-into-project starters: agents, work contexts, teams
 brand/            intentionally public personal-brand text
 bin/              stable CLI, installers, checks, hooks, and libraries
 tests/            deterministic shell tests and portable runner
-docs/             detailed operating references
+docs/             detailed operating references, and the knowledge tree
 ```
 
 ## Development and releases
