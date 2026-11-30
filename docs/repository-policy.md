@@ -22,7 +22,7 @@ All fields except `schemaVersion` are optional. Repository profiles are `persona
 
 `mergePolicy` resolves through the same four tiers as `branchPolicy`, and `llmctx explain mergePolicy` reports which one answered. Its value is shape-validated, unlike `briefs` and `claudeImport`, because a misspelling should be heard from `repo diff` rather than silently ignored by the skill meant to obey it.
 
-`hooks` is `managed` (default) or `repo-owned`. It is not in the example above because the default needs no saying and an explicit `managed` is a checked claim, not a no-op (see `core.hooksPath` below). It is read only from `.llmctx.json` and only by `repo diff`; it has no git-config tier and `llmctx explain` does not know it. It is described, with how and why it is validated, under `core.hooksPath` below.
+`hooks` is `managed` (default), `repo-owned`, or `unmanaged`. It is not in the example above because the default needs no saying and an explicit `managed` is a checked claim, not a no-op (see `core.hooksPath` below). It is read only from `.llmctx.json`, by `repo diff` and the hook installer; it has no git-config tier and `llmctx explain` does not know it. Ownership metadata does not change `branchPolicy` or disable an existing guard.
 
 `irreversiblePolicy` takes the same four values and governs actions that cannot be undone rather than the branch they happen on: force push, hard reset, history rewrite, force branch deletion, remote branch deletion, and a recursive delete whose target resolves outside the repository. Two things differ from `branchPolicy` on purpose. Its built-in default is `ask` for **both** repository profiles, because "stop and confirm before destroying something" is the same answer in a personal repository and a client engagement, where branch strictness genuinely is a dial. And `remind` is treated as `ask`, because reminding once that a destructive command is destructive and then allowing every one that follows protects nothing.
 
@@ -110,9 +110,39 @@ Statuses are:
 
 `MISSING`, `CONFLICT`, and `STALE` make the command non-compliant. `OVERRIDE` and `UNKNOWN` are reported without pretending the tool owns an external framework.
 
+## Declining managed hooks
+
+`"hooks": "unmanaged"` deliberately declines the managed backstop. `repo diff`
+reports `git-hook` and `git-policy-library` as `OVERRIDE`, without requiring an
+alternative framework. It also reports `policy-enforcement` as `OVERRIDE`,
+"not checked", so a declined repository with no branch check at all is still
+visibly one whose enforcement nobody certified. Missing hooks remain `MISSING`
+when this choice has not been declared.
+
+A marked managed backstop still present at Git's configured hook path, as
+`pre-commit` or in a chained slot (`pre-commit.local`, `pre-commit.legacy`), is
+an ownership `CONFLICT`; the ordinary checks retain its actual freshness findings.
+An unreadable hook path is also a conflict rather than a verified opt-out.
+Review the installation and ownership choice; nothing is uninstalled automatically.
+
+The installer skips `unmanaged` and `repo-owned` declarations, including during
+the registry-wide release refresh and when given an explicit repository path.
+A fresh repo-owned clone therefore cannot be silently adopted while its
+`core.hooksPath` configuration is missing. Invalid or unreadable ownership is
+reported and skipped, and the installer then exits 1 after processing every
+repository, so bootstrap reports the backstop as not refreshed; reading a policy
+file requires `jq`. Existing hooks and policy libraries are left untouched in
+each of these cases.
+
+Ownership is read from the `.llmctx.json` of the checkout the installer is
+given, while linked worktrees share one hooks directory. Installing from a
+worktree whose branch declares `managed` therefore writes the hooks a main
+checkout declaring `unmanaged` declined; `repo diff` on that main checkout then
+reports the `hooks-owner` `CONFLICT`. Keep the registry pointed at main checkouts.
+
 ## `core.hooksPath`
 
-When a repository sets `core.hooksPath`, a hook framework owns that seam and `git-hook` is reported `UNKNOWN`. It previously stopped there, and skipped the policy-library check entirely — so a repository with `core.hooksPath` set and no branch enforcement at all printed `Result: compliant`, which is the one output nobody re-reads.
+Unless unmanaged ownership is declared, when a repository sets `core.hooksPath`, a hook framework owns that seam and `git-hook` is reported `UNKNOWN`. It previously stopped there, and skipped the policy-library check entirely — so a repository with `core.hooksPath` set and no branch enforcement at all printed `Result: compliant`, which is the one output nobody re-reads.
 
 A separate `policy-enforcement` finding now answers the question that actually matters — *is the branch policy enforced anywhere?* — with three outcomes:
 
@@ -125,8 +155,8 @@ The middle case is the common one, and it is the reason the check exists: guarde
 A repository whose own committed hook is the guard, and deliberately stricter than llmctx policy would be, can say so: `"hooks": "repo-owned"` in `.llmctx.json` (`managed`, the default, means this release installs and refreshes the backstop). `repo-owned` names a hook framework the repository tracks and points `core.hooksPath` at; a hook copied into `.git/hooks` is not that, so the key requires `core.hooksPath`, and a global or system `core.hooksPath`, an untracked or ignored directory, or `.git/hooks` itself is not that either. The test is the repository's own index applied to the hook files themselves: the directory has to be in a work tree of this repository and hold a tracked hook that checks a branch or resolves llmctx policy. A linked worktree pointing at the main checkout's tracked hooks passes; a tracked README beside an untracked hook does not; otherwise the declaration is a `hooks-owner` `CONFLICT`. With it declared, and `core.hooksPath` holding such a hook:
 
 - `git-hook` is `OVERRIDE`: that directory owns the hook framework, and its hooks are refreshed by the repository rather than by the release walk, so it sits outside that signal on purpose. The row claims ownership and nothing else; whether a branch check exists, and whether it consults llmctx policy, is the next row's to say;
-- `policy-enforcement` is `OVERRIDE` **only if the evidence grep still finds a branch check there**, and `OK` as before if those hooks resolve llmctx policy. No tracked branch check is a `CONFLICT` on the declaration and still `MISSING` on enforcement; a directory that does not exist, names a file, or cannot be read is `MISSING` with that reason. A declaration can say who owns the hook; it can never hide that nothing enforces.
+- `policy-enforcement` is `OVERRIDE` **only if the evidence grep still finds a branch check there**, and `OK` as before if those hooks resolve llmctx policy. No tracked branch check is a `CONFLICT` on the declaration and still `MISSING` on enforcement; a directory that does not exist, names a file, or cannot be read is `MISSING` with that reason. A repo-owned declaration can say who owns the hook; it cannot hide that nothing enforces.
 
 What the key does not do: it does not make llmctx policy apply inside that hook framework, so unless those hooks resolve it themselves, `branchPolicy` in `.llmctx.json` and `git config llmctx.branchPolicy` stay inert there. When `core.hooksPath` is unset in a clone that declares it, `repo diff` reports a `hooks-owner` `CONFLICT`: the declaration says the repository's hooks are the guard, and git is running the managed ones instead, which is the one state the declaration must not paper over. The mirror contradiction is reported the same way: an explicit `managed` in a clone whose `core.hooksPath` is set, since git is running that framework and not the managed backstop. Saying nothing is still `UNKNOWN`, exactly as before; only an explicit claim is checked against the clone. `null` reads as unset, as it does for the other declarable keys; a `core.hooksPath` git cannot expand is reported as a directory that does not exist, which is what git itself will say; one that names a file is reported as not a directory. Every `hooks-owner` row names the scope the value came from, since `core.hooksPath` is often global, and its remediation unsets it at that scope; a value injected with `-c` or `GIT_CONFIG_PARAMETERS` is named as that override. With `repo-owned` declared and `core.hooksPath` unset, the managed rows below the `CONFLICT` carry no remediation of their own: the one fix is on the `CONFLICT`. The scope read needs git 2.26; an older git gets the plain read, with the scope reported as unknown.
 
-The value is validated by `repo diff` itself, as a `hooks-owner` `CONFLICT`, and deliberately not by the shared resolver in `bin/lib/policy.sh`. A misspelling has to be heard, because the key exists to end a permanent `UNKNOWN` and a dropped typo would recreate one. But it must not fail the resolve: the managed hooks skip their branch check when policy does not resolve, and a key only the checker reads must never be able to switch the guard off.
+The value is validated by `repo diff` itself, as a `hooks-owner` `CONFLICT`, and deliberately not by the shared resolver in `bin/lib/policy.sh`. The installer skips an invalid value without changing hooks. A misspelling has to be heard, because the key exists to end a permanent `UNKNOWN` and a dropped typo would recreate one. But it must not fail the resolve: the managed hooks skip their branch check when policy does not resolve, and ownership metadata must never be able to switch the guard off.

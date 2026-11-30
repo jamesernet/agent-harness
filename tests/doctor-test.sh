@@ -48,6 +48,25 @@ HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/healthy.json" ||
   fail "installed machine was reported unhealthy"
 jq -e '.healthy == true and all(.checks[]; .status == "PASS")' "$tmp/healthy.json" >/dev/null ||
   fail "healthy JSON contained a failure"
+jq -e '.scope == "installation-and-accounts" and .estateChecked == false' "$tmp/healthy.json" >/dev/null ||
+  fail "doctor health did not disclose its limited scope"
+
+stale_repo="$tmp/stale-project"
+mkdir -p "$stale_repo"
+git -C "$stale_repo" init -q
+HOME="$test_home" "$copy/bin/install-git-hooks.sh" "$stale_repo" >/dev/null
+printf '%s\n' '# stale managed guard' >>"$stale_repo/.git/hooks/pre-commit"
+git config --global --add llmctx.repo "$stale_repo"
+HOME="$test_home" "$copy/bin/llmctx" repo diff "$stale_repo" --json >"$tmp/stale-project.json" 2>/dev/null || true
+jq -e 'any(.findings[]; .id == "git-hook" and .status == "STALE")' "$tmp/stale-project.json" >/dev/null ||
+  fail "scope fixture did not contain a stale repository guard"
+HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/limited-scope.json" ||
+  fail "doctor unexpectedly widened into an estate audit"
+jq -e '.healthy and .estateChecked == false' "$tmp/limited-scope.json" >/dev/null ||
+  fail "doctor confused installation health with estate coverage"
+HOME="$test_home" "$copy/bin/llmctx" doctor >"$tmp/limited-scope.txt"
+grep -q '^Result: healthy (installation and accounts; estate not checked)$' "$tmp/limited-scope.txt" ||
+  fail "text health did not disclose the unchecked estate"
 HOME="$test_home" "$copy/bin/llmctx" doctor --quiet || fail "quiet check failed"
 [[ -z "$(HOME="$test_home" "$copy/bin/llmctx" doctor --quiet)" ]] || fail "quiet check produced output"
 

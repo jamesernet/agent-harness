@@ -206,7 +206,11 @@ git -C "$hp" config --unset core.hooksPath
 "$CLI" repo diff "$hp" --json >"$tmp/hp-declared-noinstall.json" 2>/dev/null || true
 jq -e '[.findings[] | select(.id == "git-hook" or .id == "git-policy-library") | .remediation] == ["", ""]' "$tmp/hp-declared-noinstall.json" >/dev/null ||
   fail "the managed rows offered the installer beside a repo-owned CONFLICT: $(jq -c '[.findings[] | select(.id == "git-hook" or .id == "git-policy-library")]' "$tmp/hp-declared-noinstall.json")"
+# Simulate a managed installation that predates the repo-owned declaration.
+# The installer now respects that declaration rather than adopting the clone.
+printf '%s\n' '{"schemaVersion":1,"profile":"personal","hooks":"managed"}' >"$hp/.llmctx.json"
 "$SRC/bin/install-git-hooks.sh" "$hp" >/dev/null
+printf '%s\n' '{"schemaVersion":1,"profile":"personal","hooks":"repo-owned"}' >"$hp/.llmctx.json"
 "$CLI" repo diff "$hp" --json >"$tmp/hp-declared-unset.json" 2>/dev/null || true
 jq -e 'any(.findings[]; .id == "hooks-owner" and .status == "CONFLICT" and (.actual | test("core.hooksPath is unset")))' "$tmp/hp-declared-unset.json" >/dev/null ||
   fail "a repo-owned declaration with core.hooksPath unset was not reported: $(jq -c '[.findings[] | select(.id == "hooks-owner" or .id == "git-hook")]' "$tmp/hp-declared-unset.json")"
