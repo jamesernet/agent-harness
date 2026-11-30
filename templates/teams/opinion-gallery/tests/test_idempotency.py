@@ -76,3 +76,14 @@ def test_a_record_the_loader_cannot_read_is_redone_not_raised(contract, fake_rep
     assert report.failures == []
     assert len(llm.calls) >= rewritten, "the unreadable records must be redone"
     assert report.results, "the run must still produce its pieces"
+
+
+def test_same_local_day_reuses_work_when_utc_date_is_different(contract, fake_replies):
+    contract.config.run.timezone = "America/Los_Angeles"
+    first = run_cycle(contract, FakeLLM(fake_replies), env=ENV, now=NOW, fetch=file_fetch, issues=False)
+    assert first.day.isoformat() != NOW.date().isoformat()
+    llm = FakeLLM({})  # any uncached step would fail
+    second = run_cycle(contract, llm, env=ENV, now=NOW, fetch=file_fetch, issues=False)
+    assert [s.id for s in second.stories] == [s.id for s in first.stories]
+    assert len(second.results) == len(first.results) and not second.failures
+    assert not llm.calls

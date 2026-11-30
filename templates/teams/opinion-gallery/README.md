@@ -158,9 +158,10 @@ tracking so permanent silence cannot win by default.
 
 ## What a rerun repeats
 
-A second run on the same day repeats nothing: every step is recorded against a
-key, and the recorded answer is reused. `--force` discards today's recorded
-work so the gallery judges and writes again.
+A same-input rerun on the same day reuses completed steps. A local run that
+selects new stories rejudges triage; a scheduler that freezes the morning's
+stories (see below) reuses them on retry. Every step is recorded against a key.
+`--force` discards today's recorded work so the gallery judges and writes again.
 Use `bench` or `evaluate` for same-day tuning, or explicitly use `--force`:
 editing a persona or threshold does not invalidate work already recorded today.
 
@@ -268,9 +269,22 @@ commits the drafts and state, and opens issues with the runner's own token.
 `scheduling/crontab.example` is the same for a machine you own. Both are
 copies to adapt, not files the runtime reads.
 
-A cycle costs one triage call per enabled persona, one draft call per flag,
-and for each debated story one call per participant plus at most one merge
-call. With five personas and two drafts each the ceiling is about 25 calls.
+The package depends on no cloud. A scheduler for a particular platform lives
+under `scheduling/<platform>/` and calls `run_cycle` with what that platform
+can guarantee:
+
+- `state_store`: a `State` whose `save()` writes where the scheduler keeps
+  durable state. The default is the local `run.state_file`, replaced atomically.
+- `input_stories`: the morning's stories, fetched once and kept, so a retry
+  judges the same inputs rather than whatever the feeds say an hour later.
+- one writer at a time. Atomic replacement of a local state file is not a
+  process lock, so a scheduler that can overlap runs brings its own lease.
+
+A cycle uses one triage call per enabled persona, one editorial check per
+capped candidate when enabled, one draft per admitted candidate, and for
+each debated story one call per participant plus at most one merge call.
+Provider retries and malformed-JSON retries can add calls. Any feed or step
+failure makes the CLI exit 1, including a failed check on a day with no drafts.
 
 ## What it never does
 
@@ -287,4 +301,9 @@ this repository.
 A story is identified by its canonical link, so the same event from two
 outlets is two stories and two personas only debate when they flag the same
 link. Section labels come from the model, against the closed list in
-`config.yml`. One debate round, by design.
+`config.yml`. One debate round, by design. A score of 5 is a model judgement,
+not an independent fact check. Feed summaries alone may be insufficient;
+missing evidence should keep a story below the threshold. There is no
+semantic event deduplication or published-position history. Local runs have
+no process lock, and a corrupt local state file is treated as absent, which
+can repeat work.

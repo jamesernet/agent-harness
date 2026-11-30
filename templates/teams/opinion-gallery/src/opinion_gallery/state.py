@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -36,7 +38,18 @@ class State:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"version": VERSION, "seen": self.seen, "keys": self.keys}
-        self.path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+        # A killed scheduled run must not truncate the cache that prevents repeats.
+        tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent, delete=False)
+        temp_path = Path(tmp.name)
+        try:
+            with tmp:
+                tmp.write(text)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(temp_path, self.path)
+        finally:
+            temp_path.unlink(missing_ok=True)
 
     def get(self, key: str) -> Any:
         return self.keys.get(key)
