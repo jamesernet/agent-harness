@@ -1,0 +1,66 @@
+---
+type: Concept
+title: Gates
+description: The three Claude hooks that run before a tool call and can refuse it, and what each one judges.
+tags: [guardrails, claude-hooks]
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+status: draft
+sources:
+  - id: settings
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/claude/settings.json
+    title: "Managed Claude settings"
+  - id: readme
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
+    title: "README, Provider accounts and Repository policy"
+  - id: retired
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/claude-hooks/retired.conf
+    title: "Retired hook names"
+  - id: account
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/claude-hooks/account-gate.sh
+    title: "Account gate"
+---
+
+# Gates
+
+A gate is a Claude `PreToolUse` hook: it runs before a tool call and can refuse
+it. `claude/settings.json` registers three, and the scripts are in
+`bin/claude-hooks/`.[^settings]
+
+| Gate | Runs before | Judges |
+|---|---|---|
+| `branch-gate.sh` | edits, writes and shell commands | whether the work is on a protected branch |
+| `account-gate.sh` | edits, writes and shell commands | whether this path is routed to another account |
+| `irreversible-gate.sh` | shell commands | whether the command destroys something |
+
+The branch gate obeys the `branchPolicy` setting, one of `off`, `remind`, `ask`
+or `deny`.[^readme]
+
+The account gate reads routes declared in global Git configuration. A write
+under a routed path from any other account is refused at the first tool call.
+An unrouted path is nobody's business. It is not a billing boundary: by the time
+it fires, the session is already open on the wrong login.[^readme]
+
+The irreversible gate judges the action, not the branch: force push, hard reset,
+history rewrite, force or remote branch deletion, and a recursive delete that
+reaches outside the repository. Its default is `ask` in every repository, and
+`remind` is treated as `ask`, because warning once and then allowing every
+destructive command protects nothing.[^readme]
+
+A gate fails open. When it cannot decide, because a tool it needs is missing, a
+library is missing or the policy does not resolve, it allows the call; the
+account gate says so in its header, and says the branch gate does the
+same.[^account] The account gate can also be suspended on purpose with a marker
+file in the account directory.[^readme] A gate is a strong default, not a
+guarantee.
+
+The hook files were renamed in 2026-11. `bin/claude-hooks/retired.conf` lists
+each old name with its successor, so an install drops the old registration
+and does not leave it running beside the new one.[^retired]
+
+The values the gates obey come from [Policy resolution](policy-resolution.md).
+What no gate looks at is in [What is not checked](not-checked.md).
+
+[^settings]: Managed Claude settings, `claude/settings.json`.
+[^readme]: README, Provider accounts and Repository policy, `README.md`.
+[^retired]: Retired hook names, `bin/claude-hooks/retired.conf`.
+[^account]: Account gate, `bin/claude-hooks/account-gate.sh`.

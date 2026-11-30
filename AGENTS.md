@@ -19,13 +19,26 @@ their project repositories.
 - Keep changes small and logically scoped. Do not combine skill, installer,
   policy, and release changes unless they are inseparable.
 
+## Knowledge
+
+[`docs/knowledge/`](docs/knowledge/index.md) describes the parts of this
+repository and how they relate: the vocabulary, the install data flow, the
+guardrails, the skill families, agents, environments and integrations. Start
+there when a term or a boundary is unclear. The code and the references under
+`docs/` remain the authority; a concept points at them and is a draft until the
+owner has reviewed it.
+
+When a change renames, moves or removes something a concept cites, update the
+concept in the same change. `tests/knowledge-test.sh` fails when a cited path is
+no longer in the tree; it cannot tell when a concept has stopped being true.
+
 ## Verification
 
 Run these checks before considering a change complete:
 
 ```sh
 bin/lint-skills.sh
-bin/check-vendor-lock.sh
+bin/vendor-check.sh
 tests/run.sh
 pre-commit run --all-files
 ```
@@ -43,6 +56,11 @@ it, and a mid-flight handoff is a comment on that issue. This repository
 declares `"briefs": "tracker"` in `.llmctx.json`, so there is deliberately no
 mirror in the tree — do not create one. Working notes stay local and
 uncommitted.
+
+Triage labels: the ready role, which the skills call `ready-for-agent`, is the
+label `ready` here. `wontfix` is `wontfix`. `needs-triage`, `needs-info` and
+`ready-for-human` have no label; state them in the triage comment. Category
+labels are `bug`, `enhancement` and `documentation`. Do not create labels.
 
 Architecture decisions **extend** that rule rather than follow from it: an ADR
 is an issue titled `ADR-NNN: <decision>`, not a file under `docs/`. The two are

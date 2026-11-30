@@ -214,7 +214,7 @@ jq -e 'any(.checks[]; .id == "claude-hooks" and .status == "PASS" and .detail ==
 # adapters still cannot do is say WHICH path died: its detail is "missing or
 # stale" and its remedy is install.sh. So the assertion is on the filename, not
 # on being the only witness.
-mv "$copy/global/handoff-and-briefs.md" "$tmp/handoff-and-briefs.md"
+mv "$copy/rules/handoff-and-briefs.md" "$tmp/handoff-and-briefs.md"
 if HOME="$test_home" "$copy/bin/llmctx" doctor --json --account default >"$tmp/imports.json"; then
   fail "an unresolvable @import target was reported healthy"
 fi
@@ -222,11 +222,11 @@ jq -e 'any(.checks[]; .id == "claude-imports" and .status == "FAIL" and (.detail
   "$tmp/imports.json" >/dev/null || fail "the dead @import target was not named"
 jq -e 'any(.checks[]; .id == "adapters" and (.detail | contains("handoff-and-briefs.md"))) | not' \
   "$tmp/imports.json" >/dev/null || fail "adapters named the dead path, so this check adds nothing"
-mv "$tmp/handoff-and-briefs.md" "$copy/global/handoff-and-briefs.md"
+mv "$tmp/handoff-and-briefs.md" "$copy/rules/handoff-and-briefs.md"
 
 # The hand-edited row of the table in #30. Any hand edit is also adapter drift,
 # so assert on this check's id alone, never on all(.checks[]; ...).
-printf '@%s\n' "$copy/global/typo-does-not-exist.md" >>"$test_home/.claude/CLAUDE.md"
+printf '@%s\n' "$copy/rules/typo-does-not-exist.md" >>"$test_home/.claude/CLAUDE.md"
 if HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/imports-typo.json"; then
   fail "a hand-edited dead @import line was reported healthy"
 fi
@@ -262,14 +262,14 @@ jq -e 'any(.checks[]; .id == "claude-imports" and .status == "PASS" and (.detail
   "$tmp/spaced-ok.json" >/dev/null ||
   fail "imports under a space-bearing path were not actually checked"
 
-mv "$spaced/global/handoff-and-briefs.md" "$tmp/spaced-stash.md"
+mv "$spaced/rules/handoff-and-briefs.md" "$tmp/spaced-stash.md"
 if HOME="$spaced_home" "$spaced/bin/llmctx" doctor --json --account default >"$tmp/spaced-dead.json"; then
   fail "a dead @import under a space-bearing path was reported healthy"
 fi
 jq -e 'any(.checks[]; .id == "claude-imports" and .status == "FAIL" and (.detail | contains("handoff-and-briefs.md")))' \
   "$tmp/spaced-dead.json" >/dev/null ||
   fail "the dead target under a space-bearing path was not named"
-mv "$tmp/spaced-stash.md" "$spaced/global/handoff-and-briefs.md"
+mv "$tmp/spaced-stash.md" "$spaced/rules/handoff-and-briefs.md"
 
 # "direct" is the one-level limit disclosing itself on the line a reader trusts.
 # Pinning the word stops the wording quietly becoming a claim of completeness.
@@ -317,7 +317,7 @@ fi
 nb_home="$tmp/narrowed-home"
 mkdir -p "$nb_home"
 git config --global llmctx.skillBundle core
-HOME="$nb_home" "$SRC/bin/install-skills.sh" >/dev/null 2>&1 ||
+HOME="$nb_home" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 ||
   fail "narrowed install failed"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/narrowed.json" 2>/dev/null || true
 jq -e '.checks[] | select(.id == "claude-skills") | select(.status == "PASS")' \
@@ -327,7 +327,7 @@ jq -e '.checks[] | select(.id == "claude-skills") | select(.status == "PASS")' \
 # An account with its own bundle is judged against that bundle, not the global.
 git config --global --add llmctx.claudeAccount "acme=$nb_home/.claude-acme"
 git config --global llmctx.skillBundle.acme fintech
-HOME="$nb_home" "$SRC/bin/install-skills.sh" >/dev/null 2>&1 ||
+HOME="$nb_home" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 ||
   fail "per-account install failed"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/per-account.json" 2>/dev/null || true
 jq -e '.checks[] | select(.id == "claude-skills[acme]") | select(.status == "PASS")' \
@@ -336,6 +336,52 @@ jq -e '.checks[] | select(.id == "claude-skills[acme]") | select(.status == "PAS
 jq -e '.checks[] | select(.id == "skill-bundle") | .detail | contains("acme")' \
   "$tmp/per-account.json" >/dev/null ||
   fail "skill-bundle did not report the per-account override"
+
+# Model and effort are reported per account and never fail: they are
+# machine-local. Two accounts that differ are named, and stay healthy.
+model_of() { jq -r --arg id "$1" '.checks[] | select(.id == $id) | .status + " " + .detail' "$tmp/models.json"; }
+mkdir -p "$nb_home/.claude" "$nb_home/.claude-acme"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+[[ "$(model_of claude-model)" == "PASS no settings.json, so it sets no model or effort" ]] ||
+  fail "an account without settings.json was not reported as setting nothing: $(model_of claude-model)"
+printf '%s\n' '{"model":"opus","effortLevel":"high"}' >"$nb_home/.claude/settings.json"
+printf '%s\n' '{"model":"sonnet","availableModels":["opus","sonnet"],"maxEffortLevel":"high"}' \
+  >"$nb_home/.claude-acme/settings.json"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+[[ "$(model_of claude-model)" == "PASS model=opus, effort=high, allowed=any, max effort=none" ]] ||
+  fail "the default account's model was not reported: $(model_of claude-model)"
+[[ "$(model_of 'claude-model[acme]')" == "PASS model=sonnet, effort=unset, allowed=opus,sonnet, max effort=high" ]] ||
+  fail "a second account's model and ceiling were not reported: $(model_of 'claude-model[acme]')"
+[[ "$(model_of claude-model-agreement)" == "PASS accounts differ, which may be deliberate: default has model=opus"*"; acme has model=sonnet"* ]] ||
+  fail "differing accounts were not named: $(model_of claude-model-agreement)"
+printf '%s\n' '{"model":"opus","effortLevel":"high"}' >"$nb_home/.claude-acme/settings.json"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+[[ "$(model_of claude-model-agreement)" == "PASS 2 accounts share one model and effort setting" ]] ||
+  fail "matching accounts were not reported as agreeing: $(model_of claude-model-agreement)"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
+[[ -z "$(model_of claude-model-agreement)" ]] || fail "a single-account run compared accounts"
+# A value holding a newline is one account, not two, and stays on one line.
+printf '%s\n' '{"model":"a\nb;c\td"}' >"$nb_home/.claude-acme/settings.json"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
+[[ -z "$(model_of claude-model-agreement)" ]] || fail "a newline in a model value was counted as a second account"
+[[ "$(model_of 'claude-model[acme]')" == "PASS model=a b;c d, effort=unset, allowed=any, max effort=none" ]] ||
+  fail "control characters in a model value reached the report: $(model_of 'claude-model[acme]')"
+# Settings that could not be read are never compared: two empty files are not a
+# difference and two broken ones are not an agreement.
+for unreadable in '' '{bad' '[]' '{} {}'; do
+  printf '%s' "$unreadable" >"$nb_home/.claude/settings.json"
+  printf '%s' "$unreadable" >"$nb_home/.claude-acme/settings.json"
+  HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+  [[ "$(model_of claude-model)" == "PASS settings.json could not be read as one JSON object; model not reported" ]] ||
+    fail "unreadable settings ($unreadable) were reported as a setting: $(model_of claude-model)"
+  [[ "$(model_of claude-model-agreement)" == "PASS accounts not compared: settings.json could not be read for default, acme" ]] ||
+    fail "unreadable settings ($unreadable) were compared: $(model_of claude-model-agreement)"
+done
+printf '%s\n' '{"model":"opus"}' >"$nb_home/.claude/settings.json"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+[[ "$(model_of claude-model-agreement)" == "PASS accounts not compared: settings.json could not be read for acme" ]] ||
+  fail "one unreadable account was still compared: $(model_of claude-model-agreement)"
+rm -f "$nb_home/.claude/settings.json" "$nb_home/.claude-acme/settings.json"
 
 git config --global --unset llmctx.skillBundle.acme
 git config --global --unset llmctx.skillBundle

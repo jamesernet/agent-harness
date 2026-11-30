@@ -8,6 +8,8 @@ Run `./install.sh` from a checked-out release, then `bin/llmctx doctor`. Install
 
 Installation covers every registered Claude account, not only `~/.claude`. Register one with `bin/llmctx account add <name> <dir>` before installing; `~/.claude` is always covered as `default`. In `doctor --json`, the default account keeps the `claude-skills` check id and each additional account appears as `claude-skills[<name>]`, so existing consumers are unaffected and a lagging second account cannot hide behind an aggregate result.
 
+The `claude-model` check, named per account the same way, reports each account's `model`, `effortLevel` and any `availableModels`/`maxEffortLevel` ceiling. It always passes: those keys are machine-local and this repository does not manage them. It reads the account's `settings.json` only, so `unset` means that file sets nothing, not that a session runs the default: an environment variable, a project setting or `/model` can still choose. With more than one account, `claude-model-agreement` says whether they match and lists them when they differ; if any account's file could not be read it says so and compares nothing.
+
 The `claude-imports` check, named per account the same way, reads the `@import` lines out of each account's generated `CLAUDE.md` and fails on a target that is not on disk. Claude Code reports nothing for an unresolved import — the session runs without those rules — so without this the loss is invisible. It checks **direct** imports only, which the PASS line says in as many words; a target that imports further files is not followed. `build-adapters.sh --check` runs the same scan and reports it separately from drift, because an unresolvable target is the case where the installed file matches what would be generated and is still wrong.
 
 ## Update
@@ -18,13 +20,13 @@ Fetch tags, deliberately check out the desired release, run `install.sh`, then r
 
 Run `bin/llmctx skills install --dev` to replace managed copies with links into the current checkout. Return to release-like behavior with `bin/llmctx skills install`. Both modes preserve unrelated real directories and fail on name conflicts. `bin/llmctx agents install --dev` does the same for `agents/`, linking single files; an agent file the installer did not write is preserved, and a source name colliding with one is a conflict.
 
-## Publish context
+## Publish
 
 `bin/llmctx publish sync` updates marker-delimited public content in known, already-cloned consumer repositories. `--check` is read-only. Publication is never part of installation.
 
 ## Release
 
-1. Run `bin/lint-skills.sh`, `bin/check-vendor-lock.sh`, and `tests/run.sh`.
+1. Run `bin/lint-skills.sh`, `bin/vendor-check.sh`, and `tests/run.sh`.
 2. Run `pre-commit run --all-files`.
 3. Merge the reviewed change to `main`.
 4. Create a signed `vMAJOR.MINOR.PATCH` tag on that exact tested commit.

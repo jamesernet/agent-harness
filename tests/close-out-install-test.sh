@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global" GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$HOME"
 : >"$GIT_CONFIG_GLOBAL"
-"$SRC/bin/install-skills.sh" --bundle core >/dev/null
+"$SRC/bin/skills-install.sh" --bundle core >/dev/null
 for provider in claude codex; do
   installed="$HOME/.$provider/skills/close-out"
   cmp "$SRC/skills/close-out/SKILL.md" "$installed/SKILL.md"

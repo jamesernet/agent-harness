@@ -22,7 +22,7 @@ that look, taken every time a session opens, before anything is picked.
 ### 1. Assess — read-only, cheap signals, this repository only
 
 Four probes. Nothing here writes. Nothing here is a deep audit:
-[docs-drift-audit](../docs-drift-audit/) is a *destination* in step 3, not a
+[audit-docs-drift](../audit-docs-drift/) is a *destination* in step 3, not a
 probe here, because a full drift audit on every session start is the cost
 that gets a skill abandoned.
 
@@ -34,7 +34,11 @@ that gets a skill abandoned.
    looked up one by one. The default `gh` limits are 30 issues and 30 PRs, which a
    busy repository exceeds; the limits above are deliberate.
 2. **Tracker.** `gh issue list --state open --limit 200 --json number,title,labels,assignees,updatedAt`
-   into three buckets: `ready` and unassigned (grabbable); open and unlabelled
+   into three buckets. `ready` below and in [SEAMS](SEAMS.md) stands for
+   whatever label this repository gives the ready role (`ready` in
+   agent-harness, `ready-for-agent` by default elsewhere; the repository's
+   AGENTS.md or `docs/agents/triage-labels.md` says which). `ready` and
+   unassigned (grabbable); open and unlabelled
    (untriaged); `ready` but untouched for weeks (suspect — the premise may have
    moved since it was written).
 3. **Merge queue.** `gh pr list --state open --limit 100 --json number,title,baseRefName,mergeStateStatus,reviewDecision,isDraft`.
@@ -122,4 +126,4 @@ fanning work into one session.
   it, and `mergePolicy` decides whether a clean verdict ends in a merge.
 - [grab](../grab/) · [triage](../triage/) · [to-issues](../to-issues/) ·
   [improve-codebase-architecture](../improve-codebase-architecture/) ·
-  [docs-drift-audit](../docs-drift-audit/) · [interview-me](../interview-me/)
+  [audit-docs-drift](../audit-docs-drift/) · [interview-me](../interview-me/)

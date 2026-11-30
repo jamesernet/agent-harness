@@ -1,0 +1,64 @@
+---
+type: Concept
+title: External services
+description: The outside services and tools the skills and hooks reach for, and what each needs from the machine.
+tags: [integrations, skills]
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+status: draft
+sources:
+  - id: catalogue
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/skills/README.md
+    title: "Skill catalogue, What depends on things outside this repository"
+  - id: motion
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/skills/create-motion/references/setup.md
+    title: "create-motion setup"
+  - id: perf
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/vendor/web-perf/SKILL.md
+    title: "Vendored web-perf skill"
+  - id: hook
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/git-hooks/pre-commit
+    title: "Git pre-commit backstop"
+  - id: readme
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
+    title: "README, Provider accounts"
+  - id: ux
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/skills/review-product-ux/SKILL.md
+    title: "review-product-ux skill"
+---
+
+# External services
+
+Most of this repository is self-contained. These are the places it reaches
+outside, and the catalogue keeps the list for skills.[^catalogue]
+
+| Used by | Reaches | Needs |
+|---|---|---|
+| `create-motion` | Google's Gemini API, for video, images and animation code | `GEMINI_API_KEY` in the environment; the video path is paid[^motion] |
+| the intake pipeline | an issue tracker | the `gh` or `glab` command-line client, or local Markdown[^catalogue] |
+| `site-visual-baseline` | a browser | the Site Snapshot Explorer, an Emergent Labs tool, by preference; otherwise Playwright[^catalogue] |
+| `review-product-ux` | a browser | whatever page-driving tool the agent has; in Claude Code, the Chrome extension[^ux] |
+| `web-perf` | Chrome's developer tools | the Chrome DevTools MCP server, which the skill checks for first[^perf] |
+| `review-prose` | the author's voice guide | a file; here `brand/voice-and-style.md`[^catalogue] |
+| the Git backstop | `gitleaks`, a secret scanner | optional; skipped when absent[^hook] |
+| account routing | `direnv` | it carries the account variable into the session[^readme] |
+
+`site-visual-baseline` and `review-shopify-storefront` each prefer an Emergent
+Labs tool, and each says how to work without it.[^catalogue]
+
+Nothing here stores a credential. A key is read from the environment by the
+skill that needs it, and a project declares only the *names* of its secrets; see
+[Environment declaration](../environments/environment-declaration.md).
+
+The cloud provider is a special case: a project may declare an AWS profile by
+name, and the checks compare names without ever calling the provider. See
+[Session preflight](../environments/session-preflight.md).
+
+Services reached through a provider account's own connectors are a separate
+matter; see [Account connectors](account-connectors.md).
+
+[^catalogue]: Skill catalogue, What depends on things outside this repository, `skills/README.md`.
+[^motion]: create-motion setup, `skills/create-motion/references/setup.md`.
+[^perf]: Vendored web-perf skill, `vendor/web-perf/SKILL.md`.
+[^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.
+[^readme]: README, Provider accounts, `README.md`.
+[^ux]: review-product-ux skill, `skills/review-product-ux/SKILL.md`.
