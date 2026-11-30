@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Mapping
@@ -14,7 +14,7 @@ from .contract import Contract, ContractError
 from .feeds import Fetcher, Story
 from .ledger import Ledger
 from .llm import LLM
-from .pipeline import Draft, Outcome, Reply, Triage
+from .pipeline import Draft, Outcome, Qualification, Reply, Triage
 
 
 @dataclass
@@ -59,6 +59,14 @@ def preflight(contract: Contract, env: Mapping[str, str]) -> list[str]:
         cfg.api_key(env)
     except ConfigError as e:
         problems.append(str(e))
+    # An empty profile hands the choice of account to whatever credentials are
+    # ambient. That is right on AWS compute, which runs as its task role and sets
+    # AWS_EXECUTION_ENV, and wrong on a workstation that holds a personal login.
+    if cfg.provider.kind == "bedrock" and not cfg.provider.profile.strip() and not env.get("AWS_EXECUTION_ENV"):
+        problems.append(
+            "provider.profile is empty, so bedrock would use whatever AWS credentials this machine has; "
+            "name the approved profile (leave it empty only on AWS compute, which uses its task role)"
+        )
     return problems
 
 
@@ -79,6 +87,8 @@ def run_cycle(
     personas: list[str] | None = None,
     fetch: Fetcher | None = None,
     gh_runner: delivery.Runner | None = None,
+    state_store: state_mod.State | None = None,
+    input_stories: list[Story] | None = None,
 ) -> RunReport:
     cfg = contract.config
     fetch = fetch or feeds.http_fetch
@@ -90,16 +100,16 @@ def run_cycle(
 
     # State is always read, so a preview selects the stories a real run would
     # select. Only a writing run records anything.
-    st = state_mod.State.load(Path(cfg.run.state_file))
+    st = state_store if state_store is not None else state_mod.State.load(Path(cfg.run.state_file))
     ledger = Ledger(state=st, day=day, failures=report.failures, writable=writing)
     if force:
         ledger.forget_redoable()
 
-    selected = _select(cfg, st, fetch, now, report)
+    selected = _select(cfg, st, fetch, now, report, input_stories)
     if not selected:
         return report
 
-    picks = _triage(contract, llm, ledger, selected, personas, report)
+    picks, triaged_all = _triage(contract, llm, ledger, selected, personas, report)
     if triage_only:
         return report
 
@@ -117,7 +127,11 @@ def run_cycle(
                 _publish(contract, ledger, story, result, now, issues=issues, gh_runner=gh_runner, env=env)
 
     if writing:
-        st.mark_seen([s.id for s in selected], day)
+        # A story is seen once every persona has judged it. If a triage failed,
+        # only stories already published are marked, so the rest are offered
+        # again on the next run instead of being skipped unjudged.
+        published = {r.story.id for r in report.results}
+        st.mark_seen([s.id for s in selected if triaged_all or s.id in published], day)
         if report.results:
             readme = Path(cfg.output.drafts_dir) / day.isoformat() / "README.md"
             delivery.write_piece(readme, format_report(report, contract))
@@ -125,9 +139,12 @@ def run_cycle(
     return report
 
 
-def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: RunReport) -> list[Story]:
+def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: RunReport, input_stories: list[Story] | None = None) -> list[Story]:
     """Every story worth reading today: recent, not recently seen, newest first."""
-    stories, report.feed_errors = feeds.fetch_all(cfg.feed.sources, fetch=fetch, summary_chars=cfg.feed.summary_chars)
+    if input_stories is None:
+        stories, report.feed_errors = feeds.fetch_all(cfg.feed.sources, fetch=fetch, summary_chars=cfg.feed.summary_chars)
+    else:
+        stories = input_stories
     report.stories = feeds.select(
         stories,
         now=now,
@@ -135,8 +152,18 @@ def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: Run
         seen=st.seen,
         skip_seen_days=cfg.feed.skip_seen_days,
         max_stories=cfg.feed.max_stories,
+        selection_day=report.day,
     )
     return report.stories
+
+
+def _cached_triages(rows: list[dict], by_id: dict[str, Story]) -> list[Triage]:
+    triages = [Triage(**row) for row in rows if row["story_id"] in by_id]
+    # Older releases filled omitted answers with a silent "not rated" row.
+    if (len(triages) != len(by_id) or {t.story_id for t in triages} != set(by_id)
+            or any(t.reason == "not rated" for t in triages)):
+        raise ValueError("cached triage is incomplete")
+    return triages
 
 
 def _triage(
@@ -146,26 +173,42 @@ def _triage(
     selected: list[Story],
     personas: list[str] | None,
     report: RunReport,
-) -> dict[str, list[Triage]]:
-    """One call per persona, and the flags it would write about, by story."""
+) -> tuple[dict[str, list[Triage]], bool]:
+    """One call per persona, the flags it would write about by story, and whether every triage completed."""
     by_id = {s.id: s for s in selected}
     picks: dict[str, list[Triage]] = {}
+    triaged_all = True
     for persona in contract.enabled_personas():
         if personas is not None and persona.name not in personas:
+            triaged_all = False  # an enabled persona that did not judge these stories
             continue
         triages = ledger.once(
             "triage",
             persona.name,
             produce=lambda p=persona: pipeline.triage_persona(llm, contract, p, selected),
-            decode=lambda rows: [Triage(**row) for row in rows if row["story_id"] in by_id],
+            decode=lambda rows: _cached_triages(rows, by_id),
             encode=lambda ts: [t.__dict__ for t in ts],
         )
         if triages is None:
+            triaged_all = False
             continue
+        # Vetoes change the report, not the cached selection on a same-day rerun.
+        triages = [replace(t) for t in triages]
         report.triages.extend(triages)
         for flag in pipeline.select_flags(triages, contract.config.personas.max_drafts_per_persona):
+            if contract.config.personas.editorial_gate:
+                admission = ledger.once(
+                    "qualify", persona.name, flag.story_id,
+                    produce=lambda p=persona, f=flag: pipeline.qualify_candidate(llm, contract, p, by_id[f.story_id]),
+                    decode=lambda value: Qualification(**value),
+                    encode=lambda value: value.__dict__,
+                )
+                if admission is None or not admission.admitted:
+                    flag.flagged = False
+                    flag.reason = "editorial check: " + (admission.reason if admission else "failed; no draft")
+                    continue
             picks.setdefault(flag.story_id, []).append(flag)
-    return picks
+    return picks, triaged_all
 
 
 def _draft(contract: Contract, llm: LLM, ledger: Ledger, story: Story, flags: list[Triage]) -> list[Draft]:

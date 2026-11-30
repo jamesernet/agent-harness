@@ -79,6 +79,8 @@ def _published(entry: Mapping) -> datetime | None:
 
 def parse_feed(raw: bytes, *, feed_url: str, source_name: str = "", summary_chars: int = 600) -> list[Story]:
     parsed = feedparser.parse(raw)
+    if not parsed.entries and (parsed.get("bozo") or not parsed.get("version")):
+        raise ValueError("response is not a readable RSS or Atom feed")
     source = source_name or strip_html(parsed.feed.get("title", "")) or feed_url
     stories: list[Story] = []
     for e in parsed.entries:
@@ -109,10 +111,11 @@ def fetch_all(sources, *, fetch: Fetcher = http_fetch, summary_chars: int = 600)
     for src in sources:
         try:
             raw = fetch(src.url)
+            parsed = parse_feed(raw, feed_url=src.url, source_name=src.name, summary_chars=summary_chars)
         except Exception as e:  # a dead feed must not kill the run
             errors.append(f"{src.url}: {e}")
             continue
-        for s in parse_feed(raw, feed_url=src.url, source_name=src.name, summary_chars=summary_chars):
+        for s in parsed:
             seen.setdefault(s.id, s)
     return list(seen.values()), errors
 
@@ -125,10 +128,11 @@ def select(
     seen: Mapping[str, str],
     skip_seen_days: int,
     max_stories: int,
+    selection_day: date | None = None,
 ) -> list[Story]:
     """Recent, not recently seen, newest first, capped."""
     cutoff = now - timedelta(hours=lookback_hours)
-    today = now.date()
+    today = selection_day or now.date()
     out = []
     for s in stories:
         if s.published is not None and s.published < cutoff:

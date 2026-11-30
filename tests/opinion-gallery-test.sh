@@ -12,5 +12,5 @@ if ! command -v uv >/dev/null 2>&1; then
   exit 0
 fi
 
-uv run --quiet --directory "$PACK" --locked --extra anthropic pytest -q
+uv run --quiet --directory "$PACK" --locked --extra anthropic --extra bedrock pytest -q
 echo "opinion-gallery tests: passed"

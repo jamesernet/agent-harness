@@ -1,9 +1,9 @@
-"""One interface over three ways to get text: an OpenAI-compatible endpoint, the
-Anthropic SDK, or scripted replies for tests."""
+"""One text interface over OpenAI-compatible endpoints, Anthropic, Bedrock and test replies."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -123,6 +123,58 @@ class AnthropicLLM:
         return "".join(getattr(b, "text", "") for b in response.content if getattr(b, "type", "") == "text")
 
 
+class BedrockLLM:
+    """Converse keeps prompts identical across Bedrock models and uses AWS identity."""
+
+    def __init__(self, model: str, region: str, *, profile: str = "", timeout_s: int = 120, client: Any = None) -> None:
+        if client is None:
+            # The one place a real session is built, so no command can reach
+            # ambient credentials by skipping preflight.
+            if not profile.strip() and not os.environ.get("AWS_EXECUTION_ENV"):
+                raise LLMError(
+                    "bedrock: provider.profile is empty and this is not AWS compute; "
+                    "name the approved profile rather than using whatever credentials are ambient"
+                )
+            try:
+                import boto3
+                from botocore.config import Config
+            except ImportError:
+                raise LLMError("provider.kind is bedrock but the SDK is not installed; run `uv sync --extra bedrock`") from None
+            try:
+                session = boto3.Session(profile_name=profile or None, region_name=region)
+                client = session.client("bedrock-runtime", config=Config(
+                    connect_timeout=10, read_timeout=timeout_s,
+                    retries={"mode": "standard", "total_max_attempts": 3},
+                ))
+            except Exception as e:
+                raise LLMError(f"bedrock: {type(e).__name__}: {e}") from None
+        self.client = client
+        self.model = model
+        self.usage: list[dict] = []
+
+    def complete(self, system: str, user: str, *, schema: dict | None = None, max_tokens: int = 4096) -> str:
+        # complete_json supplies the schema in text and validates it locally;
+        # native structured output is not available on every Converse model.
+        try:
+            response = self.client.converse(
+                modelId=self.model,
+                system=[{"text": system}],
+                messages=[{"role": "user", "content": [{"text": user}]}],
+                inferenceConfig={"maxTokens": max_tokens},
+            )
+            self.usage.append(dict(response.get("usage", {})))
+            if response.get("stopReason") not in {"end_turn", "stop_sequence"}:
+                raise LLMError(f"bedrock: incomplete or blocked response ({response.get('stopReason', 'unknown')})")
+            text = "".join(block.get("text", "") for block in response["output"]["message"]["content"])
+            if not text.strip():
+                raise LLMError("bedrock: no text in response")
+            return text
+        except LLMError:
+            raise
+        except Exception as e:
+            raise LLMError(f"bedrock: {type(e).__name__}: {e}") from None
+
+
 class FakeLLM:
     """Scripted replies, routed on the task marker prompts.py puts first in every system prompt.
 
@@ -166,6 +218,8 @@ def build_llm(provider: ProviderConfig, api_key: str, *, fake_replies: Mapping[s
         return FakeLLM(fake_replies or {})
     if provider.kind == "anthropic":
         return AnthropicLLM(api_key, provider.model, base_url=provider.base_url or None, timeout_s=provider.timeout_s)
+    if provider.kind == "bedrock":
+        return BedrockLLM(provider.model, provider.region, profile=provider.profile, timeout_s=provider.timeout_s)
     return OpenAICompatLLM(
         provider.base_url or "https://api.openai.com/v1",
         api_key,
@@ -234,15 +288,26 @@ def validate(data: Any, schema: Mapping[str, Any], path: str = "$") -> None:
             validate(item, schema["items"], f"{path}[{i}]")
 
 
-def complete_json(llm: LLM, system: str, user: str, schema: dict, *, max_tokens: int) -> dict:
-    """Ask for JSON, parse and validate it, retry once with the error, then give up."""
+def complete_json(
+    llm: LLM, system: str, user: str, schema: dict, *, max_tokens: int,
+    check: Callable[[dict], None] | None = None,
+) -> dict:
+    """Ask for JSON, parse and validate it, retry once with the error, then give up.
+
+    `check` adds a rule the schema cannot say, such as "every supplied item is
+    answered"; it raises LLMJsonError, so a failure gets the same one retry.
+    """
     ask = user + "\n\nReply with only a JSON object matching this schema, no prose and no code fence:\n" + json.dumps(schema)
-    try:
-        data = extract_json(llm.complete(system, ask, schema=schema, max_tokens=max_tokens))
+
+    def parse(reply: str) -> dict:
+        data = extract_json(reply)
         validate(data, schema)
+        if check is not None:
+            check(data)
         return data
+
+    try:
+        return parse(llm.complete(system, ask, schema=schema, max_tokens=max_tokens))
     except LLMJsonError as first:
         retry = ask + f"\n\nYour previous reply was not valid ({first}). Reply with only the JSON object."
-        data = extract_json(llm.complete(system, retry, schema=schema, max_tokens=max_tokens))
-        validate(data, schema)
-        return data
+        return parse(llm.complete(system, retry, schema=schema, max_tokens=max_tokens))

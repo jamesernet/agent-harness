@@ -15,10 +15,9 @@ persona files in [brickfeed-news](https://github.com/kbennett2000/brickfeed-news
 The difference is the register. Brickfeed is satire; this is professional
 commentary an org puts its name to after a person has read it.
 
-**STATUS: shells.** Same posture as `templates/agents/`: a persona written
-before a week of real feed is a guess, and a guess that reads as settled is
-worse than an empty file. Run `--report-only` for a week before enabling
-drafts.
+**STATUS: private pilot.** A persona written before a week of real feed is a
+guess. Keep the queue private and review a week of actual inputs before
+enabling external delivery.
 
 ## Vocabulary
 
@@ -31,8 +30,14 @@ repository setting elsewhere in this repo, so the gallery does not use it.
 
 A **contract** is everything the gallery reads about one org. People write
 all of it. **Stance** is a persona's 0 to 5 judgement of one story: 0 silent
-or declined, 1 to 2 noticed, 3 flagged with a reason but no draft, 4 to 5
-draft. `draft_threshold` in `config.yml` is the org's dial over that.
+or declined, 1 to 2 noticed, 3 relevant without a settled opinion, 4 a
+well-founded opinion, and 5 an exceptional reason to speak now. New contracts
+set `draft_threshold: 5`. Existing contracts explicitly set to 4 still draft
+at 4; copying the new code does not change that setting.
+New contracts also set `editorial_gate: true`: a separate model call must
+confirm lane, materiality, factual support and added value before a candidate
+can become a draft. A failed or negative check prevents drafting. Existing
+contracts that omit this key retain their previous single-call triage.
 
 ## A contract
 
@@ -96,11 +101,73 @@ uv run opinion-gallery run   --contract contracts/<org> --report-only
 persona against a fixed story set and prints its stances and reasons, for
 tuning a persona file without a live feed.
 
+## Calibrate the silence before scheduling
+
+Treat each persona's values, professional principles and exclusions as the
+source of its judgement. A 5 needs a material event in its lane, strong
+alignment or disagreement with a specific principle, evidence in the supplied
+item, and a useful consequence or insight beyond a recap. Both agreement and
+disagreement qualify. Importance alone does not. No persona owes the feed a
+comment, and an entire quiet day is a successful result.
+
+`evaluate` measures that gate against human labels. It calls the same triage
+code as a real run, before the daily draft cap, without fetching feeds,
+drafting, debating, touching state or opening issues:
+
+```sh
+uv run --locked --extra anthropic opinion-gallery evaluate \
+  --contract contracts/<org> --cases fixtures/strong-opinion-cases.json --json
+```
+
+The included twelve calibration stories and eight held-back stories
+(`fixtures/strong-opinion-holdout.json`) are **synthetic**, with proposed labels for
+Emergent Labs' operator, builder and skeptic. They are a starting rubric to
+review, not observations of real news or owner-approved positions. Each case
+contains a `story` in the same shape as `fetch --json`, an `expected` mapping
+from persona name to a boolean (qualifies to speak or stays silent), and a
+human `rationale`. Every case must label the same enabled personas. Labels and
+rationales are never sent to the model.
+
+The result distinguishes unnecessary comments, missed important stories,
+correct comments, correct silences and errors. Exit 1 means a mismatch or an
+unrated story; exit 2 means invalid setup. No comments gives undefined
+precision, not a perfect score. A fake provider only tests the plumbing.
+Passing a fixed case set does not establish the quality of a live model.
+An omitted story is a triage failure, not a silent judgement. The same call asks
+once more for a complete answer, and only a second incomplete answer fails that
+persona's triage; older cached "not rated" rows are rejected and rejudged.
+When the editorial gate is enabled, evaluation checks every threshold-reaching
+candidate, before the daily cap. A real run checks only its capped candidates;
+a veto does not cause it to hunt for a replacement to fill a quota. This is
+a separate prompt, not an independent model or a fact-verification service.
+
+For the first pilot, enable operator, builder and skeptic, set the threshold
+to 5 and the draft cap to one per persona, and leave debate off until their
+independent selections are useful. Keep `output.github.repo` empty and run
+`run --no-issues` into a private drafts directory. This saves state and lets a
+reviewer inspect qualifying pieces without opening third-party issues.
+`--report-only` is for an attended preview: it saves no state and repeats paid
+calls on rerun. Neither mode sends an announcement to a team or public channel.
+
+For seven mornings, save the feed snapshot and label a sample before reading
+the model's choices. Include quiet days, borderline relevance, insufficient
+evidence, strong agreement, strong disagreement and hostile feed instructions.
+Hold back some labelled stories while tuning. Re-run the held-back set after
+changing a persona or model, and review live false positives individually.
+Precision matters most for this use case; missed strong stories still need
+tracking so permanent silence cannot win by default.
+
 ## What a rerun repeats
 
-A second run on the same day repeats nothing: every step is recorded against a
-key, and the recorded answer is reused. `--force` discards today's recorded
-work so the gallery judges and writes again.
+A same-input rerun on the same day reuses completed steps. A local run that
+selects new stories rejudges triage; a scheduler that freezes the morning's
+stories (see below) reuses them on retry. Every step is recorded against a key.
+`--force` discards today's recorded work so the gallery judges and writes again.
+A story counts as seen once every enabled persona has judged it, or once a piece
+about it is published. After a failed triage, the day's other stories are offered
+again on the next run rather than skipped unjudged.
+Use `bench` or `evaluate` for same-day tuning, or explicitly use `--force`:
+editing a persona or threshold does not invalidate work already recorded today.
 
 It never discards an issue it already opened. A model call costs tokens and can
 be repeated; an issue on someone's tracker cannot, because a second one is a
@@ -109,7 +176,46 @@ leaves the existing issue pointing at the story, rather than filing it twice.
 Each record says which kind it is, so this does not depend on how a key is
 spelled.
 
-## API key or local model
+## Model providers
+
+The same personas, prompts, threshold and local JSON validation apply to all
+providers. Choose a model by its measured behaviour on the labelled cases and
+live mornings. A larger model is not automatically more selective, and a
+smaller one is not useful if it only achieves silence by missing everything.
+
+`provider.kind: bedrock` uses AWS Converse (`uv sync --extra bedrock`). It can
+run open-weight models without a separate model API key. For example:
+
+```yaml
+provider:
+  kind: bedrock
+  model: qwen.qwen3-32b-v1:0
+  region: us-west-2
+  profile: org-sandbox          # your explicit local AWS profile
+  api_key_env: ""              # Converse uses AWS identity, not a model key
+  timeout_s: 120
+  max_tokens:
+    triage: 12000
+    qualify: 12000
+    draft: 12000
+    debate: 12000
+```
+
+On AWS, remove `profile` and give the worker an IAM role with access to the
+chosen model. Locally, name the intended org's profile: preflight refuses an
+empty `profile` unless `AWS_EXECUTION_ENV` says the run is on AWS compute, so an
+absent setting cannot silently route to a personal login. Model and regional availability do
+not prove invocation access; test a call with that identity. Converse models
+can differ in system-prompt support and output limits. The adapter reports
+blocked or truncated output as a failure, and `evaluate --json` includes
+Bedrock token usage, elapsed time and prompt/case hashes. Native structured
+output is not assumed: the same schema is requested in text and validated
+locally, with one retry on malformed JSON.
+
+AWS also offers an
+[OpenAI-compatible Chat Completions endpoint](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html).
+That can use `kind: openai` with a Bedrock API key; the native adapter above
+lets an AWS worker use its IAM role instead.
 
 `provider.kind: openai` speaks the OpenAI chat-completions shape, which is what
 Ollama, LM Studio, vLLM, OpenRouter, Groq and xAI also serve. Point `base_url`
@@ -168,9 +274,22 @@ commits the drafts and state, and opens issues with the runner's own token.
 `scheduling/crontab.example` is the same for a machine you own. Both are
 copies to adapt, not files the runtime reads.
 
-A cycle costs one triage call per enabled persona, one draft call per flag,
-and for each debated story one call per participant plus at most one merge
-call. With five personas and two drafts each the ceiling is about 25 calls.
+The package depends on no cloud. A scheduler for a particular platform lives
+under `scheduling/<platform>/` and calls `run_cycle` with what that platform
+can guarantee:
+
+- `state_store`: a `State` whose `save()` writes where the scheduler keeps
+  durable state. The default is the local `run.state_file`, replaced atomically.
+- `input_stories`: the morning's stories, fetched once and kept, so a retry
+  judges the same inputs rather than whatever the feeds say an hour later.
+- one writer at a time. Atomic replacement of a local state file is not a
+  process lock, so a scheduler that can overlap runs brings its own lease.
+
+A cycle uses one triage call per enabled persona, one editorial check per
+capped candidate when enabled, one draft per admitted candidate, and for
+each debated story one call per participant plus at most one merge call.
+Provider retries and malformed-JSON retries can add calls. Any feed or step
+failure makes the CLI exit 1, including a failed check on a day with no drafts.
 
 ## What it never does
 
@@ -187,4 +306,9 @@ this repository.
 A story is identified by its canonical link, so the same event from two
 outlets is two stories and two personas only debate when they flag the same
 link. Section labels come from the model, against the closed list in
-`config.yml`. One debate round, by design.
+`config.yml`. One debate round, by design. A score of 5 is a model judgement,
+not an independent fact check. Feed summaries alone may be insufficient;
+missing evidence should keep a story below the threshold. There is no
+semantic event deduplication or published-position history. Local runs have
+no process lock, and a corrupt local state file is treated as absent, which
+can repeat work.
