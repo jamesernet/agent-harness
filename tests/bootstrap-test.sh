@@ -85,7 +85,7 @@ grep -q 'echo mentioning hook ran' "$copy/.git/hooks/pre-commit.local" ||
   fail "a foreign hook that mentions our marker text was overwritten: $(head -3 "$copy/.git/hooks/pre-commit.local")"
 [[ "$status" -ne 0 ]] || fail "bootstrap exited 0 after a foreign hook that mentions our marker text"
 
-# 5. A skill directory with the wrong owner. install-skills.sh reports the
+# 5. A skill directory with the wrong owner. skills-install.sh reports the
 #    conflict and exits non-zero; bootstrap must still install the branch
 #    backstop, the local checks, the agents and the adapters, name the
 #    conflict in its summary, and exit non-zero (#104). It used to stop at
@@ -104,7 +104,7 @@ grep -q 'llmctx-hook' "$copy/.git/hooks/pre-commit" ||
 cmp -s "$SRC/bin/git-hooks/pre-commit-local.agent-harness" "$copy/.git/hooks/pre-commit.local" ||
   fail "a skill conflict stopped bootstrap before this repository's local checks"
 [[ -f "$home/.claude/CLAUDE.md" ]] || fail "a skill conflict stopped bootstrap before the adapters"
-grep -q 'install-skills.sh exited' "$tmp/conflict.out" || fail "the summary did not name the skills step"
+grep -q 'skills-install.sh exited' "$tmp/conflict.out" || fail "the summary did not name the skills step"
 grep -q 'step(s) failed' "$tmp/conflict.out" || fail "the summary did not say what did not happen"
 grep -q '^# somebody else wrote this' "$home/.claude/skills/codebase-design/SKILL.md" ||
   fail "the unmanaged skill directory was overwritten"

@@ -1,0 +1,55 @@
+---
+type: Concept
+title: Source to installed
+description: Which directory in this repository becomes which file in an account, and the one path that can fail without an error.
+tags: [install, data-flow]
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+status: draft
+sources:
+  - id: readme
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
+    title: "README, Data flow"
+  - id: builder
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/build-adapters.sh
+    title: "Adapter builder"
+  - id: ops
+    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/operations.md
+    title: "Operations reference"
+---
+
+# Source to installed
+
+Installing copies or renders the following into every registered
+[account](../language/account.md). The README's data-flow diagram is the short
+form.[^readme]
+
+| Source here | Becomes | How |
+|---|---|---|
+| `rules/` | the account's [tool adapter](../language/tool-adapter.md) | rendered |
+| `claude/settings.json` | the account's `settings.json` | portable keys merged in |
+| `bin/claude-hooks/` | the account's `hooks/` | copied |
+| `skills/` and `vendor/` | the account's `skills/` | copied with an ownership marker |
+| `agents/` | a Claude account's `agents/` | copied with an ownership marker |
+
+`brand/` is not on this list. It reaches other repositories only through an
+explicit [publish](../language/mirror-and-publish.md).[^readme]
+
+One path needs care. The Claude adapter names the rules files by absolute path
+and does not contain them, and Claude Code reports nothing when an import does
+not resolve: the session simply runs without those rules.[^readme] Three things
+follow from that:
+
+- `bin/build-adapters.sh` refuses to install from a linked worktree unless told
+  to with an explicit override, because the paths it would write die with the
+  worktree.[^builder]
+- `llmctx doctor` reads the import lines out of each account's adapter and fails
+  on a target that is not on disk.[^ops]
+- When `global/` was renamed to `rules/`, the old name stayed for one release as
+  a link to the new one, so an account not yet reinstalled keeps resolving. The
+  README's layout lists it.[^readme]
+
+What is and is not overwritten is in [What install owns](ownership.md).
+
+[^readme]: README, Data flow, `README.md`.
+[^builder]: Adapter builder, `bin/build-adapters.sh`.
+[^ops]: Operations reference, `docs/operations.md`.

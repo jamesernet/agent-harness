@@ -3,8 +3,8 @@
 #
 # `llmctx.accountRoute name=path` entries in global git config say which tree
 # belongs to which account, and `llmctx.claudeAccount name=dir` is the registry
-# the names resolve against. account-guard.sh answered both questions inline;
-# the SessionStart tripwire needs the same answers for the session cwd, and two
+# the names resolve against. account-gate.sh answered both questions inline;
+# the SessionStart notice needs the same answers for the session cwd, and two
 # hooks answering one question separately is how target.sh's two callers drifted
 # (#67). One implementation, here, installed beside the hooks as
 # llmctx-routes.sh next to llmctx-target.sh, whose path helpers it uses.
@@ -42,7 +42,7 @@
 # doctor's finding, since a denial pointing at a directory that does not exist
 # would send the person the wrong way.
 #
-# ONE READ. account-guard.sh runs on every Edit, Write and Bash call, and the
+# ONE READ. account-gate.sh runs on every Edit, Write and Bash call, and the
 # inline version read each key once. The library keeps that: `load` reads both
 # keys into two variables and every other function reads those, so a hook spawns
 # git twice however many questions it asks. A `$(...)` caller inherits the loaded
@@ -65,8 +65,8 @@ LLMCTX_ROUTE_ACCOUNTS=""
 LLMCTX_ROUTES_LOADED=0
 
 llmctx_routes_load() {
-  LLMCTX_ROUTES="$(git config --global --get-all llmctx.accountRoute 2>/dev/null || true)"
-  LLMCTX_ROUTE_ACCOUNTS="$(git config --global --get-all llmctx.claudeAccount 2>/dev/null || true)"
+  LLMCTX_ROUTES="$(git config --global --includes --get-all llmctx.accountRoute 2>/dev/null || true)"
+  LLMCTX_ROUTE_ACCOUNTS="$(git config --global --includes --get-all llmctx.claudeAccount 2>/dev/null || true)"
   LLMCTX_ROUTES_LOADED=1
 }
 
@@ -165,7 +165,7 @@ llmctx_routes_judge() { # <absolute path>
   printf '%s\t%s\t%s\t%s\t%s\n' "$route_name" "$route_path" "$expected_dir" "$active_name" "$active_dir"
 }
 
-# One story whichever hook spoke first: the tripwire says it at session start,
+# One story whichever hook spoke first: the notice says it at session start,
 # the guard at the first write, and the person should not read two versions.
 llmctx_routes_fix_text() { # <route path> <active name> <active dir>
   local route_path="$1" active_name="$2" active_dir="$3"

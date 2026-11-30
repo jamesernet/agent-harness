@@ -12,7 +12,7 @@ usage:
   llmctx account add [--provider claude|codex] <name> <dir>
   llmctx account remove [--provider claude|codex] <name>
 
-A provider account is a Claude or Codex config directory — a separate login,
+A provider account is one Claude or Codex login directory — a separate login,
 keyed by CLAUDE_CONFIG_DIR or CODEX_HOME. Registering one makes `llmctx install`
 and `llmctx doctor` cover it. Claude is the default provider so existing
 commands keep their meaning. $HOME/.claude and $HOME/.codex are always covered
@@ -145,7 +145,7 @@ cmd_remove() {
     echo "error: '$LLMCTX_ACCOUNT_DEFAULT_NAME' cannot be unregistered" >&2
     exit 1
   }
-  git config --global --get-regexp "^${key}$" "^$name=" >/dev/null 2>&1 || {
+  git config --global --includes --get-regexp "^${key}$" "^$name=" >/dev/null 2>&1 || {
     echo "error: no account named '$name'" >&2
     exit 1
   }

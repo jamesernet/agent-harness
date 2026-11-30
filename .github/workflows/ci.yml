@@ -25,11 +25,14 @@ jobs:
       - name: Lint repository
         run: bin/lint-skills.sh
       - name: Verify vendor lock
-        run: bin/check-vendor-lock.sh
+        run: bin/vendor-check.sh
       - name: Install uv (templates/teams/opinion-gallery tests)
         uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+      - name: Install brand-token test dependencies
+        run: |
+          node skills/site-visual-baseline/scripts/runtime.mjs --install --with-deps
       - name: Run tests
         run: tests/run.sh
       - name: Verify release tag

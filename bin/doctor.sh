@@ -134,11 +134,11 @@ fi
 # this adds. render_claude derives these paths from the RUNNING script's own
 # location, so a moved checkout, a pruned worktree or a hand edit all make the
 # installed file differ from a fresh render and already FAIL there. And a
-# deleted global/ source is caught too, but only incidentally: render_codex cats
+# deleted rules/ source is caught too, but only incidentally: render_codex cats
 # those files, so its diff fails -- which means the catch disappears under
 # `--account`, where codex rendering is skipped.
 #
-# That is the measured hole. With a global/ source deleted and `--account`
+# That is the measured hole. With a rules/ source deleted and `--account`
 # given, `build-adapters.sh --check` reports "all local adapters in sync" and
 # exits 0, adapters PASSes, and only this check fails. render_claude names those
 # paths without ever reading them, and preflight_sources is not on the --check
@@ -302,10 +302,10 @@ skill_link_is_managed() {
 doctor_bundle_for_account() {
   local acct="$1" value=""
   if [[ -n "$acct" ]]; then
-    value="$(git config --global --get "llmctx.skillBundle.$acct" 2>/dev/null || true)"
+    value="$(git config --global --includes --get "llmctx.skillBundle.$acct" 2>/dev/null || true)"
   fi
   [[ -n "$value" ]] ||
-    value="$(git config --global --get llmctx.skillBundle 2>/dev/null || true)"
+    value="$(git config --global --includes --get llmctx.skillBundle 2>/dev/null || true)"
   [[ -n "$value" ]] || value=all
   printf '%s\n' "$value"
 }
@@ -399,7 +399,7 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]] && build_skill_catalog;
   # narrowed one does, because the whole point of narrowing is that some skills
   # are deliberately absent — and "absent on purpose" must be distinguishable
   # from "install went wrong" without reading two files to find out.
-  active_bundle="$(git config --global --get llmctx.skillBundle 2>/dev/null || true)"
+  active_bundle="$(git config --global --includes --get llmctx.skillBundle 2>/dev/null || true)"
   [[ -n "$active_bundle" ]] || active_bundle=all
   # Per-account overrides belong in this line too, or an account narrowed on
   # purpose looks like the global one and its absences look like a bad install.
@@ -407,7 +407,7 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]] && build_skill_catalog;
   unknown=""
   while IFS=$'\t' read -r account_name _; do
     [[ -n "$account_name" ]] || continue
-    account_bundle="$(git config --global --get "llmctx.skillBundle.$account_name" 2>/dev/null || true)"
+    account_bundle="$(git config --global --includes --get "llmctx.skillBundle.$account_name" 2>/dev/null || true)"
     [[ -n "$account_bundle" ]] || continue
     overrides="$overrides, $account_name='$account_bundle'"
     llmctx_bundle_is_known "$SRC/skills/bundles.conf" "$account_bundle" ||
@@ -517,13 +517,22 @@ check_account_hooks() { # <hooks dir> <check id> <settings file> <account name>
   # own, which the global key alone would couple), and a machine-wide script
   # should not have to be repeated per account.
   declared="$(
-    git config --global --get-all llmctx.accountHook 2>/dev/null || true
-    git config --global --get-all "llmctx.accountHook.$account" 2>/dev/null || true
+    git config --global --includes --get-all llmctx.accountHook 2>/dev/null || true
+    git config --global --includes --get-all "llmctx.accountHook.$account" 2>/dev/null || true
   )"
+
+  # A name this repository used to ship is still its own: the installer leaves a
+  # shim there for one release, and reporting that shim as somebody's unmanaged
+  # hook would send the reader to delete the one file keeping an older session's
+  # check alive. Whether the account has caught up with the rename is the
+  # adapters check's to say, as drift.
+  local retired
+  retired="$(llmctx_retired_hooks "$SRC/bin/claude-hooks/retired.conf" "$account" | cut -d'|' -f1)"
 
   is_managed_hook() { # <basename>
     local b="$1" l
     [[ ! -f "$SRC/bin/claude-hooks/$b" ]] || return 0
+    if [[ -n "$retired" ]] && grep -qxF "$b" <<<"$retired"; then return 0; fi
     case "$b" in
       llmctx-*.sh)
         l="${b#llmctx-}"
@@ -639,10 +648,68 @@ else
   add_check claude-agents FAIL "managed agents could not be inventoried" "$SRC/bin/llmctx agents install"
 fi
 
-# Account routes feed hooks/account-guard.sh. A route naming an account that is
+# Model and effort are machine-local on purpose: a managed default would fight
+# /model and per-session choice. So nothing here is ever a failure. What was
+# missing is visibility: two accounts on one machine had drifted to different
+# defaults by hand and no command said so. `context apply` writes the ceiling
+# keys; `model` and `effortLevel` are the person's own.
+# The report covers the account's settings.json and nothing else: an environment
+# variable, a project setting or /model can still change what a session runs.
+# Accounts are compared only when every one of them was read.
+model_accounts=0
+model_unread=""
+model_first=""
+model_same=1
+model_listing=""
+check_account_model() { # <settings file> <check id> <account name>
+  local settings="$1" id="$2" name="$3" summary
+  if [[ ! -f "$settings" ]]; then
+    summary="no settings.json, so it sets no model or effort"
+  elif ! summary="$(jq -rs '
+      def shown(absent): if . == null then absent else tostring | gsub("[[:cntrl:]]"; " ") end;
+      if length != 1 or (.[0] | type) != "object" then error("not one object") else .[0] end
+      | "model=" + (.model | shown("unset"))
+      + ", effort=" + (.effortLevel | shown("unset"))
+      + ", allowed=" + (.availableModels
+          | if type == "array" then map(shown("null")) | join(",") else shown("any") end)
+      + ", max effort=" + (.maxEffortLevel | shown("none"))
+    ' "$settings" 2>/dev/null)"; then
+    summary="settings.json could not be read as one JSON object; model not reported"
+    model_unread="$model_unread${model_unread:+, }$name"
+  fi
+  add_check "$id" PASS "$summary" ""
+  model_accounts=$((model_accounts + 1))
+  if [[ "$model_accounts" -eq 1 ]]; then
+    model_first="$summary"
+  elif [[ "$summary" != "$model_first" ]]; then
+    model_same=0
+  fi
+  model_listing="$model_listing${model_listing:+; }$name has $summary"
+}
+if [[ -n "$accounts" ]]; then
+  while IFS=$'\t' read -r account_name account_dir; do
+    [[ -n "$account_name" ]] || continue
+    if [[ "$account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]]; then
+      check_account_model "$account_dir/settings.json" claude-model "$account_name"
+    else
+      check_account_model "$account_dir/settings.json" "claude-model[$account_name]" "$account_name"
+    fi
+  done <<<"$accounts"
+  if [[ "$model_accounts" -gt 1 ]]; then
+    if [[ -n "$model_unread" ]]; then
+      add_check claude-model-agreement PASS "accounts not compared: settings.json could not be read for $model_unread" ""
+    elif [[ "$model_same" -eq 1 ]]; then
+      add_check claude-model-agreement PASS "$model_accounts accounts share one model and effort setting" ""
+    else
+      add_check claude-model-agreement PASS "accounts differ, which may be deliberate: $model_listing" ""
+    fi
+  fi
+fi
+
+# Account routes feed hooks/account-gate.sh. A route naming an account that is
 # not registered makes the guard silent — it cannot judge what it cannot name —
 # so that is the state to report, not an empty route list.
-routes="$(git config --global --get-all llmctx.accountRoute 2>/dev/null || true)"
+routes="$(git config --global --includes --get-all llmctx.accountRoute 2>/dev/null || true)"
 if [[ -z "$routes" ]]; then
   add_check account-routes PASS "no account routes configured" ""
 elif [[ -n "$accounts_error" ]]; then
@@ -689,7 +756,7 @@ fi
 # A repository .envrc under a routed tree that never runs `source_up_if_exists`
 # shadows the directory-level .envrc carrying CLAUDE_CONFIG_DIR -- silently,
 # direnv loads only the nearest file -- and the routing does not apply there.
-# That is the state account-guard.sh and routing-tripwire.sh then catch at run
+# That is the state account-gate.sh and account-notice.sh then catch at run
 # time; README has said so since the routes arrived. This names WHICH file,
 # before a session is started in it.
 #
