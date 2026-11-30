@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Move issues and external PRs through a state machine of triage roles — categorise, verify, grill if needed, and write agent-ready briefs.
+description: Move issues and external PRs through a state machine of triage roles — categorise, verify, interview if needed, and write agent-ready briefs.
 disable-model-invocation: true
 ---
 
@@ -71,9 +71,9 @@ Show counts and a one-line summary per item. Let the maintainer pick.
 
 2. **Recommend.** Tell the maintainer your category and state recommendation with reasoning, plus a brief codebase summary relevant to the request — including whether it's already implemented. Wait for direction.
 
-3. **Verify the claim.** Before any grilling, check that the claim holds up. For a bug, reproduce it from the reporter's steps. For a PR, confirm the diff does what it claims — check it out, run the relevant tests or commands. Report what happened: confirmed (with code path), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
+3. **Verify the claim.** Before any interview, check that the claim holds up. For a bug, reproduce it from the reporter's steps. For a PR, confirm the diff does what it claims — check it out, run the relevant tests or commands. Report what happened: confirmed (with code path), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
 
-4. **Grill (if needed).** If the request needs fleshing out, run the `/interview-me` and `/domain-modeling` skills together — grill it into shape one question at a time, sharpening domain terms and updating the domain docs (glossary or OKF concept docs) and ADRs inline as decisions land.
+4. **Interview (if needed).** If the request needs fleshing out, run the `/interview-me` and `/domain-modeling` skills together — interview the maintainer one question at a time until the request takes shape, sharpening domain terms and updating the domain docs (glossary or OKF concept docs) and ADRs inline as decisions land.
 
 5. **Argue the other side.** Before promoting anything to `ready-for-agent`, write the strongest case *against* doing it into the triage comment. Specific to this issue, not generic risk, and an argument the maintainer would find uncomfortable to read. A stale issue usually fails its own case against, and that failure is the evidence for `wontfix` rather than a hunch — if the case against holds up better than the case for, say so and recommend closing. This is not what step 4 does: `/interview-me` interrogates the maintainer and needs them present, while an argument written into the issue survives without its author, which is what matters when someone reads this issue in six months.
 
@@ -89,7 +89,7 @@ Show counts and a one-line summary per item. Let the maintainer pick.
 
 ## Quick state override
 
-If the maintainer says "move #42 to ready-for-agent", trust them and apply the role directly. Confirm what you're about to do (role changes, comment, close), then act. Skip grilling, and skip step 5 too — an explicit instruction from the maintainer is the case for, already made by the person the argument would be addressed to. If moving to `ready-for-agent` without a grilling session, ask whether they want to write an agent brief.
+If the maintainer says "move #42 to ready-for-agent", trust them and apply the role directly. Confirm what you're about to do (role changes, comment, close), then act. Skip the interview, and skip step 5 too — an explicit instruction from the maintainer is the case for, already made by the person the argument would be addressed to. If moving to `ready-for-agent` without an interview, ask whether they want to write an agent brief.
 
 ## Needs-info template
 
@@ -109,7 +109,7 @@ If the maintainer says "move #42 to ready-for-agent", trust them and apply the r
 - question 2
 ```
 
-Capture everything resolved during grilling under "established so far" so the work isn't lost. Questions must be specific and actionable, not "please provide more info".
+Capture everything resolved during the interview under "established so far" so the work isn't lost. Questions must be specific and actionable, not "please provide more info".
 
 ## Resuming a previous session
 
