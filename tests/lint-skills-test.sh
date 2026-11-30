@@ -146,6 +146,16 @@ lint
 [ "$rc" -ne 0 ] || fail "outside a work tree, a directory without SKILL.md passed lint: $out"
 grep -q 'stale: missing SKILL.md' <<<"$out" || fail "outside a work tree, the missing SKILL.md was not reported: $out"
 
+# 11b. A copy nested in another repository's ignored directory is still a copy:
+#      the outer repository's ignore rules must not decide what lint skips.
+printf '%s\n' 'draft' >"$fixture/skills/stale/notes.md"
+git -C "$tmp" init -q
+printf '%s\n' 'source/' >"$tmp/.gitignore"
+lint
+[ "$rc" -ne 0 ] || fail "a copy inside another repository's ignored directory skipped a started skill: $out"
+grep -q 'stale: missing SKILL.md' <<<"$out" || fail "the nested copy's started skill was not reported: $out"
+rm -rf -- "${tmp:?}/.git" "${tmp:?}/.gitignore" "${fixture:?}/skills/stale/notes.md"
+
 # 12. Inside a work tree, a directory holding only ignored files is not a skill
 #     anyone is writing, so lint skips it rather than blocking the commit hook.
 git -C "$fixture" init -q
