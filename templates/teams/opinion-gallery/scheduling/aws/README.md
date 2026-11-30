@@ -1,0 +1,162 @@
+# Private AWS morning pilot
+
+EventBridge Scheduler invokes one Lambda worker daily at **06:00
+America/Los_Angeles**, including weekends. The worker uses its IAM role for
+Bedrock. It has no model API key, website publishing permission or GitHub token.
+Drafts are unreviewed objects in a private S3 bucket.
+
+The template defaults to a disabled schedule. Stage and verify the worker
+before activating it. An enabled schedule is configuration evidence; the
+first genuinely observed morning invocation is a separate verification.
+
+## What persists
+
+- `state.json`: the existing ledger, checkpointed after each completed step.
+  Conditional S3 writes reject a stale writer. Corrupt or unknown state stops
+  the worker; it never becomes an empty cache.
+- `snapshots/YYYY-MM-DD.json`: the selected stories on the first complete
+  fetch that morning. Retries reuse those inputs. Failed or unreadable feeds
+  stop the run before model work.
+- `drafts/YYYY-MM-DD/*.md`: qualifying private drafts. Stable keys keep a
+  replay from creating a second queue item.
+- `runs/YYYY-MM-DD/<request-id>.json` and `.md`: decisions, counts, failures
+  and token usage, including healthy mornings with no drafts.
+
+The store and release buckets are encrypted, versioned, block public access,
+and survive stack removal. A DynamoDB lease serializes complete cycles; the worker cannot read
+another bucket or invoke another configured model. A failed invocation is
+visible in CloudWatch; exhausted worker or scheduler retries go to the private
+failure queue. No email, Slack or public notifications are configured.
+
+## Build and inspect
+
+From the gallery root, with `uv` installed:
+
+```sh
+uv run --locked --extra bedrock python scheduling/aws/package.py \
+  --contract contracts/<org> --output /tmp/gallery-release/worker.zip
+```
+
+Use a fresh output path for each build. The packager uses lockfile hashes and
+Linux x86-64 Python 3.12 wheels even when built on a Mac. Only runtime code,
+dependencies and the declared contract are bundled. Environment files and
+local AWS profile settings are omitted. Knowledge Markdown is part of the
+contract, so review it as part of the private release. Symlinked contract
+files are refused.
+
+The contract must use Bedrock, threshold 5, the editorial gate and an empty
+GitHub destination. Its reviewer and personas must be filled. The deployed
+worker always uses the task role and the stack's region and model selection.
+
+## Stage, then activate
+
+Use an approved, named AWS SSO or assume-role profile. Preserve workstation
+credential guards; these commands never enable a legacy credential file or
+fall back to a personal account. The expected account is required and checked
+before any cloud changes.
+
+```sh
+uv run --locked --extra bedrock python scheduling/aws/deploy.py \
+  --profile <approved-profile> --expected-account <account-id> \
+  --region us-west-2 --stack <org>-news-pilot stage \
+  --bundle /tmp/gallery-release/worker.zip \
+  --seed-state .state.json --evidence reports/aws-staging
+```
+
+Omit `--seed-state` only for a genuinely new gallery. An existing cloud
+checkpoint is retained. Staging saves the CloudFormation change sets, refuses
+resource replacements, deploys with the schedule disabled, checks the release
+hash and active lease table, invokes a private cycle and replays it. If the cycle
+needed no model calls, a bounded connectivity probe verifies the worker's
+Bedrock access. The replay must produce the same queue keys with zero new
+model responses.
+
+After reviewing that evidence:
+
+```sh
+uv run --locked --extra bedrock python scheduling/aws/deploy.py \
+  --profile <approved-profile> --expected-account <account-id> \
+  --region us-west-2 --stack <org>-news-pilot activate \
+  --verification reports/aws-staging/verification.json
+```
+
+Activation requires verification less than a day old and a successful Lambda
+update. It refuses a changed template, code, role, environment or concurrency
+setting, and its change set must modify only the morning schedule. It reads
+the resulting schedule back.
+The output includes the authenticated S3 review-console address. Inspect the
+first real scheduled run's report and CloudWatch logs before calling the
+morning path observed.
+
+Pause by updating the stack's `ScheduleState` parameter to `DISABLED`, using
+the previous template and other parameter values. This stops new scheduled
+invocations; an already-running cycle may finish. No recovery procedure should
+delete or reset state to make a failed run appear healthy.
+
+## Recovery and release changes
+
+The lease lasts through the invocation’s remaining hard timeout plus sixty
+seconds. Normal exceptions release it. A hard process crash can leave it held
+until that expiry; a busy retry fails visibly and may reach the failure queue.
+Replay that event after the lease expires. Never remove an unexpired lease to
+start a second worker. This works on accounts whose low Lambda concurrency
+quota cannot support reserved concurrency.
+
+Restore a known-good version of `state.json` only after pausing the schedule
+and inspecting the failed run. Retain the current version as recovery
+evidence, validate the restored JSON, and use its current ETag when replacing
+it. Re-run staging before reactivation.
+
+A day's snapshot is tied to its contract and release hashes. Changing a
+persona, threshold, model or release after it ran that day stops the worker
+instead of silently reusing stale decisions or repeating paid work. Deploy a
+new version before the next morning, or test a new version in a separate
+staging stack. The standard Lambda invocation limit is 15 minutes; completed
+steps persist, and the worker declines to start a model request when its
+remaining time is insufficient for the configured request/retry budget.
+
+There is no exactly-once billing guarantee: a provider may complete a request
+just before a process or network failure prevents its checkpoint. Previously
+saved results are reused. Cross-publisher event grouping and published-position
+history are still absent; retain human review during the pilot.
+
+## Trust boundaries
+
+```mermaid
+flowchart LR
+  subgraph Internet
+    Feeds[RSS publishers]
+  end
+  subgraph AWS
+    Clock[Morning schedule] --> Worker[Lambda worker]
+    Worker --> Model[Configured Bedrock model]
+    Worker --> Store[(Private snapshots and checkpoints)]
+    Worker --> Lease[(DynamoDB worker lease)]
+    Worker --> Queue[(Private draft queue)]
+    Worker --> Errors[Logs and failure queue]
+  end
+  subgraph Human
+    Reviewer[Authenticated reviewer]
+  end
+  Feeds -->|untrusted story text| Worker
+  Model -->|untrusted model output| Worker
+  Queue --> Reviewer
+```
+
+| Threat | Boundary / class | Impact | Mitigation and remaining limit | Owner |
+|---|---|---|---|---|
+| Feed or model text forges instructions | Internet/model to worker; spoofing, tampering | Reputation | Existing fences, JSON validation, editorial check and private human review. A model check is not an independent fact check. | Reviewer |
+| Wrong account or ambient personal credentials | Operator to AWS; privilege escalation | Cross-org access | Explicit approved profile and expected-account check. Missing credentials stop execution. | Deployer |
+| State loss or overlapping runs repeat work | Worker to store; tampering, denial of service | Cost and duplicate output | Versioned checkpoints, conditional writes, a duration-bounded worker lease, stable queue keys. A completed but uncheckpointed model call may be repeated. | Operator |
+| Retry sees different news or stale policy | Release/feed to worker; tampering, repudiation | Missed or inconsistent decisions | Frozen morning snapshot and contract/release hashes. Same-day changes require an explicit release plan. | Deployer |
+| Draft or context becomes public | Worker to storage; information disclosure | Confidentiality | Private encrypted buckets, public-access blocks, narrow role. No automatic publishing or messaging path. | Deployer |
+| Failed processing looks like silence | Worker to reviewer; repudiation | Missed monitoring | Failure status, CloudWatch error alarm and private failure queue. Healthy quiet runs have a report. | Operator |
+
+The tests cover the worker's refusals (stale state, corrupt state, the lease, a
+changed release, an unfinishable model call), its recovery when a retry
+completes the work, the packager's contract filter, its refusal of symlinks and
+its hash-pinned install, and the deploy account and profile checks.
+
+Two things only a staging run under the approved account proves:
+- `stage`'s readback of the release bucket's privacy;
+- cloud permissions and the deployed runtime.

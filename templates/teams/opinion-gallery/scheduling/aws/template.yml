@@ -1,0 +1,252 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Daily private opinion gallery on Bedrock, with durable checkpoints and no public delivery.
+Parameters:
+  CodeBucket:
+    Type: String
+  CodeKey:
+    Type: String
+  CodeVersion:
+    Type: String
+  ArtifactSha256:
+    Type: String
+    AllowedPattern: "[a-f0-9]{64}"
+  ModelId:
+    Type: String
+    Default: qwen.qwen3-32b-v1:0
+    AllowedPattern: "[a-z0-9][a-z0-9.:-]+"
+  ScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [DISABLED, ENABLED]
+Resources:
+  PrivateStore:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+  Failures:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+  LeaseTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: lease_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: lease_id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName:
+        Fn::Sub: /aws/lambda/${AWS::StackName}
+      RetentionInDays: 14
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: PrivateMorningCycle
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  Fn::Sub: arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ModelId}
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource:
+                  Fn::GetAtt: [PrivateStore, Arn]
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - Fn::Sub: ${PrivateStore.Arn}/state.json
+                  - Fn::Sub: ${PrivateStore.Arn}/snapshots/*
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - Fn::Sub: ${PrivateStore.Arn}/state.json
+                  - Fn::Sub: ${PrivateStore.Arn}/snapshots/*
+                  - Fn::Sub: ${PrivateStore.Arn}/drafts/*
+                  - Fn::Sub: ${PrivateStore.Arn}/runs/*
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource:
+                  Fn::GetAtt: [WorkerLogs, Arn]
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:DeleteItem]
+                Resource:
+                  Fn::GetAtt: [LeaseTable, Arn]
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource:
+                  Fn::GetAtt: [Failures, Arn]
+  Worker:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName:
+        Ref: AWS::StackName
+      Runtime: python3.12
+      Architectures: [x86_64]
+      Handler: aws_worker.handler
+      Role:
+        Fn::GetAtt: [WorkerRole, Arn]
+      MemorySize: 512
+      Timeout: 900
+      Code:
+        S3Bucket:
+          Ref: CodeBucket
+        S3Key:
+          Ref: CodeKey
+        S3ObjectVersion:
+          Ref: CodeVersion
+      Environment:
+        Variables:
+          PRIVATE_BUCKET:
+            Ref: PrivateStore
+          EXPECTED_ACCOUNT_ID:
+            Ref: AWS::AccountId
+          MODEL_ID:
+            Ref: ModelId
+          ARTIFACT_SHA256:
+            Ref: ArtifactSha256
+          LEASE_TABLE:
+            Ref: LeaseTable
+  WorkerRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName:
+        Ref: Worker
+      Qualifier: "$LATEST"
+      MaximumEventAgeInSeconds: 3600
+      MaximumRetryAttempts: 2
+      DestinationConfig:
+        OnFailure:
+          Destination:
+            Fn::GetAtt: [Failures, Arn]
+  WorkerErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A worker error is an operational failure, not a successful quiet day.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Ref: Worker
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+  ScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name:
+        Ref: AWS::StackName
+  ScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount:
+                  Ref: AWS::AccountId
+              ArnEquals:
+                aws:SourceArn:
+                  Fn::GetAtt: [ScheduleGroup, Arn]
+      Policies:
+        - PolicyName: InvokeOnlyThisWorker
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  Fn::GetAtt: [Worker, Arn]
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource:
+                  Fn::GetAtt: [Failures, Arn]
+  Morning:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: morning
+      GroupName:
+        Ref: ScheduleGroup
+      State:
+        Ref: ScheduleState
+      ScheduleExpression: cron(0 6 * * ? *)
+      ScheduleExpressionTimezone: America/Los_Angeles
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn:
+          Fn::GetAtt: [Worker, Arn]
+        RoleArn:
+          Fn::GetAtt: [ScheduleRole, Arn]
+        Input: '{"kind":"daily","scheduled_at":"<aws.scheduler.scheduled-time>"}'
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 3600
+          MaximumRetryAttempts: 2
+        DeadLetterConfig:
+          Arn:
+            Fn::GetAtt: [Failures, Arn]
+Outputs:
+  FunctionName:
+    Value:
+      Ref: Worker
+  PrivateBucket:
+    Value:
+      Ref: PrivateStore
+  LeaseTable:
+    Value:
+      Ref: LeaseTable
+  ScheduleName:
+    Value:
+      morning
+  ScheduleGroup:
+    Value:
+      Ref: ScheduleGroup
+  FailureQueue:
+    Value:
+      Ref: Failures
+  ReviewConsole:
+    Value:
+      Fn::Sub: https://s3.console.aws.amazon.com/s3/buckets/${PrivateStore}?region=${AWS::Region}&prefix=drafts/

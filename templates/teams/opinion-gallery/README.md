@@ -310,6 +310,17 @@ can guarantee:
 - one writer at a time. Atomic replacement of a local state file is not a
   process lock, so a scheduler that can overlap runs brings its own lease.
 
+`scheduling/aws/` is one such scheduler, and optional: the
+[AWS deployment](scheduling/aws/README.md) uses EventBridge Scheduler, Lambda
+and private S3 snapshots, checkpoints and drafts, with a DynamoDB lease. It
+starts disabled and verifies a real cycle and zero-call replay before
+activation. It requires an explicitly approved AWS profile; the deployed
+worker uses its task role. Its worker module lives in `scheduling/aws/`, and
+the package never imports it.
+For a cycle that outgrows Lambda's invocation limit, consider a scheduled ECS
+task. An existing EC2 host can use the cron example, with persistent local
+state and a single writer.
+
 A cycle uses one triage call per enabled persona, one editorial check per
 capped candidate when enabled, one draft per admitted candidate, and for
 each debated story one call per participant plus at most one merge call.
@@ -336,4 +347,5 @@ not an independent fact check. Feed summaries alone may be insufficient;
 missing evidence should keep a story below the threshold. There is no
 semantic event deduplication or published-position history. Local runs have
 no process lock, and a corrupt local state file is treated as absent, which
-can repeat work.
+can repeat work. The AWS scheduler uses a duration-bounded lease and conditional
+durable checkpoints; corrupt cloud state stops the run instead of resetting it.

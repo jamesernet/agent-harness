@@ -1,0 +1,292 @@
+"""One private AWS morning cycle: stable inputs, durable checkpoints, no third-party delivery."""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import os
+import tempfile
+import time
+from dataclasses import asdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+from zoneinfo import ZoneInfo
+
+from opinion_gallery import feeds
+from opinion_gallery.contract import Contract, load_contract
+from opinion_gallery.llm import LLMError, build_llm
+from opinion_gallery.run import format_report, preflight, run_cycle
+from opinion_gallery.state import VERSION, State
+
+
+class StoreError(RuntimeError):
+    """A durable store could not be read or checkpointed safely."""
+
+
+class StoreConflict(StoreError):
+    """A conditional write lost: the object exists, or changed since it was read."""
+
+
+class DynamoLease:
+    """One writer until the invocation's hard deadline, plus a recovery margin."""
+
+    def __init__(self, client: Any, table: str, owner: str, remaining_ms: int) -> None:
+        self.client, self.table, self.owner = client, table, owner
+        self.expiry = int(time.time()) + (remaining_ms + 999) // 1000 + 60
+
+    def __enter__(self):
+        try:
+            self.client.put_item(
+                TableName=self.table,
+                Item={"lease_id":{"S":"morning"}, "owner":{"S":self.owner}, "expires_at":{"N":str(self.expiry)}},
+                ConditionExpression="attribute_not_exists(lease_id) OR expires_at < :now",
+                ExpressionAttributeValues={":now":{"N":str(int(time.time()))}},
+            )
+        except Exception as e:
+            code = getattr(e, "response", {}).get("Error", {}).get("Code")
+            if code == "ConditionalCheckFailedException":
+                raise StoreError("another morning worker owns the lease; retry after it finishes or expires") from e
+            raise StoreError(f"cannot acquire worker lease: {type(e).__name__}") from e
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        try:
+            self.client.delete_item(
+                TableName=self.table, Key={"lease_id":{"S":"morning"}},
+                ConditionExpression="#owner = :owner",
+                ExpressionAttributeNames={"#owner":"owner"},
+                ExpressionAttributeValues={":owner":{"S":self.owner}},
+            )
+        except Exception as e:
+            raise StoreError(f"cannot release owned worker lease: {type(e).__name__}") from e
+
+
+class S3Store:
+    def __init__(self, client: Any, bucket: str, owner: str) -> None:
+        self.client, self.bucket, self.owner = client, bucket, owner
+
+    def get_json(self, key: str) -> tuple[dict, str] | None:
+        try:
+            response = self.client.get_object(Bucket=self.bucket, Key=key, ExpectedBucketOwner=self.owner)
+        except Exception as e:
+            code = getattr(e, "response", {}).get("Error", {}).get("Code")
+            if code in {"NoSuchKey", "404"}:
+                return None
+            raise StoreError(f"cannot read {key}: {type(e).__name__}") from e
+        try:
+            data = json.loads(response["Body"].read())
+            if not isinstance(data, dict):
+                raise ValueError("expected an object")
+            return data, response["ETag"]
+        except (KeyError, TypeError, ValueError) as e:
+            raise StoreError(f"invalid {key}; restore a known-good version") from e
+
+    def put_json(self, key: str, data: dict, *, create: bool = False, etag: str | None = None) -> str:
+        args = {"IfNoneMatch": "*"} if create else ({"IfMatch": etag} if etag else {})
+        try:
+            response = self.client.put_object(
+                Bucket=self.bucket, Key=key, ExpectedBucketOwner=self.owner,
+                Body=(json.dumps(data, sort_keys=True, indent=2) + "\n").encode(),
+                ContentType="application/json", **args,
+            )
+            return response["ETag"]
+        except Exception as e:
+            code = getattr(e, "response", {}).get("Error", {}).get("Code")
+            if code in {"PreconditionFailed", "ConditionalRequestConflict"}:
+                raise StoreConflict(f"cannot checkpoint {key}: it exists or changed") from e
+            raise StoreError(f"cannot checkpoint {key}: {type(e).__name__}") from e
+
+    def put_markdown(self, key: str, text: str) -> None:
+        self.client.put_object(
+            Bucket=self.bucket, Key=key, ExpectedBucketOwner=self.owner,
+            Body=text.encode(), ContentType="text/markdown; charset=utf-8",
+        )
+
+
+def put_run_report(store: S3Store, stem: str, report: dict) -> str:
+    """Write a run report under a key no earlier attempt holds, and return its stem.
+
+    Lambda retries a failed asynchronous invocation with the same request id. A
+    retry that finishes the work must still record its own report, not fail on
+    the one the failed attempt left, so a retry writes `<stem>-attempt<n>`.
+    """
+    for attempt in range(1, 11):
+        key = stem if attempt == 1 else f"{stem}-attempt{attempt}"
+        try:
+            store.put_json(f"{key}.json", report, create=True)
+            return key
+        except StoreConflict:
+            continue
+    raise StoreError(f"too many run reports under {stem}")
+
+
+class S3State(State):
+    """The existing ledger checkpoints to S3 after each completed step."""
+
+    def __init__(self, store: S3Store) -> None:
+        super().__init__(path=None)
+        self.store, self.etag = store, None
+        existing = store.get_json("state.json")
+        if existing is None:
+            return
+        data, self.etag = existing
+        if data.get("version") != VERSION or not isinstance(data.get("seen"), dict) or not isinstance(data.get("keys"), dict):
+            raise StoreError("unrecognised state.json; restore or migrate it before running")
+        try:
+            if not all(isinstance(k, str) and isinstance(v, str) for k, v in data["seen"].items()):
+                raise ValueError("invalid seen dates")
+            for value in data["seen"].values():
+                datetime.strptime(value, "%Y-%m-%d")
+        except ValueError as e:
+            raise StoreError("invalid state.json seen dates; restore a known-good version") from e
+        self.seen, self.keys = data["seen"], data["keys"]
+
+    def save(self) -> None:
+        self.etag = self.store.put_json(
+            "state.json", {"version": VERSION, "seen": self.seen, "keys": self.keys},
+            create=self.etag is None, etag=self.etag,
+        )
+
+
+def contract_digest(contract: Contract) -> str:
+    cfg = asdict(contract.config)
+    cfg["output"].pop("drafts_dir")
+    cfg["run"].pop("state_file")
+    cfg["provider"].pop("profile")
+    material = {
+        "config": cfg, "guardrails": contract.guardrails, "shared": contract.shared,
+        "personas": {p.name: asdict(p) for p in contract.enabled_personas()},
+    }
+    return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
+
+
+def validate_private_contract(contract: Contract) -> None:
+    cfg = contract.config
+    # This contract runs on AWS compute under the worker's task role, which is
+    # what an empty bedrock profile means; preflight refuses one anywhere else.
+    # Packaging validates it on a workstation, so the context is declared here
+    # rather than read from the local environment.
+    problems = preflight(contract, {"AWS_EXECUTION_ENV": "opinion-gallery-aws-worker"})
+    if cfg.provider.kind != "bedrock" or cfg.provider.profile:
+        problems.append("AWS worker requires bedrock with an empty profile; it uses its task role")
+    if cfg.output.github.repo:
+        problems.append("AWS worker requires an empty output.github.repo")
+    if not cfg.personas.editorial_gate or any(p.threshold(cfg.personas.draft_threshold) != 5 for p in contract.enabled_personas()):
+        problems.append("AWS worker requires threshold 5 and the editorial gate")
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
+class DeadlineLLM:
+    def __init__(self, model: Any, context: Any, timeout_s: int) -> None:
+        self.model, self.context = model, context
+        self.reserve_ms = (3 * (timeout_s + 10) + 60) * 1000
+
+    @property
+    def usage(self) -> list[dict]:
+        return getattr(self.model, "usage", [])
+
+    def complete(self, *args, **kwargs) -> str:
+        if self.context and self.context.get_remaining_time_in_millis() < self.reserve_ms:
+            raise LLMError("insufficient invocation time; resume from checkpoints on retry")
+        return self.model.complete(*args, **kwargs)
+
+
+def cloud_cycle(
+    contract: Contract, store: S3Store, *, request_id: str,
+    now: datetime | None = None, artifact_sha: str = "local",
+    llm_factory: Callable = build_llm, fetch: feeds.Fetcher | None = None, context: Any = None,
+) -> dict:
+    contract = copy.deepcopy(contract)
+    validate_private_contract(contract)
+    now = now or datetime.now(timezone.utc)
+    day = now.astimezone(ZoneInfo(contract.config.run.timezone)).date().isoformat()
+    state = S3State(store)
+    digest = contract_digest(contract)
+    snapshot_key = f"snapshots/{day}.json"
+    existing = store.get_json(snapshot_key)
+    if existing:
+        snapshot, _ = existing
+        if snapshot.get("version") != 1 or snapshot.get("contract_sha256") != digest or snapshot.get("artifact_sha256") != artifact_sha:
+            raise StoreError("today's snapshot belongs to a different contract or release; do not silently redo it")
+        try:
+            stories = [feeds.from_dict(s) for s in snapshot["stories"]]
+        except (KeyError, TypeError, ValueError) as e:
+            raise StoreError("invalid feed snapshot; restore a known-good version") from e
+    else:
+        stories, errors = feeds.fetch_all(
+            contract.config.feed.sources, fetch=fetch or feeds.http_fetch,
+            summary_chars=contract.config.feed.summary_chars,
+        )
+        if errors:
+            raise RuntimeError(f"feed snapshot incomplete ({len(errors)} failed sources); no model work started")
+        stories = feeds.select(
+            stories, now=now, seen=state.seen, selection_day=datetime.fromisoformat(day).date(),
+            lookback_hours=contract.config.feed.lookback_hours,
+            skip_seen_days=contract.config.feed.skip_seen_days, max_stories=contract.config.feed.max_stories,
+        )
+        store.put_json(snapshot_key, {
+            "version": 1, "captured_at": now.isoformat(), "contract_sha256": digest,
+            "artifact_sha256": artifact_sha, "stories": [feeds.to_dict(s) for s in stories],
+        }, create=True)
+    model = DeadlineLLM(llm_factory(contract.config.provider, ""), context, contract.config.provider.timeout_s)
+    with tempfile.TemporaryDirectory(prefix="opinion-gallery-") as folder:
+        drafts_dir = Path(folder) / "drafts"
+        contract.config.output.drafts_dir = str(drafts_dir)
+        report = run_cycle(
+            contract, model, env={}, now=now, issues=False, state_store=state, input_stories=stories,
+        )
+        draft_keys = []
+        for path in sorted(drafts_dir.rglob("*.md")):
+            key = "drafts/" + path.relative_to(drafts_dir).as_posix()
+            store.put_markdown(key, path.read_text(encoding="utf-8"))
+            if path.name != "README.md":
+                draft_keys.append(key)
+        result = {
+            "status": "failed" if report.failures or report.feed_errors else "ok",
+            "day": day, "stories": len(report.stories), "flags": len(report.flagged),
+            "drafts": draft_keys, "failures": report.failures + report.feed_errors,
+            "model_responses": len(model.usage), "usage": model.usage,
+            "contract_sha256": digest, "artifact_sha256": artifact_sha,
+        }
+        stem = put_run_report(store, f"runs/{day}/{request_id}", {
+            **result, "triages": [asdict(t) for t in report.triages],
+            "stories": [feeds.to_dict(s) for s in report.stories],
+        })
+        store.put_markdown(f"{stem}.md", format_report(report, contract))
+    if result["status"] != "ok":
+        raise RuntimeError("cycle failed; durable run report contains the step failures")
+    return result
+
+
+def handler(event: dict, context: Any) -> dict:
+    import boto3
+
+    if not isinstance(event, dict) or set(event) - {"kind", "scheduled_at"} or event.get("kind", "manual") not in {"daily", "manual", "probe"}:
+        raise ValueError("unsupported event; input cannot override contract, feeds, model or delivery")
+    now = datetime.now(timezone.utc)
+    if event.get("scheduled_at"):
+        scheduled = datetime.fromisoformat(event["scheduled_at"].replace("Z", "+00:00"))
+        if scheduled.tzinfo is None or not -300 <= (now - scheduled).total_seconds() <= 3600:
+            raise ValueError("scheduled event is stale or has an invalid timestamp")
+        now = scheduled
+    contract = load_contract(Path(os.environ.get("LAMBDA_TASK_ROOT", ".")) / "contract")
+    contract.config.provider.profile = ""
+    contract.config.provider.region = os.environ["AWS_REGION"]
+    contract.config.provider.model = os.environ["MODEL_ID"]
+    if event.get("kind") == "probe":
+        validate_private_contract(contract)
+        model = build_llm(contract.config.provider, "")
+        model.complete("Reply with the single word OK.", "Connectivity check.", max_tokens=256)
+        return {"status": "ok", "model": contract.config.provider.model, "usage": model.usage}
+    store = S3Store(boto3.client("s3"), os.environ["PRIVATE_BUCKET"], os.environ["EXPECTED_ACCOUNT_ID"])
+    with DynamoLease(boto3.client("dynamodb"), os.environ["LEASE_TABLE"],
+                     context.aws_request_id, context.get_remaining_time_in_millis()):
+        result = cloud_cycle(
+            contract, store, request_id=context.aws_request_id, now=now, context=context,
+            artifact_sha=os.environ["ARTIFACT_SHA256"],
+        )
+    print(json.dumps({k: result[k] for k in ("status", "day", "stories", "flags", "drafts", "model_responses")}))
+    return result
