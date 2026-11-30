@@ -109,13 +109,18 @@ An existing deployment's paths move in either of two cases:
 
 Before the first run under the new paths:
 
-- Move the old `.state.json` to the new path (`git mv` it if it is committed).
-  It is what stops a rerun repeating the day's paid calls, and a run that
-  cannot find it judges and drafts the day again.
+- Move the old `.state.json` to the new path, with `git mv` if it is
+  committed. On Actions that is
+  `git mv opinion-gallery/opinion-gallery/.state.json opinion-gallery/.state.json`.
+  The state is what stops a rerun repeating the day's paid calls. A run that
+  cannot find it judges and drafts the day again, and re-selects stories it
+  already judged within `skip_seen_days`.
 - On GitHub Actions, change the `for staged in …` line in your copied
-  workflow in the same commit, to `.state.json drafts`. If that line and the
-  contract disagree, the commit step finds nothing to stage, commits nothing,
-  and still passes. Every later run then starts with no state.
+  workflow in the same commit, so that it names the contract's
+  `run.state_file` and `output.drafts_dir`. Under the defaults that is
+  `.state.json drafts`. If that line and the contract disagree, the commit
+  step skips what it cannot find and still passes, losing the state or the
+  drafts.
 
 `opinion-gallery bench --persona skeptic --stories fixtures/stories.json` triages one
 persona against a fixed story set and prints its stances and reasons, for
