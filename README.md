@@ -85,7 +85,13 @@ bin/llmctx vendor check
 bin/llmctx publish sync [--check]
 ```
 
-Use `doctor` for machine-level state. Use `repo diff` inside a project to compare that repository with the standard. Both are read-only and return non-zero when required attention is found. JSON output is intended for workstation automation.
+Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks are read-only and return non-zero when required attention is found. JSON output is intended for workstation automation.
+
+Projects can declare hook ownership as `managed` (default), `repo-owned`, or
+`unmanaged` in `.llmctx.json`. The installer respects that choice, and the audit
+keeps an explicit decline distinct from a stale managed installation. See
+[repository policy](docs/repository-policy.md#declining-managed-hooks) for the
+ownership checks and their enforcement limits.
 
 `skills install` uses managed copies by default. `--dev` is an explicit development mode that links directly to this checkout so skill edits take effect immediately.
 
