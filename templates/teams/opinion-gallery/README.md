@@ -133,8 +133,9 @@ correct comments, correct silences and errors. Exit 1 means a mismatch or an
 unrated story; exit 2 means invalid setup. No comments gives undefined
 precision, not a perfect score. A fake provider only tests the plumbing.
 Passing a fixed case set does not establish the quality of a live model.
-An omitted story is a triage failure, not a silent judgement. Retries request
-a complete answer; older cached "not rated" rows are rejected and rejudged.
+An omitted story is a triage failure, not a silent judgement. The same call asks
+once more for a complete answer, and only a second incomplete answer fails that
+persona's triage; older cached "not rated" rows are rejected and rejudged.
 When the editorial gate is enabled, evaluation checks every threshold-reaching
 candidate, before the daily cap. A real run checks only its capped candidates;
 a veto does not cause it to hunt for a replacement to fill a quota. This is
@@ -162,6 +163,9 @@ A same-input rerun on the same day reuses completed steps. A local run that
 selects new stories rejudges triage; a scheduler that freezes the morning's
 stories (see below) reuses them on retry. Every step is recorded against a key.
 `--force` discards today's recorded work so the gallery judges and writes again.
+A story counts as seen once every enabled persona has judged it, or once a piece
+about it is published. After a failed triage, the day's other stories are offered
+again on the next run rather than skipped unjudged.
 Use `bench` or `evaluate` for same-day tuning, or explicitly use `--force`:
 editing a persona or threshold does not invalidate work already recorded today.
 
@@ -198,8 +202,9 @@ provider:
 ```
 
 On AWS, remove `profile` and give the worker an IAM role with access to the
-chosen model. Locally, name the intended org's profile so an absent credential
-cannot silently route to a personal one. Model and regional availability do
+chosen model. Locally, name the intended org's profile: preflight refuses an
+empty `profile` unless `AWS_EXECUTION_ENV` says the run is on AWS compute, so an
+absent setting cannot silently route to a personal login. Model and regional availability do
 not prove invocation access; test a call with that identity. Converse models
 can differ in system-prompt support and output limits. The adapter reports
 blocked or truncated output as a failure, and `evaluate --json` includes

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -127,6 +128,13 @@ class BedrockLLM:
 
     def __init__(self, model: str, region: str, *, profile: str = "", timeout_s: int = 120, client: Any = None) -> None:
         if client is None:
+            # The one place a real session is built, so no command can reach
+            # ambient credentials by skipping preflight.
+            if not profile.strip() and not os.environ.get("AWS_EXECUTION_ENV"):
+                raise LLMError(
+                    "bedrock: provider.profile is empty and this is not AWS compute; "
+                    "name the approved profile rather than using whatever credentials are ambient"
+                )
             try:
                 import boto3
                 from botocore.config import Config
@@ -280,15 +288,26 @@ def validate(data: Any, schema: Mapping[str, Any], path: str = "$") -> None:
             validate(item, schema["items"], f"{path}[{i}]")
 
 
-def complete_json(llm: LLM, system: str, user: str, schema: dict, *, max_tokens: int) -> dict:
-    """Ask for JSON, parse and validate it, retry once with the error, then give up."""
+def complete_json(
+    llm: LLM, system: str, user: str, schema: dict, *, max_tokens: int,
+    check: Callable[[dict], None] | None = None,
+) -> dict:
+    """Ask for JSON, parse and validate it, retry once with the error, then give up.
+
+    `check` adds a rule the schema cannot say, such as "every supplied item is
+    answered"; it raises LLMJsonError, so a failure gets the same one retry.
+    """
     ask = user + "\n\nReply with only a JSON object matching this schema, no prose and no code fence:\n" + json.dumps(schema)
-    try:
-        data = extract_json(llm.complete(system, ask, schema=schema, max_tokens=max_tokens))
+
+    def parse(reply: str) -> dict:
+        data = extract_json(reply)
         validate(data, schema)
+        if check is not None:
+            check(data)
         return data
+
+    try:
+        return parse(llm.complete(system, ask, schema=schema, max_tokens=max_tokens))
     except LLMJsonError as first:
         retry = ask + f"\n\nYour previous reply was not valid ({first}). Reply with only the JSON object."
-        data = extract_json(llm.complete(system, retry, schema=schema, max_tokens=max_tokens))
-        validate(data, schema)
-        return data
+        return parse(llm.complete(system, retry, schema=schema, max_tokens=max_tokens))
