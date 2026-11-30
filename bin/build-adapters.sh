@@ -233,9 +233,11 @@ settings_names_hook() { # <settings.json> <script name>
   local commands
   commands="$(jq -r '[(.hooks // {}) | .[]? | .[]? | (.hooks // [])[]? | .command]
     | map(if type == "array" then .[] else . end)
-    | .[] | select(type == "string")' "$1")" || return 0
+    | .[] | select(type == "string")' "$1" 2>/dev/null)" || return 0
+  # Each word loses surrounding quotes and shell punctuation (`'…;'`, `(…)`,
+  # `…&&`) before its last path segment is compared.
   printf '%s\n' "$commands" | tr -s '[:space:]' '\n' |
-    sed -e "s/^[\"']//" -e "s/[\"']\$//" -e 's#.*/##' | grep -xF -- "$2" >/dev/null
+    sed -e "s/^[\"'(]*//" -e "s/[\"';&|)]*\$//" -e 's#.*/##' | grep -xF -- "$2" >/dev/null
 }
 
 # claude/settings.json names its hook scripts through a {{CLAUDE_CONFIG_DIR}}
@@ -563,11 +565,15 @@ if [[ "$check_only" -eq 1 ]]; then
       }
     done
     # A shim still at a retired name is drift: an install removes it. Any other
-    # file there is not, because a build would leave it, and this never reports
-    # what a build would not change.
+    # file there is not, and nor is a shim a hook entry still names, because a
+    # build keeps both, and this never reports what a build would not change.
     while IFS='|' read -r old new; do
       [[ -n "$old" ]] || continue
       llmctx_retired_hook_shim "$CLAUDE_HOOKS_DEST/$old" || continue
+      if settings_names_hook <(render_settings) "$old"; then
+        echo "kept: $CLAUDE_HOOKS_DEST/$old (a hook entry in $CLAUDE_SETTINGS_DEST still names it; remove that entry, then rebuild)" >&2
+        continue
+      fi
       echo "drift: $CLAUDE_HOOKS_DEST/$old (retired in favour of $new)"
       drift=1
     done <<<"$RETIRED_HOOKS"

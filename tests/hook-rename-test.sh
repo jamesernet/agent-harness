@@ -209,16 +209,23 @@ done <<<"$pairs"
 # with an argument, survives it. Pruning the shim under it would leave that entry
 # naming a missing file, so the shim stays, the install says why, and once the
 # owner removes the entry the next install prunes it.
-for shape in event argument; do
+for shape in event argument shell; do
   odd="$tmp/odd-$shape"
   previous_account "$odd" shim
-  if [[ "$shape" == event ]]; then
-    add='.hooks.Stop = [{hooks: [{type: "command", command: $old}]}]'
-    remove='del(.hooks.Stop)'
-  else
-    add='.hooks.PreToolUse += [{matcher: "Read", hooks: [{type: "command", command: ($old + " --strict")}]}]'
-    remove='.hooks.PreToolUse |= map(select(.matcher != "Read"))'
-  fi
+  case "$shape" in
+    event)
+      add='.hooks.Stop = [{hooks: [{type: "command", command: $old}]}]'
+      remove='del(.hooks.Stop)'
+      ;;
+    argument)
+      add='.hooks.PreToolUse += [{matcher: "Read", hooks: [{type: "command", command: ($old + " --strict")}]}]'
+      remove='.hooks.PreToolUse |= map(select(.matcher != "Read"))'
+      ;;
+    shell) # bash -c '<path>;'
+      add='.hooks.PreToolUse += [{matcher: "Grep", hooks: [{type: "command", command: ("bash -c \u0027" + $old + ";\u0027")}]}]'
+      remove='.hooks.PreToolUse |= map(select(.matcher != "Grep"))'
+      ;;
+  esac
   # shellcheck disable=SC2016
   jq --arg old "\$HOME/.claude/hooks/$first_old" "$add" "$odd/.claude/settings.json" >"$tmp/settings.json"
   cp "$tmp/settings.json" "$odd/.claude/settings.json"
@@ -226,6 +233,11 @@ for shape in event argument; do
   [[ -f "$odd/.claude/hooks/$first_old" ]] ||
     fail "an install pruned the shim at $first_old while an entry by $shape still named it"
   grep -q "kept: .*/hooks/$first_old" "$tmp/err" || fail "the install did not say why it kept $first_old: $(cat "$tmp/err")"
+  # A build cannot clear it, so --check must not call it drift; it says why instead.
+  build "$odd" --check >"$tmp/check.out" 2>&1 ||
+    fail "--check called the shim a build keeps for an entry by $shape drift: $(cat "$tmp/check.out")"
+  grep -q "kept: .*/hooks/$first_old" "$tmp/check.out" ||
+    fail "--check did not say why the shim at $first_old stays: $(cat "$tmp/check.out")"
   jq "$remove" "$odd/.claude/settings.json" >"$tmp/settings.json"
   cp "$tmp/settings.json" "$odd/.claude/settings.json"
   build "$odd" >/dev/null 2>&1 || fail "the install after removing the entry by $shape failed"
