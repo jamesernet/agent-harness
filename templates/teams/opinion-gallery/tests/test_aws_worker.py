@@ -1,14 +1,20 @@
 import hashlib
 import io
 import json
+import sys
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from conftest import NOW, file_fetch
 
-from opinion_gallery import aws_worker, feeds
-from opinion_gallery.aws_worker import S3State, S3Store, StoreError, cloud_cycle
+from opinion_gallery import feeds
 from opinion_gallery.llm import FakeLLM, LLMError
+
+# The worker is the AWS scheduler's adapter and lives beside it, not in the package.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scheduling" / "aws"))
+import aws_worker  # noqa: E402
+from aws_worker import S3State, S3Store, StoreError, cloud_cycle  # noqa: E402
 
 
 class S3Error(Exception):

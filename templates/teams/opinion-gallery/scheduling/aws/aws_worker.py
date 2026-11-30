@@ -14,11 +14,11 @@ from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-from . import feeds
-from .contract import Contract, load_contract
-from .llm import LLMError, build_llm
-from .run import format_report, preflight, run_cycle
-from .state import VERSION, State
+from opinion_gallery import feeds
+from opinion_gallery.contract import Contract, load_contract
+from opinion_gallery.llm import LLMError, build_llm
+from opinion_gallery.run import format_report, preflight, run_cycle
+from opinion_gallery.state import VERSION, State
 
 
 class StoreError(RuntimeError):

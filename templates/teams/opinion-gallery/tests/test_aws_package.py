@@ -30,13 +30,11 @@ def test_private_contract_bundle_removes_local_identity_and_omits_env_files(tmp_
     config = yaml.safe_load((target / "config.yml").read_text())
     assert config["provider"]["profile"] == config["provider"]["api_key_env"] == ""
     assert config["output"]["github"]["repo"] == "" and not (target / ".env").exists()
-    code = tmp_path / "payload" / "opinion_gallery"
-    code.mkdir()
-    (code / "aws_worker.py").write_text("def handler(event, context): pass\n")
+    (tmp_path / "payload" / "aws_worker.py").write_text("def handler(event, context): pass\n")
     output = tmp_path / "worker.zip"
     package.write_zip(tmp_path / "payload", output)
     with zipfile.ZipFile(output) as archive:
-        assert "opinion_gallery/aws_worker.py" in archive.namelist()
+        assert "aws_worker.py" in archive.namelist()
         assert "contract/config.yml" in archive.namelist()
         assert not any(name.endswith(".env") for name in archive.namelist())
 
@@ -62,7 +60,7 @@ def test_cloud_resources_keep_private_storage_and_disabled_serial_daily_worker()
     assert "ReservedConcurrentExecutions" not in worker and worker["Timeout"] == 900
     assert worker["Environment"]["Variables"]["LEASE_TABLE"] == {"Ref":"LeaseTable"}
     assert resources["LeaseTable"]["Properties"]["BillingMode"] == "PAY_PER_REQUEST"
-    assert worker["Handler"] == "opinion_gallery.aws_worker.handler"
+    assert worker["Handler"] == "aws_worker.handler"
     schedule = resources["Morning"]["Properties"]
     assert schedule["ScheduleExpression"] == "cron(0 6 * * ? *)"
     assert schedule["ScheduleExpressionTimezone"] == "America/Los_Angeles"

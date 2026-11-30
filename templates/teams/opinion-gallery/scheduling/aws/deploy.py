@@ -120,7 +120,7 @@ def stage(args, session, account: str) -> None:
     bundle = args.bundle.resolve()
     sha = hashlib.sha256(bundle.read_bytes()).hexdigest()
     with zipfile.ZipFile(bundle) as archive:
-        for required in ("opinion_gallery/aws_worker.py", "contract/config.yml", "BUILD-REQUIREMENTS.txt"):
+        for required in ("aws_worker.py", "opinion_gallery/run.py", "contract/config.yml", "BUILD-REQUIREMENTS.txt"):
             if required not in archive.namelist():
                 raise ValueError(f"bundle is missing {required}")
     seed_data = None

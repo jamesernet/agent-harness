@@ -285,7 +285,8 @@ can guarantee:
 and private S3 snapshots, checkpoints and drafts, with a DynamoDB lease. It
 starts disabled and verifies a real cycle and zero-call replay before
 activation. It requires an explicitly approved AWS profile; the deployed
-worker uses its task role. Nothing outside `scheduling/aws/` imports it.
+worker uses its task role. Its worker module lives in `scheduling/aws/`, and
+the package never imports it.
 For a cycle that outgrows Lambda's invocation limit, consider a scheduled ECS
 task. An existing EC2 host can use the cron example, with persistent local
 state and a single writer.

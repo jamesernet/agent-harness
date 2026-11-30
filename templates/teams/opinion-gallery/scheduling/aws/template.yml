@@ -117,7 +117,7 @@ Resources:
         Ref: AWS::StackName
       Runtime: python3.12
       Architectures: [x86_64]
-      Handler: opinion_gallery.aws_worker.handler
+      Handler: aws_worker.handler
       Role:
         Fn::GetAtt: [WorkerRole, Arn]
       MemorySize: 512

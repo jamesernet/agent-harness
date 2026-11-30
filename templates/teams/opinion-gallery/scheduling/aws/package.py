@@ -15,9 +15,13 @@ from pathlib import Path
 import yaml
 
 PACK = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+# The worker is this scheduler's adapter, kept beside it rather than in the
+# package: the package depends on no cloud.
 sys.path.insert(0, str(PACK / "src"))
+sys.path.insert(0, str(HERE))
 
-from opinion_gallery.aws_worker import contract_digest, validate_private_contract
+from aws_worker import contract_digest, validate_private_contract
 from opinion_gallery.contract import load_contract
 
 
@@ -74,6 +78,7 @@ def build(contract: Path, output: Path) -> dict:
         ], check=True)
         shutil.copytree(PACK / "src" / "opinion_gallery", payload / "opinion_gallery",
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copy2(HERE / "aws_worker.py", payload / "aws_worker.py")
         digest = copy_contract(contract.resolve(), payload / "contract")
         shutil.copy2(requirements, payload / "BUILD-REQUIREMENTS.txt")
         write_zip(payload, output)
