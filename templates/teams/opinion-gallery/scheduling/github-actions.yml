@@ -52,7 +52,7 @@ jobs:
           # Each is guarded because `git add` exits 128 on a pathspec that
           # matches nothing, and on a morning when every persona stayed quiet
           # there are no drafts to stage — the quiet day is the common case.
-          for staged in opinion-gallery/.state.json opinion-gallery/drafts; do
+          for staged in .state.json drafts; do
             [ -e "$staged" ] && git add "$staged"
           done
           git diff --cached --quiet || git commit -m "opinion-gallery: drafts for $(date -u +%F)"
