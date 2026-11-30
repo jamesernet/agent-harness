@@ -399,7 +399,6 @@ install.sh        entry point; runs bin/llmctx install
 vendor.lock.json  the pin for vendor/
 .github/          the CI workflow
 rules/            portable behavioral, communication, and handoff rules
-global            symlink to rules/, the old name; removed in the release after the rename
 claude/           portable Claude safety settings
 targets/          hosting-target descriptions for environment declarations
 skills/           owned skills

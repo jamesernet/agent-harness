@@ -3,7 +3,7 @@ type: Concept
 title: Source to installed
 description: Which directory in this repository becomes which file in an account, and the one path that can fail without an error.
 tags: [install, data-flow]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-11-30T12:13:43Z }
 status: draft
 sources:
   - id: readme
@@ -15,6 +15,9 @@ sources:
   - id: ops
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/operations.md
     title: "Operations reference"
+  - id: adr
+    resource: https://github.com/jamesernet/agent-harness/issues/159
+    title: "ADR-003, naming"
 ---
 
 # Source to installed
@@ -45,11 +48,13 @@ follow from that:
 - `llmctx doctor` reads the import lines out of each account's adapter and fails
   on a target that is not on disk.[^ops]
 - When `global/` was renamed to `rules/`, the old name stayed for one release as
-  a link to the new one, so an account not yet reinstalled keeps resolving. The
-  README's layout lists it.[^readme]
+  a link to the new one, so an account not yet reinstalled kept
+  resolving.[^readme] The link has since been removed, so an account still
+  naming `global/` fails the `llmctx doctor` check above.[^adr]
 
 What is and is not overwritten is in [What install owns](ownership.md).
 
 [^readme]: README, Data flow, `README.md`.
 [^builder]: Adapter builder, `bin/build-adapters.sh`.
 [^ops]: Operations reference, `docs/operations.md`.
+[^adr]: ADR-003, naming.
