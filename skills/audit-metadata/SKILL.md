@@ -32,7 +32,7 @@ when their page is `noindex` wastes their week.
 
 ### 1. Get the inputs
 
-Three things, in order of value:
+Five inputs, in order of value:
 
 | Input | How to get it | If unavailable |
 |---|---|---|
@@ -64,8 +64,8 @@ RDFa presence, the robots.txt verdict for this path resolved by RFC 9309 precede
 membership, response-header directives, heading outline, alt-text coverage, word counts, and a
 `checks` block of pre-computed booleans. Stdlib only, no installs.
 
-One thing the JSON will not do for you: `path_access` splits `general_crawler` from `ai_agents`
-because they answer different gates. A blocked `GPTBot` is a Gate 2 posture question, never a
+One thing the JSON will not do for you is interpret the split: `path_access` reports
+`general_crawler` and `ai_agents` separately because they answer different gates. A blocked `GPTBot` is a Gate 2 posture question, never a
 Gate 1 blocker.
 
 Read the JSON, then apply judgment on top of it. The script finds facts; the gates and severities

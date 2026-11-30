@@ -41,7 +41,7 @@ layouts include:
 │       └── docs/adr/
 ```
 
-**OKF** — per-concept docs under the chosen knowledge root (commonly
+**OKF** (Open Knowledge Format) — per-concept docs under the chosen knowledge root (commonly
 `docs/knowledge/`), with progressive indexes. Some repos also maintain an entity
 map at `docs/architecture/domain-model.md`:
 

@@ -70,10 +70,11 @@ recipe and limits there are what separate a usable clip from a generic one.
 4. **Fix with an edit turn or a new draft.** Small change on an otherwise good
    clip → `--previous-id <id>` with a short instruction ending "Keep
    everything else the same." Leave `--task` unset, as Google advises, since
-   it adds constraints. Unset, the prompt decides whether the turn edits or
-   extends, so the gate quotes it as an extend (30 s). For a plain edit with
-   no `--image`, `--task edit` brings the quote down to one clip (15 s); the
-   gate takes that flag at its word, as it does `--output-seconds`. Wrong
+   it adds constraints; the exception is a plain edit with no `--image`. Unset, the
+   prompt decides whether the turn edits or extends, so the `--approve` gate
+   quotes it as an extend (30 s). For that plain edit, `--task edit` brings
+   the quote down to one clip (15 s); the gate takes that flag at its word,
+   as it does `--output-seconds`. Wrong
    concept → fix the prompt file and draft again. Two or three drafts is
    normal; tell the user the running spend.
 5. **Final.** Same prompt at `--resolution 720p` (or 1080p/4k if they need
@@ -202,8 +203,9 @@ every turn.
   edits, voice changes, prepending/mid-clip edits, real-person likenesses,
   minors, precise frame-accurate sync. Say so early and offer the nearest thing.
 - **Keep the thread, but don't depend on it.** Chaining `--previous-id` is
-  far cheaper than regenerating — 28 s against 150 s in one measured case,
-  and it edits surgically instead of reinterpreting the whole brief. But it
+  far faster than regenerating — 28 s against 150 s in one measured case,
+  and it edits surgically instead of reinterpreting the whole brief. It is
+  not cheaper where the turn is an extend, which bills the whole clip. It also
   pins you to the model that started the thread, so when that model degrades
   iteration is simply unavailable. The brief is the recovery path; keep it.
   The log keeps itself out of git; see references/setup.md.

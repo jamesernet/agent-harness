@@ -11,7 +11,7 @@ Surface architectural friction and propose **deepening opportunities** — refac
 This command is _informed_ by the project's domain model and built on a shared design vocabulary:
 
 - Run the `/codebase-design` skill for the architecture vocabulary (**module**, **interface**, **depth**, **seam**, **adapter**, **leverage**, **locality**) and its principles (the deletion test, "the interface is the test surface", "one adapter = hypothetical seam, two = real"). Use these terms exactly in every suggestion — don't drift into "component," "service," "API," or "boundary."
-- The project's domain docs (see `docs/agents/domain.md` — the `CONTEXT.md` glossary, or an OKF `docs/knowledge/` + `docs/architecture/domain-model.md`) give names to good seams; ADRs in `docs/adr/`, and enforced principles in `docs/architecture/principles.md` where present, record decisions this command should not re-litigate.
+- The project's domain docs (see `docs/agents/domain.md` — the `CONTEXT.md` glossary, or an OKF (Open Knowledge Format) `docs/knowledge/` + `docs/architecture/domain-model.md`) give names to good seams; ADRs in `docs/adr/`, and enforced principles in `docs/architecture/principles.md` where present, record decisions this command should not re-litigate.
 
 ## Process
 
@@ -27,7 +27,7 @@ Then walk the codebase with subagents — the managed `scout` for enumeration (m
 - Where do tightly-coupled modules leak across their seams?
 - Which parts of the codebase are untested, or hard to test through their current interface?
 
-Apply the **deletion test** to anything you suspect is shallow: would deleting it concentrate complexity, or just move it? A "yes, concentrates" is the signal you want.
+Apply the **deletion test** to anything you suspect is shallow: imagine deleting it. If the complexity vanishes, it was a pass-through, which is the signal you want. If the complexity reappears across its callers, it was earning its keep.
 
 ### 2. Present candidates as an HTML report
 
