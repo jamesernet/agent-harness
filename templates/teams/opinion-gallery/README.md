@@ -97,6 +97,14 @@ uv run opinion-gallery run   --contract contracts/<org> --report-only
    drop `--report-only`. Add the second persona only once the first is quiet
    on the right days.
 
+Drafts go to `drafts/` and the run state to `.state.json`, both relative to
+the directory the gallery runs in. A contract copied before 2026-11-30 may
+still name `opinion-gallery/drafts` and `opinion-gallery/.state.json`, which
+nests them one level deeper when run from inside `opinion-gallery/`. Before
+changing those paths on a contract that already runs, move the old
+`.state.json` to the new path: it is what stops a rerun repeating the day's
+paid calls, and a run that cannot find it judges and drafts the day again.
+
 `opinion-gallery bench --persona skeptic --stories fixtures/stories.json` triages one
 persona against a fixed story set and prints its stances and reasons, for
 tuning a persona file without a live feed.
