@@ -3,7 +3,8 @@ set -euo pipefail
 
 # Lint skills/*/SKILL.md so malformed skills are caught before they silently
 # degrade triggering:
-#   - SKILL.md exists
+#   - SKILL.md exists (in a checkout, a directory holding only ignored files is
+#     skipped: it is what a renamed skill leaves behind)
 #   - YAML frontmatter present and terminated (--- ... ---)
 #   - `name` present and matching the directory name
 #   - `description` present and <= MAX_DESC characters
@@ -23,10 +24,25 @@ err() {
   fail=1
 }
 
+# A renamed or removed skill can leave its directory on disk holding only
+# ignored files, such as __pycache__ from earlier test runs. git status is clean
+# there, so it is not a skill anyone is writing. Inside a work tree, a directory
+# with no tracked file and no unignored untracked file is skipped. Outside one,
+# every directory is checked as before: git ls-files prints nothing there, which
+# would read as "empty". The checkout must be the work tree's top: a copy nested
+# in another repository would otherwise be judged by that repository's ignores.
+in_work_tree=0
+[ "$(git -C "$SRC" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] &&
+  [ -z "$(git -C "$SRC" rev-parse --show-prefix 2>/dev/null)" ] && in_work_tree=1
+
 for dir in "$SRC"/skills/*/; do
   name="$(basename "$dir")"
   f="$dir/SKILL.md"
   if [ ! -f "$f" ]; then
+    if [ "$in_work_tree" -eq 1 ] &&
+      [ -z "$(git -C "$SRC" ls-files --cached --others --exclude-standard -- "skills/$name")" ]; then
+      continue
+    fi
     err "$name" "missing SKILL.md"
     continue
   fi
