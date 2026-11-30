@@ -22,14 +22,15 @@ document; keep it current.
    card data goes browser→PSP directly; you handle only tokens. → SAQ A
    (or A-EP if your page's scripts can affect the payment form).
 2. **Tokenize at the edge** if you must accept PAN server-side, exchange
-   for a token immediately, store only tokens.
+   for a token immediately, store only tokens. The component that receives
+   the PAN stays in scope.
 3. **Store PAN yourself** — almost never justified for a startup; if a
    client insists, make them defend it against the cost of SAQ D + audits.
 
 ### 3. Absolute rules regardless of scope
 - Never store CVV/CVC or full track data. Not encrypted, not briefly,
   never — post-authorization storage is prohibited outright.
-- PAN is masked on display (first 6 / last 4 max) and never appears in
+- PAN is masked on display (BIN and last 4 at most) and never appears in
   logs, URLs, analytics, error trackers, or support tickets. Grep for it —
   16-digit sequences in logs are the most common real finding.
 - Segmentation: the CDE is network-isolated from everything else, and the
@@ -40,7 +41,7 @@ document; keep it current.
   touches your systems.
 - SAQ A-EP — e-commerce where your code can influence the payment page.
 - SAQ D — you store/process/transmit card data. Big. Avoid.
-- Level 1 (assessor-audited ROC) at high transaction volumes — confirm
+- Merchant Level 1 (assessor-audited ROC) at high transaction volumes — confirm
   current thresholds with the acquirer; they set the requirement.
 Confirm the exact SAQ with the acquirer/PSP — they decide, not us. Verify
 current PCI DSS version requirements (v4.x) rather than relying on memory;

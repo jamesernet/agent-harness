@@ -51,8 +51,9 @@ flowchart LR
 Keep it to roughly fifteen nodes — Mermaid's layout is not controllable and
 degrades past that, which is the same scope cap step 1 already sets. Nothing
 in a terminal renders Mermaid, so an agent cannot see its own syntax errors:
-stay on `flowchart`, `stateDiagram-v2` and `sequenceDiagram`, confirm the
-diagram rendered before treating the pass as finished, and leave anything
+stay on `flowchart`, `stateDiagram-v2` and `sequenceDiagram`, have the user
+confirm the diagram rendered where it was posted before treating the pass as
+finished, and leave anything
 that is not graph-shaped in prose rather than forcing it into a diagram.
 
 ### 3. Enumerate with STRIDE, per boundary crossing

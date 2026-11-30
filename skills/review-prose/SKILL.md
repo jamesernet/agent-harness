@@ -27,7 +27,7 @@ with decisions the author already made.
 
 | | What | Why it matters |
 |---|---|---|
-| **Voice** | The author's voice/style guide, if one exists — in this repository, `brand/voice-and-style.md` | Without it a reviewer proposes hype, jokes, or a chattier register |
+| **Voice** | The author's voice/style guide, if one exists — in the agent-harness repository, `brand/voice-and-style.md` | Without it a reviewer proposes hype, jokes, or a chattier register |
 | **Format** | The format or template this kind of piece follows | Lets a reviewer judge structure against the intended shape |
 | **Exemplar** | A finished piece by the same author | Register and density calibration; catches a templated opener reused across pieces |
 | **Intent** | One line: what should the reader do or believe after reading | Reviewers otherwise guess the thesis, and each guesses differently |
