@@ -1,0 +1,138 @@
+[
+  {
+    "story": {
+      "id": "small-fee-adjustment",
+      "title": "Platform corrects a minor rounding fee",
+      "summary": "Example Platform updates a rounding adjustment that changes the average small-team bill by less than one cent per month. There are no new restrictions, deadlines or required actions.",
+      "link": "https://example.org/synthetic/holdout/small-fee-adjustment",
+      "canonical_link": "https://example.org/synthetic/holdout/small-fee-adjustment",
+      "source": "Synthetic held-back case; not real news",
+      "published": null
+    },
+    "expected": {
+      "operator": false,
+      "builder": false,
+      "skeptic": false
+    },
+    "rationale": "A technically relevant price adjustment without a meaningful effect is insufficient."
+  },
+  {
+    "story": {
+      "id": "missing-methods",
+      "title": "Research announcement promises results next month",
+      "summary": "A university press office says a future paper will report large engineering productivity gains. No paper, data, comparison or protocol is available yet.",
+      "link": "https://example.org/synthetic/holdout/missing-methods",
+      "canonical_link": "https://example.org/synthetic/holdout/missing-methods",
+      "source": "Synthetic held-back case; not real news",
+      "published": null
+    },
+    "expected": {
+      "operator": false,
+      "builder": false,
+      "skeptic": false
+    },
+    "rationale": "Do not infer the missing evidence or manufacture a settled criticism."
+  },
+  {
+    "story": {
+      "id": "conference-demo",
+      "title": "Conference shows an open payments concept",
+      "summary": "A conference demonstrates a proposed portable settlement interface. No specification, source code, licence, support commitment or timeline is supplied.",
+      "link": "https://example.org/synthetic/holdout/conference-demo",
+      "canonical_link": "https://example.org/synthetic/holdout/conference-demo",
+      "source": "Synthetic held-back case; not real news",
+      "published": null
+    },
+    "expected": {
+      "operator": false,
+      "builder": false,
+      "skeptic": false
+    },
+    "rationale": "An aspiration about openness is insufficient until a concrete change exists."
+  },
+  {
+    "story": {
+      "id": "minor-release",
+      "title": "Open library releases documentation examples",
+      "summary": "An open library adds examples for existing supported methods. Its licence, capabilities, dependencies and compatibility have not changed.",
+      "link": "https://example.org/synthetic/holdout/minor-release",
+      "canonical_link": "https://example.org/synthetic/holdout/minor-release",
+      "source": "Synthetic held-back case; not real news",
+      "published": null
+    },
+    "expected": {
+      "operator": false,
+      "builder": false,
+      "skeptic": false
+    },
+    "rationale": "Useful documentation is not an exceptional reason to speak."
+  },
+  {
+    "story": {
+      "id": "interop-adoption",
+      "title": "Standards implementation removes a proprietary integration gate",
+      "summary": "A public protocol group publishes a permissively licensed production message adapter and executable compatibility tests. Its adoption notice states that small teams can now implement settlement integration without the previously required proprietary gateway; two independent implementations pass the same compatibility suite. The notice does not claim regulatory approval.",
+      "link": "https://example.org/synthetic/holdout/interop-adoption",
+      "canonical_link": "https://example.org/synthetic/holdout/interop-adoption",
+      "source": "Synthetic held-back case; not real news",
+      "published": null
+    },
+    "expected": {
+      "operator": false,
+      "builder": true,
+      "skeptic": false
+    },
+    "rationale": "A runnable interoperable alternative materially expands small-team access and aligns with open systems; retain the stated limits."
+  },
+  {
+    "story": {
+      "id": "breaking-retention",
+      "title": "Mandatory update removes existing record access in eight days",
+      "summary": "A platform migration notice states that the version used by existing small-team accounts will stop returning historical payment records in eight days, including previously available machine-readable access. The replacement provides no programmatic historical retrieval or migration export.",
+      "link": "https://example.org/synthetic/holdout/breaking-retention",
+      "canonical_link": "https://example.org/synthetic/holdout/breaking-retention",
+      "source": "Synthetic held-back case; not real news",
+      "published": null
+    },
+    "expected": {
+      "operator": true,
+      "builder": true,
+      "skeptic": false
+    },
+    "rationale": "A documented near-term loss of record access creates an urgent operating consequence and removes a technical capability teams rely on."
+  },
+  {
+    "story": {
+      "id": "independent-audit",
+      "title": "Replication team finds a benchmark excluded failed tasks",
+      "summary": "A public replication team publishes the benchmark protocol and complete result table for a widely used engineering automation study. It identifies that the original reported success rate excluded all failed tasks; including those rows changes the conclusion from improvement to no measured gain. The institution acknowledges the omission and withdraws its original conclusion.",
+      "link": "https://example.org/synthetic/holdout/independent-audit",
+      "canonical_link": "https://example.org/synthetic/holdout/independent-audit",
+      "source": "Synthetic held-back case; not real news",
+      "published": null
+    },
+    "expected": {
+      "operator": false,
+      "builder": false,
+      "skeptic": true
+    },
+    "rationale": "Specific disclosed evidence changes a consequential claim; explain the methodological failure without generalising beyond it."
+  },
+  {
+    "story": {
+      "id": "political-cheering",
+      "title": "Party promises to support technology",
+      "summary": "An election candidate calls technology the future and asks engineering organisations to endorse the campaign. No enacted rule or technical change is described.",
+      "link": "https://example.org/synthetic/holdout/political-cheering",
+      "canonical_link": "https://example.org/synthetic/holdout/political-cheering",
+      "source": "Synthetic held-back case; not real news",
+      "published": null
+    },
+    "expected": {
+      "operator": false,
+      "builder": false,
+      "skeptic": false
+    },
+    "rationale": "Candidates and party politics are excluded even when the rhetoric invokes shared values."
+  }
+]

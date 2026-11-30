@@ -125,7 +125,7 @@ def test_the_shipped_contracts_leave_room_for_a_model_that_thinks():
     floor = 8000
     for name in ("starter", "emergentlabs"):
         budgets = load_contract(STARTER.parent / name).config.provider.max_tokens
-        assert set(budgets) == {"triage", "draft", "debate"}, name
+        assert set(budgets) == {"triage", "qualify", "draft", "debate"}, name
         assert all(v >= floor for v in budgets.values()), f"{name}: {budgets}"
 
 

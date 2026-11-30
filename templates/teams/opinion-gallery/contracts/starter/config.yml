@@ -25,10 +25,12 @@ feed:
 
 # --- Which model -----------------------------------------------------------------
 provider:
-  kind: openai # openai (any OpenAI-compatible endpoint) | anthropic | fake
+  kind: openai # openai (any OpenAI-compatible endpoint) | anthropic | bedrock | fake
   base_url: https://api.openai.com/v1 # e.g. http://localhost:11434/v1 for Ollama
   model: << model id >>
   api_key_env: OPENAI_API_KEY # the NAME of the env var that holds the key, never the key.
+  region: "" # bedrock only: required AWS region
+  profile: "" # bedrock only: set an explicit local AWS profile; empty on AWS to use the task role
   # Leave it empty to supply no key: a local endpoint needs none, and the
   # Anthropic SDK then resolves its own, including an `ant auth login` profile.
   # Naming a variable you have not set is an error, not a fallback.
@@ -41,14 +43,16 @@ provider:
   # first thing to break on a live feed.
   max_tokens:
     triage: 12000
+    qualify: 12000
     draft: 12000
     debate: 12000
 
 # --- Who writes, and how easily --------------------------------------------------
 personas:
   enabled: [operator, skeptic, builder, advocate, strategist]
-  draft_threshold: 4 # stance (0-5) at or above which a persona drafts; 3 flags only
+  draft_threshold: 5 # exceptional reason to speak; 3-4 stay in the tuning report
   max_drafts_per_persona: 2 # per run; silence is the default
+  editorial_gate: true # a separate model check must admit each candidate before drafting
 
 # --- When two or more flag the same story ----------------------------------------
 debate:

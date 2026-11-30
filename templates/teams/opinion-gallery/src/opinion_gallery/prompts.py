@@ -36,6 +36,18 @@ DEBATE_SCHEMA = {
     },
 }
 
+QUALIFICATION_SCHEMA = {
+    "type": "object",
+    "required": ["in_lane", "material", "supported", "adds_value", "reason"],
+    "properties": {
+        "in_lane": {"type": "boolean"},
+        "material": {"type": "boolean"},
+        "supported": {"type": "boolean"},
+        "adds_value": {"type": "boolean"},
+        "reason": {"type": "string"},
+    },
+}
+
 
 def marker(task: str, persona: str | None = None) -> str:
     return f"<!-- opinion_gallery:task={task}" + (f" persona={persona}" if persona else "") + " -->"
@@ -78,8 +90,16 @@ def draft_block(display_name: str, body: str) -> str:
 
 STANCE_SCALE = (
     "Stance scale: 0 silent or declined (tragedy, excluded topic, nothing to say); "
-    "1-2 noticed, no action; 3 flagged with a reason, no draft; "
-    "4-5 you have a strong, well-founded opinion and would write."
+    "1-2 noticed, no action; 3 relevant but no settled opinion; "
+    "4 a well-founded opinion, but not exceptional; "
+    "5 an exceptional reason to speak now. For 5, all of these must hold: "
+    "the event is directly in your lane; it materially supports or challenges a specific "
+    "value, worldview or professional principle you actually hold; the supplied facts "
+    "support your claim; and you can add a concrete consequence or insight beyond "
+    "restating the news. Name that principle, the source fact and why it matters now "
+    "in your reason. Strong alignment counts as much as strong disagreement. "
+    "Missing evidence, a routine launch, vague concern, popularity or an interesting "
+    "headline is not enough for 5. Never invent facts or claim independent verification."
 )
 
 
@@ -88,12 +108,18 @@ def triage_user(stories: list[Story], sections: list[str], persona: Persona) -> 
     blocks = "\n\n".join(item_block(s) for s in stories)
     return (
         "Read every item below and judge it from your persona's point of view.\n\n"
+        "First apply your persona's exclusions and 'What is not your business'. "
+        "The org's shared values do not expand your professional lane. A strong "
+        "opinion that belongs to a different persona is a reason for you to stay silent. "
+        "The relevance criteria in 'What makes you write' identify your lane; "
+        "use the stance scale below to judge how strongly this particular event merits speaking.\n"
         f"File each item under exactly one section from this list: {', '.join(sections)}.\n"
         f"Your beat weights (3 primary, 0 not yours): {weights}. "
         "An item in a section you weight 0 can never earn more than stance 2.\n"
         f"{STANCE_SCALE}\n"
         "Give a one-line reason for every item, including the silent ones. "
-        "Silence is the default; most items should be 0 to 2.\n\n"
+        "Silence is the default; most items should be 0 to 2. "
+        "There is no quota: an entire day with no qualifying story is a successful day.\n\n"
         f"{blocks}"
     )
 
@@ -105,6 +131,28 @@ def draft_user(story: Story, section: str, stance: int, reason: str, words: tupl
         f"Length {words[0]}-{words[1]} words. Start with a single-line headline as a markdown `# ` heading, "
         "then the body in markdown. Use only facts from the item; if you need one you do not have, say so. "
         "Do not add a byline, a disclosure or a sign-off; the runtime adds those.\n\n"
+        f"{item_block(story)}"
+    )
+
+
+def qualification_user(story: Story) -> str:
+    return (
+        "Act as a strict editor deciding whether this persona has an exceptional reason to speak. "
+        "No score or prior selection is evidence. Reject generic relevance and strained connections. "
+        "You are checking permission to draft, not trying to find an angle.\n\n"
+        "Evaluate four independent conditions; when uncertain return false:\n"
+        "- in_lane: the central claim belongs to this persona's own professional lane. "
+        "Read its exclusions first. Shared org values do not override them; a concern "
+        "belonging to another persona must fail this check.\n"
+        "- material: the event materially supports or challenges a specific principle "
+        "this persona holds, with a concrete consequence that makes speaking now worthwhile.\n"
+        "- supported: the supplied item contains enough facts for that opinion. "
+        "Do not supply missing evidence or claim that you verified the source.\n"
+        "- adds_value: identify a concrete, defensible implication beyond a recap, "
+        "generic praise, generic scepticism or a recommendation to wait for details.\n\n"
+        "In reason, state the proposed claim, its source fact, and the most important "
+        "reason to admit or reject it. Agreement and disagreement face the same bar. "
+        "All four conditions must pass. Silence is a successful outcome.\n\n"
         f"{item_block(story)}"
     )
 

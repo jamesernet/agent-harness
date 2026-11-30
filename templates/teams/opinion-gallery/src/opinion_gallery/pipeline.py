@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from . import prompts
 from .contract import Contract, Persona
 from .feeds import Story
-from .llm import LLM, complete_json
+from .llm import LLM, LLMError, LLMJsonError, complete_json
 
 
 @dataclass
@@ -19,6 +19,19 @@ class Triage:
     reason: str
     weight: int = 0
     flagged: bool = False
+
+
+@dataclass
+class Qualification:
+    in_lane: bool
+    material: bool
+    supported: bool
+    adds_value: bool
+    reason: str
+
+    @property
+    def admitted(self) -> bool:
+        return self.in_lane and self.material and self.supported and self.adds_value and bool(self.reason.strip())
 
 
 @dataclass
@@ -74,14 +87,23 @@ class Outcome:
 def triage_persona(llm: LLM, contract: Contract, persona: Persona, stories: list[Story]) -> list[Triage]:
     """One call: every story judged by one persona, with the runtime's rules applied."""
     cfg = contract.config
+    by_id = {s.id: s for s in stories}
+
+    def every_story_rated(data: dict) -> None:
+        # An omission is asked about again in the same call, not filled in as silence.
+        answered = {row.get("id") for row in data["stories"] if isinstance(row, dict)}
+        missing = len(set(by_id) - answered)
+        if missing:
+            raise LLMJsonError(f"triage omitted {missing} of {len(by_id)} supplied stories; rate every one")
+
     data = complete_json(
         llm,
         prompts.system_prompt(contract, persona, "triage"),
         prompts.triage_user(stories, cfg.feed.sections, persona),
         prompts.TRIAGE_SCHEMA,
         max_tokens=cfg.provider.max_tokens.get("triage", 2048),
+        check=every_story_rated,
     )
-    by_id = {s.id: s for s in stories}
     threshold = persona.threshold(cfg.personas.draft_threshold)
     out: dict[str, Triage] = {}
     for row in data["stories"]:
@@ -103,8 +125,8 @@ def triage_persona(llm: LLM, contract: Contract, persona: Persona, stories: list
             weight=weight,
             flagged=stance >= threshold,
         )
-    for sid in by_id:
-        out.setdefault(sid, Triage(persona=persona.name, story_id=sid, section=cfg.feed.sections[0], stance=0, reason="not rated"))
+    if len(out) != len(by_id):
+        raise LLMError(f"triage omitted {len(by_id) - len(out)} of {len(by_id)} supplied stories")
     return [out[s.id] for s in stories]
 
 
@@ -112,6 +134,17 @@ def select_flags(triages: list[Triage], max_drafts: int) -> list[Triage]:
     flagged = [t for t in triages if t.flagged]
     flagged.sort(key=lambda t: (t.stance, t.weight), reverse=True)
     return flagged[:max_drafts]
+
+
+def qualify_candidate(llm: LLM, contract: Contract, persona: Persona, story: Story) -> Qualification:
+    data = complete_json(
+        llm,
+        prompts.system_prompt(contract, persona, "qualify"),
+        prompts.qualification_user(story),
+        prompts.QUALIFICATION_SCHEMA,
+        max_tokens=contract.config.provider.max_tokens.get("qualify", 12000),
+    )
+    return Qualification(**{key: data[key] for key in prompts.QUALIFICATION_SCHEMA["required"]})
 
 
 def write_draft(llm: LLM, contract: Contract, persona: Persona, story: Story, triage: Triage) -> Draft:
