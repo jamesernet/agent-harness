@@ -136,4 +136,29 @@ grep -q 'effort "extreme" is not low|medium|high|xhigh|max' <<<"$out" ||
   fail "the unknown skill effort was not reported: $out"
 printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
 
+# 11. A renamed skill can leave its directory behind holding only ignored
+#     bytecode. Outside a work tree that directory is still reported, so a
+#     copied tree is checked as before.
+reset_bundles
+mkdir -p "$fixture/skills/stale/scripts/__pycache__"
+printf 'bytecode\n' >"$fixture/skills/stale/scripts/__pycache__/gate.cpython-315.pyc"
+lint
+[ "$rc" -ne 0 ] || fail "outside a work tree, a directory without SKILL.md passed lint: $out"
+grep -q 'stale: missing SKILL.md' <<<"$out" || fail "outside a work tree, the missing SKILL.md was not reported: $out"
+
+# 12. Inside a work tree, a directory holding only ignored files is not a skill
+#     anyone is writing, so lint skips it rather than blocking the commit hook.
+git -C "$fixture" init -q
+printf '%s\n' '__pycache__/' >"$fixture/.gitignore"
+lint
+[ "$rc" -eq 0 ] || fail "a directory holding only ignored bytecode failed lint: $out"
+
+# 13. A file that is not ignored means someone started a skill and did not
+#     finish it, tracked or not, so the missing SKILL.md is reported again.
+printf '%s\n' 'draft' >"$fixture/skills/stale/notes.md"
+lint
+[ "$rc" -ne 0 ] || fail "a started skill without SKILL.md passed lint in a work tree: $out"
+grep -q 'stale: missing SKILL.md' <<<"$out" || fail "the unfinished skill was not reported: $out"
+rm -rf -- "${fixture:?}/skills/stale" "${fixture:?}/.git" "${fixture:?}/.gitignore"
+
 echo "lint-skills tests: passed"

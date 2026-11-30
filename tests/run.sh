@@ -23,6 +23,9 @@ fi
 unset GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_CONFIG_COUNT
 unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
 export GIT_CONFIG_NOSYSTEM=1
+# Tests that run a skill's Python would otherwise leave __pycache__ under
+# skills/, which outlives a rename of that skill and keeps its directory on disk.
+export PYTHONDONTWRITEBYTECODE=1
 test_home="$(mktemp -d "${TMPDIR:-/tmp}/harness-suite-home.XXXXXX")"
 trap 'rm -rf "$test_home"' EXIT
 
