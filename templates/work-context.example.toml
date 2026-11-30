@@ -20,6 +20,10 @@ paths = ["~/repos/github.com/acme"]
 email = "james@acme.example"
 signing_key = "ssh-ed25519 AAAA_REPLACE_WITH_PUBLIC_KEY_ONLY"
 
+# A work context may instead be split into a definition (the client's policy,
+# with `policy = "dedicated" | "disabled"` and the model limits below) and a
+# binding (one person's `account` or `shared_with`); `llmctx context apply
+# <definition> --binding <binding>` reads that shape.
 [providers.claude]
 mode = "dedicated"      # dedicated | shared | disabled
 account = "acme"        # registered with: llmctx account add acme <dir>

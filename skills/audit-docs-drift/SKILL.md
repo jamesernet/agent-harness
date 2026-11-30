@@ -34,7 +34,8 @@ F  present on disk but untracked            .claude/settings.local.json  (gitign
 G  a literal string in tracked source       .llmctx-managed.json  (the code creates it — not drift)
 ```
 
-Only when the basename appears nowhere is it **BROKEN**, and only then is a
+Only when it has failed every stage, so the basename appears nowhere on disk
+or in tracked source, is it **BROKEN**, and only then is a
 `git log --diff-filter=D -- <path>` lookup worth spending to prove what happened.
 
 Two distinctions that kill most remaining noise:

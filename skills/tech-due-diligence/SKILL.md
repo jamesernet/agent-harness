@@ -87,7 +87,7 @@ timebox. Standard request list:
 
 Rules for findings:
 - Every finding cites evidence — a file, a metric, an interview. No vibes.
-- Severity is judged from the buyer's or founder's perspective, not
+- Severity is judged from the audience's perspective (partners, acquirer or founder), not
   engineering aesthetics.
 - Distinguish "expensive to reverse" from "not how I'd do it." Only the
   former belongs in the top tier.

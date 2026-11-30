@@ -37,7 +37,7 @@ settings) is in scope only where a surface states a price or rate.
 
 1. **Shopify Admin · Discounts** — the list, then every detail page. Or a
    read-only `discountNodes` export from a Custom App with `read_discounts`.
-   This is the only source that can enumerate what exists. Admin can write;
+   This is the only source that can enumerate the discounts Shopify holds. Admin can write;
    the agent does not hold that session. A person logs in and reads, or hands
    over the export — ask.
 2. **The product endpoints** — `/products/<handle>.js` for every product and
@@ -73,7 +73,8 @@ the report's corrections section when broken.
   indistinguishable from a code that does not exist when probed against a
   one-time single-item cart.
 - **The storefront probe measures codes you know about; it cannot enumerate.**
-  Only Admin or the discount export says what exists. A report of "three live
+  Only Admin or the discount export says what exists in Shopify; apps (item 6)
+  are read separately. A report of "three live
   codes" from probing a list copied out of the repo was off by nearly an order of
   magnitude.
 - **A 429 reads as "no discount applied."** Shopify rate-limits `/discount/`
@@ -81,8 +82,9 @@ the report's corrections section when broken.
   control fails, the batch is void.
 - **`/discount/<nonexistent>` answers 302 with no error.** Silence is not
   success. Read the cart back.
-- **Two codes never combine.** The second silently replaces the first. Report
-  which code survives, not a stack.
+- **Two codes combine only where both discounts' combination settings allow
+  it.** Otherwise the second silently replaces the first. Read the cart back
+  and report which happened.
 - **Measure, do not compute.** Build the path as a cart and read the total.
   Apply the baseline arithmetic afterwards, and state the baseline.
 - **Name what was not checked.** Drafts not opened, variations not read, apps
@@ -104,7 +106,7 @@ choice in "Decisions".
 ### 2. Build the register
 
 From Admin, one row per discount with every column in the reference, including
-`created by`: apps and AI connector apps are actors, and five actors with no
+`created by`: apps and AI connector apps are actors, and any actor creating discounts with no
 review is itself a finding. Mark the correctly scoped large codes (a 100% code
 restricted to named customers) as not-findings explicitly.
 

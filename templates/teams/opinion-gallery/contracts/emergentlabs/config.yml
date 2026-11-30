@@ -50,7 +50,7 @@ debate:
   max_words_per_reply: 200
 
 output:
-  drafts_dir: opinion-gallery/drafts
+  drafts_dir: drafts
   disclosure: "AI-drafted by {display_name}, an AI persona, on behalf of {org}. Unreviewed. Not {org}'s position until a reviewer approves it."
   github:
     repo: << org/repo >> # lives outside this repository
@@ -65,5 +65,5 @@ guardrails:
   modified: false
 
 run:
-  state_file: opinion-gallery/.state.json
+  state_file: .state.json
   timezone: UTC

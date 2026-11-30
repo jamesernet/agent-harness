@@ -37,7 +37,9 @@ If no helper is available, report plain Git worktree/branch/status metadata and
 the missing PR or merge-proof coverage. Do not install a helper or source an
 `.envrc` to make the sweep work.
 
-For each `STRANDED`, `DIRTY`, `DIVERGED`, or `UNKNOWN` row, name what is local,
+For each row the helper marks `STRANDED`, `DIRTY`, `DIVERGED`, or `UNKNOWN` (or,
+without a helper, each worktree or branch with uncommitted, unpushed or
+unverifiable work), name what is local,
 what is committed, and what remote evidence exists. A matching local tracking
 ref alone is not a fresh remote check. Use a matching current PR head, an
 observed successful push, or a read-only remote-head lookup before claiming
@@ -117,8 +119,9 @@ not approved, and what was dropped as already recorded.
 
 Name the sessions ready to close only when their disk state is preserved and
 their current reasoning is captured or confirmed by the owner. For other
-sessions, say what remains unknown. Keep deferred authentication, deployments,
-and device activation deferred; close-out does not reopen them.
+sessions, say what remains unknown. Authentication, deployments and device
+activation that were deferred during the session stay deferred; close-out does
+not reopen them.
 
 Never remove a worktree, delete a branch, merge a PR, or install configuration
 as part of this skill. Those are separate workflows and authorizations.

@@ -5,7 +5,14 @@ set -euo pipefail
 #
 #   llmctx context apply <work-context.toml>            write
 #   llmctx context apply <work-context.toml> --check    report drift, change nothing
+#   llmctx context apply <definition.toml> --binding <binding.toml> [--check]
 #   llmctx client apply ...                             compatibility alias
+#
+# A work context is either one combined file, or a definition (the client's
+# policy and model limits) plus a binding (one person's account), the split the
+# workstation repository uses. With --binding, models, max_effort and policy
+# come from the definition and the account from the binding, defaulting to the
+# context ID; a field in the wrong file is an error, never a guess.
 #
 # This is deliberately narrow: it reads only [providers.claude] (or the legacy
 # [ai] table) and writes only the three settings keys its account, models, and
@@ -28,15 +35,22 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/accounts.sh"
 
 usage() {
-  echo "usage: llmctx context apply <work-context.toml> [--check]" >&2
+  echo "usage: llmctx context apply <work-context.toml> [--binding <binding.toml>] [--check]" >&2
   exit 2
 }
 
 profile=""
+binding=""
 check=0
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
     --check) check=1 ;;
+    --binding)
+      [[ "$#" -ge 2 && -n "$2" ]] || usage
+      binding="$2"
+      shift
+      ;;
+    --binding=*) binding="${1#--binding=}" ;;
     -*) usage ;;
     *)
       [[ -z "$profile" ]] || usage
@@ -50,6 +64,10 @@ done
   echo "error: no such work-context file: $profile" >&2
   exit 1
 }
+[[ -z "$binding" || -f "$binding" ]] || {
+  echo "error: no such binding file: $binding" >&2
+  exit 1
+}
 command -v jq >/dev/null 2>&1 || {
   echo "error: jq is required" >&2
   exit 1
@@ -58,6 +76,7 @@ command -v jq >/dev/null 2>&1 || {
 # One table, flat keys. New contexts use [providers.claude]; legacy client
 # profiles use [ai]. Comments after a value are stripped; quoted strings and a
 # one-line string array are the only shapes accepted.
+# claude_key <key> [file] — default file is the work context (or definition).
 claude_key() {
   awk -v key="$1" '
     /^[[:space:]]*\[/ {
@@ -73,7 +92,7 @@ claude_key() {
     }
     END {
       if (!found_provider && legacy != "") print legacy
-    }' "$profile"
+    }' "${2:-$profile}"
 }
 unquote() { printf '%s' "$1" | sed -E 's/^"(.*)"$/\1/'; }
 
@@ -93,10 +112,41 @@ mode_raw="$(claude_key mode)"
 account_raw="$(claude_key account)"
 models_raw="$(claude_key models)"
 effort_raw="$(claude_key max_effort)"
+policy_raw="$(claude_key policy)"
 
-if [[ "$(unquote "$mode_raw")" == "disabled" ]]; then
+if [[ "$(unquote "$mode_raw")" == "disabled" || "$(unquote "$policy_raw")" == "disabled" ]]; then
   echo "error: Claude is disabled in $profile — there are no model limits to apply" >&2
   exit 1
+fi
+
+if [[ -n "$binding" ]]; then
+  bound="$(awk '
+    /^[[:space:]]*\[/ { in_binding = ($0 ~ /^[[:space:]]*\[binding\][[:space:]]*(#.*)?$/); next }
+    in_binding && /^[[:space:]]*context[[:space:]]*=/ {
+      sub(/^[^=]*=[[:space:]]*/, ""); sub(/[[:space:]]*#.*$/, ""); gsub(/"/, ""); print; exit
+    }' "$binding")"
+  [[ "$bound" == "$slug" ]] || {
+    echo "error: $binding binds context \"$bound\", not \"$slug\" from $profile" >&2
+    exit 1
+  }
+  for key in mode account shared_with; do
+    [[ -z "$(claude_key "$key")" ]] || {
+      echo "error: [providers.claude] $key in $profile belongs in the binding when --binding is used" >&2
+      exit 1
+    }
+  done
+  for key in models max_effort policy mode; do
+    [[ -z "$(claude_key "$key" "$binding")" ]] || {
+      echo "error: [providers.claude] $key in $binding belongs in the definition" >&2
+      exit 1
+    }
+  done
+  [[ -z "$(claude_key shared_with "$binding")" ]] || {
+    echo "error: $binding shares another context's Claude account; apply limits through that context instead" >&2
+    exit 1
+  }
+  account_raw="$(claude_key account "$binding")"
+  [[ -n "$account_raw" ]] || account_raw="$slug"
 fi
 
 [[ -n "$account_raw" ]] || {
