@@ -58,9 +58,52 @@ def test_bedrock_explicit_profile_and_region_reach_the_sdk(monkeypatch):
     assert seen == {"profile_name": "org-only", "region_name": "us-west-2", "service": "bedrock-runtime"}
 
 
+def test_no_session_is_built_from_ambient_credentials_off_aws_compute(monkeypatch):
+    import boto3
+
+    built = []
+    monkeypatch.setattr(boto3, "Session", lambda **kwargs: built.append(kwargs) or pytest.fail("no session may be built"))
+    monkeypatch.delenv("AWS_EXECUTION_ENV", raising=False)
+    with pytest.raises(LLMError, match="provider.profile is empty"):
+        BedrockLLM("model", "us-west-2", profile="")
+    assert built == []
+
+
+def test_aws_compute_may_use_its_task_role(monkeypatch):
+    import boto3
+
+    seen = {}
+
+    class Session:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+        def client(self, name, **kwargs):
+            return Client(response("ok"))
+
+    monkeypatch.setattr(boto3, "Session", Session)
+    monkeypatch.setenv("AWS_EXECUTION_ENV", "AWS_Lambda_python3.12")
+    assert BedrockLLM("model", "us-west-2", profile="").complete("s", "u") == "ok"
+    assert seen["profile_name"] is None
+
+
+def test_bench_cannot_reach_ambient_credentials_either(tmp_path, monkeypatch):
+    import boto3
+    from conftest import FIXTURES
+    from opinion_gallery import cli
+
+    path = write_contract(tmp_path, overrides={"provider": {"kind": "bedrock", "model": "model", "region": "us-west-2", "profile": "", "api_key_env": ""}})
+    monkeypatch.setattr(boto3, "Session", lambda **kwargs: pytest.fail("bench built a session from ambient credentials"))
+    monkeypatch.delenv("AWS_EXECUTION_ENV", raising=False)
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["bench", "--contract", str(path), "--persona", "skeptic", "--stories", str(FIXTURES / "stories.json")])
+    assert stopped.value.code != 0
+
+
 @pytest.mark.parametrize("profile, env, refused", [
     ("", {}, True),
     ("  ", {}, True),
+    ("", {"AWS_EXECUTION_ENV": ""}, True),
     ("", {"AWS_EXECUTION_ENV": "AWS_Lambda_python3.12"}, False),
     ("org-only", {}, False),
 ])

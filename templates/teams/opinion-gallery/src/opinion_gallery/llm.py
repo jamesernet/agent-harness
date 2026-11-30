@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -127,6 +128,13 @@ class BedrockLLM:
 
     def __init__(self, model: str, region: str, *, profile: str = "", timeout_s: int = 120, client: Any = None) -> None:
         if client is None:
+            # The one place a real session is built, so no command can reach
+            # ambient credentials by skipping preflight.
+            if not profile.strip() and not os.environ.get("AWS_EXECUTION_ENV"):
+                raise LLMError(
+                    "bedrock: provider.profile is empty and this is not AWS compute; "
+                    "name the approved profile rather than using whatever credentials are ambient"
+                )
             try:
                 import boto3
                 from botocore.config import Config

@@ -97,6 +97,35 @@ def test_an_omitted_story_is_asked_again_within_the_same_call(contract, stories)
     assert "rate every one" in fake.calls[1].user
 
 
+def test_the_completeness_check_also_runs_on_the_retry():
+    from opinion_gallery.llm import LLMJsonError, complete_json
+
+    checked = []
+
+    def check(data):
+        checked.append(data["n"])
+        if data["n"] != 2:
+            raise LLMJsonError("not yet")
+
+    schema = {"type": "object", "required": ["n"], "properties": {"n": {"type": "integer"}}}
+    fake = FakeLLM(lambda system, user: '{"n": 1}' if "previous reply" not in user else '{"n": 3}')
+    with pytest.raises(LLMJsonError, match="not yet"):
+        complete_json(fake, "s", "u", schema, max_tokens=10, check=check)
+    assert checked == [1, 3]
+
+
+def test_stories_judged_by_only_some_enabled_personas_are_not_marked_seen(contract, stories):
+    from pathlib import Path
+    from opinion_gallery.state import State
+
+    contract.config.personas.enabled = ["skeptic", "strategist"]
+    rows = [{"id": s.id, "section": "SCIENCE", "stance": 0, "reason": "No exceptional reason."} for s in stories]
+    fake = FakeLLM({"triage": [json.dumps({"stories": rows})]})
+    report = run_cycle(contract, fake, env={}, now=NOW, fetch=file_fetch, issues=False, personas=["skeptic"])
+    assert not report.failures and report.stories
+    assert State.load(Path(contract.config.run.state_file)).seen == {}
+
+
 def test_a_story_is_seen_only_once_every_persona_judged_it_or_it_was_published(contract, stories):
     from pathlib import Path
     from opinion_gallery.state import State

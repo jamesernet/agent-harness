@@ -180,6 +180,7 @@ def _triage(
     triaged_all = True
     for persona in contract.enabled_personas():
         if personas is not None and persona.name not in personas:
+            triaged_all = False  # an enabled persona that did not judge these stories
             continue
         triages = ledger.once(
             "triage",
