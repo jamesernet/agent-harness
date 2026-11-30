@@ -260,6 +260,10 @@ def main() -> None:
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z][a-z0-9-]{2,38}", args.stack) or not re.fullmatch(r"\d{12}", args.expected_account):
         parser.error("use a short lowercase stack name and a twelve-digit expected account")
+    if args.profile.strip() in {"", "default"}:
+        # The default profile is whatever this machine last logged in as, which
+        # is the ambient credential the approved profile exists to rule out.
+        parser.error("name the approved profile; the default profile is not one")
     session = boto3.Session(profile_name=args.profile, region_name=args.region)
     account = session.client("sts").get_caller_identity()["Account"]
     if account != args.expected_account:

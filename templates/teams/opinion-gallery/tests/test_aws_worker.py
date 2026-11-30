@@ -173,6 +173,32 @@ def test_partial_model_failure_resumes_completed_steps(store, private_contract, 
     assert len(resumed.calls) == 2  # the completed triage was checkpointed
 
 
+def test_a_retry_with_the_same_request_id_records_its_own_report(store, private_contract, fake_replies):
+    # Lambda retries a failed asynchronous invocation with the same request id.
+    broken = FakeLLM({"triage:skeptic": fake_replies["triage:skeptic"]})
+    with pytest.raises(RuntimeError, match="cycle failed"):
+        cloud_cycle(private_contract, store, request_id="same", now=NOW,
+                    fetch=file_fetch, llm_factory=lambda *args:broken)
+    retry = model(fake_replies)
+    result = cloud_cycle(private_contract, store, request_id="same", now=NOW,
+                         llm_factory=lambda *args:retry)
+    assert result["status"] == "ok" and len(result["drafts"]) == 1
+    first = json.loads(store.client.objects["runs/2026-11-03/same.json"])
+    second = json.loads(store.client.objects["runs/2026-11-03/same-attempt2.json"])
+    assert first["status"] == "failed" and second["status"] == "ok"
+    assert "runs/2026-11-03/same-attempt2.md" in store.client.objects
+
+
+def test_a_report_the_store_refuses_is_not_retried_under_another_name(store, monkeypatch):
+    def denied(**kwargs):
+        raise S3Error("AccessDenied")
+
+    monkeypatch.setattr(store.client, "put_object", denied)
+    with pytest.raises(StoreError, match="cannot checkpoint") as refused:
+        aws_worker.put_run_report(store, "runs/2026-11-03/x", {"status": "ok"})
+    assert not isinstance(refused.value, aws_worker.StoreConflict)
+
+
 @pytest.mark.parametrize("change", ["threshold", "gate", "delivery", "local_profile"])
 def test_private_contract_checks_happen_before_io(store, private_contract, change):
     cfg = private_contract.config

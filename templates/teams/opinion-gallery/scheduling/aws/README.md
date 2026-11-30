@@ -152,5 +152,11 @@ flowchart LR
 | Draft or context becomes public | Worker to storage; information disclosure | Confidentiality | Private encrypted buckets, public-access blocks, narrow role. No automatic publishing or messaging path. | Deployer |
 | Failed processing looks like silence | Worker to reviewer; repudiation | Missed monitoring | Failure status, CloudWatch error alarm and private failure queue. Healthy quiet runs have a report. | Operator |
 
-The tests cover these refusal paths. Cloud permissions and the deployed runtime
-still require an actual staging invocation under the approved account.
+The tests cover the worker's refusals (stale state, corrupt state, the lease, a
+changed release, an unfinishable model call), its recovery when a retry
+completes the work, the packager's contract filter, its refusal of symlinks and
+its hash-pinned install, and the deploy account and profile checks.
+
+Two things only a staging run under the approved account proves:
+- `stage`'s readback of the release bucket's privacy;
+- cloud permissions and the deployed runtime.

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import sys
 import zipfile
 from pathlib import Path
 
@@ -167,3 +168,56 @@ def test_activation_refuses_an_unfinished_worker_update(tmp_path, status):
     args = SimpleNamespace(verification=path, region="us-west-2", stack="org-news-pilot")
     with pytest.raises(ValueError, match="update"):
         deploy.activate(args, Session(), "123456789012")
+
+
+PRIVATE = {
+    "provider": {"kind": "bedrock", "model": "model", "region": "us-west-2", "profile": "org-local"},
+    "personas": {"draft_threshold": 5, "editorial_gate": True},
+    "output": {"github": {"repo": "", "labels": [], "assignees": []}},
+}
+
+
+def test_a_symlinked_contract_file_is_refused(tmp_path):
+    package = load_script("package")
+    source = write_contract(tmp_path, overrides=PRIVATE)
+    persona = next((source / "personas").glob("*/persona.md"))
+    elsewhere = tmp_path / "elsewhere.md"
+    elsewhere.write_text(persona.read_text())
+    persona.unlink()
+    persona.symlink_to(elsewhere)
+    with pytest.raises(ValueError, match="symlinks are not packaged"):
+        package.copy_contract(source, tmp_path / "payload" / "contract")
+
+
+def test_the_bundle_installs_only_hash_pinned_linux_wheels(tmp_path, monkeypatch):
+    package = load_script("package")
+    source = write_contract(tmp_path, overrides=PRIVATE)
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(list(args))
+        if "stdout" in kwargs:  # uv export writes the locked requirements
+            kwargs["stdout"].write("boto3==1.0 --hash=sha256:" + "0" * 64 + "\n")
+
+    monkeypatch.setattr(package.subprocess, "run", fake_run)
+    package.build(source, tmp_path / "out" / "worker.zip")
+    export, install = calls
+    assert export[:3] == ["uv", "export", "--locked"]
+    for flag in ("--require-hashes", "--no-deps", "--only-binary=:all:"):
+        assert flag in install
+    assert install[install.index("--python-platform") + 1] == "x86_64-manylinux2014"
+    with zipfile.ZipFile(tmp_path / "out" / "worker.zip") as archive:
+        assert {"aws_worker.py", "BUILD-REQUIREMENTS.txt", "contract/config.yml"} <= set(archive.namelist())
+
+
+@pytest.mark.parametrize("profile", ["default", " "])
+def test_deploy_refuses_the_default_profile_before_any_session(profile, monkeypatch):
+    deploy = load_script("deploy")
+    monkeypatch.setattr(deploy.boto3, "Session", lambda **kwargs: pytest.fail("a session was built"))
+    monkeypatch.setattr(sys, "argv", [
+        "deploy.py", "--profile", profile, "--expected-account", "123456789012",
+        "--stack", "org-news", "activate", "--verification", "proof.json",
+    ])
+    with pytest.raises(SystemExit) as stopped:
+        deploy.main()
+    assert stopped.value.code == 2

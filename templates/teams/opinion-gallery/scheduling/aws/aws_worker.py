@@ -25,6 +25,10 @@ class StoreError(RuntimeError):
     """A durable store could not be read or checkpointed safely."""
 
 
+class StoreConflict(StoreError):
+    """A conditional write lost: the object exists, or changed since it was read."""
+
+
 class DynamoLease:
     """One writer until the invocation's hard deadline, plus a recovery margin."""
 
@@ -89,6 +93,9 @@ class S3Store:
             )
             return response["ETag"]
         except Exception as e:
+            code = getattr(e, "response", {}).get("Error", {}).get("Code")
+            if code in {"PreconditionFailed", "ConditionalRequestConflict"}:
+                raise StoreConflict(f"cannot checkpoint {key}: it exists or changed") from e
             raise StoreError(f"cannot checkpoint {key}: {type(e).__name__}") from e
 
     def put_markdown(self, key: str, text: str) -> None:
@@ -96,6 +103,23 @@ class S3Store:
             Bucket=self.bucket, Key=key, ExpectedBucketOwner=self.owner,
             Body=text.encode(), ContentType="text/markdown; charset=utf-8",
         )
+
+
+def put_run_report(store: S3Store, stem: str, report: dict) -> str:
+    """Write a run report under a key no earlier attempt holds, and return its stem.
+
+    Lambda retries a failed asynchronous invocation with the same request id. A
+    retry that finishes the work must still record its own report, not fail on
+    the one the failed attempt left, so a retry writes `<stem>-attempt<n>`.
+    """
+    for attempt in range(1, 11):
+        key = stem if attempt == 1 else f"{stem}-attempt{attempt}"
+        try:
+            store.put_json(f"{key}.json", report, create=True)
+            return key
+        except StoreConflict:
+            continue
+    raise StoreError(f"too many run reports under {stem}")
 
 
 class S3State(State):
@@ -227,11 +251,11 @@ def cloud_cycle(
             "model_responses": len(model.usage), "usage": model.usage,
             "contract_sha256": digest, "artifact_sha256": artifact_sha,
         }
-        store.put_json(f"runs/{day}/{request_id}.json", {
+        stem = put_run_report(store, f"runs/{day}/{request_id}", {
             **result, "triages": [asdict(t) for t in report.triages],
             "stories": [feeds.to_dict(s) for s in report.stories],
-        }, create=True)
-        store.put_markdown(f"runs/{day}/{request_id}.md", format_report(report, contract))
+        })
+        store.put_markdown(f"{stem}.md", format_report(report, contract))
     if result["status"] != "ok":
         raise RuntimeError("cycle failed; durable run report contains the step failures")
     return result
