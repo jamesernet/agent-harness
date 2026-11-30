@@ -63,7 +63,7 @@ debate:
 
 # --- Where drafts go -------------------------------------------------------------
 output:
-  drafts_dir: opinion-gallery/drafts # relative to the directory `opinion-gallery` runs in
+  drafts_dir: drafts # relative to the directory `opinion-gallery` runs in
   disclosure: "AI-drafted by {display_name}, an AI persona, on behalf of {org}. Unreviewed. Not {org}'s position until a reviewer approves it."
   github:
     repo: << org/repo >> # one issue per flagged story; blank disables issues; env OPINION_GALLERY_GITHUB_REPO overrides
@@ -79,5 +79,5 @@ guardrails:
   modified: false # set true only if you edited guardrails.md, and say why in shared.md
 
 run:
-  state_file: opinion-gallery/.state.json # idempotency: a rerun on the same day repeats nothing
+  state_file: .state.json # idempotency: a rerun on the same day repeats nothing
   timezone: UTC # decides what "today" is

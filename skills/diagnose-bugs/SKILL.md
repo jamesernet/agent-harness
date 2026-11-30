@@ -5,15 +5,15 @@ description: Diagnosis loop for hard bugs and performance regressions — build 
 
 # Diagnosing Bugs
 
-A discipline for hard bugs. Skip phases only when explicitly justified.
+A discipline for hard bugs. Skip phases only when explicitly justified; Phase 1's feedback loop is never skipped.
 
-When exploring the codebase, read the project's domain docs (per `docs/agents/domain.md` — a `CONTEXT.md` glossary, or an OKF `docs/knowledge/` + `docs/architecture/domain-model.md`; if none exist, skip) to get a clear mental model of the relevant modules, and check ADRs in the area you're touching. In an OKF repo, also check `docs/testing/scenario-matrix.md` — a related scenario may already describe the expected behavior or reveal a coverage gap that explains the bug.
+When exploring the codebase, read the project's domain docs (per `docs/agents/domain.md` — a `CONTEXT.md` glossary, or an OKF (Open Knowledge Format) `docs/knowledge/` + `docs/architecture/domain-model.md`; if none exist, skip) to get a clear mental model of the relevant modules, and check ADRs in the area you're touching. In an OKF repo, also check `docs/testing/scenario-matrix.md` — a related scenario may already describe the expected behavior or reveal a coverage gap that explains the bug.
 
 ## Phase 1 — Build a feedback loop
 
 **This is the skill.** Everything else is mechanical. If you have a **tight** pass/fail signal for the bug — one that goes red on _this_ bug — you will find the cause; bisection, hypothesis-testing, and instrumentation all just consume it. If you don't have one, no amount of staring at code will save you.
 
-Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give up.**
+Spend disproportionate effort here. **Be aggressive. Be creative.** Work through the list below before concluding no loop is possible.
 
 ### Ways to construct one — try them in roughly this order
 
@@ -28,7 +28,7 @@ Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give
 9. **Differential loop.** Run the same input through old-version vs new-version (or two configs) and diff outputs.
 10. **HITL bash script.** Last resort. If a human must click, drive _them_ with `scripts/hitl-loop.template.sh` so the loop is still structured. Captured output feeds back to you.
 
-Build the right feedback loop, and the bug is 90% fixed.
+Build the right feedback loop, and most of the work is done.
 
 ### Tighten the loop
 
@@ -38,7 +38,7 @@ Treat the loop as a product. Once you have _a_ loop, **tighten** it:
 - Can I make the signal sharper? (Assert on the specific symptom, not "didn't crash".)
 - Can I make it more deterministic? (Pin time, seed RNG, isolate filesystem, freeze network.)
 
-A 30-second flaky loop is barely better than no loop; a 2-second deterministic one is tight — a debugging superpower.
+A 30-second flaky loop is barely better than no loop; a 2-second deterministic one is tight.
 
 ### Non-deterministic bugs
 
@@ -131,4 +131,4 @@ Required before declaring done:
 - [ ] Throwaway prototypes deleted (or moved to a clearly-marked debug location)
 - [ ] The hypothesis that turned out correct is stated in the commit / PR message — so the next debugger learns
 
-**Then ask: what would have prevented this bug?** If the answer involves architectural change (no good test seam, tangled callers, hidden coupling) hand off to the `/improve-codebase-architecture` skill with the specifics. Make the recommendation **after** the fix is in, not before — you have more information now than when you started.
+**Then ask: what would have prevented this bug?** If the answer involves architectural change (no good test seam, tangled callers, hidden coupling) recommend the user run `/improve-codebase-architecture`, and give them the specifics. Make the recommendation **after** the fix is in, not before — you have more information now than when you started.

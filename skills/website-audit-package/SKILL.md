@@ -59,8 +59,11 @@ fix has not published.
   raw/                   per-set capture records<- written by the capture tool
 ```
 
-The split matters more than the filenames: **the evidence layer is machine-written
-and never hand-edited; the report layer sits on top and can be rewritten freely.**
+The split matters more than the filenames: **the evidence layer is what was
+captured or received (tool output, files saved as fetched, the client's exports)
+and it is never edited afterwards; the report layer sits on top and can be
+rewritten freely.** The reading note under `evidence/` is a guide to that layer,
+not part of it, and no number traces to it.
 
 ## The register
 
@@ -75,9 +78,10 @@ cannot be emitted**, and `scripts/register.py check <package>` refuses a registe
 that has been edited into that state, or whose evidence files have changed since
 they were measured (it records their hashes; it does not re-measure, `build`
 does). A refused or failed `build` removes the register an earlier build left,
-so a stale one never stands beside changed evidence. Every claim that failed the research behind
-this (#69) was a claim with a citation that did not support it; the register is
-the layer that cannot do that.
+so a stale one never stands beside changed evidence. Every claim that failed
+the research behind this (agent-harness#69) was a claim with a citation that
+did not support it. A pointer that resolves and a hash that matches do not show
+support: whether a file supports the claim is still a human check.
 
 Today the one constituent audit with a machine output is audit-metadata, so the
 register covers the metadata layer. For each page, save what `inventory.py`
@@ -161,7 +165,7 @@ special-analysis section, not a smaller font.
 change ships. Each prediction names the metric it will be judged on, carries an
 explicit empty baseline slot, and states **how we would know we are wrong**. That
 last line is what makes it a prediction rather than a pitch. Add a confounders
-section — a single release is not an experiment, there is no control group, and
+section — a single release is not an experiment, the release itself has no control group, and
 saying so first is what makes the rest credible.
 
 ## Slots

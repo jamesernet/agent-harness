@@ -31,7 +31,7 @@ screenshots are not yet trustworthy.
 
 ## Tooling
 
-**Site Snapshot Explorer** (`snapshot.emergentlabs.xyz`) implements everything
+**Site Snapshot Explorer** (`snapshot.emergentlabs.xyz`) implements the capture
 below: same-origin crawl, three viewports, stable URL-derived filenames, a
 manifest, and a contact sheet laying every page against every viewport. Stable
 names are what make before/after comparison possible — a later run over the
@@ -104,7 +104,7 @@ nothing. Poll the images instead.
 require `position: fixed`, so inline embeds sharing a class prefix survive. They
 are often intermittent — appearing on every load in one session and none in the
 next — so also detect: log anything still covering >25% of the viewport, and
-treat a silent run as the only clean run.
+treat a run that logged nothing as the only clean run.
 
 **Very tall pages.** Full-page mobile captures of long pages reach 20,000px+ and
 are fine at `deviceScaleFactor: 1`. At 2x they double again and become unwieldy

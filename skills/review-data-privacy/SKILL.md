@@ -37,8 +37,8 @@ a finding.
 
 ### 4. DSAR readiness
 Can the team, today, for one user: export everything (access/portability),
-correct it, and delete it — within the statutory window (30 days GDPR, 45
-CCPA)? Walk the actual mechanism, not the intention. Verify the requester's
+correct it, and delete it — within the statutory window (one month GDPR, 45
+days CCPA)? Walk the actual mechanism, not the intention. Verify the requester's
 identity before disclosing anything.
 
 ### 5. Processors and transfers

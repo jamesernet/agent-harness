@@ -130,7 +130,7 @@ For every temporary surface or multi-step flow, verify:
 - Users can abandon or reverse the flow without becoming trapped.
 - Destructive actions use confirmation or undo proportional to their consequence.
 
-Treat missing exits, dead ends, and unrecoverable actions as high-severity findings even when visually subtle.
+Treat missing exits, dead ends, and unrecoverable actions as Critical or High findings on the step 11 scale, even when visually subtle.
 
 ### 5. Test forms and state transitions
 
@@ -222,6 +222,7 @@ For each finding, record:
 - Source location and root cause when available.
 - Recommended correction.
 - Verification steps.
+- Severity, per step 11.
 - Confidence.
 
 Use these evidence labels:
@@ -287,7 +288,7 @@ At minimum, include:
 
 Every finding must include:
 
-`severity · evidence · location · behavior or visible issue · user impact · reproduction or inspection basis · source location/root cause when available · recommended fix · verification · confidence`
+`severity · evidence · location · behavior or visible issue · expected behavior · user impact · reproduction or inspection basis · source location/root cause when available · recommended fix · verification · confidence`
 
 Prefer screenshots or precise browser-state descriptions when tools support them. Avoid vague findings such as “improve UX,” “make this cleaner,” or “consider better hierarchy.”
 

@@ -103,7 +103,7 @@ class GuardrailsConfig:
 
 @dataclass
 class RunConfig:
-    state_file: str = "opinion-gallery/.state.json"
+    state_file: str = ".state.json"
     timezone: str = "UTC"
 
 
@@ -259,7 +259,7 @@ def parse_config(raw: Mapping[str, Any]) -> Config:
     o = _section(raw, "output")
     gh = o.get("github") or {}
     output = OutputConfig(
-        drafts_dir=str(o.get("drafts_dir", "opinion-gallery/drafts")),
+        drafts_dir=str(o.get("drafts_dir", "drafts")),
         disclosure=str(o.get("disclosure", "")),
         github=GithubConfig(
             repo=str(gh.get("repo", "") or ""),
@@ -274,7 +274,7 @@ def parse_config(raw: Mapping[str, Any]) -> Config:
     g = raw.get("guardrails") or {}
     guardrails = GuardrailsConfig(file=str(g.get("file", "guardrails.md")), modified=bool(g.get("modified", False)))
     r = raw.get("run") or {}
-    run = RunConfig(state_file=str(r.get("state_file", "opinion-gallery/.state.json")), timezone=str(r.get("timezone", "UTC")))
+    run = RunConfig(state_file=str(r.get("state_file", ".state.json")), timezone=str(r.get("timezone", "UTC")))
 
     return Config(
         org_name=str(org.get("name", "")),

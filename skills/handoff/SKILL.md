@@ -11,7 +11,7 @@ Write a handoff summarising the current conversation so a fresh agent can contin
 
 This is for **session-to-session continuity** of one piece of work you're already carrying, while it is still in flight. Ending a session is [close-out](../close-out/), which calls this for each ticket that needs it. It is not for distributing a unit of work to someone else, and not where requirements live. If you're handing a task to another agent or person to own, write an agent brief on the issue instead (see the `triage` skill's `AGENT-BRIEF.md`) and keep the durable requirements there. A handoff doc points at those artifacts; it does not replace them.
 
-Include a "suggested skills" section in the document, which suggests skills that the agent should invoke.
+Whether the handoff is a file or a ticket comment, include a "suggested skills" section, which suggests skills that the agent should invoke.
 
 Do not duplicate content already captured in other artifacts (PRDs, plans, ADRs, issues, commits, diffs). Reference them by path or URL instead.
 

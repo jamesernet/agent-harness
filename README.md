@@ -80,7 +80,7 @@ bin/llmctx account add [--provider claude|codex] <name> <dir>
 bin/llmctx account remove [--provider claude|codex] <name>
 bin/llmctx skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
 bin/llmctx agents install [--dev] [--account <name>]
-bin/llmctx context apply <work-context.toml> [--check]
+bin/llmctx context apply <work-context.toml> [--binding <binding.toml>] [--check]
 bin/llmctx vendor check
 bin/llmctx publish sync [--check]
 ```
@@ -377,7 +377,7 @@ Two ideas carry most of the value:
 
 Path resolution uses longest-match precedence, so an organization default can be overridden by one repository without changing the context ID later.
 
-**Executable slice.** `bin/llmctx context apply <work-context.toml> [--check]` renders the `[providers.claude]` model limits — `account`, `models`, `max_effort` — into that account's `settings.json` as `availableModels`, `enforceAvailableModels` and `maxEffortLevel`, touching nothing else, with a drift check. `client apply` accepts the older `[ai]` shape as a compatibility alias. `workstation` owns generation of identities, path indexes, and provider registries.
+**Executable slice.** `bin/llmctx context apply <work-context.toml> [--check]` renders the `[providers.claude]` model limits — `account`, `models`, `max_effort` — into that account's `settings.json` as `availableModels`, `enforceAvailableModels` and `maxEffortLevel`, touching nothing else, with a drift check. A work context split into a definition and a binding, as workstation stores it, takes `--binding <binding.toml>`: the model limits and any `policy = "disabled"` come from the definition, the account from the binding (defaulting to the context ID), and a field in the wrong file is an error. `client apply` accepts the older `[ai]` shape as a compatibility alias. `workstation` owns generation of identities, path indexes, and provider registries.
 
 ## Teams
 
