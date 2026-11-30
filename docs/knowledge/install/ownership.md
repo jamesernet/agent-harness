@@ -3,7 +3,7 @@ type: Concept
 title: What install owns
 description: The files an install may rewrite, and the unmanaged settings, hooks and skills it is built to leave alone.
 tags: [install, ownership]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-11-30T12:13:43Z }
 status: draft
 sources:
   - id: ops
@@ -12,6 +12,9 @@ sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
     title: "README, Provider accounts and Skills and provenance"
+  - id: adr
+    resource: https://github.com/jamesernet/agent-harness/issues/159
+    title: "ADR-003, naming"
 ---
 
 # What install owns
@@ -31,7 +34,9 @@ Everything else is preserved, and each case has its own mechanism:
   conflict and left.[^readme]
 - **Hooks directory.** It is installed into and never pruned, so a hand-written
   hook survives. `llmctx doctor` reports an unmanaged hook per account and
-  deletes nothing.[^readme]
+  deletes nothing.[^readme] The one file an install removes there is the marked
+  shim that v0.10.0 left for one release at each renamed hook's old
+  name.[^adr]
 - **Accounts.** `llmctx account remove` unregisters a directory and never
   deletes it.[^readme]
 
@@ -44,3 +49,4 @@ See [Source to installed](data-flow.md) for what is written, and
 
 [^ops]: Operations reference, `docs/operations.md`.
 [^readme]: README, Provider accounts and Skills and provenance, `README.md`.
+[^adr]: ADR-003, naming.
