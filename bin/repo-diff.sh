@@ -5,6 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=lib/policy.sh
 source "$SCRIPT_DIR/lib/policy.sh"
+# shellcheck source=lib/pre-commit-shim.sh
+source "$SCRIPT_DIR/lib/pre-commit-shim.sh"
 
 repo_path="."
 output_json=0
@@ -471,6 +473,8 @@ else
     remediation=""
   fi
 
+  precommit_shim=""
+  [[ ! -f "$installed_hook" ]] || precommit_shim="$(llmctx_precommit_shim "$installed_hook" "$root" || true)"
   if [[ ! -f "$installed_hook" ]]; then
     add_finding git-hook MISSING "agent-harness branch backstop" missing git-hooks "$remediation"
   elif grep -q 'scaffold-hook-shim' "$installed_hook"; then
@@ -478,6 +482,17 @@ else
     # Reported identically to a husky hook, it looked like an integration a
     # person had to investigate; it is a one-command fix, so it is MISSING.
     add_finding git-hook MISSING "agent-harness branch backstop" "scaffold placeholder, not yet replaced" git-hooks "$remediation"
+  elif [[ -n "$precommit_shim" ]]; then
+    # pre-commit.com's own shim is not a hand-written hook either (#172). The
+    # installer chains it after the backstop, or replaces it where it runs
+    # nothing and cannot be chained. Only a shim that runs something, beside a
+    # taken pre-commit.local, is still refused and needs a person.
+    if [[ "$precommit_shim" == noop ]]; then
+      precommit_actual="pre-commit.com shim with no config, which runs nothing"
+    else
+      precommit_actual="pre-commit.com hook, not yet chained after the backstop"
+    fi
+    add_finding git-hook MISSING "agent-harness branch backstop" "$precommit_actual" git-hooks "$remediation"
   elif ! grep -q 'llmctx-hook' "$installed_hook"; then
     add_finding git-hook UNKNOWN "agent-harness branch backstop" "foreign pre-commit hook" git-hooks "$remediation"
   elif cmp "$SRC/bin/git-hooks/pre-commit" "$installed_hook" >/dev/null 2>&1; then

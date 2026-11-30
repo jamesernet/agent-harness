@@ -13,7 +13,8 @@ set -euo pipefail
 # Per repository it says what it did -- `current:` (hook and policy library
 # already match this checkout), `refreshed:` (one or both had fallen behind;
 # which is named), `installed pre-commit ->` (there was none), `preserved:`
-# (a foreign hook moved aside first), or `skip:` with the reason -- and ends
+# (a foreign hook moved aside first), `replaced:` (a pre-commit.com shim that
+# ran nothing, overwritten), or `skip:` with the reason -- and ends
 # with one summary line. A `refreshed:` line is a guard that had silently
 # stopped matching the policy it enforces, which is the state nothing reported
 # before (#85): the hook lives in .git/, which is never cloned, so staleness is
@@ -26,7 +27,9 @@ set -euo pipefail
 # Middle-path install (safe for client repos):
 #   - If the repo already has a pre-commit hook that isn't ours, it's preserved
 #     as pre-commit.local, and our hook execs it after the branch check passes —
-#     the repo's own checks keep running.
+#     the repo's own checks keep running. The one exception is pre-commit.com's
+#     shim with no config, which runs nothing: where pre-commit.local is taken,
+#     it is replaced instead of refused over.
 #   - Re-running is idempotent: our hook is recognised by its "llmctx-hook"
 #     marker and simply refreshed in place.
 #   - Declared repo-owned or unmanaged hooks are left untouched, including
@@ -48,6 +51,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # rather than inventing a second expansion that drifts (#92).
 # shellcheck source=lib/accounts.sh
 source "$SCRIPT_DIR/lib/accounts.sh"
+# shellcheck source=lib/pre-commit-shim.sh
+source "$SCRIPT_DIR/lib/pre-commit-shim.sh"
 HOOK_SRC="$SCRIPT_DIR/git-hooks/pre-commit"
 POLICY_LIB_SRC="$SCRIPT_DIR/lib/policy.sh"
 MARKER="llmctx-hook"
@@ -159,14 +164,20 @@ for repo in "${REPOS[@]}"; do
   # doesn't preserve a stale copy of ourselves as pre-commit.local), or the
   # scaffold's placeholder, which exists to be replaced by this.
   if [ -f "$existing" ] && ! grep -qE "$MARKER|Installed by llm-context|$SHIM_MARKER" "$existing"; then
-    if [ -e "$hooks_dir/pre-commit.local" ]; then
+    if [ ! -e "$hooks_dir/pre-commit.local" ]; then
+      mv "$existing" "$hooks_dir/pre-commit.local"
+      chmod +x "$hooks_dir/pre-commit.local"
+      echo "preserved: existing pre-commit -> pre-commit.local (chained after branch check) in $repo"
+    elif [ "$(llmctx_precommit_shim "$existing" "$policy_root")" = noop ]; then
+      # pre-commit.com's shim with no config runs nothing, so where it cannot be
+      # chained it is replaced rather than refused over (#172). Chained, as
+      # above, it still runs a config that appears later; replaced, it cannot.
+      echo "replaced: pre-commit.com shim with no config (it ran nothing; pre-commit.local is taken) in $repo"
+    else
       echo "skip: $repo (has both a foreign pre-commit AND pre-commit.local — resolve manually)" >&2
       n_skipped=$((n_skipped + 1))
       continue
     fi
-    mv "$existing" "$hooks_dir/pre-commit.local"
-    chmod +x "$hooks_dir/pre-commit.local"
-    echo "preserved: existing pre-commit -> pre-commit.local (chained after branch check) in $repo"
   fi
 
   # What this run changes, named before it changes it. Ours-and-identical is
