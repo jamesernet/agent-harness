@@ -203,6 +203,36 @@ while IFS='|' read -r old new; do
   names "$detail" "$old" || fail "doctor did not report the old script at $old: $detail"
 done <<<"$pairs"
 
+# --- a registration the merge cannot see keeps its shim ---------------------
+# The merge only rewrites events this repository ships and reads a command's
+# last path segment as its name, so an owner's entry under another event, or
+# with an argument, survives it. Pruning the shim under it would leave that entry
+# naming a missing file, so the shim stays, the install says why, and once the
+# owner removes the entry the next install prunes it.
+for shape in event argument; do
+  odd="$tmp/odd-$shape"
+  previous_account "$odd" shim
+  if [[ "$shape" == event ]]; then
+    add='.hooks.Stop = [{hooks: [{type: "command", command: $old}]}]'
+    remove='del(.hooks.Stop)'
+  else
+    add='.hooks.PreToolUse += [{matcher: "Read", hooks: [{type: "command", command: ($old + " --strict")}]}]'
+    remove='.hooks.PreToolUse |= map(select(.matcher != "Read"))'
+  fi
+  # shellcheck disable=SC2016
+  jq --arg old "\$HOME/.claude/hooks/$first_old" "$add" "$odd/.claude/settings.json" >"$tmp/settings.json"
+  cp "$tmp/settings.json" "$odd/.claude/settings.json"
+  build "$odd" >/dev/null 2>"$tmp/err" || fail "the install with an entry by $shape failed: $(cat "$tmp/err")"
+  [[ -f "$odd/.claude/hooks/$first_old" ]] ||
+    fail "an install pruned the shim at $first_old while an entry by $shape still named it"
+  grep -q "kept: .*/hooks/$first_old" "$tmp/err" || fail "the install did not say why it kept $first_old: $(cat "$tmp/err")"
+  jq "$remove" "$odd/.claude/settings.json" >"$tmp/settings.json"
+  cp "$tmp/settings.json" "$odd/.claude/settings.json"
+  build "$odd" >/dev/null 2>&1 || fail "the install after removing the entry by $shape failed"
+  [[ ! -e "$odd/.claude/hooks/$first_old" ]] ||
+    fail "the shim at $first_old outlived the entry by $shape that kept it"
+done
+
 # --- an account that never had the old file gets nothing there --------------
 fresh="$tmp/fresh"
 mkdir -p "$fresh/.claude"

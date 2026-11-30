@@ -221,6 +221,23 @@ def entry_cmds: [.hooks[]? | cmd_name];
   else . end
 '
 
+# Whether any hook command in a settings file still names the script $2, under
+# any event and as any word of the command: what doctor's own reader sees. The
+# merge only rewrites events this repository ships and reads a command's last
+# path segment as its name, so an owner's registration under another event, or
+# with an argument, survives it. A shim must outlive such a registration, or the
+# entry is left naming a file that is gone. Unreadable settings count as naming
+# it, so the shim stays. grep reads all of its input: stopping at the first match
+# would end the pipeline early, and under pipefail that reads as "not named".
+settings_names_hook() { # <settings.json> <script name>
+  local commands
+  commands="$(jq -r '[(.hooks // {}) | .[]? | .[]? | (.hooks // [])[]? | .command]
+    | map(if type == "array" then .[] else . end)
+    | .[] | select(type == "string")' "$1")" || return 0
+  printf '%s\n' "$commands" | tr -s '[:space:]' '\n' |
+    sed -e "s/^[\"']//" -e "s/[\"']\$//" -e 's#.*/##' | grep -xF -- "$2" >/dev/null
+}
+
 # claude/settings.json names its hook scripts through a {{CLAUDE_CONFIG_DIR}}
 # placeholder, resolved per account here. A literal $HOME/.claude would point
 # every account's settings at the DEFAULT account's hooks, which is a dependency
@@ -623,11 +640,15 @@ while IFS=$'\t' read -r account_name account_dir; do
   trap - EXIT
   echo "built: $CLAUDE_SETTINGS_DEST (merged; local keys preserved)"
 
-  # After the settings stop naming the old path, so no registration written here
-  # is left pointing at a file that is gone.
+  # After the settings are written, and only once they no longer name the old
+  # path, so no registration is left pointing at a file that is gone.
   while IFS='|' read -r old new; do
     [[ -n "$old" ]] || continue
     llmctx_retired_hook_shim "$CLAUDE_HOOKS_DEST/$old" || continue
+    if settings_names_hook "$CLAUDE_SETTINGS_DEST" "$old"; then
+      echo "kept: $CLAUDE_HOOKS_DEST/$old (a hook entry in $CLAUDE_SETTINGS_DEST still names it; remove that entry, then rebuild)" >&2
+      continue
+    fi
     rm -f "$CLAUDE_HOOKS_DEST/$old"
     echo "pruned: $CLAUDE_HOOKS_DEST/$old (retired in favour of $new)"
   done <<<"$RETIRED_HOOKS"
