@@ -159,9 +159,9 @@ tracking so permanent silence cannot win by default.
 ## What a rerun repeats
 
 A same-input rerun on the same day reuses completed steps. A local run that
-selects new stories rejudges triage; AWS retries reuse the frozen morning
-snapshot. Every step is recorded against a key. `--force` discards today's
-recorded work so the gallery judges and writes again.
+selects new stories rejudges triage; a scheduler that freezes the morning's
+stories (see below) reuses them on retry. Every step is recorded against a key.
+`--force` discards today's recorded work so the gallery judges and writes again.
 Use `bench` or `evaluate` for same-day tuning, or explicitly use `--force`:
 editing a persona or threshold does not invalidate work already recorded today.
 
@@ -269,14 +269,26 @@ commits the drafts and state, and opens issues with the runner's own token.
 `scheduling/crontab.example` is the same for a machine you own. Both are
 copies to adapt, not files the runtime reads.
 
-The [AWS deployment](scheduling/aws/README.md) uses EventBridge Scheduler,
-Lambda and private S3 snapshots, checkpoints and drafts. It starts disabled
-and verifies a real cycle and zero-call replay before activation. It requires
-an explicitly approved AWS profile; the deployed worker uses its task role.
+The package depends on no cloud. A scheduler for a particular platform lives
+under `scheduling/<platform>/` and calls `run_cycle` with what that platform
+can guarantee:
+
+- `state_store`: a `State` whose `save()` writes where the scheduler keeps
+  durable state. The default is the local `run.state_file`, replaced atomically.
+- `input_stories`: the morning's stories, fetched once and kept, so a retry
+  judges the same inputs rather than whatever the feeds say an hour later.
+- one writer at a time. Atomic replacement of a local state file is not a
+  process lock, so a scheduler that can overlap runs brings its own lease.
+
+`scheduling/aws/` is one such scheduler, and optional: the
+[AWS deployment](scheduling/aws/README.md) uses EventBridge Scheduler, Lambda
+and private S3 snapshots, checkpoints and drafts, with a DynamoDB lease. It
+starts disabled and verifies a real cycle and zero-call replay before
+activation. It requires an explicitly approved AWS profile; the deployed
+worker uses its task role. Nothing outside `scheduling/aws/` imports it.
 For a cycle that outgrows Lambda's invocation limit, consider a scheduled ECS
 task. An existing EC2 host can use the cron example, with persistent local
-state and a single writer. Atomic local state replacement is not a process
-lock. An Amplify-hosted website does not itself provide the scheduled worker.
+state and a single writer.
 
 A cycle uses one triage call per enabled persona, one editorial check per
 capped candidate when enabled, one draft per admitted candidate, and for
@@ -304,5 +316,5 @@ not an independent fact check. Feed summaries alone may be insufficient;
 missing evidence should keep a story below the threshold. There is no
 semantic event deduplication or published-position history. Local runs have
 no process lock, and a corrupt local state file is treated as absent, which
-can repeat work. The AWS worker uses a duration-bounded lease and conditional durable
-checkpoints; corrupt cloud state stops the run instead of resetting it.
+can repeat work. The AWS scheduler uses a duration-bounded lease and conditional
+durable checkpoints; corrupt cloud state stops the run instead of resetting it.
