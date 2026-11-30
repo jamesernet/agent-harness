@@ -209,12 +209,22 @@ llmctx_retired_hooks() { # <retired.conf> [account name]
   # a final line with no newline, and that line is as much a rename as the rest.
   while IFS='|' read -r old new || [[ -n "$old" ]]; do
     case "$old" in '' | \#*) continue ;; esac
-    # A line with no successor is malformed. Kept, its shim would exec the hooks
-    # directory itself; the test refuses one in the committed file.
+    # A line with no successor is malformed, and is skipped rather than guessed
+    # at; the test refuses one in the committed file.
     [[ -n "$new" ]] || continue
     if grep -qxF "$old" <<<"$declared"; then continue; fi
     printf '%s|%s\n' "$old" "$new"
   done <"$file"
+}
+
+# Whether <file> is the shim v0.10.0 left at a retired hook name for one
+# release, so that a session started before that upgrade, still holding the old
+# path, kept reaching the successor. Line 2 of the shim is the marker. A file
+# carrying it is ours, and an install removes it; any other file at a retired
+# name is not proven ours, so it is left in place and doctor reports it.
+LLMCTX_RETIRED_HOOK_MARKER='# llmctx-retired-hook'
+llmctx_retired_hook_shim() { # <file>
+  [[ -f "$1" ]] && [[ "$(sed -n 2p "$1" 2>/dev/null)" == "$LLMCTX_RETIRED_HOOK_MARKER" ]]
 }
 
 # Direct `@import` targets in an account's CLAUDE.md that will not resolve when
