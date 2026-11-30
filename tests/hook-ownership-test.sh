@@ -37,6 +37,8 @@ ownership "$plain" unmanaged
   fail "an explicitly unmanaged repository still requires a managed installation"
 jq -e '.compliant and ([.findings[] | select(.id == "git-hook" or .id == "git-policy-library")] | length == 2 and all(.[]; .status == "OVERRIDE" and .source == "repo-policy"))' \
   "$tmp/declined.json" >/dev/null || fail "declined ownership was not explicit in the report"
+jq -e '[.findings[] | select(.id == "policy-enforcement")] | length == 1 and .[0].status == "OVERRIDE" and (.[0].actual | contains("not checked"))' \
+  "$tmp/declined.json" >/dev/null || fail "a declined repository with no branch check did not say enforcement was not checked"
 
 # Explicit and registry-wide installs must leave all existing project hooks alone.
 mkdir -p "$plain/.git/hooks"
@@ -81,8 +83,8 @@ mkdir -p "$plain/.githooks"
 printf '%s\n' '#!/bin/sh' 'echo project checks' >"$plain/.githooks/pre-commit"
 git -C "$plain" config core.hooksPath .githooks
 "$SRC/bin/llmctx" repo diff "$plain" --json >"$tmp/framework.json" || fail "declined framework was forced to adopt the backstop"
-jq -e 'all(.findings[]; .id != "policy-enforcement")' "$tmp/framework.json" >/dev/null ||
-  fail "unmanaged framework received an enforcement certification"
+jq -e '[.findings[] | select(.id == "policy-enforcement")] | length == 1 and .[0].status == "OVERRIDE" and (.[0].actual | contains("not checked"))' \
+  "$tmp/framework.json" >/dev/null || fail "unmanaged framework received an enforcement certification"
 cp "$SRC/bin/git-hooks/pre-commit" "$plain/.githooks/pre-commit"
 if "$SRC/bin/llmctx" repo diff "$plain" --json >"$tmp/framework-conflict.json"; then
   fail "an active managed framework was hidden by the declaration"
@@ -96,6 +98,23 @@ if [[ "$(id -u)" -ne 0 ]]; then
   jq -e '.compliant == false and any(.findings[]; .id == "hooks-owner" and .status == "CONFLICT" and (.actual | contains("cannot be inspected")))' \
     "$tmp/unreadable.json" >/dev/null || fail "unreadable hooks were hidden by unmanaged ownership"
 fi
+
+# A managed backstop chained behind a foreign hook is still a managed backstop.
+chained="$tmp/chained"
+new_repo "$chained"
+ownership "$chained" unmanaged
+mkdir -p "$chained/.git/hooks"
+# shellcheck disable=SC2016  # the hook body is literal; $0 expands when git runs it
+printf '%s\n' '#!/bin/sh' 'exec "$(dirname "$0")/pre-commit.local" "$@"' >"$chained/.git/hooks/pre-commit"
+for slot in pre-commit.local pre-commit.legacy; do
+  rm -f "$chained/.git/hooks/pre-commit.local" "$chained/.git/hooks/pre-commit.legacy"
+  cp "$SRC/bin/git-hooks/pre-commit" "$chained/.git/hooks/$slot"
+  if "$SRC/bin/llmctx" repo diff "$chained" --json >"$tmp/chained.json"; then
+    fail "unmanaged ownership hid a managed backstop chained from $slot"
+  fi
+  jq -e --arg slot "$slot" 'any(.findings[]; .id == "hooks-owner" and .status == "CONFLICT" and (.actual | endswith("/" + $slot)))' \
+    "$tmp/chained.json" >/dev/null || fail "the ownership conflict did not name the chained $slot"
+done
 
 # A fresh clone declaring repo-owned must not be silently adopted either.
 owned="$tmp/repo-owned"
@@ -113,7 +132,12 @@ git -C "$managed" config commit.gpgsign false
 git -C "$managed" add AGENTS.md
 for owner in unmanaged repo-ownd; do
   ownership "$managed" "$owner"
-  "$SRC/bin/install-git-hooks.sh" "$managed" >"$tmp/invalid-install.txt" 2>&1
+  rc=0
+  "$SRC/bin/install-git-hooks.sh" "$managed" >"$tmp/invalid-install.txt" 2>&1 || rc=$?
+  expected_rc=0
+  [[ "$owner" == unmanaged ]] || expected_rc=1
+  [[ "$rc" -eq "$expected_rc" ]] ||
+    fail "$owner ownership: installer exited $rc, expected $expected_rc: $(cat "$tmp/invalid-install.txt")"
   cmp "$tmp/stale.before" "$managed/.git/hooks/pre-commit" || fail "$owner ownership changed an installation"
   if git -C "$managed" commit -qm 'Must be refused' >"$tmp/commit.txt" 2>&1; then
     fail "$owner audit ownership disabled the installed branch guard"
@@ -121,8 +145,21 @@ for owner in unmanaged repo-ownd; do
   grep -q 'blocked: on protected branch' "$tmp/commit.txt" || fail "commit failed without exercising the branch guard: $(cat "$tmp/commit.txt")"
 done
 printf '{' >"$managed/.llmctx.json"
-out="$("$SRC/bin/install-git-hooks.sh" "$managed" 2>&1)"
+rc=0
+out="$("$SRC/bin/install-git-hooks.sh" "$managed" 2>&1)" || rc=$?
 [[ "$out" == *"cannot read hook ownership"* ]] || fail "invalid JSON did not stop adoption: $out"
+[[ "$rc" -eq 1 ]] || fail "an unreadable-ownership skip exited $rc, so bootstrap would not report it: $out"
 cmp "$tmp/stale.before" "$managed/.git/hooks/pre-commit" || fail "invalid JSON changed an installation"
+
+# Without jq, a valid managed declaration cannot be read either, and the skip is
+# just as loud: main installed here, so a quiet skip would be a silent stale guard.
+printf '%s\n' '{"schemaVersion":1,"profile":"personal","claudeImport":false,"briefs":"tracker","hooks":"managed"}' >"$managed/.llmctx.json"
+mkdir -p "$tmp/nojq"
+printf '%s\n' '#!/bin/sh' 'echo "jq: command not found" >&2' 'exit 127' >"$tmp/nojq/jq"
+chmod +x "$tmp/nojq/jq"
+rc=0
+out="$(PATH="$tmp/nojq:$PATH" "$SRC/bin/install-git-hooks.sh" "$managed" 2>&1)" || rc=$?
+[[ "$out" == *"cannot read hook ownership"* && "$rc" -eq 1 ]] || fail "a machine without jq skipped quietly (exit $rc): $out"
+cmp "$tmp/stale.before" "$managed/.git/hooks/pre-commit" || fail "a run without jq changed an installation"
 
 echo "hook ownership decline, conflict, and installer preservation: passed"

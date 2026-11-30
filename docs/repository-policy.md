@@ -113,12 +113,15 @@ Statuses are:
 ## Declining managed hooks
 
 `"hooks": "unmanaged"` deliberately declines the managed backstop. `repo diff`
-reports `git-hook` and `git-policy-library` as `OVERRIDE`, without certifying
-branch enforcement or requiring an alternative framework. Missing hooks remain
-`MISSING` when this choice has not been declared.
+reports `git-hook` and `git-policy-library` as `OVERRIDE`, without requiring an
+alternative framework. It also reports `policy-enforcement` as `OVERRIDE`,
+"not checked", so a declined repository with no branch check at all is still
+visibly one whose enforcement nobody certified. Missing hooks remain `MISSING`
+when this choice has not been declared.
 
-A marked managed backstop still present at Git's configured hook path is an
-ownership `CONFLICT`; the ordinary checks retain its actual freshness findings.
+A marked managed backstop still present at Git's configured hook path, as
+`pre-commit` or in a chained slot (`pre-commit.local`, `pre-commit.legacy`), is
+an ownership `CONFLICT`; the ordinary checks retain its actual freshness findings.
 An unreadable hook path is also a conflict rather than a verified opt-out.
 Review the installation and ownership choice; nothing is uninstalled automatically.
 
@@ -126,8 +129,16 @@ The installer skips `unmanaged` and `repo-owned` declarations, including during
 the registry-wide release refresh and when given an explicit repository path.
 A fresh repo-owned clone therefore cannot be silently adopted while its
 `core.hooksPath` configuration is missing. Invalid or unreadable ownership is
-reported and skipped; reading a policy file requires `jq`. Existing hooks and
-policy libraries are left untouched in each of these cases.
+reported and skipped, and the installer then exits 1 after processing every
+repository, so bootstrap reports the backstop as not refreshed; reading a policy
+file requires `jq`. Existing hooks and policy libraries are left untouched in
+each of these cases.
+
+Ownership is read from the `.llmctx.json` of the checkout the installer is
+given, while linked worktrees share one hooks directory. Installing from a
+worktree whose branch declares `managed` therefore writes the hooks a main
+checkout declaring `unmanaged` declined; `repo diff` on that main checkout then
+reports the `hooks-owner` `CONFLICT`. Keep the registry pointed at main checkouts.
 
 ## `core.hooksPath`
 

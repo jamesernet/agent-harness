@@ -30,7 +30,10 @@ set -euo pipefail
 #   - Re-running is idempotent: our hook is recognised by its "llmctx-hook"
 #     marker and simply refreshed in place.
 #   - Declared repo-owned or unmanaged hooks are left untouched, including
-#     during a registry-wide refresh. Invalid ownership is reported and skipped.
+#     during a registry-wide refresh. Ownership that cannot be read (no jq,
+#     invalid JSON) or is invalid is reported and skipped, and the run exits 1
+#     once every repository has been processed. Ownership is read from the
+#     checkout named; linked worktrees share one hooks directory.
 #   - Repos where a hook framework has set core.hooksPath (husky, lefthook) are
 #     SKIPPED with a warning: copying into .git/hooks there would be silently
 #     inert. Add the branch check through that framework's config instead.
@@ -70,6 +73,9 @@ REPOS=(
 # itself skip an entry it cannot expand, and that is a repository asking for
 # the backstop and not getting it, which belongs in the summary.
 n_current=0 n_refreshed=0 n_installed=0 n_skipped=0
+# Skips this run cannot call a decision: the repository's ownership is unknown,
+# so its backstop may be stale with nobody told. These make the exit non-zero.
+n_unresolved=0
 
 # The hook lives in .git/, which is never cloned, so a repo nothing names loses
 # the backstop the moment it is cloned fresh — silently, because a missing hook
@@ -117,6 +123,7 @@ for repo in "${REPOS[@]}"; do
     if ! hooks_owner="$(jq -r 'if type == "object" then .hooks else error("policy must be an object") end' "$policy_file" 2>/dev/null)"; then
       echo "skip: $repo (cannot read hook ownership; jq and valid .llmctx.json are required)" >&2
       n_skipped=$((n_skipped + 1))
+      n_unresolved=$((n_unresolved + 1))
       continue
     fi
     case "$hooks_owner" in
@@ -129,6 +136,7 @@ for repo in "${REPOS[@]}"; do
       *)
         echo "skip: $repo (invalid hooks ownership in .llmctx.json)" >&2
         n_skipped=$((n_skipped + 1))
+        n_unresolved=$((n_unresolved + 1))
         continue
         ;;
     esac
@@ -199,3 +207,7 @@ for repo in "${REPOS[@]}"; do
   esac
 done
 echo "git hooks: $n_current current, $n_refreshed refreshed, $n_installed installed, $n_skipped skipped"
+if [ "$n_unresolved" -gt 0 ]; then
+  echo "git hooks: $n_unresolved repository(ies) skipped because hook ownership could not be determined" >&2
+  exit 1
+fi
