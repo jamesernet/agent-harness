@@ -140,7 +140,11 @@ def contract_digest(contract: Contract) -> str:
 
 def validate_private_contract(contract: Contract) -> None:
     cfg = contract.config
-    problems = preflight(contract, {})
+    # This contract runs on AWS compute under the worker's task role, which is
+    # what an empty bedrock profile means; preflight refuses one anywhere else.
+    # Packaging validates it on a workstation, so the context is declared here
+    # rather than read from the local environment.
+    problems = preflight(contract, {"AWS_EXECUTION_ENV": "opinion-gallery-aws-worker"})
     if cfg.provider.kind != "bedrock" or cfg.provider.profile:
         problems.append("AWS worker requires bedrock with an empty profile; it uses its task role")
     if cfg.output.github.repo:
