@@ -521,18 +521,21 @@ check_account_hooks() { # <hooks dir> <check id> <settings file> <account name>
     git config --global --includes --get-all "llmctx.accountHook.$account" 2>/dev/null || true
   )"
 
-  # A name this repository used to ship is still its own: the installer leaves a
-  # shim there for one release, and reporting that shim as somebody's unmanaged
-  # hook would send the reader to delete the one file keeping an older session's
-  # check alive. Whether the account has caught up with the rename is the
-  # adapters check's to say, as drift.
+  # A name this repository used to ship is still its own while it is only a
+  # registration, or a file that is the shim v0.10.0 left there: an install
+  # drops the one and removes the other, and until it runs the adapters check
+  # reports both as drift. Any other file at that name is not proven ours, so
+  # an install leaves it and this reports it like any other unmanaged hook.
   local retired
   retired="$(llmctx_retired_hooks "$SRC/bin/claude-hooks/retired.conf" "$account" | cut -d'|' -f1)"
 
   is_managed_hook() { # <basename>
     local b="$1" l
     [[ ! -f "$SRC/bin/claude-hooks/$b" ]] || return 0
-    if [[ -n "$retired" ]] && grep -qxF "$b" <<<"$retired"; then return 0; fi
+    if [[ -n "$retired" ]] && grep -qxF "$b" <<<"$retired"; then
+      [[ -e "$hooks_dir/$b" || -L "$hooks_dir/$b" ]] || return 0
+      if llmctx_retired_hook_shim "$hooks_dir/$b"; then return 0; fi
+    fi
     case "$b" in
       llmctx-*.sh)
         l="${b#llmctx-}"

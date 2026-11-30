@@ -110,7 +110,6 @@ hook_lib_dest() { printf '%s\n' "$CLAUDE_HOOKS_DEST/llmctx-$1.sh"; }
 # use_account() last pointed at.
 RETIRED_HOOKS_FILE="$CLAUDE_HOOKS_SRC/retired.conf"
 RETIRED_HOOKS=""
-RETIRED_HOOK_MARKER='# llmctx-retired-hook'
 
 # The old names, as the JSON array the settings filters take.
 retired_json() {
@@ -119,24 +118,6 @@ retired_json() {
     return
   fi
   cut -d'|' -f1 <<<"$RETIRED_HOOKS" | jq -R . | jq -sc .
-}
-
-# What stands at a retired name. A session that started before the upgrade keeps
-# the settings it loaded, old path included, and a hook command that cannot
-# start does not block: deleting the old file would switch the check off for
-# exactly the sessions nobody is watching. The shim runs the successor from its
-# own directory, so it holds for every account. Line 2 is the marker --check and
-# the tests recognise it by. A shim is meant to last one release; nothing here
-# removes one yet, and the text it carries says no more than that.
-render_retired_shim() { # <old> <new>
-  cat <<EOF
-#!/usr/bin/env bash
-$RETIRED_HOOK_MARKER
-# $1 was renamed to $2. This file exists so that a session started before the
-# rename, which still holds this path, keeps reaching the check. It is meant to
-# last one release, and a later one removes it. Nothing new should name this path.
-exec "\$(dirname "\${BASH_SOURCE[0]}")/$2" "\$@"
-EOF
 }
 
 # Point every per-account destination at one config directory.
@@ -564,18 +545,14 @@ if [[ "$check_only" -eq 1 ]]; then
         drift=1
       }
     done
-    # A file at a retired name is in sync only as the shim. The previous
-    # release's script still sitting there is an account the rename has not
-    # reached; an account that never had the file has nothing to compare. The
-    # same -f test as the install loop, so this never reports what a build
-    # would not change.
+    # A shim still at a retired name is drift: an install removes it. Any other
+    # file there is not, because a build would leave it, and this never reports
+    # what a build would not change.
     while IFS='|' read -r old new; do
       [[ -n "$old" ]] || continue
-      [[ -f "$CLAUDE_HOOKS_DEST/$old" ]] || continue
-      diff <(render_retired_shim "$old" "$new") "$CLAUDE_HOOKS_DEST/$old" >/dev/null 2>&1 || {
-        echo "drift: $CLAUDE_HOOKS_DEST/$old (retired in favour of $new)"
-        drift=1
-      }
+      llmctx_retired_hook_shim "$CLAUDE_HOOKS_DEST/$old" || continue
+      echo "drift: $CLAUDE_HOOKS_DEST/$old (retired in favour of $new)"
+      drift=1
     done <<<"$RETIRED_HOOKS"
   done <<<"$accounts"
 
@@ -630,24 +607,6 @@ while IFS=$'\t' read -r account_name account_dir; do
     install -m 0755 "$h" "$CLAUDE_HOOKS_DEST/$(basename "$h")"
     echo "built: $CLAUDE_HOOKS_DEST/$(basename "$h")"
   done
-  # Shims after their successors exist and before the settings stop naming the
-  # old path, so there is no moment at which a path in use leads nowhere. Only
-  # where the previous release left a file: an account that never had one has no
-  # session holding its path. Staged beside the target and renamed into place,
-  # because a truncated script exits 0.
-  while IFS='|' read -r old new; do
-    [[ -n "$old" ]] || continue
-    [[ -f "$CLAUDE_HOOKS_DEST/$old" ]] || continue
-    shim_tmp="$(mktemp "$CLAUDE_HOOKS_DEST/.llmctx-shim.XXXXXX")"
-    # An interrupted run must not leave the staging file in hooks/, where
-    # doctor would report it as somebody's unmanaged hook.
-    trap 'rm -f "$shim_tmp"' EXIT
-    render_retired_shim "$old" "$new" >"$shim_tmp"
-    chmod 0755 "$shim_tmp"
-    mv "$shim_tmp" "$CLAUDE_HOOKS_DEST/$old"
-    trap - EXIT
-    echo "retired: $CLAUDE_HOOKS_DEST/$old now runs $new"
-  done <<<"$RETIRED_HOOKS"
 
   # Merge, never clobber — see the comment at CLAUDE_SETTINGS_SRC. Written via a
   # temp file so an interrupted or failed jq cannot leave a truncated
@@ -663,6 +622,15 @@ while IFS=$'\t' read -r account_name account_dir; do
   mv "$settings_tmp" "$CLAUDE_SETTINGS_DEST"
   trap - EXIT
   echo "built: $CLAUDE_SETTINGS_DEST (merged; local keys preserved)"
+
+  # After the settings stop naming the old path, so no registration written here
+  # is left pointing at a file that is gone.
+  while IFS='|' read -r old new; do
+    [[ -n "$old" ]] || continue
+    llmctx_retired_hook_shim "$CLAUDE_HOOKS_DEST/$old" || continue
+    rm -f "$CLAUDE_HOOKS_DEST/$old"
+    echo "pruned: $CLAUDE_HOOKS_DEST/$old (retired in favour of $new)"
+  done <<<"$RETIRED_HOOKS"
 done <<<"$accounts"
 
 if [[ -z "$account" ]]; then
