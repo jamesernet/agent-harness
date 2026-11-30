@@ -58,6 +58,20 @@ def test_bedrock_explicit_profile_and_region_reach_the_sdk(monkeypatch):
     assert seen == {"profile_name": "org-only", "region_name": "us-west-2", "service": "bedrock-runtime"}
 
 
+@pytest.mark.parametrize("profile, env, refused", [
+    ("", {}, True),
+    ("  ", {}, True),
+    ("", {"AWS_EXECUTION_ENV": "AWS_Lambda_python3.12"}, False),
+    ("org-only", {}, False),
+])
+def test_bedrock_without_a_profile_is_refused_off_aws_compute(tmp_path, profile, env, refused):
+    from opinion_gallery.run import preflight
+
+    path = write_contract(tmp_path, overrides={"provider": {"kind": "bedrock", "model": "model", "region": "us-west-2", "profile": profile, "api_key_env": ""}})
+    problems = preflight(load_contract(path), env)
+    assert any("provider.profile is empty" in p for p in problems) is refused
+
+
 def test_bedrock_contract_requires_region_and_needs_no_model_api_key(tmp_path):
     path = write_contract(tmp_path, overrides={"provider": {"kind": "bedrock", "model": "model", "region": "us-west-2", "profile": "org-only", "api_key_env": ""}})
     cfg = load_contract(path).config

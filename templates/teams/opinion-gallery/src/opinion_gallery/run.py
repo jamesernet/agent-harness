@@ -59,6 +59,14 @@ def preflight(contract: Contract, env: Mapping[str, str]) -> list[str]:
         cfg.api_key(env)
     except ConfigError as e:
         problems.append(str(e))
+    # An empty profile hands the choice of account to whatever credentials are
+    # ambient. That is right on AWS compute, which runs as its task role and sets
+    # AWS_EXECUTION_ENV, and wrong on a workstation that holds a personal login.
+    if cfg.provider.kind == "bedrock" and not cfg.provider.profile.strip() and not env.get("AWS_EXECUTION_ENV"):
+        problems.append(
+            "provider.profile is empty, so bedrock would use whatever AWS credentials this machine has; "
+            "name the approved profile (leave it empty only on AWS compute, which uses its task role)"
+        )
     return problems
 
 
@@ -101,7 +109,7 @@ def run_cycle(
     if not selected:
         return report
 
-    picks = _triage(contract, llm, ledger, selected, personas, report)
+    picks, triaged_all = _triage(contract, llm, ledger, selected, personas, report)
     if triage_only:
         return report
 
@@ -119,7 +127,11 @@ def run_cycle(
                 _publish(contract, ledger, story, result, now, issues=issues, gh_runner=gh_runner, env=env)
 
     if writing:
-        st.mark_seen([s.id for s in selected], day)
+        # A story is seen once every persona has judged it. If a triage failed,
+        # only stories already published are marked, so the rest are offered
+        # again on the next run instead of being skipped unjudged.
+        published = {r.story.id for r in report.results}
+        st.mark_seen([s.id for s in selected if triaged_all or s.id in published], day)
         if report.results:
             readme = Path(cfg.output.drafts_dir) / day.isoformat() / "README.md"
             delivery.write_piece(readme, format_report(report, contract))
@@ -161,10 +173,11 @@ def _triage(
     selected: list[Story],
     personas: list[str] | None,
     report: RunReport,
-) -> dict[str, list[Triage]]:
-    """One call per persona, and the flags it would write about, by story."""
+) -> tuple[dict[str, list[Triage]], bool]:
+    """One call per persona, the flags it would write about by story, and whether every triage completed."""
     by_id = {s.id: s for s in selected}
     picks: dict[str, list[Triage]] = {}
+    triaged_all = True
     for persona in contract.enabled_personas():
         if personas is not None and persona.name not in personas:
             continue
@@ -176,6 +189,7 @@ def _triage(
             encode=lambda ts: [t.__dict__ for t in ts],
         )
         if triages is None:
+            triaged_all = False
             continue
         # Vetoes change the report, not the cached selection on a same-day rerun.
         triages = [replace(t) for t in triages]
@@ -193,7 +207,7 @@ def _triage(
                     flag.reason = "editorial check: " + (admission.reason if admission else "failed; no draft")
                     continue
             picks.setdefault(flag.story_id, []).append(flag)
-    return picks
+    return picks, triaged_all
 
 
 def _draft(contract: Contract, llm: LLM, ledger: Ledger, story: Story, flags: list[Triage]) -> list[Draft]:

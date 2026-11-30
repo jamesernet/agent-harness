@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from . import prompts
 from .contract import Contract, Persona
 from .feeds import Story
-from .llm import LLM, LLMError, complete_json
+from .llm import LLM, LLMError, LLMJsonError, complete_json
 
 
 @dataclass
@@ -87,14 +87,23 @@ class Outcome:
 def triage_persona(llm: LLM, contract: Contract, persona: Persona, stories: list[Story]) -> list[Triage]:
     """One call: every story judged by one persona, with the runtime's rules applied."""
     cfg = contract.config
+    by_id = {s.id: s for s in stories}
+
+    def every_story_rated(data: dict) -> None:
+        # An omission is asked about again in the same call, not filled in as silence.
+        answered = {row.get("id") for row in data["stories"] if isinstance(row, dict)}
+        missing = len(set(by_id) - answered)
+        if missing:
+            raise LLMJsonError(f"triage omitted {missing} of {len(by_id)} supplied stories; rate every one")
+
     data = complete_json(
         llm,
         prompts.system_prompt(contract, persona, "triage"),
         prompts.triage_user(stories, cfg.feed.sections, persona),
         prompts.TRIAGE_SCHEMA,
         max_tokens=cfg.provider.max_tokens.get("triage", 2048),
+        check=every_story_rated,
     )
-    by_id = {s.id: s for s in stories}
     threshold = persona.threshold(cfg.personas.draft_threshold)
     out: dict[str, Triage] = {}
     for row in data["stories"]:
