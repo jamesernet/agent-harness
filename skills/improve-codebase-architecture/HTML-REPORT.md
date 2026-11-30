@@ -13,7 +13,7 @@ The architectural review is rendered as a single self-contained HTML file in the
     <script src="https://cdn.tailwindcss.com"></script>
     <script type="module">
       import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose", deterministicIds: true });
     </script>
     <style>
       /* small custom layer for things Tailwind doesn't cover cleanly:
@@ -90,6 +90,14 @@ Two rectangles per module — one for interface surface area, one for implementa
 ### Call-graph collapse
 
 Before: a tree of function calls rendered as nested boxes. After: the same tree collapsed into one box, with the now-internal calls shown faded inside it.
+
+## Geometry
+
+The hand-built diagrams are where this report breaks without anyone noticing: every number in the source can be correct and the picture still wrong. The render check in SKILL.md looks for these.
+
+- **Write positions the way the format stores them.** An SVG `<rect>` is placed by its top-left corner, so `<rect x="225" y="202" width="150" height="96">` has one reading. "Centred at (300,250), 150x96" has two, both internally consistent, which is why it passes review. Measured with a model writing SVG from a brief, the centred form still came out right three runs out of three, so the gain is checkability, not accuracy: the next reader can confirm a native position without redoing the arithmetic.
+- **Give each coordinate in the frame it is drawn in.** The boxes-and-arrows overlay's origin is its relative container's top-left corner, not the page's or the card's. Place the boxes an arrow joins in that same frame, with numbers you wrote, rather than aiming at wherever flex or grid put them. Never wrap absolute coordinates in a `<g transform>`: a panel wrapped in `translate(93,150)` that also used absolute baselines pushed every text line 150px down, outside its own panel. The source grepped clean; only the render showed it.
+- **Sum the height before you write it.** List every element's top and bottom against the ~320px diagram height and look for overlaps. In one project five collisions got through, every one of them arithmetic that a minute of adding would have caught: a figure at y=380..452 under a caption at y=440. The cross-section's six `h-12` bands are 288px of the 320 before any gap or label.
 
 ## Style guidance
 

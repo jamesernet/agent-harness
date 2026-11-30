@@ -31,7 +31,7 @@ Apply the **deletion test** to anything you suspect is shallow: would deleting i
 
 ### 2. Present candidates as an HTML report
 
-Write a self-contained HTML file to the OS temp directory so nothing lands in the repo. Resolve the temp dir from `$TMPDIR`, falling back to `/tmp` (or `%TEMP%` on Windows), and write to `<tmpdir>/architecture-review-<timestamp>.html` so each run gets a fresh file. Open it for the user — `xdg-open <path>` on Linux, `open <path>` on macOS, `start <path>` on Windows — and tell them the absolute path.
+Write a self-contained HTML file to the OS temp directory so nothing lands in the repo. Resolve the temp dir from `$TMPDIR`, falling back to `/tmp` (or `%TEMP%` on Windows), and write to `<tmpdir>/architecture-review-<timestamp>.html` so each run gets a fresh file.
 
 The report uses **Tailwind via CDN** for layout and styling, and **Mermaid via CDN** for diagrams where a graph/flow/sequence reliably communicates the structure. Mix Mermaid with hand-crafted CSS/SVG visuals — use Mermaid when relationships are graph-shaped (call graphs, dependencies, sequences), and hand-built divs/SVG when you want something more editorial (mass diagrams, cross-sections, collapse animations). Each candidate gets a **before/after visualisation**. Be visual.
 
@@ -51,6 +51,19 @@ End the report with a **Top recommendation** section: which candidate you'd tack
 **ADR & principle conflicts**: if a candidate contradicts an existing ADR — or, in an OKF repo, an **enforced** principle in `docs/architecture/principles.md` — only surface it when the friction is real enough to warrant revisiting the decision. Mark it clearly in the card (e.g. a warning callout: _"contradicts ADR-0007 — but worth reopening because…"_, or _"contradicts enforced principle #2 (append-only)…"_). Don't list every theoretical refactor a decision forbids, and don't flag *aspirational* principles this way — they're guidance, not guardrails.
 
 See [HTML-REPORT.md](HTML-REPORT.md) for the full HTML scaffold, diagram patterns, and styling guidance.
+
+**Look at the report before the user does.** Render it with headless Chrome or Chromium (`google-chrome` or `chromium` on Linux, `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` on macOS):
+
+```sh
+<chrome> --headless --hide-scrollbars --window-size=1280,<height> --virtual-time-budget=10000 \
+  --screenshot=<tmpdir>/architecture-review-<timestamp>.png file://<path>
+```
+
+Make `<height>` tall enough for the whole report. The time budget lets Tailwind and Mermaid finish; the scaffold's `deterministicIds: true` stops later Mermaid diagrams coming out blank under it, because Mermaid otherwise names each diagram from the clock, which barely moves under the budget. Open the PNG with the Read tool and check it against the Geometry rules in HTML-REPORT.md: every diagram drew, nothing sits outside its panel or on top of something else, every arrow ends on the box it names. Fix the file and render again until it is clean.
+
+A grep cannot stand in for this. It tells you a string is present, not where it landed: in one project, loose greps gave five false positives (`Roboto` matching /robot/, `Grouped` matching /red/, the SVG namespace matching /http/, `width="70"` missing a CSS `width: 70px`, an attribute check missing a group transform) and one true positive was talked away because the numbers matched while their frames differed. If no headless browser is available, tell the user the report was checked by reading the source, not by rendering it.
+
+Then open it for the user — `xdg-open <path>` on Linux, `open <path>` on macOS, `start <path>` on Windows — and tell them the absolute path.
 
 Do NOT propose interfaces yet. After the file is written, ask the user: "Which of these would you like to explore?"
 
