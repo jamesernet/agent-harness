@@ -19,8 +19,8 @@ The procedure below is the payment-flow pass. Two rule sets travel with it:
   immutability, derived balances, reconciliation, trial balance. Read it when the
   review reaches a ledger, balance, wallet, payout, or statement.
 
-A payment review that skips the two rule sets is incomplete; a pricing column or
-ledger schema can be reviewed against a rule set alone.
+A review of a payment flow reads both rule sets; a review of only a pricing
+column or a ledger schema needs just the matching one.
 
 ## Procedure
 
@@ -50,14 +50,14 @@ stateDiagram-v2
   settled --> refunded: refund (full or partial)
   settled --> disputed: chargeback webhook
   disputed --> settled: dispute won
-  disputed --> refunded: dispute lost
+  disputed --> charged_back: dispute lost
 ```
 
 Roughly fifteen states is the ceiling; past that Mermaid's layout stops
 helping and the machine wants splitting per flow. Nothing in a terminal
 renders Mermaid, so an agent cannot see its own syntax errors: stay on
-`stateDiagram-v2`, `flowchart` and `sequenceDiagram`, and confirm the
-diagram rendered before relying on it.
+`stateDiagram-v2`, `flowchart` and `sequenceDiagram`, and have the user
+confirm the diagram rendered where it was posted before relying on it.
 
 ### 2. Idempotency
 - Every mutating PSP call carries an idempotency key derived from the

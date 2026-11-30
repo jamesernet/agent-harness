@@ -44,7 +44,7 @@ RIGHT (vertical):
 
 ### 1. Planning
 
-When exploring the codebase, read the project's domain docs (per `docs/agents/domain.md` — a `CONTEXT.md` glossary, or an OKF `docs/knowledge/` + `docs/architecture/domain-model.md`; skip if none) so that test names and interface vocabulary match the project's domain language, and respect ADRs in the area you're touching. In an OKF repo, also read `docs/testing/scenario-matrix.md` — check whether the behavior you're about to test is already a named scenario, and don't duplicate its coverage.
+When exploring the codebase, read the project's domain docs (per `docs/agents/domain.md` — a `CONTEXT.md` glossary, or an OKF (Open Knowledge Format) `docs/knowledge/` + `docs/architecture/domain-model.md`; skip if none) so that test names and interface vocabulary match the project's domain language, and respect ADRs in the area you're touching. In an OKF repo, also read `docs/testing/scenario-matrix.md` — check whether the behavior you're about to test is already a named scenario, and don't duplicate its coverage.
 
 Before writing any code:
 

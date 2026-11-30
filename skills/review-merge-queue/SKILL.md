@@ -51,7 +51,7 @@ earns a new review.
 
 A reviewer run per PR is real time and real tokens. Default to **three**
 reviewable PRs, ordered by closeness to mergeable (green and unblocked first,
-then `BEHIND`), and name the ones you did not take. `/review-merge-queue 6`
+then those that were `BEHIND` and have since been updated), and name the ones you did not take. `/review-merge-queue 6`
 raises the cap; `/review-merge-queue 113` reviews exactly that PR.
 
 ### 3. One fresh reviewer per PR
@@ -125,9 +125,9 @@ rounds.
 4. **A test gap found by a narrow re-review is a tests-only commit.** It is not
    a round and gets no re-review.
 5. **If the third round's re-review still finds a defect, stop and tell the
-   owner.** No fourth fix is made and the PR stays `DO-NOT-MERGE`. The change
-   is not converging, and whether to continue, split it or rethink it is their
-   decision.
+   user who ran this skill, naming the PR's author.** No fourth fix is made
+   and the PR stays `DO-NOT-MERGE`. The change is not converging, and whether
+   to continue, split it or rethink it is the user's decision.
 
 Every one of these commits moves the head. Once a PR has a verdict, what the
 new head needs depends on what was pushed since that verdict:

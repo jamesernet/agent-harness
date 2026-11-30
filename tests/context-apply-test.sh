@@ -124,4 +124,57 @@ printf '[ai]\naccount = "acme"\nagents_allowed = true\n' >"$bad"
 "$SRC/bin/llmctx" client apply "$tmp/missing.toml" >/dev/null 2>&1 && fail "missing file was accepted"
 "$SRC/bin/llmctx" client frobnicate >/dev/null 2>&1 && fail "unknown subcommand was accepted"
 
+# A work context split into a definition (the client's policy and model limits)
+# and a binding (one person's account), as workstation stores it (issue #176).
+definition="$tmp/definition.toml"
+binding="$tmp/binding.toml"
+cat >"$definition" <<'TOML'
+[context]
+id = "acme"
+name = "Acme work context"
+
+[providers.claude]
+policy = "dedicated"
+models = ["sonnet"]
+max_effort = "low"
+TOML
+cat >"$binding" <<'TOML'
+[binding]
+context = "acme"
+
+[providers.claude]
+account = "acme"
+TOML
+printf '%s\n' '{"theme":"dark"}' >"$s"
+"$SRC/bin/llmctx" context apply "$definition" --binding "$binding" >/dev/null || fail "split apply failed"
+jq -e '.availableModels == ["sonnet"] and .maxEffortLevel == "low" and .theme == "dark"' "$s" >/dev/null ||
+  fail "split apply did not write the definition's limits to the binding's account"
+"$SRC/bin/llmctx" context apply "$definition" --binding "$binding" --check >/dev/null ||
+  fail "--check was not current after a split apply"
+# The account defaults to the context ID, as in workstation.
+printf '[binding]\ncontext = "acme"\n' >"$binding"
+"$SRC/bin/llmctx" context apply "$definition" --binding "$binding" --check >/dev/null ||
+  fail "a binding without an account did not default to the context ID"
+expect_refusal() { # expect_refusal <label> <pattern> <args...>
+  local label="$1" pattern="$2" out
+  shift 2
+  if out="$("$SRC/bin/llmctx" context apply "$@" 2>&1)"; then fail "$label was accepted"; fi
+  grep -q "$pattern" <<<"$out" || fail "$label: unclear error: $out"
+}
+printf '[binding]\ncontext = "other"\n' >"$binding"
+expect_refusal "a binding for another context" 'binds context "other"' "$definition" --binding "$binding"
+printf '[binding]\ncontext = "acme"\n\n[providers.claude]\naccount = "acme"\nmax_effort = "max"\n' >"$binding"
+expect_refusal "model limits in a binding" "belongs in the definition" "$definition" --binding "$binding"
+printf '[binding]\ncontext = "acme"\n' >"$binding"
+printf '[context]\nid = "acme"\n\n[providers.claude]\naccount = "acme"\nmax_effort = "low"\n' >"$tmp/combined-def.toml"
+expect_refusal "an account in the definition alongside --binding" "belongs in the binding" "$tmp/combined-def.toml" --binding "$binding"
+printf '[context]\nid = "acme"\n\n[providers.claude]\npolicy = "disabled"\nmax_effort = "low"\n' >"$tmp/off.toml"
+expect_refusal "a disabled policy with a binding" "disabled" "$tmp/off.toml" --binding "$binding"
+printf '[context]\nid = "acme"\n\n[providers.claude]\npolicy = "disabled"\naccount = "acme"\nmax_effort = "low"\n' >"$tmp/off.toml"
+expect_refusal "a disabled policy in a combined file" "disabled" "$tmp/off.toml"
+expect_refusal "a missing binding file" "no such binding" "$definition" --binding "$tmp/no-binding.toml"
+printf '[binding]\ncontext = "acme"\n\n[providers.claude]\nshared_with = "personal"\n' >"$binding"
+expect_refusal "a binding that shares another context's account" "shares another context" "$definition" --binding "$binding"
+"$SRC/bin/llmctx" context apply "$definition" --binding >/dev/null 2>&1 && fail "--binding without a file was accepted"
+
 echo "client apply tests: passed"

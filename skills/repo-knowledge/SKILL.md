@@ -6,7 +6,7 @@ description: Build or maintain a source-backed OKF knowledge library in a reposi
 # Repository Knowledge
 
 Create a useful, navigable knowledge library whose claims can be traced to evidence.
-OKF is the portable file format, not a publishing strategy, search-ranking signal,
+OKF (Open Knowledge Format) is the portable file format, not a publishing strategy, search-ranking signal,
 knowledge-graph service, or replacement for the code and policies it describes.
 
 ## Establish the authority and audience
@@ -101,7 +101,7 @@ local evidence rather than invented URLs; the authoring profile describes a
 minimal source-snapshot fallback when portability is needed. A new unrelated commit does not invalidate every
 concept: review concepts whose relevant evidence changes. Set `stale_after` where
 a calendar review is useful and capture ownership in prose when known; do not
-invent owners or schedule upkeep without a request.
+invent owners or create reminders, tickets or recurring jobs without a request.
 
 To update the validation kit, select a deliberate immutable upstream commit,
 inspect its SPEC and validator changes together, replace upstream files verbatim,

@@ -18,7 +18,7 @@ Work from whatever is already in the conversation context. If the user passes an
 
 If the plan exists only in the conversation — no issue, spec, or PRD on the tracker yet — write the parent issue first, then slice it. Do NOT interview the user for this; synthesise what has already been discussed:
 
-1. Sketch the seams at which the feature will be tested. Prefer existing seams to new ones, and the highest seam possible; if new seams are needed, propose them at the highest point you can. The fewer seams across the codebase, the better — the ideal number is one. Check with the user that these seams match their expectations.
+1. Sketch the seams at which the feature will be tested. Prefer existing seams to new ones, and among those the highest-value seam: the one at the component or area most worth focusing on. If a new seam is needed, propose it where the value is highest. The fewer seams across the codebase, the better — the ideal number is one. Check with the user that these seams match their expectations.
 2. Write the PRD using the template at the end of this file and publish it to the issue tracker as the parent issue, with the `ready-for-agent` triage label — no further triage needed.
 
 Every slice below then references this parent.
@@ -49,7 +49,7 @@ Present the proposed breakdown as a numbered list. For each slice, show:
 - **Blocked by**: which other slices (if any) must complete first
 - **User stories covered**: which user stories this addresses (if the source material has them)
 
-Before asking about granularity, state the strongest case *against* building this at all. Specific to this plan, not generic risk, and an argument the user would find uncomfortable to read. A plan that cannot survive its own case against should not be sliced into issues. If the user overrules it, that exchange belongs in the parent PRD under "The case against" — a rejected argument that is written down is worth more than one that was never made.
+Before asking about granularity, state the strongest case *against* building this at all. Specific to this plan, not generic risk, and an argument the user would find uncomfortable to read. A plan that cannot survive its own case against should not be sliced into issues. If the user overrules it, that exchange belongs in the parent PRD under "The case against" (or, for a parent that already existed, in a comment on it; see below) — a rejected argument that is written down is worth more than one that was never made.
 
 Ask the user:
 
@@ -68,7 +68,7 @@ Publish issues in dependency order (blockers first) so you can reference real is
 <issue-template>
 ## Parent
 
-A reference to the parent issue on the issue tracker (if the source was an existing issue, otherwise omit this section).
+A reference to the parent issue on the issue tracker: the source issue, or the parent PRD issue written in step 1. Omit this section only if neither exists.
 
 ## What to build
 
@@ -90,7 +90,7 @@ Or "None - can start immediately" if no blockers.
 
 </issue-template>
 
-Do NOT close or modify any parent issue, with one exception: step 1 publishes the PRD before the case against is argued, so if the user overrules that argument you may edit the parent once to fill in its "The case against" section. Nothing else about the parent changes.
+Do NOT close or modify any parent issue, with one exception: step 1 publishes the PRD before the case against is argued, so if the user overrules that argument you may edit the parent once to fill in its "The case against" section. Nothing else about the parent changes. Where the parent already existed before this skill ran, do not edit it: post the overruled case as a comment on it instead.
 
 ## PRD template (parent issue)
 
