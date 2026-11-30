@@ -219,19 +219,19 @@ fi
 # that resolver and skip their branch check when policy does not resolve, so a
 # key only this checker reads must not be able to switch the guard off with a
 # typo. A bad value is a CONFLICT of its own and then reads as undeclared.
-# Ownership is honoured only over a directory core.hooksPath names and that
-# exists, and it never changes what the evidence grep finds: a declared hook
+# A repo-owned declaration is honoured only over an existing directory named
+# by core.hooksPath. It never changes what the evidence grep finds: a declared hook
 # with no branch check is still MISSING. The OVERRIDE below claims ownership of
 # the framework and nothing else; whether a branch check exists, and whether it
 # consults llmctx policy, is the policy-enforcement row's to say.
 hooks_owner="$(declared hooks)"
 case "$hooks_owner" in
   "" | null) hooks_owner="" ;; # null reads as unset, as it does for briefs and claudeImport
-  managed | repo-owned) ;;
+  managed | repo-owned | unmanaged) ;;
   *)
-    add_finding hooks-owner CONFLICT "hooks is managed or repo-owned" \
+    add_finding hooks-owner CONFLICT "hooks is managed, repo-owned or unmanaged" \
       "invalid hooks value in .llmctx.json: $hooks_owner" repo-policy \
-      "set \"hooks\" to \"managed\" or \"repo-owned\" in .llmctx.json, or remove it"
+      "set \"hooks\" to \"managed\", \"repo-owned\" or \"unmanaged\" in .llmctx.json, or remove it"
     hooks_owner=""
     ;;
 esac
@@ -269,7 +269,52 @@ elif hooks_path="$(git -C "$root" config --type=path --get core.hooksPath 2>/dev
 else
   hooks_path=""
 fi
-if [[ -n "$hooks_path" ]]; then
+# Declining management is not a claim that a branch guard exists. Nor can it
+# conceal an old marked installation: that ownership conflict needs review,
+# and the ordinary checks below retain the actual STALE findings.
+hooks_declined=0
+if [[ "$hooks_owner" == unmanaged ]]; then
+  owned_hook_dir="$hooks_path"
+  [[ -n "$owned_hook_dir" ]] || owned_hook_dir="$(git -C "$root" rev-parse --git-path hooks)"
+  case "$owned_hook_dir" in /*) ;; *) owned_hook_dir="$root/$owned_hook_dir" ;; esac
+  # A managed backstop can also run from a chained slot: pre-commit.local, where
+  # the installer preserves a foreign hook, or pre-commit.legacy, where the
+  # pre-commit framework moves the hook it replaces.
+  owned_unreadable=0
+  owned_marked=""
+  [[ -d "$owned_hook_dir" && (! -r "$owned_hook_dir" || ! -x "$owned_hook_dir") ]] && owned_unreadable=1
+  for owned_hook in pre-commit pre-commit.local pre-commit.legacy; do
+    owned_hook="$owned_hook_dir/$owned_hook"
+    if [[ (-e "$owned_hook" || -L "$owned_hook") && ! -r "$owned_hook" ]]; then
+      owned_unreadable=1
+    elif [[ -z "$owned_marked" && -f "$owned_hook" ]] &&
+      grep -qE 'llmctx-hook|Installed by llm-context' "$owned_hook"; then
+      owned_marked="$owned_hook"
+    fi
+  done
+  if [[ "$owned_unreadable" -eq 1 ]]; then
+    add_finding hooks-owner CONFLICT "readable hooks when checking unmanaged ownership" \
+      "hooks=unmanaged is declared, but $owned_hook_dir cannot be inspected" repo-policy \
+      "make the hook path readable before checking its ownership"
+  elif [[ -n "$owned_marked" ]]; then
+    add_finding hooks-owner CONFLICT "no managed backstop when hooks is unmanaged" \
+      "hooks=unmanaged is declared, but a marked managed backstop is present at $owned_marked" repo-policy \
+      "declare managed ownership, or review the existing installation before removing it manually"
+  else
+    hooks_declined=1
+  fi
+fi
+
+if [[ "$hooks_declined" -eq 1 ]]; then
+  add_finding git-hook OVERRIDE "managed backstop ownership" \
+    "declined; hooks are unmanaged and their enforcement is not certified by this audit" repo-policy ""
+  add_finding git-policy-library OVERRIDE "managed policy resolver ownership" \
+    "not required when hooks=unmanaged" repo-policy ""
+  # Said, not omitted: without this row a repository with no branch check at
+  # all reads as compliant with nothing on the report naming the gap.
+  add_finding policy-enforcement OVERRIDE "branch policy is enforced somewhere" \
+    "not checked; hooks=unmanaged declines the managed backstop, and this audit does not look for another branch check" repo-policy ""
+elif [[ -n "$hooks_path" ]]; then
   hp_where="core.hooksPath=$hooks_path ($hooks_scope config)"
   # The remediation unsets the value where it was set. `command` is a -c or
   # GIT_CONFIG_PARAMETERS override, which no `git config --<scope>` flag names.
