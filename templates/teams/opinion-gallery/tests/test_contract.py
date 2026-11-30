@@ -159,3 +159,19 @@ def test_disclosure_is_refused_at_load_exactly_when_a_run_would_fail_to_render_i
     assert load(98, "by {display_name[0]}").config.output.disclosure == "by {display_name[0]}"
     with pytest.raises(ContractError, match=r"cannot be rendered for personas/\w+ \(string index out of range\)"):
         load(97, "by {display_name[40]}")
+
+
+def test_paths_are_relative_to_the_directory_the_gallery_runs_in():
+    import yaml
+
+    # The shipped contracts once prefixed both paths with `opinion-gallery/`,
+    # which nested output twice when run from inside that directory (#93).
+    for contract in (STARTER, STARTER.parent / "emergentlabs"):
+        raw = yaml.safe_load((contract / "config.yml").read_text())
+        assert raw["output"]["drafts_dir"] == "drafts"
+        assert raw["run"]["state_file"] == ".state.json"
+    # A contract that omits either key gets the same paths.
+    raw = yaml.safe_load((STARTER / "config.yml").read_text())
+    del raw["output"]["drafts_dir"], raw["run"]["state_file"]
+    cfg = parse_config(raw)
+    assert cfg.output.drafts_dir == "drafts" and cfg.run.state_file == ".state.json"
