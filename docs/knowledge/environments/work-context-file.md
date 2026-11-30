@@ -44,6 +44,13 @@ Claude account, into that account's settings: which models are available and
 the highest effort. It writes those keys and preserves every other. `client
 apply` is the same command under an older name.[^apply]
 
+A work context can also be stored as two files: a *definition*, holding the
+client's facts, policy and model limits, and a *binding*, holding one person's
+identity and accounts. This is the shape the workstation repository uses.
+`context apply` then takes `--binding`. It reads the limits from the
+definition and the account from the binding, which defaults to the context ID.
+It refuses a field placed in the wrong file.[^apply]
+
 Two ideas carry most of the file's value: a single enforcement level that
 expands into several settings, and a section recording whether running an agent
 against the code is permitted at all.[^readme]
