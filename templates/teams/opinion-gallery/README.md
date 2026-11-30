@@ -98,12 +98,24 @@ uv run opinion-gallery run   --contract contracts/<org> --report-only
    on the right days.
 
 Drafts go to `drafts/` and the run state to `.state.json`, both relative to
-the directory the gallery runs in. A contract copied before 2026-11-30 may
-still name `opinion-gallery/drafts` and `opinion-gallery/.state.json`, which
-nests them one level deeper when run from inside `opinion-gallery/`. Before
-changing those paths on a contract that already runs, move the old
-`.state.json` to the new path: it is what stops a rerun repeating the day's
-paid calls, and a run that cannot find it judges and drafts the day again.
+the directory the gallery runs in. Before 2026-11-30 both paths were prefixed
+with `opinion-gallery/`, which nested them one level deeper when run from
+inside `opinion-gallery/`.
+
+An existing deployment's paths move in either of two cases:
+- you change a contract that still names the old paths;
+- its contract omits `run.state_file` or `output.drafts_dir`, because the
+  defaults moved too, so upgrading the code is enough.
+
+Before the first run under the new paths:
+
+- Move the old `.state.json` to the new path (`git mv` it if it is committed).
+  It is what stops a rerun repeating the day's paid calls, and a run that
+  cannot find it judges and drafts the day again.
+- On GitHub Actions, change the `for staged in …` line in your copied
+  workflow in the same commit, to `.state.json drafts`. If that line and the
+  contract disagree, the commit step finds nothing to stage, commits nothing,
+  and still passes. Every later run then starts with no state.
 
 `opinion-gallery bench --persona skeptic --stories fixtures/stories.json` triages one
 persona against a fixed story set and prints its stances and reasons, for
