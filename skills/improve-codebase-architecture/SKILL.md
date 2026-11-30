@@ -52,16 +52,18 @@ End the report with a **Top recommendation** section: which candidate you'd tack
 
 See [HTML-REPORT.md](HTML-REPORT.md) for the full HTML scaffold, diagram patterns, and styling guidance.
 
-**Look at the report before the user does.** Render it with headless Chrome or Chromium (`google-chrome` or `chromium` on Linux, `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` on macOS):
+**Look at the report before the user does.** Render it with headless Chrome or Chromium.
+- On Linux: `google-chrome`, `google-chrome-stable`, `chromium` or `chromium-browser`.
+- On macOS: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"` or `"/Applications/Chromium.app/Contents/MacOS/Chromium"`, quoted, because the paths contain spaces.
 
 ```sh
 <chrome> --headless --hide-scrollbars --window-size=1280,<height> --virtual-time-budget=10000 \
   --screenshot=<tmpdir>/architecture-review-<timestamp>.png file://<path>
 ```
 
-Make `<height>` tall enough for the whole report. The time budget lets Tailwind and Mermaid finish; the scaffold's `deterministicIds: true` stops later Mermaid diagrams coming out blank under it, because Mermaid otherwise names each diagram from the clock, which barely moves under the budget. Open the PNG with the Read tool and check it against the Geometry rules in HTML-REPORT.md: every diagram drew, nothing sits outside its panel or on top of something else, every arrow ends on the box it names. Fix the file and render again until it is clean.
+Make `<height>` tall enough for the whole report: about 600px per candidate card is a safe start, and a cut-off last card means it was too short. A PNG taller than about 2000px is shown shrunk when you open it, and on a long report the diagram labels become too small to check. So check a long report one candidate at a time: render a copy with the other `<article>`s removed. The time budget lets Tailwind and Mermaid finish; the scaffold's `deterministicIds: true` stops later Mermaid diagrams coming out blank under it, because Mermaid otherwise names each diagram from the clock, which barely moves under the budget. Open the PNG with the Read tool and check it against the Geometry rules in HTML-REPORT.md: every diagram drew, nothing sits outside its panel or on top of something else, every arrow ends on the box it names. Fix the file and render again until it is clean.
 
-A grep cannot stand in for this. It tells you a string is present, not where it landed: in one project, loose greps gave five false positives (`Roboto` matching /robot/, `Grouped` matching /red/, the SVG namespace matching /http/, `width="70"` missing a CSS `width: 70px`, an attribute check missing a group transform) and one true positive was talked away because the numbers matched while their frames differed. If no headless browser is available, tell the user the report was checked by reading the source, not by rendering it.
+A grep cannot stand in for this. It tells you a string is present, not where it landed: in one project, loose greps gave five false positives (`Roboto` matching /robot/, `Grouped` matching /red/, the SVG namespace matching /http/, `width="70"` missing a CSS `width: 70px`, an attribute check missing a group transform) and one true positive was talked away because the numbers matched. If no headless browser is available, read the source against the Geometry rules instead: each coordinate's frame, the summed heights against each budget, and every arrow's endpoints. Then tell the user the report was checked by reading, not by rendering.
 
 Then open it for the user — `xdg-open <path>` on Linux, `open <path>` on macOS, `start <path>` on Windows — and tell them the absolute path.
 
