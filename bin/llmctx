@@ -16,7 +16,7 @@ usage:
   llmctx skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
   llmctx agents install [--dev] [--account <name>]
   llmctx client apply <work-context.toml> [--check]
-  llmctx context apply <work-context.toml> [--check]
+  llmctx context apply <work-context.toml> [--binding <binding.toml>] [--check]
   llmctx vendor check
   llmctx repo diff [repo] [--json]
   llmctx env check [repo]
