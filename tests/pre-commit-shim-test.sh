@@ -199,10 +199,11 @@ jq -e 'any(.findings[]; .id == "git-hook" and (.actual | test("runs nothing") | 
 # A check added on one of the two templated lines is still a check: appended
 # after a `;` on either line, or run by command substitution inside ARGS; and
 # a backslash or brace in ARGS changes what bash passes from what is read, and
-# a second config option changes what pre-commit reads. A second statement
-# beside ARGS is not pre-commit's form either, so it is not read as the
-# template, even where it runs nothing.
-for variant in line6 line7 backtick second backslash brace short abbrev; do
+# a second config option changes what pre-commit reads, and another hook type
+# runs that type's legacy hook. A second statement beside ARGS is not
+# pre-commit's form either, so it is not read as the template, even where it
+# runs nothing.
+for variant in line6 line7 backtick second backslash brace short abbrev hooktype; do
   appended="$tmp/appended-$variant"
   new_repo "$appended"
   case "$variant" in
@@ -217,8 +218,16 @@ for variant in line6 line7 backtick second backslash brace short abbrev; do
     # pre-commit's parser takes -c and abbreviations too, and the last one wins.
     short) n=7 edit='"ARGS=(hook-impl --config=none.yaml --hook-type=pre-commit --skip-on-missing-config -c .pre-commit-config.yaml)"' ;;
     abbrev) n=7 edit='"ARGS=(hook-impl --config=none.yaml --hook-type=pre-commit --skip-on-missing-config --conf=.pre-commit-config.yaml)"' ;;
+    # pre-commit runs <hook-type>.legacy before it reads any config.
+    hooktype) n=7 edit='"ARGS=(hook-impl --config=.pre-commit-config.yaml --hook-type=pre-push --skip-on-missing-config)"' ;;
   esac
-  case "$variant" in backslash | brace | short | abbrev) printf '%s\n' 'repos: []' >"$appended/.pre-commit-config.yaml" ;; esac
+  case "$variant" in
+    backslash | brace | short | abbrev) printf '%s\n' 'repos: []' >"$appended/.pre-commit-config.yaml" ;;
+    hooktype)
+      printf '%s\n' '#!/bin/sh' './scripts/project-checks.sh' >"$appended/.git/hooks/pre-push.legacy"
+      chmod +x "$appended/.git/hooks/pre-push.legacy"
+      ;;
+  esac
   awk -v n="$n" "NR == n { print $edit; next } { print }" "$tmp/template" >"$appended/.git/hooks/pre-commit"
   chmod +x "$appended/.git/hooks/pre-commit"
   local_checks "$appended"

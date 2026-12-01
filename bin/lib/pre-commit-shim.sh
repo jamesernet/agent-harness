@@ -28,7 +28,7 @@
 # anywhere. Only INSTALL_PYTHON and ARGS may differ from the template, and only
 # as pre-commit writes them: an interpreter path that is one single-quoted word
 # or made of [A-Za-z0-9_@%+=:,./-], and exactly `hook-impl --config=<path>
-# --hook-type=<type> --skip-on-missing-config` with each value made of those
+# --hook-type=pre-commit --skip-on-missing-config` with the path made of those
 # characters. So a check someone added to the shim, on any line, is never read
 # as nothing to lose, and pre-commit runs exactly the config this file reads.
 #
@@ -82,10 +82,12 @@ llmctx_precommit_shim() {
   # ARGS must also be the one argument list pre-commit writes for a shim that
   # skips a missing config, in its order: pre-commit's own parser takes -c,
   # `--config X` and abbreviations too, and the last one wins, so any added
-  # word could name a config this check never reads.
+  # word could name a config this check never reads. The hook type is this
+  # file's own: pre-commit runs <type>.legacy before it reads any config, and
+  # only pre-commit.legacy is looked for below.
   local line6 line7 value
   local word_re='^[A-Za-z0-9_@%+=:,./-]+$'
-  local args_re='^ARGS=\(hook-impl --config=([A-Za-z0-9_@%+=:,./-]+) --hook-type=[A-Za-z0-9_@%+=:,./-]+ --skip-on-missing-config\)$'
+  local args_re='^ARGS=\(hook-impl --config=([A-Za-z0-9_@%+=:,./-]+) --hook-type=pre-commit --skip-on-missing-config\)$'
   line6="$(sed -n '6p' "$hook")"
   line7="$(sed -n '7p' "$hook")"
   case "$line6" in
