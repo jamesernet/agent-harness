@@ -33,7 +33,9 @@ seam, adapter, depth, leverage and locality.[^design] The rest apply it:
 - `diagnose-bugs` refuses a hypothesis until a fast, repeatable failing command
   exists.
 - `audit-docs-drift` checks the instruction files the others read against the
-  tree.[^catalogue]
+  tree.
+- `get-second-opinion` asks the other coding agent on the machine for a
+  read-only, unanchored second opinion and reports where the two disagree.[^catalogue]
 
 The catalogue row for each says what it adds over asking the model cold, and
 each `SKILL.md` is the authority for its own procedure.[^catalogue]
