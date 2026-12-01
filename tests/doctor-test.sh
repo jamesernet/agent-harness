@@ -51,6 +51,27 @@ jq -e '.healthy == true and all(.checks[]; .status == "PASS")' "$tmp/healthy.jso
 jq -e '.scope == "installation-and-accounts" and .estateChecked == false' "$tmp/healthy.json" >/dev/null ||
   fail "doctor health did not disclose its limited scope"
 
+# #174: doctor judges the checkout it runs from. It names that checkout, and
+# says plainly when it is not the runtime the accounts were installed from, so
+# a FAIL from a worktree is not taken as the machine's health. The judged
+# checkout is reported resolved (macOS's /var is /private/var); the installed
+# runtime as the adapters name it.
+jq -e --arg real "$(cd "$copy" && pwd -P)" --arg src "$copy" '.checkout == $real and .installedRuntime == $src and
+  any(.checks[]; .id == "checkout" and .status == "PASS" and (.detail | contains("the installed runtime")))' \
+  "$tmp/healthy.json" >/dev/null ||
+  fail "doctor did not name the installed checkout it judged: $(jq -c '{checkout, installedRuntime, check: (.checks[] | select(.id == "checkout"))}' "$tmp/healthy.json")"
+other="$tmp/other-checkout"
+mkdir -p "$other"
+tar -C "$copy" -cf - . | tar -C "$other" -xf -
+HOME="$test_home" "$other/bin/llmctx" doctor --json >"$tmp/other.json" 2>/dev/null || true
+jq -e --arg other "$(cd "$other" && pwd -P)" --arg src "$copy" '.checkout == $other and .installedRuntime == $src and
+  any(.checks[]; .id == "checkout" and (.detail | contains("NOT the installed runtime")) and
+    (.remediation | contains($src + "/bin/llmctx doctor")))' \
+  "$tmp/other.json" >/dev/null || fail "doctor from another checkout did not say it is not the installed runtime"
+HOME="$test_home" "$other/bin/llmctx" doctor >"$tmp/other.txt" 2>/dev/null || true
+grep -q "^Result: .*not the installed runtime $copy" "$tmp/other.txt" ||
+  fail "the Result line from another checkout does not name the installed runtime: $(tail -1 "$tmp/other.txt")"
+
 stale_repo="$tmp/stale-project"
 mkdir -p "$stale_repo"
 git -C "$stale_repo" init -q

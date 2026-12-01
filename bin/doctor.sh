@@ -104,6 +104,31 @@ else
     "Claude accounts: $(printf '%s\n' "$accounts" | cut -f1 | tr '\n' ' ' | sed 's/ $//')" ""
 fi
 
+# Doctor judges the checkout it runs from ($SRC): every adapter, skill and agent
+# check below compares the accounts against this tree. Under worktree-per-branch
+# that is often not the runtime the accounts were installed from, and a FAIL
+# from there says nothing about the machine (#174). The installed runtime is the
+# tree an account's CLAUDE.md imports its rules/ from; name both, and say so
+# plainly when they differ. Informational, so it never fails on its own.
+judged_checkout="$(cd "$SRC" && pwd -P)"
+installed_runtime=""
+while IFS=$'\t' read -r _ installed_account_dir; do
+  [[ -n "$installed_account_dir" && -f "$installed_account_dir/CLAUDE.md" ]] || continue
+  installed_runtime="$(sed -n 's#^@\(/.*\)/rules/[^/]*$#\1#p' "$installed_account_dir/CLAUDE.md" | head -1)"
+  [[ -z "$installed_runtime" ]] || break
+done <<<"$accounts"
+checkout_note=""
+if [[ -z "$installed_runtime" ]]; then
+  add_check checkout PASS "judged $judged_checkout; no installed adapters name a runtime to compare it with" ""
+elif [[ -d "$installed_runtime" && "$(cd "$installed_runtime" && pwd -P)" == "$judged_checkout" ]]; then
+  add_check checkout PASS "judged $judged_checkout, the installed runtime" ""
+else
+  checkout_note="; judged $judged_checkout, not the installed runtime $installed_runtime"
+  add_check checkout PASS \
+    "judged $judged_checkout, which is NOT the installed runtime $installed_runtime: the adapter, skill and agent checks compare the accounts against this checkout" \
+    "for this machine's health, run $installed_runtime/bin/llmctx doctor"
+fi
+
 codex_accounts=""
 codex_accounts_error=""
 if [[ -z "$account" ]]; then
@@ -813,7 +838,8 @@ fi
 if [[ "$quiet" -eq 0 ]]; then
   if [[ "$output_json" -eq 1 ]]; then
     jq -s --argjson healthy "$([[ "$failures" -eq 0 ]] && echo true || echo false)" \
-      '{scope:"installation-and-accounts",estateChecked:false,healthy:$healthy,checks:.}' "$findings"
+      --arg checkout "$judged_checkout" --arg installed "$installed_runtime" \
+      '{scope:"installation-and-accounts",estateChecked:false,healthy:$healthy,checkout:$checkout,installedRuntime:$installed,checks:.}' "$findings"
   else
     while IFS= read -r finding; do
       status="$(jq -r '.status' <<<"$finding")"
@@ -824,9 +850,9 @@ if [[ "$quiet" -eq 0 ]]; then
       [[ -z "$remediation" ]] || printf '      fix: %s\n' "$remediation"
     done <"$findings"
     if [[ "$failures" -eq 0 ]]; then
-      echo "Result: healthy (installation and accounts; estate not checked)"
+      echo "Result: healthy (installation and accounts; estate not checked$checkout_note)"
     else
-      echo "Result: $failures check(s) failed (installation and accounts; estate not checked)"
+      echo "Result: $failures check(s) failed (installation and accounts; estate not checked$checkout_note)"
     fi
   fi
 fi
