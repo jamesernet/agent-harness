@@ -87,6 +87,7 @@ the source-backed library, and audit-docs-drift checks the docs the others read.
 | [interview-me](interview-me/) | `/interview-me` · auto | one question at a time, each with a recommended answer | the primitive that `grab`, `triage` and the architecture review rely on; "with docs" records the answers as ADRs |
 | [diagnose-bugs](diagnose-bugs/) | `/diagnose-bugs` · auto | hard, flaky and performance bugs | no hypothesis until a fast, deterministic, red-capable command exists; then minimise, rank falsifiable hypotheses, instrument with tagged logs, fix with a regression test |
 | [audit-docs-drift](audit-docs-drift/) | `/audit-docs-drift` · auto | AGENTS.md, CLAUDE.md, README against the tree | a seven-stage resolver before anything is called broken, so the report is trusted; supporting [reference-taxonomy](audit-docs-drift/references/reference-taxonomy.md), [report-template](audit-docs-drift/references/report-template.md), [extract-refs.py](audit-docs-drift/scripts/extract-refs.py) |
+| [get-second-opinion](get-second-opinion/) | `/get-second-opinion` · auto | an independent read of a diff, design or diagnosis from the other coding agent on the machine (Codex from Claude Code, Claude Code from Codex) | read-only by construction: Codex in its read-only sandbox, Claude in plan mode, both checked against a write attempt; a brief without the caller's conclusion, so the answer is not anchored; reports agreement and disagreement by name rather than merging them |
 
 ### Intake pipeline
 
