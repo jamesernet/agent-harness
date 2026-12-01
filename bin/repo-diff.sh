@@ -5,6 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=lib/policy.sh
 source "$SCRIPT_DIR/lib/policy.sh"
+# shellcheck source=lib/pre-commit-shim.sh
+source "$SCRIPT_DIR/lib/pre-commit-shim.sh"
 
 repo_path="."
 output_json=0
@@ -471,6 +473,8 @@ else
     remediation=""
   fi
 
+  precommit_shim=""
+  [[ ! -f "$installed_hook" ]] || precommit_shim="$(llmctx_precommit_shim "$installed_hook" || true)"
   if [[ ! -f "$installed_hook" ]]; then
     add_finding git-hook MISSING "agent-harness branch backstop" missing git-hooks "$remediation"
   elif grep -q 'scaffold-hook-shim' "$installed_hook"; then
@@ -478,6 +482,28 @@ else
     # Reported identically to a husky hook, it looked like an integration a
     # person had to investigate; it is a one-command fix, so it is MISSING.
     add_finding git-hook MISSING "agent-harness branch backstop" "scaffold placeholder, not yet replaced" git-hooks "$remediation"
+  elif [[ -n "$precommit_shim" ]]; then
+    # pre-commit.com's own shim is not a hand-written hook either (#172). The
+    # installer chains it after the backstop, or replaces it where it runs
+    # nothing anywhere and cannot be chained. What it runs is read for this
+    # checkout only, and said so: the hook is shared by every work tree.
+    precommit_actual="pre-commit.com hook, not yet chained after the backstop"
+    if [[ "$precommit_shim" == "config "* ]]; then
+      precommit_config="${precommit_shim#config }"
+      case "$precommit_config" in /*) ;; *) precommit_config="$root/$precommit_config" ;; esac
+      [[ -f "$precommit_config" ]] ||
+        precommit_actual="pre-commit.com shim with no config in this checkout, so it runs nothing here"
+    fi
+    # Beside a taken pre-commit.local the installer refuses any shim that could
+    # run something in some work tree or on some ref, so offering it alone as
+    # the fix would be a remedy that cannot succeed.
+    precommit_fix="$remediation"
+    if [[ -n "$remediation" && -e "$hooks_dir/pre-commit.local" ]] &&
+      { [[ "$precommit_shim" != "config "* ]] ||
+        llmctx_precommit_config_anywhere "$root" "${precommit_shim#config }"; }; then
+      precommit_fix="the installer refuses while $hooks_dir/pre-commit.local exists: fold its checks into the pre-commit config and remove it, or move it aside, then run $remediation"
+    fi
+    add_finding git-hook MISSING "agent-harness branch backstop" "$precommit_actual" git-hooks "$precommit_fix"
   elif ! grep -q 'llmctx-hook' "$installed_hook"; then
     add_finding git-hook UNKNOWN "agent-harness branch backstop" "foreign pre-commit hook" git-hooks "$remediation"
   elif cmp "$SRC/bin/git-hooks/pre-commit" "$installed_hook" >/dev/null 2>&1; then
