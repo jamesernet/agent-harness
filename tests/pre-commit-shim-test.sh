@@ -197,10 +197,11 @@ jq -e 'any(.findings[]; .id == "git-hook" and (.actual | test("runs nothing") | 
   fail "the audit said an edited shim runs nothing: $(git_hook "$tmp/refused.json")"
 
 # A check added on one of the two templated lines is still a check: appended
-# after a `;` on either line, or run by command substitution inside ARGS. A
+# after a `;` on either line, or run by command substitution inside ARGS; and
+# a backslash or brace in ARGS changes what bash passes from what is read. A
 # second statement beside ARGS is not pre-commit's form either, so it is not
 # read as the template, even where it runs nothing.
-for variant in line6 line7 backtick second; do
+for variant in line6 line7 backtick second backslash brace; do
   appended="$tmp/appended-$variant"
   new_repo "$appended"
   case "$variant" in
@@ -208,7 +209,12 @@ for variant in line6 line7 backtick second; do
     line7) n=7 edit='$0 "; ./scripts/project-checks.sh || exit 1; X=(x)"' ;;
     backtick) n=7 edit='substr($0, 1, length($0) - 1) " `./scripts/project-checks.sh`)"' ;;
     second) n=7 edit='substr($0, 1, length($0) - 1) " ) CHECK=(./scripts/project-checks.sh)"' ;;
+    # Bash unescapes and brace-expands these, so it would pass a --config this
+    # parser never reads; with the config present, replacing would lose checks.
+    backslash) n=7 edit='"ARGS=(hook-impl --config=.pre-commit\\-config.yaml --hook-type=pre-commit --skip-on-missing-config)"' ;;
+    brace) n=7 edit='"ARGS=(hook-impl --config={a,.pre-commit-config}.yaml --hook-type=pre-commit --skip-on-missing-config)"' ;;
   esac
+  case "$variant" in backslash | brace) printf '%s\n' 'repos: []' >"$appended/.pre-commit-config.yaml" ;; esac
   awk -v n="$n" "NR == n { print $edit; next } { print }" "$tmp/template" >"$appended/.git/hooks/pre-commit"
   chmod +x "$appended/.git/hooks/pre-commit"
   local_checks "$appended"
