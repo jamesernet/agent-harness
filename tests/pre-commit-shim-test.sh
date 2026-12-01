@@ -196,6 +196,25 @@ refused "$edited" "a shim with a check added after line 3"
 jq -e 'any(.findings[]; .id == "git-hook" and (.actual | test("runs nothing") | not))' "$tmp/refused.json" >/dev/null ||
   fail "the audit said an edited shim runs nothing: $(git_hook "$tmp/refused.json")"
 
+# A check added on one of the two templated lines is still a check: appended
+# after a `;` on either line, or run by command substitution inside ARGS. A
+# second statement beside ARGS is not pre-commit's form either, so it is not
+# read as the template, even where it runs nothing.
+for variant in line6 line7 backtick second; do
+  appended="$tmp/appended-$variant"
+  new_repo "$appended"
+  case "$variant" in
+    line6) n=6 edit='$0 "; ./scripts/project-checks.sh || exit 1"' ;;
+    line7) n=7 edit='$0 "; ./scripts/project-checks.sh || exit 1; X=(x)"' ;;
+    backtick) n=7 edit='substr($0, 1, length($0) - 1) " `./scripts/project-checks.sh`)"' ;;
+    second) n=7 edit='substr($0, 1, length($0) - 1) " ) CHECK=(./scripts/project-checks.sh)"' ;;
+  esac
+  awk -v n="$n" "NR == n { print $edit; next } { print }" "$tmp/template" >"$appended/.git/hooks/pre-commit"
+  chmod +x "$appended/.git/hooks/pre-commit"
+  local_checks "$appended"
+  refused "$appended" "a check added on a templated line ($variant)"
+done
+
 # --- a config elsewhere: the one shared hook still runs it -------------------
 # Only in a linked worktree, with the install run against the main checkout.
 main_wt="$tmp/wt-main"
@@ -233,6 +252,23 @@ git -C "$branch" switch -q --orphan feature/orphan
 write_shim "$branch/.git/hooks/pre-commit"
 local_checks "$branch"
 refused "$branch" "config only on another branch"
+
+# The same, with the config named as `./` or by an absolute path: pre-commit
+# writes both (`init-templatedir -c ./...` or `-c /...`), and neither is a path
+# the ref search matches, so either is a doubt and the install refuses.
+for form in dot absolute; do
+  odd="$tmp/branch-$form"
+  new_repo "$odd"
+  git -C "$odd" symbolic-ref HEAD refs/heads/main
+  printf '%s\n' 'repos: []' >"$odd/.pre-commit-config.yaml"
+  git -C "$odd" add AGENTS.md .llmctx.json .pre-commit-config.yaml
+  git -C "$odd" commit -qm 'Initial'
+  git -C "$odd" switch -q --orphan feature/orphan
+  if [[ "$form" == dot ]]; then cfg=./.pre-commit-config.yaml; else cfg="$odd/.pre-commit-config.yaml"; fi
+  write_shim "$odd/.git/hooks/pre-commit" "hook-impl --config=$cfg --hook-type=pre-commit --skip-on-missing-config"
+  local_checks "$odd"
+  refused "$odd" "a config named $form, only on another branch"
+done
 
 # --- a shim with a config ----------------------------------------------------
 configured="$tmp/configured"

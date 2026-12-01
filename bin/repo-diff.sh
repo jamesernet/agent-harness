@@ -501,7 +501,7 @@ else
     if [[ -n "$remediation" && -e "$hooks_dir/pre-commit.local" ]] &&
       { [[ "$precommit_shim" != "config "* ]] ||
         llmctx_precommit_config_anywhere "$root" "${precommit_shim#config }"; }; then
-      precommit_fix="the installer refuses while $hooks_dir/pre-commit.local exists: fold its checks into the pre-commit config or move it aside, then run $remediation"
+      precommit_fix="the installer refuses while $hooks_dir/pre-commit.local exists: fold its checks into the pre-commit config and remove it, or move it aside, then run $remediation"
     fi
     add_finding git-hook MISSING "agent-harness branch backstop" "$precommit_actual" git-hooks "$precommit_fix"
   elif ! grep -q 'llmctx-hook' "$installed_hook"; then
