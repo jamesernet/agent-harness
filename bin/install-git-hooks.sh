@@ -14,7 +14,7 @@ set -euo pipefail
 # already match this checkout), `refreshed:` (one or both had fallen behind;
 # which is named), `installed pre-commit ->` (there was none), `preserved:`
 # (a foreign hook moved aside first), `replaced:` (a pre-commit.com shim that
-# ran nothing, overwritten), or `skip:` with the reason -- and ends
+# ran nothing anywhere, overwritten), or `skip:` with the reason -- and ends
 # with one summary line. A `refreshed:` line is a guard that had silently
 # stopped matching the policy it enforces, which is the state nothing reported
 # before (#85): the hook lives in .git/, which is never cloned, so staleness is
@@ -28,8 +28,9 @@ set -euo pipefail
 #   - If the repo already has a pre-commit hook that isn't ours, it's preserved
 #     as pre-commit.local, and our hook execs it after the branch check passes —
 #     the repo's own checks keep running. The one exception is pre-commit.com's
-#     shim with no config, which runs nothing: where pre-commit.local is taken,
-#     it is replaced instead of refused over.
+#     unedited shim with no config in any work tree or on any ref, which runs
+#     nothing: where pre-commit.local is taken, it is replaced instead of
+#     refused over.
 #   - Re-running is idempotent: our hook is recognised by its "llmctx-hook"
 #     marker and simply refreshed in place.
 #   - Declared repo-owned or unmanaged hooks are left untouched, including
@@ -168,11 +169,15 @@ for repo in "${REPOS[@]}"; do
       mv "$existing" "$hooks_dir/pre-commit.local"
       chmod +x "$hooks_dir/pre-commit.local"
       echo "preserved: existing pre-commit -> pre-commit.local (chained after branch check) in $repo"
-    elif [ "$(llmctx_precommit_shim "$existing" "$policy_root")" = noop ]; then
+    elif shim_state="$(llmctx_precommit_shim "$existing")" &&
+      [ "${shim_state%% *}" = config ] &&
+      ! llmctx_precommit_config_anywhere "$policy_root" "${shim_state#config }"; then
       # pre-commit.com's shim with no config runs nothing, so where it cannot be
-      # chained it is replaced rather than refused over (#172). Chained, as
-      # above, it still runs a config that appears later; replaced, it cannot.
-      echo "replaced: pre-commit.com shim with no config (it ran nothing; pre-commit.local is taken) in $repo"
+      # chained it is replaced rather than refused over (#172). "No config"
+      # means in every work tree and on every ref, because this one hook serves
+      # them all. Chained, as above, it still runs a config that appears later;
+      # replaced, it cannot.
+      echo "replaced: pre-commit.com shim with no config in any work tree or on any ref (it ran nothing; pre-commit.local is taken) in $repo"
     else
       echo "skip: $repo (has both a foreign pre-commit AND pre-commit.local — resolve manually)" >&2
       n_skipped=$((n_skipped + 1))
