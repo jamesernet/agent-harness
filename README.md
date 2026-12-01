@@ -150,16 +150,16 @@ export CLAUDE_CONFIG_DIR="$HOME/.claude-acme"
 
 A repository with its own `.envrc` needs `source_up_if_exists` as its first line, or it shadows the parent entirely — silently, with no error — and the routing does not apply there. Confirm with `/status` in a live session; it names the account and org.
 
-**The gate behind that routing** is `hooks/account-gate.sh`, installed into every account like the branch gate. Declare which tree belongs to which account, once, in global git config:
+**The gate behind that routing** is `<account>/hooks/account-gate.sh`, installed into every account like the branch gate. Declare which tree belongs to which account, once, in global git config:
 
 ```sh
 git config --global --add llmctx.accountRoute acme=~/repos/github.com/acme
 ```
 
-A write under a routed path from any other account is refused at the first tool call, with the fix in the message. Routes-only and symmetric: an unrouted path is nobody's business, so the client account can still edit a personal repo. It fails fast rather than early — quota is consumed by model calls and a `PreToolUse` hook runs after the first one. `hooks/account-notice.sh` is the early word from the other side: it runs at session start, before the first prompt, reads the same routes through the same library, and when the session's directory is routed to another account it tells the person and the agent at once, with the same fix. A `SessionStart` hook cannot refuse anything, so the gate is still what refuses; neither is a billing boundary, since the session was already opened on the wrong login. Suspend both deliberately with `touch <account>/.allow-cross-account`. `llmctx doctor` reports the routes, refuses one that names an unregistered account, and names every repository `.envrc` under a routed tree that never runs `source_up_if_exists`, because that file shadows the routing silently.
+A write under a routed path from any other account is refused at the first tool call, with the fix in the message. Routes-only and symmetric: an unrouted path is nobody's business, so the client account can still edit a personal repo. It fails fast rather than early — quota is consumed by model calls and a `PreToolUse` hook runs after the first one. `<account>/hooks/account-notice.sh` is the early word from the other side: it runs at session start, before the first prompt, reads the same routes through the same library, and when the session's directory is routed to another account it tells the person and the agent at once, with the same fix. A `SessionStart` hook cannot refuse anything, so the gate is still what refuses; neither is a billing boundary, since the session was already opened on the wrong login. Suspend both deliberately with `touch <account>/.allow-cross-account`. `llmctx doctor` reports the routes, refuses one that names an unregistered account, and names every repository `.envrc` under a routed tree that never runs `source_up_if_exists`, because that file shadows the routing silently.
 
 The AWS half uses the machine-local `llmctx.contextProfile` binding described
-under Environments. `hooks/environment-notice.sh` compares `AWS_PROFILE` and
+under Environments. `<account>/hooks/environment-notice.sh` compares `AWS_PROFILE` and
 `AWS_DEFAULT_PROFILE` with the work context's declared read-only AWS profile, and
 notices ambient credentials or alternate configuration sources that can override
 it. Only variable names are reported. A work context with no AWS role accepts an
@@ -368,7 +368,7 @@ Normal sync skips consumer repositories that are not cloned and never creates re
 
 `templates/work-context.example.toml` is the canonical shape for an identity and security boundary. It supports path precedence, public Git identity, explicit provider bindings, projects, environments, and secret-manager references. `templates/client-profile.example.toml` remains as a compatibility example.
 
-**The pattern lives here; the instances live in `workstation`** (`config/contexts/<id>.toml`, private to that machine). Same split as everything else in this repo — agent-harness owns the reusable form, the consuming repo owns the content.
+**The pattern lives here; the instances live in the owner's personal overlay** (`contexts/<id>.toml`), which `workstation` loads on each machine. Same split as everything else in this repo — agent-harness owns the reusable form, the consuming repo owns the content.
 
 Two ideas carry most of the value:
 
