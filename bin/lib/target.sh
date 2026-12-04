@@ -157,13 +157,13 @@ llmctx_target_statements() {
 #
 # Dropping a line means nobody judges it, so a body is dropped only when its
 # closing line exists and the line that opened it ends at the same nesting as
-# its `<<`. `<<` in quotes, in a comment, in `$(( ))` or as part of `<<<` opens
+# its `<<`. After a heredoc that fails either test, every later line is kept:
+# where the next one starts is a guess. `<<` in quotes, in a comment, in `$(( ))` or as part of `<<<` opens
 # nothing. The first version matched `<<word` anywhere, and `cat <<<foo` hid
-# every later line from the irreversible-action gate (#190). A `${…}` that spans
-# lines is not tracked.
+# every later line from the irreversible-action gate (#190).
 #
 # `st` is the stack of what encloses the current character: s '…', e $'…',
-# d "…", b `…`, p ( ), a (( )), n a parenthesis inside (( )). It is a stack
+# d "…", b `…`, v ${…}, p ( ), a (( )), n a parenthesis inside (( )). It is a stack
 # because the usual commit message is a heredoc inside `"$( )"`.
 llmctx_target_without_heredocs() {
   printf '%s\n' "$1" | awk -v sq="'" '
@@ -196,6 +196,10 @@ llmctx_target_without_heredocs() {
         else if (c == "`") { if (t == "b") pop(); else push("b") }
         else if (substr(line, i, 3) == "$((") { push("a"); i += 2 }
         else if (substr(line, i, 2) == "$(") { push("p"); i++ }
+        else if (substr(line, i, 2) == "${") { push("v"); i++ }
+        else if (t == "v" && c == "}") pop()
+        else if (t == "v" && c == sq && st !~ /dv$/) push("s")
+        else if (t == "v") { }
         else if (t == "d") { }
         else if (c == sq) push(prev == "$" ? "e" : "s")
         else if (c == "(") {
@@ -214,12 +218,15 @@ llmctx_target_without_heredocs() {
         prev = c
       }
     }
-    # The line that closes heredoc k, searching from line i; 0 when there is none.
+    # The line that closes heredoc k, searching from line i; 0 when there is none,
+    # or when bash would end it at `EOF)`, which zsh reads as more body.
     function closing(k, i,    l) {
       for (; i <= NR; i++) {
         l = text[i]
         if (tabs[k]) sub(/^\t+/, "", l)
         if (l == delim[k]) return i
+        if (at[k] != "" && index(l, delim[k]) == 1 &&
+            substr(l, length(delim[k]) + 1, 1) ~ /[)`]/) return 0
       }
       return 0
     }
@@ -227,15 +234,13 @@ llmctx_target_without_heredocs() {
     END {
       for (i = 1; i <= NR; i++) {
         print text[i]
-        if (!any) continue
+        if (!any || lost) continue
         scan(text[i])
         if (continued) continue   # the bodies start after the whole command line
         for (k = 1; k <= pending; k++) {
-          # A quote or substitution opened or closed since `<<` moves where the
-          # body starts, so the lines are kept.
-          if (at[k] != st) continue
-          if (!(end = closing(k, i + 1))) break
-          i = end
+          end = at[k] == st ? closing(k, i + 1) : 0
+          if (end) i = end
+          else lost = 1
         }
         pending = 0
       }

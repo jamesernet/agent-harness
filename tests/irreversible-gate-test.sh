@@ -266,6 +266,19 @@ EOF"
 want ask "after a heredoc whose substitution closes on its own line" "$repo" "x=\$(cat <<EOF)
 $PF origin main
 EOF"
+want ask "after EOF) with another heredoc further down" "$repo" "git commit -m \"\$(cat <<'EOF'
+subject
+EOF)\" && $PF origin main
+gh pr create --body \"\$(cat <<'EOF'
+body
+EOF
+)\""
+want ask "after a quote inside \${…} and quoted text naming a heredoc" "$repo" "x=\"\${y//\"'\"/}\"
+echo '<<EOF'
+$PF origin main
+cat > notes.md <<EOF
+x
+EOF"
 # ...and real bodies stay data, in the shapes agents write.
 want allow "a commit message from a heredoc" "$repo" "git commit -m \"\$(cat <<'EOF'
 Don't run $PF
