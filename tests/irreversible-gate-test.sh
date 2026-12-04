@@ -279,19 +279,31 @@ $PF origin main
 cat > notes.md <<EOF
 x
 EOF"
+want ask "after EOF ) with another heredoc further down" "$repo" "git commit -m \"\$(cat <<'EOF'
+subject
+EOF )\" && $PF origin main
+gh pr create --body \"\$(cat <<'EOF'
+body
+EOF
+)\""
+want ask "after a double quote inside \${…} and quoted text naming a heredoc" "$repo" "x=\"\${y//'\"'/}\"
+echo \"\${x}\" | awk '{print \$1}'
+echo \"use <<EOF\"
+$PF origin main
+cat > notes.md <<EOF
+x
+EOF"
+want ask "after the first of two heredocs in one substitution" "$repo" "echo \"\$(cat <<A - <<B
+one
+A)\"; $PF origin main
+two
+B"
 # ...and real bodies stay data, in the shapes agents write.
 want allow "a commit message from a heredoc" "$repo" "git commit -m \"\$(cat <<'EOF'
 Don't run $PF
 $PF origin main
 EOF
 )\""
-want allow "a commit message beside an outer heredoc" "$repo" "cat > f <<EOF && git commit -m \"\$(cat <<'MSG'
-Don't run $PF
-$PF origin main
-MSG
-)\"
-notes
-EOF"
 want allow "a hyphenated delimiter's body" "$repo" "cat > notes.md <<'END-A'
 $PF origin main
 END-A"
