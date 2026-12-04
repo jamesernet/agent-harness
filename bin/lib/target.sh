@@ -152,6 +152,104 @@ llmctx_target_statements() {
     tr ';&|()' '\n\n\n\n\n'
 }
 
+# The command text without its heredoc bodies: `cat > notes.md <<'EOF'` followed
+# by a line reading `git push --force` writes a file.
+#
+# Dropping a line means nobody judges it, so a body is dropped only when its
+# closing line is certain and the line that opened it ends at the same nesting
+# as its `<<`. After the first heredoc that fails either test, every later line
+# is kept: where the next one starts is a guess. `<<` in quotes, in a comment,
+# in `$(( ))` or as part of `<<<` opens nothing. The first version matched
+# `<<word` anywhere, and `cat <<<foo` hid every later line from the
+# irreversible-action gate (#190).
+#
+# `st` is the stack of what encloses the current character: s '…', e $'…',
+# d "…", b `…`, v ${…}, p ( ), a (( )), n a parenthesis inside (( )). It is a stack
+# because the usual commit message is a heredoc inside `"$( )"`.
+llmctx_target_without_heredocs() {
+  printf '%s\n' "$1" | awk -v sq="'" '
+    function push(c) { st = st c }
+    function pop() { st = substr(st, 1, length(st) - 1) }
+    # Reads the delimiter word that starts at i, records it, returns its end.
+    function delimiter(line, i,    c, q, w, dash) {
+      if (substr(line, i, 1) == "-") { dash = 1; i++ }
+      while (substr(line, i, 1) ~ /[ \t]/) i++
+      for (; i <= length(line); i++) {
+        c = substr(line, i, 1)
+        if (q != "") { if (c == q) q = ""; else w = w c }
+        else if (c == sq || c == "\"") q = c
+        else if (c == "\\") { i++; w = w substr(line, i, 1) }
+        else if (c ~ /[ \t;&|<>()`]/) break
+        else w = w c
+      }
+      if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st }
+      return i - 1
+    }
+    function scan(line,    i, n, c, t, prev) {
+      n = length(line); prev = " "; continued = 0
+      for (i = 1; i <= n; i++) {
+        c = substr(line, i, 1)
+        t = st == "" ? "" : substr(st, length(st), 1)
+        if (t == "s") { if (c == sq) pop() }
+        else if (c == "\\") { if (i == n) continued = 1; i++ }
+        else if (t == "e") { if (c == sq) pop() }
+        else if (c == "\"") { if (t == "d") pop(); else push("d") }
+        else if (c == "`") { if (t == "b") pop(); else push("b") }
+        else if (substr(line, i, 3) == "$((") { push("a"); i += 2 }
+        else if (substr(line, i, 2) == "$(") { push("p"); i++ }
+        else if (substr(line, i, 2) == "${") { push("v"); i++ }
+        else if (t == "v" && c == "}") pop()
+        else if (t == "v" && c == sq) { if (st ~ /dv+$/) lost = 1; else push("s") }
+        else if (t == "v") { }
+        else if (t == "d") { }
+        else if (c == sq) push(prev == "$" ? "e" : "s")
+        else if (c == "(") {
+          if (t == "a" || t == "n") push("n")
+          else if (substr(line, i, 2) == "((") { push("a"); i++ }
+          else push("p")
+        }
+        else if (c == ")") {
+          if (t == "a" && substr(line, i, 2) == "))") i++
+          if (t == "a" || t == "n" || t == "p") pop()
+        }
+        else if (t == "a" || t == "n") { }
+        else if (c == "#" && prev ~ /[ \t;&|(`]/) return
+        else if (substr(line, i, 3) == "<<<") i += 2
+        else if (substr(line, i, 2) == "<<") i = delimiter(line, i + 2)
+        prev = c
+      }
+    }
+    # The line that closes heredoc k, searching from line i; 0 when there is none.
+    # Inside a substitution it is also 0 after a line that might end the body
+    # early: shells differ on `EOF)` and on an indented `EOF`.
+    function closing(k, i,    l) {
+      for (; i <= NR; i++) {
+        l = text[i]
+        if (tabs[k]) sub(/^\t+/, "", l)
+        if (l == delim[k]) return i
+        if (at[k] == "") continue
+        sub(/^[ \t]+/, "", l)
+        if (index(l, delim[k]) == 1 || (at[k] ~ /b/ && l ~ /`/)) return 0
+      }
+      return 0
+    }
+    { text[NR] = $0; if (index($0, "<<")) any = 1 }
+    END {
+      for (i = 1; i <= NR; i++) {
+        print text[i]
+        if (!any || lost) continue
+        scan(text[i])
+        if (continued) continue   # the bodies start after the whole command line
+        for (k = 1; k <= pending; k++) {
+          end = at[k] == st ? closing(k, i + 1) : 0
+          if (lost || !end) { lost = 1; break }
+          i = end
+        }
+        pending = 0
+      }
+    }'
+}
+
 # Statements for ACTION matching: the same separators, plus backticks, and
 # NOTHING removed. llmctx_target_statements strips `$( )` and backticks because
 # a `cd` inside a substitution cannot move the outer command — that is a fact
@@ -167,20 +265,9 @@ llmctx_target_statements() {
 # whole -- so only a LEADING brace is removed. BSD sed takes the label and the
 # branch as separate expressions.
 #
-# A heredoc body is data, not statements: `cat > notes.md <<'EOF'` followed by
-# a line reading `git push --force` writes a file. The body lines, up to the
-# delimiter, are dropped before splitting; a `<<-` delimiter may be indented
-# with tabs, as the shell allows.
+# Heredoc bodies are data, not statements, and are dropped before splitting.
 llmctx_target_action_statements() {
-  printf '%s\n' "$1" |
-    awk '
-      body { if ($0 == delim || (dash && sub(/^\t+/, "") && $0 == delim)) { body = 0 } ; next }
-      { print }
-      match($0, /<<-?[[:space:]]*["'"'"']?[A-Za-z_][A-Za-z0-9_]*["'"'"']?/) {
-        d = substr($0, RSTART, RLENGTH); dash = (d ~ /^<<-/)
-        sub(/^<<-?[[:space:]]*["'"'"']?/, "", d); sub(/["'"'"']$/, "", d)
-        delim = d; body = 1
-      }' |
+  llmctx_target_without_heredocs "$1" |
     tr ';&|()`' '\n\n\n\n\n\n' |
     sed -E -e ':a' -e 's/^[[:space:]]*([{}]|(then|do|else|elif|!)([[:space:]]+|$))//' -e 'ta'
 }
