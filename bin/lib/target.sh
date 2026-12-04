@@ -155,10 +155,12 @@ llmctx_target_statements() {
 # The command text without its heredoc bodies: `cat > notes.md <<'EOF'` followed
 # by a line reading `git push --force` writes a file.
 #
-# Dropping a line means nobody judges it, so whatever is unclear is kept. `<<` in
-# quotes, in a comment, in `$(( ))` or as part of `<<<` opens nothing, and a
-# `<<EOF` whose closing line is missing drops nothing. The first version matched `<<word` anywhere, and `cat <<<foo` hid
-# every later line from the irreversible-action gate (#190).
+# Dropping a line means nobody judges it, so a body is dropped only when its
+# closing line exists and the line that opened it ends at the same nesting as
+# its `<<`. `<<` in quotes, in a comment, in `$(( ))` or as part of `<<<` opens
+# nothing. The first version matched `<<word` anywhere, and `cat <<<foo` hid
+# every later line from the irreversible-action gate (#190). A `${…}` that spans
+# lines is not tracked.
 #
 # `st` is the stack of what encloses the current character: s '…', e $'…',
 # d "…", b `…`, p ( ), a (( )), n a parenthesis inside (( )). It is a stack
@@ -179,7 +181,7 @@ llmctx_target_without_heredocs() {
         else if (c ~ /[ \t;&|<>()`]/) break
         else w = w c
       }
-      if (w != "") { delim[++pending] = w; tabs[pending] = dash }
+      if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st }
       return i - 1
     }
     function scan(line,    i, n, c, t, prev) {
@@ -227,10 +229,11 @@ llmctx_target_without_heredocs() {
         print text[i]
         if (!any) continue
         scan(text[i])
-        # The bodies start after the whole command line, which a trailing
-        # backslash or an open quote carries onto the next one.
-        if (continued || st ~ /[sed]$/) continue
+        if (continued) continue   # the bodies start after the whole command line
         for (k = 1; k <= pending; k++) {
+          # A quote or substitution opened or closed since `<<` moves where the
+          # body starts, so the lines are kept.
+          if (at[k] != st) continue
           if (!(end = closing(k, i + 1))) break
           i = end
         }

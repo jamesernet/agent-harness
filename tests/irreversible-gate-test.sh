@@ -253,12 +253,32 @@ want ask "after a quote that spans the line opening a heredoc" "$repo" "cat > f 
 body\" && $PF origin main
 notes
 EOF"
+want ask "after a substitution that spans the line opening a heredoc" "$repo" "cat > f <<EOF && git commit -m \"\$(cat <<'MSG'
+subject
+MSG
+)\" && $PF origin main
+notes
+EOF"
+want ask "after backticks that span the line opening a heredoc" "$repo" "cat > f <<EOF && echo \`
+true\` && $PF origin main
+notes
+EOF"
+want ask "after a heredoc whose substitution closes on its own line" "$repo" "x=\$(cat <<EOF)
+$PF origin main
+EOF"
 # ...and real bodies stay data, in the shapes agents write.
 want allow "a commit message from a heredoc" "$repo" "git commit -m \"\$(cat <<'EOF'
 Don't run $PF
 $PF origin main
 EOF
 )\""
+want allow "a commit message beside an outer heredoc" "$repo" "cat > f <<EOF && git commit -m \"\$(cat <<'MSG'
+Don't run $PF
+$PF origin main
+MSG
+)\"
+notes
+EOF"
 want allow "a hyphenated delimiter's body" "$repo" "cat > notes.md <<'END-A'
 $PF origin main
 END-A"
