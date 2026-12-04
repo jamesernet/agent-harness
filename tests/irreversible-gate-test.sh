@@ -208,6 +208,68 @@ want ask "a force push AFTER a heredoc" "$repo" "cat > notes.md <<'EOF'
 hello
 EOF
 $PF origin main"
+
+# Text that only LOOKS like a heredoc (#190). Each of these used to open a body
+# that never closed, so every later line went unjudged.
+want ask "after a here-string" "$repo" "cat <<<foo
+$PF origin main"
+want ask "after a quoted here-string" "$repo" "cat <<<\"foo\"
+$PF origin main"
+want ask "after a bit shift" "$repo" "x=\$((1 << n))
+$PF origin main"
+want ask "after quoted text naming a heredoc" "$repo" "echo \"use <<EOF here\"
+$PF origin main"
+want ask "after a comment naming a heredoc" "$repo" "# don't use <<EOF here
+$PF origin main"
+want ask "after a delimiter that is not one identifier" "$repo" "cat <<'END-A'
+x
+END-A
+$PF origin main"
+want ask "an unclosed heredoc" "$repo" "cat <<EOF
+$PF origin main"
+# A lookalike must not borrow the closing line of a real heredoc further down.
+want ask "between quoted text and a real heredoc" "$repo" "grep -n '<<EOF' notes.md
+$PF origin main
+cat > notes.md <<EOF
+x
+EOF"
+want ask "between a here-string and a real heredoc" "$repo" "cat <<<EOF
+$PF origin main
+cat > notes.md <<EOF
+x
+EOF"
+want ask "after two heredocs on one line" "$repo" "cat <<A <<B
+x
+A
+y
+B
+$PF origin main"
+want ask "on the continued line that opens a heredoc" "$repo" "cat <<EOF && \\
+$PF origin main
+x
+EOF"
+want ask "after a quote that spans the line opening a heredoc" "$repo" "cat > f <<EOF && echo \"subject
+
+body\" && $PF origin main
+notes
+EOF"
+# ...and real bodies stay data, in the shapes agents write.
+want allow "a commit message from a heredoc" "$repo" "git commit -m \"\$(cat <<'EOF'
+Don't run $PF
+$PF origin main
+EOF
+)\""
+want allow "a hyphenated delimiter's body" "$repo" "cat > notes.md <<'END-A'
+$PF origin main
+END-A"
+want allow "both bodies of two heredocs" "$repo" "cat <<A <<B
+$PF origin main
+A
+$PF origin main
+B"
+want allow "a body after a quoted apostrophe" "$repo" "echo \"don't\" && cat > notes.md <<EOF
+$PF origin main
+EOF"
 want allow "dry-run force push" "$repo" "git"" push --dry-run --force origin main"
 want allow "dry-run -n force push" "$repo" "git"" push -n -f origin main"
 
