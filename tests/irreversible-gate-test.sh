@@ -304,6 +304,13 @@ Don't run $PF
 $PF origin main
 EOF
 )\""
+want allow "a pull request body with a code block" "$repo" "gh pr create --body \"\$(cat <<'EOF'
+run(
+    args,
+)
+$PF origin main
+EOF
+)\""
 want allow "a hyphenated delimiter's body" "$repo" "cat > notes.md <<'END-A'
 $PF origin main
 END-A"

@@ -69,7 +69,9 @@ set -euo pipefail
 #     punish the caution the guidelines ask for.
 #   * The body of a heredoc. `cat > notes.md <<'EOF'` followed by a line of
 #     `git push --force` writes a file; the body lines are data and are not
-#     read as statements.
+#     read as statements. Two edges are known: a substitution inside an
+#     unquoted body runs, and bash 3.2 can end a body inside `$( )` early at an
+#     unbalanced `)`, such as a `1)` list item, and run what follows.
 #   * A command string handed to another interpreter: `eval "…"`, `bash -c "…"`,
 #     `sh -c '…'`, `xargs rm -rf`, `find / -delete`. Judging those means
 #     evaluating shell, which this deliberately never does. The limit is named

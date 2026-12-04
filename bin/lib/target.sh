@@ -221,7 +221,7 @@ llmctx_target_without_heredocs() {
     }
     # The line that closes heredoc k, searching from line i; 0 when there is none.
     # Inside a substitution it is also 0 after a line that might end the body
-    # early: shells differ on `EOF)`, an indented `EOF` and a leading `)`.
+    # early: shells differ on `EOF)` and on an indented `EOF`.
     function closing(k, i,    l) {
       for (; i <= NR; i++) {
         l = text[i]
@@ -229,7 +229,7 @@ llmctx_target_without_heredocs() {
         if (l == delim[k]) return i
         if (at[k] == "") continue
         sub(/^[ \t]+/, "", l)
-        if (index(l, delim[k]) == 1 || l ~ /^\)/ || (at[k] ~ /b/ && l ~ /`/)) return 0
+        if (index(l, delim[k]) == 1 || (at[k] ~ /b/ && l ~ /`/)) return 0
       }
       return 0
     }
