@@ -177,6 +177,13 @@ run "$d"
 [[ "$status" -eq 1 ]] || fail "a missing command must fail the check: $output"
 [[ "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand failed"* ]] ||
   fail "a missing command must report MISSING and say the command failed: $output"
+# Likewise a command killed by a signal.
+printf '#!/bin/sh\nkill -KILL $$\n' >"$tmp/stubs/killed"
+chmod +x "$tmp/stubs/killed"
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/killed"
+run "$d"
+[[ "$status" -eq 1 && "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand failed"* ]] ||
+  fail "a command killed by a signal must report MISSING and say the command failed: $output"
 # Likewise a file that is there but cannot be executed.
 printf '#!/bin/sh\nexit 0\n' >"$tmp/stubs/not-executable"
 chmod -x "$tmp/stubs/not-executable"
