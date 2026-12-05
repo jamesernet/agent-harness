@@ -256,7 +256,8 @@ done < <(split "$(field check_files)")
 # it actually uses, and checking the target's list produces a false finding for
 # every Pages site that deploys on push and holds no token.
 #
-# Checked by NAME only, and only in the gitignored local file. The value is
+# Checked by NAME only: in the gitignored local file, then by asking the
+# machine's llmctx.secretBoundCommand where one is configured. The value is
 # never read, printed, or compared.
 # The comment above and the fix text both say "the gitignored local file", so
 # check that it is one. A committed .envrc.local would otherwise pass this
@@ -266,14 +267,36 @@ if [[ -f "$root/.envrc.local" ]] && git -C "$root" ls-files --error-unmatch .env
     "git rm --cached .envrc.local and add it to .gitignore; then rotate anything it held"
 fi
 
+# A machine layer may bind names somewhere other than .envrc.local (#189). It
+# answers by exit status alone, for one name at a time; what it prints is
+# discarded, and its stdin is closed so it cannot consume the names list. The
+# key is read from GLOBAL config only, so a repository cannot choose what runs;
+# it is read as the checked repository, with inherited Git pointers dropped, so
+# a conditional include applies to that repository.
+bound_command="$(
+  while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
+  git -C "$root" config --global --includes --path --get llmctx.secretBoundCommand 2>/dev/null
+)" || bound_command=""
+
 while IFS= read -r secret; do
   if [[ -f "$root/.envrc.local" ]] && grep -qE "^[[:space:]]*(export[[:space:]]+)?$(printf '%s' "$secret" | sed 's/[^A-Z0-9_]//g')=" "$root/.envrc.local"; then
     add OK "secret:$secret" "bound in .envrc.local" ""
   elif [[ -n "${CI:-}" ]]; then
     add OK "secret:$secret" "CI — supplied by the runner, not bound here" ""
   else
-    add MISSING "secret:$secret" "$target needs it; no binding found" \
-      "bind it in .envrc.local from the vault; never commit the value"
+    # Exit 1 is "not bound", and so is having no command to ask.
+    answer=1
+    if [[ -n "$bound_command" ]]; then
+      answer=0
+      "$bound_command" "$root" "$secret" </dev/null >/dev/null 2>&1 || answer=$?
+    fi
+    case "$answer" in
+      0) add OK "secret:$secret" "bound by the machine layer" "" ;;
+      1) add MISSING "secret:$secret" "$target needs it; no binding found" \
+        "bind it in .envrc.local from the vault; never commit the value" ;;
+      *) add MISSING "secret:$secret" "$target needs it; llmctx.secretBoundCommand failed (exit $answer)" \
+        "make the command answer 0 (bound) or 1 (not bound) for <repository root> <NAME>" ;;
+    esac
   fi
 done < <(list '.environment.secrets')
 
