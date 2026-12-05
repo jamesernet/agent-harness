@@ -277,12 +277,24 @@ bound_command="$(
   while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
   git -C "$root" config --global --includes --path --get llmctx.secretBoundCommand 2>/dev/null
 )" || bound_command=""
+# A configured command that cannot be used is reported for every name, never
+# taken as "not configured". Only an absolute path: a relative one resolves
+# against the cwd and a bare name against PATH, and the cwd is usually the
+# repository being checked.
+bound_error=""
+bound_fix=""
+if [[ -n "$bound_command" && "$bound_command" != /* ]]; then
+  bound_error="llmctx.secretBoundCommand is not an absolute path"
+  bound_fix="git config --global llmctx.secretBoundCommand /absolute/path/to/command"
+fi
 
 while IFS= read -r secret; do
   if [[ -f "$root/.envrc.local" ]] && grep -qE "^[[:space:]]*(export[[:space:]]+)?$(printf '%s' "$secret" | sed 's/[^A-Z0-9_]//g')=" "$root/.envrc.local"; then
     add OK "secret:$secret" "bound in .envrc.local" ""
   elif [[ -n "${CI:-}" ]]; then
     add OK "secret:$secret" "CI — supplied by the runner, not bound here" ""
+  elif [[ -n "$bound_error" ]]; then
+    add MISSING "secret:$secret" "$target needs it; $bound_error" "$bound_fix"
   else
     # Exit 1 is "not bound", and so is having no command to ask.
     answer=1

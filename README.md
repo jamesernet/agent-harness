@@ -245,7 +245,10 @@ layer; exit 1 reports MISSING; any other exit, including a command that is not
 found, reports MISSING and says the command failed. Its stdin is closed and its
 output discarded, so a value can never reach the report. The command must not
 read values or use the network. A repository-local setting of the key is
-ignored, and with no command configured nothing changes.
+ignored, and with no command configured nothing changes. The value must be an
+absolute path (`~/` is expanded): a relative path or a bare name would resolve
+against the cwd or `PATH`, where the checked repository can place its own
+file, so either reports every name MISSING without running anything.
 
 AWS and MCP declarations also need a private work-context file, bound on the
 machine rather than committed to the project:

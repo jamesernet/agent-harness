@@ -221,6 +221,27 @@ run "$d"
   fail "a repository-local llmctx.secretBoundCommand must be ignored: $output"
 [[ ! -s "$tmp/stubs/asked" ]] || fail "a repository-local command must never run: $(cat "$tmp/stubs/asked")"
 
+# Only an absolute path. A relative value resolves against the cwd, and a bare
+# name against PATH, and the cwd is usually the repository being checked, so
+# either would let that repository's own file answer.
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/secret-bound"
+d="$(repo relative-command '{"schemaVersion":1,"environment":{"target":"other","secrets":["BOUND_TOKEN"]}}')"
+mkdir -p "$d/bin"
+printf '#!/bin/sh\necho "$2" >>"%s"\nexit 0\n' "$tmp/stubs/asked" >"$d/bin/secret-bound"
+chmod +x "$d/bin/secret-bound"
+for value in bin/secret-bound secret-bound; do
+  git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$value"
+  : >"$tmp/stubs/asked"
+  set +e
+  output="$(cd "$d" && PATH="$d/bin:$PATH" CI='' HOME="$tmp/home" "$CHECK" check "$d" 2>&1)"
+  status=$?
+  set -e
+  [[ "$status" -eq 1 && "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand is not an absolute path"* ]] ||
+    fail "a non-absolute llmctx.secretBoundCommand ($value) must be refused: $output"
+  [[ ! -s "$tmp/stubs/asked" ]] || fail "the repository's own $value must never run"
+done
+git config --file "$GIT_CONFIG_GLOBAL" --unset llmctx.secretBoundCommand
+
 # A conditional include in global config can supply the key for one work
 # context. It is judged against the repository checked, not the caller's cwd
 # or a GIT_DIR inherited from some other repository.
