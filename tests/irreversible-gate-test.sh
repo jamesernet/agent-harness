@@ -208,6 +208,13 @@ want ask "a force push AFTER a heredoc" "$repo" "cat > notes.md <<'EOF'
 hello
 EOF
 $PF origin main"
+# A body a shell reads is commands, not data (#181).
+want ask "a force push in a heredoc fed to bash" "$repo" "bash <<'EOF'
+$PF origin main
+EOF"
+want ask "a force push in a heredoc piped to sh" "$repo" "cat <<'EOF' | sh
+$PF origin main
+EOF"
 
 # Text that only LOOKS like a heredoc (#190). Each of these used to open a body
 # that never closed, so every later line went unjudged.

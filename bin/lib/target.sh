@@ -18,6 +18,7 @@
 #
 # Prints the directory the command names, or nothing when it cannot tell.
 # "Cannot tell" is a first-class answer and the caller must handle it.
+# Heredoc bodies are not read for it, unless a shell is what reads them.
 #
 # What this does NOT decide, deliberately, because the two callers need
 # different answers:
@@ -163,6 +164,12 @@ llmctx_target_statements() {
 # `<<word` anywhere, and `cat <<<foo` hid every later line from the
 # irreversible-action gate (#190).
 #
+# A body a shell reads is commands, not data: `bash <<EOF`, `sudo sh -s <<EOF`,
+# `cat <<EOF | bash`. When the line that opens a heredoc names a shell anywhere,
+# every line from there on is kept, by the same rule as an unplaceable body.
+# Naming one where it is not the reader keeps text that could have been dropped,
+# which is the direction that costs a prompt rather than a silent pass (#181).
+#
 # `st` is the stack of what encloses the current character: s '…', e $'…',
 # d "…", b `…`, v ${…}, p ( ), a (( )), n a parenthesis inside (( )). It is a stack
 # because the usual commit message is a heredoc inside `"$( )"`.
@@ -184,6 +191,12 @@ llmctx_target_without_heredocs() {
       }
       if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st }
       return i - 1
+    }
+    # Whether a line names a shell as a word: bash, /bin/sh, zsh, dash, ksh.
+    function names_shell(line,    w, n, k) {
+      n = split(line, w, /[ \t;&|()`"'"'"'<>]+/)
+      for (k = 1; k <= n; k++) if (w[k] ~ /^(.*\/)?(ba|z|da|k)?sh$/) return 1
+      return 0
     }
     function scan(line,    i, n, c, t, prev) {
       n = length(line); prev = " "; continued = 0
@@ -215,7 +228,10 @@ llmctx_target_without_heredocs() {
         else if (t == "a" || t == "n") { }
         else if (c == "#" && prev ~ /[ \t;&|(`]/) return
         else if (substr(line, i, 3) == "<<<") i += 2
-        else if (substr(line, i, 2) == "<<") i = delimiter(line, i + 2)
+        else if (substr(line, i, 2) == "<<") {
+          if (names_shell(line)) lost = 1
+          i = delimiter(line, i + 2)
+        }
         prev = c
       }
     }
@@ -385,6 +401,12 @@ llmctx_target_repo_of_git_dir() { # <git dir>
 
 llmctx_target_from_command() {
   local cmd="$1" dir var assigned
+
+  # A heredoc body is data: a note that tells its reader to `cd` somewhere, or
+  # quotes `git -C <dir>`, must not choose the directory the command acts on
+  # (#181). Every rule below reads the text with the bodies already gone; a
+  # body a shell reads is kept, see llmctx_target_without_heredocs.
+  cmd="$(llmctx_target_without_heredocs "$cmd")"
 
   # `--git-dir` names the repository outright, and outranks everything: it
   # beats the GIT_DIR environment variable (measured: `GIT_DIR=a git

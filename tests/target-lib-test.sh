@@ -246,4 +246,43 @@ got="$(llmctx_target_from_command "git --git-dir=\"$tmp/a dir/.git\" commit")"
 [[ "$got" != "$tmp/a dir" ]] ||
   fail "a quoted path with a space was captured whole, which this does not claim to do"
 
+# --- a heredoc body is data, unless a shell reads it (#181) ---------------
+#
+# Writing a note that tells a reader to `cd` somewhere is not a `cd`. The
+# account gate refused such a write because the body's statement-initial `cd`,
+# or a `git -C` anywhere on a body line, set the target.
+want "a heredoc note quoting a statement-initial cd" \
+  "" "cat > $tmp/note.md <<'EOF'
+Run this:
+cd $tmp/a
+EOF"
+want "a heredoc note quoting git -C mid-line" \
+  "" "cat > $tmp/note.md <<'EOF'
+Then run git -C $tmp/a status to check.
+EOF"
+want "a commit message heredoc inside a substitution" \
+  "" "git commit -m \"\$(cat <<'EOF'
+Subject
+
+cd $tmp/a first.
+EOF
+)\""
+want "a real cd outside the note still counts" \
+  "$tmp/a" "cd $tmp/a && cat > note.md <<'EOF'
+cd $tmp/b
+EOF"
+want "a heredoc fed to bash is commands" \
+  "$tmp/a" "bash <<EOF
+cd $tmp/a
+git status
+EOF"
+want "a heredoc fed to sh behind a wrapper is commands" \
+  "$tmp/a" "sudo -u root /bin/sh -s <<'EOF'
+cd $tmp/a
+EOF"
+want "a note written to a .sh file is still data" \
+  "" "cat > run.sh <<'EOF'
+cd $tmp/a
+EOF"
+
 echo "target lib tests: passed"
