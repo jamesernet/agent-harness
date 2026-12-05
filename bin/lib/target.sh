@@ -201,10 +201,13 @@ llmctx_target_without_heredocs() {
       return i - 1
     }
     # Whether a line may run text as shell code: a shell named as a word,
-    # eval, source, su, $SHELL, `sudo -s`/`-i`, or `.` starting a statement.
+    # eval, source, su, $SHELL, sudo with -s/-i in any short option cluster or
+    # --login/--shell, or `.` starting a statement, including after `{`, `!`,
+    # then, do, else or time. An unrelated `sudo cp -vi` also matches, which
+    # only keeps text.
     function runs_text(line,    w, n, k) {
-      if (line ~ /(^|[;&|(`])[ \t]*\.[ \t]/) return 1
-      if (line ~ /(^|[ \t;&|(`])(sudo|doas)[ \t][^;&|]*-[A-Za-z]*[si]([ \t]|$)/) return 1
+      if (line ~ /(^|[;&|(`{!]|(^|[ \t;&|(`])(then|do|else|time))[ \t]*\.[ \t]/) return 1
+      if (line ~ /(^|[ \t;&|(`])(sudo|doas)[ \t][^;&|]*(-[A-Za-z]*[si][A-Za-z]*|--(login|shell))([ \t=]|$)/) return 1
       n = split(line, w, /[ \t;&|()`"'"'"'<>]+/)
       for (k = 1; k <= n; k++)
         if (w[k] ~ /^((.*\/)?(ba|z|da|k|a|mk|tc|c|fi|ya)?sh|eval|source|su|\$\{?SHELL\}?)$/) return 1

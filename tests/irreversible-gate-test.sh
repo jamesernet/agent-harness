@@ -215,6 +215,12 @@ EOF"
 want ask "a force push in a heredoc piped to sh" "$repo" "cat <<'EOF' | sh
 $PF origin main
 EOF"
+want ask "a force push in a heredoc read by sudo -iu" "$repo" "sudo -iu deploy <<'EOF'
+$PF origin main
+EOF"
+want ask "a force push in a heredoc read by . inside braces" "$repo" "{ . /dev/stdin; } <<'EOF'
+$PF origin main
+EOF"
 
 # Text that only LOOKS like a heredoc (#190). Each of these used to open a body
 # that never closed, so every later line went unjudged.

@@ -308,6 +308,22 @@ want "a heredoc read by ." \
   "$tmp/a" ". /dev/stdin <<'EOF'
 cd $tmp/a
 EOF"
+want "a heredoc read by sudo -iu" \
+  "$tmp/a" "sudo -iu me <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by sudo --login" \
+  "$tmp/a" "sudo --login <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by . inside braces" \
+  "$tmp/a" "{ . /dev/stdin; } <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by . after then" \
+  "$tmp/a" "if true; then . /dev/stdin; fi <<'EOF'
+cd $tmp/a
+EOF"
 want "a heredoc piped to bash on a continuation line" \
   "$tmp/a" "cat <<'EOF' \\
   | bash
