@@ -18,6 +18,8 @@
 #
 # Prints the directory the command names, or nothing when it cannot tell.
 # "Cannot tell" is a first-class answer and the caller must handle it.
+# Heredoc bodies are not read for it, unless the command may run text as shell
+# code; llmctx_target_without_heredocs names the rule and its known limits.
 #
 # What this does NOT decide, deliberately, because the two callers need
 # different answers:
@@ -163,6 +165,19 @@ llmctx_target_statements() {
 # `<<word` anywhere, and `cat <<<foo` hid every later line from the
 # irreversible-action gate (#190).
 #
+# A body a shell reads is commands, not data: `bash <<EOF`, `cat <<EOF | sh`,
+# `eval "$(cat <<EOF …)"`, `source /dev/stdin <<EOF`, and a script written by a
+# heredoc and then run with `bash x.sh`. So when any line outside the bodies
+# may run text as shell code (a shell named as a word, eval, source, `.`, su,
+# $SHELL, `sudo -s`), nothing is dropped and the text is read as it was before
+# #181. A shell word that is only prose, in a commit title, also keeps the
+# bodies; that is the pre-#181 reading, not a safe one, for the target resolver.
+#
+# KNOWN LIMITS. A script written by a heredoc and run by path alone (`./x.sh`,
+# `/tmp/x.sh`) names no shell, so its body is dropped. So are the two edges of
+# the body detection itself: a substitution inside an unquoted body runs, and
+# bash 3.2 can end a body inside `$( )` early at an unbalanced `)`.
+#
 # `st` is the stack of what encloses the current character: s '…', e $'…',
 # d "…", b `…`, v ${…}, p ( ), a (( )), n a parenthesis inside (( )). It is a stack
 # because the usual commit message is a heredoc inside `"$( )"`.
@@ -184,6 +199,19 @@ llmctx_target_without_heredocs() {
       }
       if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st }
       return i - 1
+    }
+    # Whether a line may run text as shell code: a shell named as a word,
+    # eval, source, su, $SHELL, sudo with -s/-i in any short option cluster or
+    # --login/--shell, or `.` starting a statement, including after `{`, `!`,
+    # then, do, else or time. An unrelated `sudo cp -vi` also matches, which
+    # only keeps text.
+    function runs_text(line,    w, n, k) {
+      if (line ~ /(^|[;&|(`{!]|(^|[ \t;&|(`])(then|do|else|time))[ \t]*\.[ \t]/) return 1
+      if (line ~ /(^|[ \t;&|(`])(sudo|doas)[ \t][^;&|]*(-[A-Za-z]*[si][A-Za-z]*|--(login|shell))([ \t=]|$)/) return 1
+      n = split(line, w, /[ \t;&|()`"'"'"'<>]+/)
+      for (k = 1; k <= n; k++)
+        if (w[k] ~ /^((.*\/)?(ba|z|da|k|a|mk|tc|c|fi|ya)?sh|eval|source|su|\$\{?SHELL\}?)$/) return 1
+      return 0
     }
     function scan(line,    i, n, c, t, prev) {
       n = length(line); prev = " "; continued = 0
@@ -236,7 +264,8 @@ llmctx_target_without_heredocs() {
     { text[NR] = $0; if (index($0, "<<")) any = 1 }
     END {
       for (i = 1; i <= NR; i++) {
-        print text[i]
+        kept[++m] = text[i]
+        if (runs_text(text[i])) runs = 1
         if (!any || lost) continue
         scan(text[i])
         if (continued) continue   # the bodies start after the whole command line
@@ -247,6 +276,8 @@ llmctx_target_without_heredocs() {
         }
         pending = 0
       }
+      if (runs) for (i = 1; i <= NR; i++) print text[i]
+      else for (i = 1; i <= m; i++) print kept[i]
     }'
 }
 
@@ -385,6 +416,12 @@ llmctx_target_repo_of_git_dir() { # <git dir>
 
 llmctx_target_from_command() {
   local cmd="$1" dir var assigned
+
+  # A heredoc body is data: a note that tells its reader to `cd` somewhere, or
+  # quotes `git -C <dir>`, must not choose the directory the command acts on
+  # (#181). Every rule below reads the text with the bodies already gone; a
+  # body a shell reads is kept, see llmctx_target_without_heredocs.
+  cmd="$(llmctx_target_without_heredocs "$cmd")"
 
   # `--git-dir` names the repository outright, and outranks everything: it
   # beats the GIT_DIR environment variable (measured: `GIT_DIR=a git

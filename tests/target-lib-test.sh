@@ -246,4 +246,88 @@ got="$(llmctx_target_from_command "git --git-dir=\"$tmp/a dir/.git\" commit")"
 [[ "$got" != "$tmp/a dir" ]] ||
   fail "a quoted path with a space was captured whole, which this does not claim to do"
 
+# --- a heredoc body is data, unless a shell reads it (#181) ---------------
+#
+# Writing a note that tells a reader to `cd` somewhere is not a `cd`. The
+# account gate refused such a write because the body's statement-initial `cd`,
+# or a `git -C` anywhere on a body line, set the target.
+want "a heredoc note quoting a statement-initial cd" \
+  "" "cat > $tmp/note.md <<'EOF'
+Run this:
+cd $tmp/a
+EOF"
+want "a heredoc note quoting git -C mid-line" \
+  "" "cat > $tmp/note.md <<'EOF'
+Then run git -C $tmp/a status to check.
+EOF"
+want "a commit message heredoc inside a substitution" \
+  "" "git commit -m \"\$(cat <<'EOF'
+Subject
+
+cd $tmp/a first.
+EOF
+)\""
+want "a real cd outside the note still counts" \
+  "$tmp/a" "cd $tmp/a && cat > note.md <<'EOF'
+cd $tmp/b
+EOF"
+want "a heredoc fed to bash is commands" \
+  "$tmp/a" "bash <<EOF
+cd $tmp/a
+git status
+EOF"
+want "a heredoc fed to sh behind a wrapper is commands" \
+  "$tmp/a" "sudo -u root /bin/sh -s <<'EOF'
+cd $tmp/a
+EOF"
+want "a note written to a .sh file is still data" \
+  "" "cat > run.sh <<'EOF'
+cd $tmp/a
+EOF"
+want "a --git-dir in a note is still data" \
+  "" "cat > note.md <<'EOF'
+git --git-dir=$tmp/a/.git commit
+EOF"
+# Review of #181: bodies the shell runs although the opening line names none.
+want "a script written by a heredoc, then run by bash" \
+  "$tmp/a" "cat > $tmp/x.sh <<'EOF'
+cd $tmp/a
+git commit -m x
+EOF
+bash $tmp/x.sh"
+want "a heredoc under eval" \
+  "$tmp/a" "eval \"\$(cat <<'EOF'
+cd $tmp/a
+EOF
+)\""
+want "a heredoc read by source" \
+  "$tmp/a" "source /dev/stdin <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by ." \
+  "$tmp/a" ". /dev/stdin <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by sudo -iu" \
+  "$tmp/a" "sudo -iu me <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by sudo --login" \
+  "$tmp/a" "sudo --login <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by . inside braces" \
+  "$tmp/a" "{ . /dev/stdin; } <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by . after then" \
+  "$tmp/a" "if true; then . /dev/stdin; fi <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc piped to bash on a continuation line" \
+  "$tmp/a" "cat <<'EOF' \\
+  | bash
+cd $tmp/a
+EOF"
+
 echo "target lib tests: passed"
