@@ -284,5 +284,34 @@ want "a note written to a .sh file is still data" \
   "" "cat > run.sh <<'EOF'
 cd $tmp/a
 EOF"
+want "a --git-dir in a note is still data" \
+  "" "cat > note.md <<'EOF'
+git --git-dir=$tmp/a/.git commit
+EOF"
+# Review of #181: bodies the shell runs although the opening line names none.
+want "a script written by a heredoc, then run by bash" \
+  "$tmp/a" "cat > $tmp/x.sh <<'EOF'
+cd $tmp/a
+git commit -m x
+EOF
+bash $tmp/x.sh"
+want "a heredoc under eval" \
+  "$tmp/a" "eval \"\$(cat <<'EOF'
+cd $tmp/a
+EOF
+)\""
+want "a heredoc read by source" \
+  "$tmp/a" "source /dev/stdin <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by ." \
+  "$tmp/a" ". /dev/stdin <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc piped to bash on a continuation line" \
+  "$tmp/a" "cat <<'EOF' \\
+  | bash
+cd $tmp/a
+EOF"
 
 echo "target lib tests: passed"

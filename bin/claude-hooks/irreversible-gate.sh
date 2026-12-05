@@ -69,9 +69,10 @@ set -euo pipefail
 #     punish the caution the guidelines ask for.
 #   * The body of a heredoc. `cat > notes.md <<'EOF'` followed by a line of
 #     `git push --force` writes a file; the body lines are data and are not
-#     read as statements. A body a shell reads is not data: when the line
-#     opening it names a shell (`bash <<EOF`, `cat <<EOF | sh`), it and every
-#     later line are judged. Two edges are known: a substitution inside an
+#     read as statements. A body a shell reads is not data: when any line
+#     outside the bodies may run text as shell code (`bash <<EOF`, `cat <<EOF |
+#     sh`, `eval`, `source`, `bash x.sh`), every body is judged; lib/target.sh
+#     lists the rule. Two edges are known: a substitution inside an
 #     unquoted body runs, and bash 3.2 can end a body inside `$( )` early at an
 #     unbalanced `)`, such as a `1)` list item, and run what follows.
 #   * A command string handed to another interpreter: `eval "…"`, `bash -c "…"`,
