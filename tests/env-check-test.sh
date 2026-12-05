@@ -177,6 +177,14 @@ run "$d"
 [[ "$status" -eq 1 ]] || fail "a missing command must fail the check: $output"
 [[ "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand failed"* ]] ||
   fail "a missing command must report MISSING and say the command failed: $output"
+# Likewise a file that is there but cannot be executed.
+printf '#!/bin/sh\nexit 0\n' >"$tmp/stubs/not-executable"
+chmod -x "$tmp/stubs/not-executable"
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/not-executable"
+run "$d"
+[[ "$status" -eq 1 ]] || fail "a non-executable command must fail the check: $output"
+[[ "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand failed"* ]] ||
+  fail "a non-executable command must report MISSING and say the command failed: $output"
 git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/secret-bound"
 
 # Whatever the command prints is discarded, on every answer, so a command that

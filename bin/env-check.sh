@@ -287,8 +287,12 @@ while IFS= read -r secret; do
     # Exit 1 is "not bound", and so is having no command to ask.
     answer=1
     if [[ -n "$bound_command" ]]; then
-      answer=0
-      "$bound_command" "$root" "$secret" </dev/null >/dev/null 2>&1 || answer=$?
+      # Not `cmd || answer=$?`: under set -e, bash 3.2 reports a command that
+      # cannot be found or executed as 1 there, which reads as "not bound".
+      set +e
+      "$bound_command" "$root" "$secret" </dev/null >/dev/null 2>&1
+      answer=$?
+      set -e
     fi
     case "$answer" in
       0) add OK "secret:$secret" "bound by the machine layer" "" ;;
