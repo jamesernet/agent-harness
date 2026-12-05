@@ -231,6 +231,30 @@ bin/llmctx env explain [repo]    the declaration, and what is still manual
 It verifies resolution, not validity — whether an AWS profile still has working
 credentials only using it can tell you, and finding that out is a deploy.
 
+A declared secret counts as bound when the gitignored `.envrc.local` assigns
+it. A machine that binds names somewhere else can say so through one command,
+set in global Git config only, so a repository cannot choose what runs:
+
+```sh
+git config --global llmctx.secretBoundCommand /absolute/path/to/secret-bound
+```
+
+Outside CI, for each name `.envrc.local` does not bind, `check` runs
+`<command> <repository root> <NAME>`. `<repository root>` is the directory the
+check ran on, as a logical path that may pass through a symlink, so a command
+that keys on paths should resolve it first. Exit 0 reports OK, bound by the
+machine layer; exit 1 reports MISSING; any other exit, including a command that
+is not found, reports MISSING and says the command failed. Its stdin is
+`/dev/null` and its output discarded, so a value can never reach the report.
+The command must not read values or use the network. A repository-local setting
+of the key is ignored, and with no command configured nothing changes. The
+value must be an absolute path (`~/` is expanded): a relative path or a bare
+name would resolve against the cwd or `PATH`, where the checked repository can
+place its own file, so either reports every name MISSING without running
+anything, as does a global config git cannot read. A conditional include can
+supply the key per work context: `includeIf` conditions are evaluated against
+the checked directory, and `gitdir:` is the condition to use.
+
 AWS and MCP declarations also need a private work-context file, bound on the
 machine rather than committed to the project:
 
