@@ -273,17 +273,24 @@ fi
 # key is read from GLOBAL config only, so a repository cannot choose what runs;
 # it is read as the checked repository, with inherited Git pointers dropped, so
 # a conditional include applies to that repository.
+set +e
 bound_command="$(
   while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
   git -C "$root" config --global --includes --path --get llmctx.secretBoundCommand 2>/dev/null
-)" || bound_command=""
+)"
+bound_read=$?
+set -e
 # A configured command that cannot be used is reported for every name, never
-# taken as "not configured". Only an absolute path: a relative one resolves
-# against the cwd and a bare name against PATH, and the cwd is usually the
-# repository being checked.
+# taken as "not configured": git config exits 1 for an absent key and only
+# that. Only an absolute path: a relative one resolves against the cwd and a
+# bare name against PATH, and the cwd is usually the repository being checked.
 bound_error=""
 bound_fix=""
-if [[ -n "$bound_command" && "$bound_command" != /* ]]; then
+if [[ "$bound_read" -ne 0 && "$bound_read" -ne 1 ]]; then
+  bound_command=""
+  bound_error="llmctx.secretBoundCommand could not be read (git config exit $bound_read)"
+  bound_fix="git config --global --get llmctx.secretBoundCommand names the problem"
+elif [[ -n "$bound_command" && "$bound_command" != /* ]]; then
   bound_error="llmctx.secretBoundCommand is not an absolute path"
   bound_fix="git config --global llmctx.secretBoundCommand /absolute/path/to/command"
 fi

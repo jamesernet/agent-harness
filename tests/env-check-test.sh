@@ -242,6 +242,15 @@ for value in bin/secret-bound secret-bound; do
 done
 git config --file "$GIT_CONFIG_GLOBAL" --unset llmctx.secretBoundCommand
 
+# Only "no such key" means no command. A global config git cannot parse may
+# hold one, so it is reported, not read as absent.
+d="$(repo unreadable-config '{"schemaVersion":1,"environment":{"target":"other","secrets":["BOUND_TOKEN"]}}')"
+printf '[llmctx]\n\tsecretBoundCommand = %s\n[broken\n' "$tmp/stubs/secret-bound" >"$GIT_CONFIG_GLOBAL"
+run "$d"
+: >"$GIT_CONFIG_GLOBAL"
+[[ "$status" -eq 1 && "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand could not be read"* ]] ||
+  fail "an unreadable global config must be reported, not taken as no command: $output"
+
 # A conditional include in global config can supply the key for one work
 # context. It is judged against the repository checked, not the caller's cwd
 # or a GIT_DIR inherited from some other repository.
