@@ -269,7 +269,7 @@ fi
 
 # A machine layer may bind names somewhere other than .envrc.local (#189). It
 # answers by exit status alone, for one name at a time; what it prints is
-# discarded, and its stdin is closed so it cannot consume the names list. The
+# discarded, and its stdin is /dev/null so it cannot consume the names list. The
 # key is read from GLOBAL config only, so a repository cannot choose what runs;
 # it is read as the checked repository, with inherited Git pointers dropped, so
 # a conditional include applies to that repository.
