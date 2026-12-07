@@ -130,7 +130,7 @@ llmctx_policy_validate() {
       then "environment.secrets, .tools and .mcp must contain strings"
     elif [(.environment.secrets // [])[] | select(test("://"))] | length > 0
       then "environment.secrets must not contain references; the binding between a name and its value lives in workstation"
-    elif [(.environment.secrets // [])[] | select(test("^[A-Z][A-Z0-9_]*$") | not)] | length > 0
+    elif [(.environment.secrets // [])[] | select(test("\\A[A-Z][A-Z0-9_]*\\z") | not)] | length > 0
       then "environment.secrets must be environment variable NAMES, not values"
     elif [(.environment.tools // [])[], (.environment.mcp // [])[] | select(test("^[a-z0-9][a-z0-9._-]*$") | not)] | length > 0
       then "environment.tools and .mcp must be plain names"

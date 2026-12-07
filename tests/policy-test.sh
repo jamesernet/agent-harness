@@ -102,6 +102,11 @@ environment_rejects_trailing_newline "environment.cloud value" \
   '{"target":"other","cloud":{"awsProfile":"acme\n"}}' \
   "environment.cloud values must be plain identifiers"
 
+environment_rejects_trailing_newline "environment.secrets entry" \
+  '{"target":"other","secrets":["FOO"]}' \
+  '{"target":"other","secrets":["FOO\n"]}' \
+  "environment.secrets must be environment variable NAMES, not values"
+
 rm -f "$repo/.llmctx.json"
 
 # --- mergePolicy: the same four tiers, read by skills rather than hooks ------
