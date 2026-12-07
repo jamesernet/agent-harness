@@ -73,6 +73,30 @@ llmctx_policy_validate "$repo" && fail "a non-slug target must be rejected"
 printf '%s\n' '{"schemaVersion":1,"environment":{"cloud":{"awsProfile":"x"}}}' >"$repo/.llmctx.json"
 llmctx_policy_validate "$repo" && fail "an environment without a target must be rejected"
 
+# A name ending in a newline is not a plain name. In jq's regex engine `$`
+# also matches before one final "\n", so a check anchored with ^...$ let it
+# through. Each field must reject it with its usual message, and still accept
+# the same value without it. The JSON text carries the escape \n, and the guard
+# below proves it decodes to a real newline rather than a backslash and an n.
+environment_rejects_trailing_newline() { # label plain-environment newline-environment message
+  local label="$1" plain="$2" newline="$3" message="$4"
+  printf '{"schemaVersion":1,"environment":%s}\n' "$plain" >"$repo/.llmctx.json"
+  llmctx_policy_validate "$repo" || fail "$label without a trailing newline should validate: $LLMCTX_POLICY_ERROR"
+  printf '{"schemaVersion":1,"environment":%s}\n' "$newline" >"$repo/.llmctx.json"
+  jq -e '[.environment | .. | strings | select(endswith("\n"))] | length == 1' "$repo/.llmctx.json" >/dev/null ||
+    fail "$label fixture does not hold a value ending in a newline"
+  if llmctx_policy_validate "$repo"; then
+    fail "$label ending in a newline must be rejected"
+  fi
+  [[ "$LLMCTX_POLICY_ERROR" == *"$message"* ]] ||
+    fail "$label: unexpected validation error: $LLMCTX_POLICY_ERROR"
+}
+
+environment_rejects_trailing_newline "environment.target" \
+  '{"target":"cloudflare-pages"}' \
+  '{"target":"cloudflare-pages\n"}' \
+  "environment.target must be a lowercase slug"
+
 rm -f "$repo/.llmctx.json"
 
 # --- mergePolicy: the same four tiers, read by skills rather than hooks ------

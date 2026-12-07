@@ -102,6 +102,9 @@ llmctx_policy_validate() {
   # non-string, the error goes to stderr, the capture comes back empty and the
   # emptiness test then reads as success — so an unguarded test() does not fail
   # closed, it fails open, and {"op":"vault://x"} was accepted as a secret name.
+  #
+  # Name patterns are anchored with \A...\z, not ^...$: in jq's regex engine $
+  # also matches before a final newline, so "FOO\n" passed as a plain name.
   invalid_environment="$(jq -r '
     def cred: test("://|@|-----BEGIN|\\b(AKIA|ASIA)[0-9A-Z]{16}\\b|^(sk|rk|pk)-[a-zA-Z]|^ghp_|^gho_|^github_pat_|^xox[baprs]-|^AIza[0-9A-Za-z_-]{20}");
     def allstrings: [.. | strings];
@@ -109,7 +112,7 @@ llmctx_policy_validate() {
     elif (.environment | type) != "object" then "environment must be an object"
     elif (.environment | has("target") | not) or (.environment.target == "") then "environment.target is required"
     elif (.environment.target | type) != "string" then "environment.target must be a string"
-    elif (.environment.target | test("^[a-z0-9][a-z0-9-]*$") | not)
+    elif (.environment.target | test("\\A[a-z0-9][a-z0-9-]*\\z") | not)
       then "environment.target must be a lowercase slug"
 
     elif (.environment | has("cloud")) and ((.environment.cloud | type) != "object")
