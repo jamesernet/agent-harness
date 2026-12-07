@@ -454,6 +454,21 @@ set -e
   fail "an unmapped required name must be a CONFLICT naming the checker: $output"
 [[ "$output" != *'add "VERCEL_ORG_ID"'* ]] || fail "an UPPER_SNAKE cloud key must never be hinted: $output"
 
+# So every name a shipped target requires must map to a key the validator
+# accepts, or adding a target reintroduces the gap above as a CONFLICT.
+for conf in "$SRC"/targets/*.conf; do
+  name="$(basename "$conf" .conf)"
+  required="$(sed -n 's/^requires_env=//p' "$conf" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d')"
+  [[ -n "$required" ]] || continue
+  d="$(repo "requires-$name" "{\"schemaVersion\":1,\"environment\":{\"target\":\"$name\"}}")"
+  run "$d"
+  while IFS= read -r want; do
+    key="$(sed -n "/^MISSING  env:$want /{n;s/^ *fix: add \"\([^\"]*\)\" to \.environment\.cloud in \.llmctx\.json\$/\1/p;}" <<<"$output")"
+    jq -en --arg key "$key" '$key | test("\\A[A-Za-z][A-Za-z0-9]*\\z")' >/dev/null ||
+      fail "$name requires $want, which maps to no cloud key the validator accepts: $output"
+  done <<<"$required"
+done
+
 # A private policy is required even if a profile resolves or CI would exempt
 # local AWS configuration. Profile names are compared to the attested ambient
 # name, never guessed from suffixes such as "admin" or "readonly".
