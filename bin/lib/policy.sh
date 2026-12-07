@@ -132,7 +132,7 @@ llmctx_policy_validate() {
       then "environment.secrets must not contain references; the binding between a name and its value lives in workstation"
     elif [(.environment.secrets // [])[] | select(test("\\A[A-Z][A-Z0-9_]*\\z") | not)] | length > 0
       then "environment.secrets must be environment variable NAMES, not values"
-    elif [(.environment.tools // [])[], (.environment.mcp // [])[] | select(test("^[a-z0-9][a-z0-9._-]*$") | not)] | length > 0
+    elif [(.environment.tools // [])[], (.environment.mcp // [])[] | select(test("\\A[a-z0-9][a-z0-9._-]*\\z") | not)] | length > 0
       then "environment.tools and .mcp must be plain names"
     elif (.environment | has("skills")) and ((.environment.skills | type) != "string" or (.environment.skills | test("^[a-z0-9][a-z0-9-]*$") | not))
       then "environment.skills must be a bundle name"

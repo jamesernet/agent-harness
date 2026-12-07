@@ -107,6 +107,16 @@ environment_rejects_trailing_newline "environment.secrets entry" \
   '{"target":"other","secrets":["FOO\n"]}' \
   "environment.secrets must be environment variable NAMES, not values"
 
+environment_rejects_trailing_newline "environment.tools entry" \
+  '{"target":"other","tools":["wrangler"]}' \
+  '{"target":"other","tools":["wrangler\n"]}' \
+  "environment.tools and .mcp must be plain names"
+
+environment_rejects_trailing_newline "environment.mcp entry" \
+  '{"target":"other","mcp":["cloudflare"]}' \
+  '{"target":"other","mcp":["cloudflare\n"]}' \
+  "environment.tools and .mcp must be plain names"
+
 rm -f "$repo/.llmctx.json"
 
 # --- mergePolicy: the same four tiers, read by skills rather than hooks ------
