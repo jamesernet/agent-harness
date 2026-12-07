@@ -169,6 +169,16 @@ environment_cloud_key_rejected "an environment.cloud key with a leading digit" \
   '{"1abc":"acme"}' \
   '["1abc"]'
 
+# llmctx env check relies on this: it reports an unmapped requires_env name as
+# a conflict rather than hinting it, because an UPPER_SNAKE key is rejected.
+environment_cloud_key_rejected "an environment.cloud key in UPPER_SNAKE" \
+  '{"AWS_PROFILE":"acme"}' \
+  '["AWS_PROFILE"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a dot" \
+  '{"aws.profile":"acme"}' \
+  '["aws.profile"]'
+
 rm -f "$repo/.llmctx.json"
 
 # --- mergePolicy: the same four tiers, read by skills rather than hooks ------
