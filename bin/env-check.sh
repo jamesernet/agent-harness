@@ -165,7 +165,13 @@ while IFS= read -r want; do
     AWS_PROFILE) key=awsProfile ;;
     AWS_REGION) key=awsRegion ;;
     CLOUDFLARE_ACCOUNT_ID) key=cloudflareAccount ;;
-    *) key="$want" ;;
+    *)
+      # No guessing: the name itself is UPPER_SNAKE, which the validator
+      # rejects as a cloud key, so hinting it would send the user in a loop.
+      add CONFLICT "env:$want" "target $target requires $want, which has no .environment.cloud key mapping" \
+        "map $want to a camelCase cloud key in bin/env-check.sh"
+      continue
+      ;;
   esac
   if [[ " $declared_env " == *" $key "* ]]; then
     add OK "env:$want" "declared as cloud.$key" ""
