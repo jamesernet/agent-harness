@@ -159,6 +159,16 @@ environment_cloud_key_rejected "an environment.cloud key with a scheme" \
   '{"vault://op/item":"acme"}' \
   '["vault://op/item"]'
 
+# The key shape is camelCase letters and digits, stricter than a value: a dash or
+# a leading digit is a value's shape, not a key's.
+environment_cloud_key_rejected "an environment.cloud key with a dash" \
+  '{"aws-profile":"acme"}' \
+  '["aws-profile"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a leading digit" \
+  '{"1abc":"acme"}' \
+  '["1abc"]'
+
 rm -f "$repo/.llmctx.json"
 
 # --- mergePolicy: the same four tiers, read by skills rather than hooks ------
