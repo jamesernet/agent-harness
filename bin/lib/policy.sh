@@ -98,6 +98,10 @@ llmctx_policy_validate() {
   # what is shaped like a name but is not one: an access key id and a live
   # secret key both match [A-Za-z0-9._-]+ perfectly well.
   #
+  # Keys under `cloud` get both layers explicitly. [.. | strings] yields no
+  # object keys, so the denylist below never sees them, and `env explain`
+  # prints a key beside its value: {"vault://op/item":"acme"} was accepted.
+  #
   # Type checks run BEFORE pattern checks throughout. jq's test() raises on a
   # non-string, the error goes to stderr, the capture comes back empty and the
   # emptiness test then reads as success — so an unguarded test() does not fail
@@ -117,6 +121,8 @@ llmctx_policy_validate() {
 
     elif (.environment | has("cloud")) and ((.environment.cloud | type) != "object")
       then "environment.cloud must be an object"
+    elif [(.environment.cloud // {}) | keys[] | select((test("\\A[A-Za-z][A-Za-z0-9]*\\z") | not) or cred)] | length > 0
+      then "environment.cloud keys must be plain identifiers such as awsProfile, never a reference, a URL or a credential"
     elif [(.environment.cloud // {}) | to_entries[] | select((.value | type) != "string")] | length > 0
       then "environment.cloud values must be strings"
     elif [(.environment.cloud // {}) | to_entries[] | select(.value == "" or (.value | test("\\A[A-Za-z0-9][A-Za-z0-9._-]*\\z") | not))] | length > 0
