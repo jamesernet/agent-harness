@@ -134,7 +134,7 @@ llmctx_policy_validate() {
       then "environment.secrets must be environment variable NAMES, not values"
     elif [(.environment.tools // [])[], (.environment.mcp // [])[] | select(test("\\A[a-z0-9][a-z0-9._-]*\\z") | not)] | length > 0
       then "environment.tools and .mcp must be plain names"
-    elif (.environment | has("skills")) and ((.environment.skills | type) != "string" or (.environment.skills | test("^[a-z0-9][a-z0-9-]*$") | not))
+    elif (.environment | has("skills")) and ((.environment.skills | type) != "string" or (.environment.skills | test("\\A[a-z0-9][a-z0-9-]*\\z") | not))
       then "environment.skills must be a bundle name"
 
     elif [.environment | allstrings[] | select(cred)] | length > 0

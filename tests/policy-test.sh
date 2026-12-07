@@ -117,6 +117,11 @@ environment_rejects_trailing_newline "environment.mcp entry" \
   '{"target":"other","mcp":["cloudflare\n"]}' \
   "environment.tools and .mcp must be plain names"
 
+environment_rejects_trailing_newline "environment.skills" \
+  '{"target":"other","skills":"website"}' \
+  '{"target":"other","skills":"website\n"}' \
+  "environment.skills must be a bundle name"
+
 rm -f "$repo/.llmctx.json"
 
 # --- mergePolicy: the same four tiers, read by skills rather than hooks ------
