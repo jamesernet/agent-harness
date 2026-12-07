@@ -459,17 +459,26 @@ set -e
   fail "an unmapped required name must be the run's one finding, and the run must finish: $output"
 
 # So every name a shipped target requires must map to a key the validator
-# accepts, or adding a target reintroduces the gap above as a CONFLICT.
+# accepts, or adding a target reintroduces the gap above as a CONFLICT. Round
+# trip: take the key the checker hints, declare it, and the checker (and the
+# validator it runs first) must accept the declaration as satisfying the name.
 for conf in "$SRC"/targets/*.conf; do
   name="$(basename "$conf" .conf)"
   required="$(sed -n 's/^requires_env=//p' "$conf" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d')"
   [[ -n "$required" ]] || continue
   d="$(repo "requires-$name" "{\"schemaVersion\":1,\"environment\":{\"target\":\"$name\"}}")"
   run "$d"
+  cloud='{}'
   while IFS= read -r want; do
     key="$(sed -n "/^MISSING  env:$want /{n;s/^ *fix: add \"\([^\"]*\)\" to \.environment\.cloud in \.llmctx\.json\$/\1/p;}" <<<"$output")"
-    jq -en --arg key "$key" '$key | test("\\A[A-Za-z][A-Za-z0-9]*\\z")' >/dev/null ||
-      fail "$name requires $want, which maps to no cloud key the validator accepts: $output"
+    [[ -n "$key" ]] || fail "$name requires $want, and the checker hints no cloud key for it: $output"
+    cloud="$(jq -c --arg key "$key" '. + {($key): "x"}' <<<"$cloud")"
+  done <<<"$required"
+  d="$(repo "declares-$name" "$(jq -nc --arg target "$name" --argjson cloud "$cloud" '{schemaVersion: 1, environment: {target: $target, cloud: $cloud}}')")"
+  run "$d"
+  while IFS= read -r want; do
+    [[ "$output" == *"OK       env:$want "* ]] ||
+      fail "$name requires $want, and declaring the hinted key does not satisfy it: $output"
   done <<<"$required"
 done
 
