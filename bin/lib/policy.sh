@@ -102,6 +102,9 @@ llmctx_policy_validate() {
   # non-string, the error goes to stderr, the capture comes back empty and the
   # emptiness test then reads as success — so an unguarded test() does not fail
   # closed, it fails open, and {"op":"vault://x"} was accepted as a secret name.
+  #
+  # Name patterns are anchored with \A...\z, not ^...$: in jq's regex engine $
+  # also matches before a final newline, so "FOO\n" passed as a plain name.
   invalid_environment="$(jq -r '
     def cred: test("://|@|-----BEGIN|\\b(AKIA|ASIA)[0-9A-Z]{16}\\b|^(sk|rk|pk)-[a-zA-Z]|^ghp_|^gho_|^github_pat_|^xox[baprs]-|^AIza[0-9A-Za-z_-]{20}");
     def allstrings: [.. | strings];
@@ -109,14 +112,14 @@ llmctx_policy_validate() {
     elif (.environment | type) != "object" then "environment must be an object"
     elif (.environment | has("target") | not) or (.environment.target == "") then "environment.target is required"
     elif (.environment.target | type) != "string" then "environment.target must be a string"
-    elif (.environment.target | test("^[a-z0-9][a-z0-9-]*$") | not)
+    elif (.environment.target | test("\\A[a-z0-9][a-z0-9-]*\\z") | not)
       then "environment.target must be a lowercase slug"
 
     elif (.environment | has("cloud")) and ((.environment.cloud | type) != "object")
       then "environment.cloud must be an object"
     elif [(.environment.cloud // {}) | to_entries[] | select((.value | type) != "string")] | length > 0
       then "environment.cloud values must be strings"
-    elif [(.environment.cloud // {}) | to_entries[] | select(.value == "" or (.value | test("^[A-Za-z0-9][A-Za-z0-9._-]*$") | not))] | length > 0
+    elif [(.environment.cloud // {}) | to_entries[] | select(.value == "" or (.value | test("\\A[A-Za-z0-9][A-Za-z0-9._-]*\\z") | not))] | length > 0
       then "environment.cloud values must be plain identifiers: a profile name, region or account id, never a reference or a URL"
 
     elif [(.environment.secrets // []), (.environment.tools // []), (.environment.mcp // [])
@@ -127,11 +130,11 @@ llmctx_policy_validate() {
       then "environment.secrets, .tools and .mcp must contain strings"
     elif [(.environment.secrets // [])[] | select(test("://"))] | length > 0
       then "environment.secrets must not contain references; the binding between a name and its value lives in workstation"
-    elif [(.environment.secrets // [])[] | select(test("^[A-Z][A-Z0-9_]*$") | not)] | length > 0
+    elif [(.environment.secrets // [])[] | select(test("\\A[A-Z][A-Z0-9_]*\\z") | not)] | length > 0
       then "environment.secrets must be environment variable NAMES, not values"
-    elif [(.environment.tools // [])[], (.environment.mcp // [])[] | select(test("^[a-z0-9][a-z0-9._-]*$") | not)] | length > 0
+    elif [(.environment.tools // [])[], (.environment.mcp // [])[] | select(test("\\A[a-z0-9][a-z0-9._-]*\\z") | not)] | length > 0
       then "environment.tools and .mcp must be plain names"
-    elif (.environment | has("skills")) and ((.environment.skills | type) != "string" or (.environment.skills | test("^[a-z0-9][a-z0-9-]*$") | not))
+    elif (.environment | has("skills")) and ((.environment.skills | type) != "string" or (.environment.skills | test("\\A[a-z0-9][a-z0-9-]*\\z") | not))
       then "environment.skills must be a bundle name"
 
     elif [.environment | allstrings[] | select(cred)] | length > 0
