@@ -453,6 +453,10 @@ set -e
 [[ "$status" -eq 1 && "$output" == *"CONFLICT env:VERCEL_ORG_ID"*"target unmapped requires VERCEL_ORG_ID, which has no .environment.cloud key mapping"*"bin/env-check.sh"* ]] ||
   fail "an unmapped required name must be a CONFLICT naming the checker: $output"
 [[ "$output" != *'add "VERCEL_ORG_ID"'* ]] || fail "an UPPER_SNAKE cloud key must never be hinted: $output"
+# The check must run to its summary: printing the CONFLICT and then dying on
+# the unset key would also exit 1.
+[[ "$output" == *"Result: 1 finding(s) require attention"* ]] ||
+  fail "an unmapped required name must be the run's one finding, and the run must finish: $output"
 
 # So every name a shipped target requires must map to a key the validator
 # accepts, or adding a target reintroduces the gap above as a CONFLICT.
