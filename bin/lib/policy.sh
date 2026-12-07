@@ -119,7 +119,7 @@ llmctx_policy_validate() {
       then "environment.cloud must be an object"
     elif [(.environment.cloud // {}) | to_entries[] | select((.value | type) != "string")] | length > 0
       then "environment.cloud values must be strings"
-    elif [(.environment.cloud // {}) | to_entries[] | select(.value == "" or (.value | test("^[A-Za-z0-9][A-Za-z0-9._-]*$") | not))] | length > 0
+    elif [(.environment.cloud // {}) | to_entries[] | select(.value == "" or (.value | test("\\A[A-Za-z0-9][A-Za-z0-9._-]*\\z") | not))] | length > 0
       then "environment.cloud values must be plain identifiers: a profile name, region or account id, never a reference or a URL"
 
     elif [(.environment.secrets // []), (.environment.tools // []), (.environment.mcp // [])

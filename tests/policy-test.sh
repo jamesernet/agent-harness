@@ -97,6 +97,11 @@ environment_rejects_trailing_newline "environment.target" \
   '{"target":"cloudflare-pages\n"}' \
   "environment.target must be a lowercase slug"
 
+environment_rejects_trailing_newline "environment.cloud value" \
+  '{"target":"other","cloud":{"awsProfile":"acme"}}' \
+  '{"target":"other","cloud":{"awsProfile":"acme\n"}}' \
+  "environment.cloud values must be plain identifiers"
+
 rm -f "$repo/.llmctx.json"
 
 # --- mergePolicy: the same four tiers, read by skills rather than hooks ------
