@@ -18,8 +18,8 @@
 #
 # Prints the directory the command names, or nothing when it cannot tell.
 # "Cannot tell" is a first-class answer and the caller must handle it.
-# Heredoc bodies are not read for it, unless the command may run text as shell
-# code; llmctx_target_without_heredocs names the rule and its known limits.
+# Heredoc bodies are not read for it when the whole command only writes text;
+# llmctx_target_without_heredocs names those shapes and the known limits.
 #
 # What this does NOT decide, deliberately, because the two callers need
 # different answers:
@@ -159,30 +159,48 @@ llmctx_target_statements() {
 #
 # Dropping a line means nobody judges it, so a body is dropped only when its
 # closing line is certain and the line that opened it ends at the same nesting
-# as its `<<`. After the first heredoc that fails either test, every later line
-# is kept: where the next one starts is a guess. `<<` in quotes, in a comment,
+# as its `<<`. When a heredoc fails either test, the whole text is kept: where
+# the next one starts is a guess. `<<` in quotes, in a comment,
 # in `$(( ))` or as part of `<<<` opens nothing. The first version matched
 # `<<word` anywhere, and `cat <<<foo` hid every later line from the
 # irreversible-action gate (#190).
 #
-# A body a shell reads is commands, not data: `bash <<EOF`, `cat <<EOF | sh`,
-# `eval "$(cat <<EOF …)"`, `source /dev/stdin <<EOF`, and a script written by a
-# heredoc and then run with `bash x.sh`. So when any line outside the bodies
-# may run text as shell code (a shell named as a word, eval, source, `.`, su,
-# $SHELL, `sudo -s`), nothing is dropped and the text is read as it was before
-# #181. A shell word that is only prose, in a commit title, also keeps the
-# bodies; that is the pre-#181 reading, not a safe one, for the target resolver.
+# A body a shell reads is commands, not data, and the ways to have one read it
+# cannot be listed: `bash <<EOF`, `\. /dev/stdin <<EOF`, `ba\sh`, `python3 -`,
+# `cat <<EOF | sh`, a script or a git hook the heredoc writes and the next line
+# runs, a function piped to a shell. A list of them was tried and broken by
+# review (#181). So bodies are dropped only when the WHOLE command is one of the
+# shapes agents use to write text, and nothing in it can run a body: every line
+# outside the bodies is a heredoc into `cat`, `tee`, `git commit` or
+# `gh pr|issue create|comment|edit` -- directly, or as `-m "$(cat <<'EOF'` with
+# `)"` on the line after the body -- or `cd`, an assignment, `mkdir`, `echo` or
+# `git add`, joined by `&&` or `;`. Anything else, and the text is kept whole,
+# as it was read before #181.
 #
-# KNOWN LIMITS. A script written by a heredoc and run by path alone (`./x.sh`,
-# `/tmp/x.sh`) names no shell, so its body is dropped. So are the two edges of
-# the body detection itself: a substitution inside an unquoted body runs, and
-# bash 3.2 can end a body inside `$( )` early at an unbalanced `)`.
+# KNOWN LIMITS. A substitution inside an unquoted body runs, and bash 3.2 can
+# end a body inside `$( )` early at an unbalanced `)`. A body written to a file
+# that something outside this command runs is not judged here; it never was.
 #
 # `st` is the stack of what encloses the current character: s '…', e $'…',
-# d "…", b `…`, v ${…}, p ( ), a (( )), n a parenthesis inside (( )). It is a stack
-# because the usual commit message is a heredoc inside `"$( )"`.
+# d "…", b `…`, v ${…}, p ( ), a (( )), n a parenthesis inside (( )), r $[ ].
+# It is a stack because the usual commit message is a heredoc inside `"$( )"`.
+# `$[ ]` is arithmetic in bash 3.2 and zsh; `$[1<< x ]` opens no heredoc.
 llmctx_target_without_heredocs() {
   printf '%s\n' "$1" | awk -v sq="'" '
+    BEGIN {
+      # A word with nothing in it that runs: no substitution, glob or operator.
+      v = "[$]([{][A-Za-z_][A-Za-z0-9_]*[}]|[A-Za-z_][A-Za-z0-9_]*)"
+      w = "([A-Za-z0-9_./~+@%:,=-]|" v "|\"([^\"$`\\\\]|" v ")*\"|" sq "[^" sq "]*" sq ")+"
+      arg = "([ \t]+" w "|[ \t]+[0-9]*>>?[ \t]*" w "|>>?[ \t]*" w ")"
+      here = "([ \t]*<<-?[ \t]*(" sq "[^" sq "]+" sq "|\"[^\"$`\\\\]+\"|[\\\\]?[A-Za-z0-9_.-]+))"
+      stmt = "(cd([ \t]+" w ")?|[A-Za-z_][A-Za-z0-9_]*=" w "?|mkdir([ \t]+" w ")+|echo" arg "*|git([ \t]+-C[ \t]+" w ")?[ \t]+add([ \t]+" w ")*)"
+      pre = "^[ \t]*(" stmt "[ \t]*(&&|;)[ \t]*)*"
+      msg = "(git([ \t]+-C[ \t]+" w ")?[ \t]+commit|gh[ \t]+(pr|issue)[ \t]+(create|comment|edit))"
+      t_write = pre "(cat|tee|" msg ")(" arg "|" here ")*[ \t]*$"
+      t_msg = pre msg arg "*[ \t]+(-m|--message|-t|--title|-b|--body)(=|[ \t]*)\"[$][(][ \t]*cat" here "[ \t]*$"
+      t_close = "^[ \t]*[)]\"" arg "*[ \t]*$"
+      t_plain = "^[ \t]*(" stmt "[ \t]*((&&|;)[ \t]*" stmt "[ \t]*)*(&&|;)?)?[ \t]*(#.*)?$"
+    }
     function push(c) { st = st c }
     function pop() { st = substr(st, 1, length(st) - 1) }
     # Reads the delimiter word that starts at i, records it, returns its end.
@@ -200,25 +218,13 @@ llmctx_target_without_heredocs() {
       if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st }
       return i - 1
     }
-    # Whether a line may run text as shell code: a shell named as a word,
-    # eval, source, su, $SHELL, sudo with -s/-i in any short option cluster or
-    # --login/--shell, or `.` starting a statement, including after `{`, `!`,
-    # then, do, else or time. An unrelated `sudo cp -vi` also matches, which
-    # only keeps text.
-    function runs_text(line,    w, n, k) {
-      if (line ~ /(^|[;&|(`{!]|(^|[ \t;&|(`])(then|do|else|time))[ \t]*\.[ \t]/) return 1
-      if (line ~ /(^|[ \t;&|(`])(sudo|doas)[ \t][^;&|]*(-[A-Za-z]*[si][A-Za-z]*|--(login|shell))([ \t=]|$)/) return 1
-      n = split(line, w, /[ \t;&|()`"'"'"'<>]+/)
-      for (k = 1; k <= n; k++)
-        if (w[k] ~ /^((.*\/)?(ba|z|da|k|a|mk|tc|c|fi|ya)?sh|eval|source|su|\$\{?SHELL\}?)$/) return 1
-      return 0
-    }
     function scan(line,    i, n, c, t, prev) {
       n = length(line); prev = " "; continued = 0
       for (i = 1; i <= n; i++) {
         c = substr(line, i, 1)
         t = st == "" ? "" : substr(st, length(st), 1)
         if (t == "s") { if (c == sq) pop() }
+        else if (t == "r") { if (c == "[") push("r"); else if (c == "]") pop() }
         else if (c == "\\") { if (i == n) continued = 1; i++ }
         else if (t == "e") { if (c == sq) pop() }
         else if (c == "\"") { if (t == "d") pop(); else push("d") }
@@ -226,6 +232,7 @@ llmctx_target_without_heredocs() {
         else if (substr(line, i, 3) == "$((") { push("a"); i += 2 }
         else if (substr(line, i, 2) == "$(") { push("p"); i++ }
         else if (substr(line, i, 2) == "${") { push("v"); i++ }
+        else if (substr(line, i, 2) == "$[") { push("r"); i++ }
         else if (t == "v" && c == "}") pop()
         else if (t == "v" && c == sq) { if (st ~ /dv+$/) lost = 1; else push("s") }
         else if (t == "v") { }
@@ -262,22 +269,31 @@ llmctx_target_without_heredocs() {
       return 0
     }
     { text[NR] = $0; if (index($0, "<<")) any = 1 }
+    # fits stays 1 while every line outside the bodies has one of the shapes
+    # above; a message heredoc must be followed by its `)"` line.
     END {
-      for (i = 1; i <= NR; i++) {
-        kept[++m] = text[i]
-        if (runs_text(text[i])) runs = 1
-        if (!any || lost) continue
-        scan(text[i])
-        if (continued) continue   # the bodies start after the whole command line
+      fits = any
+      for (i = 1; i <= NR && fits; i++) {
+        line = text[i]
+        scan(line)
+        if (lost || continued) { fits = 0; break }
+        if (!pending) {
+          if (!(line ~ t_plain || (i == close_at && line ~ t_close))) fits = 0
+          continue
+        }
+        if (st == "" && line ~ t_write) inmsg = 0
+        else if (pending == 1 && st == "dp" && line ~ t_msg) inmsg = 1
+        else { fits = 0; break }
         for (k = 1; k <= pending; k++) {
           end = at[k] == st ? closing(k, i + 1) : 0
-          if (lost || !end) { lost = 1; break }
+          if (!end) { fits = 0; break }
+          for (j = i + 1; j <= end; j++) body[j] = 1
           i = end
         }
         pending = 0
+        if (inmsg) close_at = i + 1
       }
-      if (runs) for (i = 1; i <= NR; i++) print text[i]
-      else for (i = 1; i <= m; i++) print kept[i]
+      for (i = 1; i <= NR; i++) if (!fits || !body[i]) print text[i]
     }'
 }
 
@@ -419,8 +435,8 @@ llmctx_target_from_command() {
 
   # A heredoc body is data: a note that tells its reader to `cd` somewhere, or
   # quotes `git -C <dir>`, must not choose the directory the command acts on
-  # (#181). Every rule below reads the text with the bodies already gone; a
-  # body a shell reads is kept, see llmctx_target_without_heredocs.
+  # (#181). Every rule below reads the text with the bodies already gone, when
+  # the command only writes text; see llmctx_target_without_heredocs.
   cmd="$(llmctx_target_without_heredocs "$cmd")"
 
   # `--git-dir` names the repository outright, and outranks everything: it

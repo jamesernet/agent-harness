@@ -95,6 +95,11 @@ echo hi > y.py
 EOF
 bash /tmp/fix.sh" "$HOME/repos/personal")")" ||
   fail "a script written by a heredoc and run by bash in a routed tree was not denied"
+denied "$(run "$(bash_payload "\\. /dev/stdin <<'EOF'
+cd $HOME/repos/acme/app
+EOF
+echo hi > y.py" "$HOME/repos/personal")")" ||
+  fail "a heredoc sourced by an escaped . that enters a routed tree was not denied"
 # The remediation the denial prints must itself be allowed.
 [[ -z "$(run "$(bash_payload "touch $HOME/.claude/.allow-cross-account" "$HOME/repos/acme/app")")" ]] ||
   fail "touching the sentinel from inside the routed tree was denied"

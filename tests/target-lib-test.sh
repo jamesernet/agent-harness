@@ -329,5 +329,53 @@ want "a heredoc piped to bash on a continuation line" \
   | bash
 cd $tmp/a
 EOF"
+# Adversarial review of #192: a list of shell spellings cannot be complete, so
+# a body is dropped only when the whole command has a shape that writes text.
+want "a heredoc read by an escaped ." \
+  "$tmp/a" "\\. /dev/stdin <<'EOF'
+cd $tmp/a
+EOF
+git commit -m x"
+want "a heredoc read by . as an if condition" \
+  "$tmp/a" "if . /dev/stdin <<'EOF'
+cd $tmp/a
+EOF
+then :; fi"
+want "a heredoc read by an escaped shell name" \
+  "$tmp/a" "ba\\sh <<'EOF'
+cd $tmp/a
+EOF"
+want "a heredoc read by another interpreter" \
+  "$tmp/a" "python3 - <<'EOF'
+cd $tmp/a
+EOF"
+want "a git hook written by a heredoc, then run by a commit" \
+  "$tmp/a" "cat > .git/hooks/pre-commit <<'EOF'
+cd $tmp/a
+EOF
+git commit -m x"
+want "a function whose heredoc is piped to a shell" \
+  "$tmp/a" "f() {
+cat <<'EOF'
+cd $tmp/a
+EOF
+}
+f | ba\\sh"
+want "\$[ ] arithmetic opens no heredoc" \
+  "$tmp/a" "echo \$[1<< true ]
+cd $tmp/a
+true
+git commit -m x"
+# ...and the shapes agents write text with still drop their bodies.
+want "a commit message after cd and git add" \
+  "$tmp/b" "cd $tmp/b && git add -A && git commit -m \"\$(cat <<'EOF'
+cd $tmp/a
+EOF
+)\""
+want "a pull request body after a title with punctuation" \
+  "" "gh pr create --title \"Fix (#181): notes\" --body \"\$(cat <<'EOF'
+cd $tmp/a
+EOF
+)\""
 
 echo "target lib tests: passed"

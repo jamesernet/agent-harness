@@ -221,6 +221,12 @@ EOF"
 want ask "a force push in a heredoc read by . inside braces" "$repo" "{ . /dev/stdin; } <<'EOF'
 $PF origin main
 EOF"
+want ask "a force push in a heredoc read by an escaped ." "$repo" "\\. /dev/stdin <<'EOF'
+$PF origin main
+EOF"
+want ask "a force push after \$[ ] arithmetic" "$repo" "echo \$[1<< true ]
+$PF origin main
+true"
 
 # Text that only LOOKS like a heredoc (#190). Each of these used to open a body
 # that never closed, so every later line went unjudged.
