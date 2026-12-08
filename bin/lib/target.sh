@@ -175,7 +175,9 @@ llmctx_target_statements() {
 # `gh pr|issue create|comment|edit` -- directly, or as `-m "$(cat <<'EOF'` with
 # `)"` on the line after the body -- or `cd`, an assignment, `mkdir`, `echo` or
 # `git add`, joined by `&&` or `;`. Anything else, and the text is kept whole,
-# as it was read before #181.
+# as it was read before #181. So is a command that writes a file through a
+# heredoc and also runs `git` or `gh`: the file may be a hook or a config
+# value (`core.fsmonitor`) that they run.
 #
 # KNOWN LIMITS. A substitution inside an unquoted body runs, and bash 3.2 can
 # end a body inside `$( )` early at an unbalanced `)`. A body written to a file
@@ -199,7 +201,8 @@ llmctx_target_without_heredocs() {
       t_write = pre "(cat|tee|" msg ")(" arg "|" here ")*[ \t]*$"
       t_msg = pre msg arg "*[ \t]+(-m|--message|-t|--title|-b|--body)(=|[ \t]*)\"[$][(][ \t]*cat" here "[ \t]*$"
       t_close = "^[ \t]*[)]\"" arg "*[ \t]*$"
-      t_plain = "^[ \t]*(" stmt "[ \t]*((&&|;)[ \t]*" stmt "[ \t]*)*(&&|;)?)?[ \t]*(#.*)?$"
+      # A comment starts only at a word boundary: `echo a#b; x` runs x.
+      t_plain = "^[ \t]*(#.*|" stmt "[ \t]*((&&|;)[ \t]*" stmt "[ \t]*)*(&&|;)?([ \t]+#.*)?)?[ \t]*$"
     }
     function push(c) { st = st c }
     function pop() { st = substr(st, 1, length(st) - 1) }
@@ -270,18 +273,24 @@ llmctx_target_without_heredocs() {
     }
     { text[NR] = $0; if (index($0, "<<")) any = 1 }
     # fits stays 1 while every line outside the bodies has one of the shapes
-    # above; a message heredoc must be followed by its `)"` line.
+    # above; a message heredoc must be followed by its `)"` line. A file a
+    # heredoc writes can be a git hook or git config, which `git add`,
+    # `git commit` and `gh` run, so a command doing both keeps its text.
     END {
       fits = any
       for (i = 1; i <= NR && fits; i++) {
         line = text[i]
+        if (line ~ /(^|[^A-Za-z0-9_.-])(git|gh)([ \t]|$)/) runsgit = 1
         scan(line)
         if (lost || continued) { fits = 0; break }
         if (!pending) {
           if (!(line ~ t_plain || (i == close_at && line ~ t_close))) fits = 0
           continue
         }
-        if (st == "" && line ~ t_write) inmsg = 0
+        if (st == "" && line ~ t_write) {
+          inmsg = 0
+          if (line ~ />|(^|[ \t;&])tee[ \t]/) writes = 1
+        }
         else if (pending == 1 && st == "dp" && line ~ t_msg) inmsg = 1
         else { fits = 0; break }
         for (k = 1; k <= pending; k++) {
@@ -293,6 +302,7 @@ llmctx_target_without_heredocs() {
         pending = 0
         if (inmsg) close_at = i + 1
       }
+      if (writes && runsgit) fits = 0
       for (i = 1; i <= NR; i++) if (!fits || !body[i]) print text[i]
     }'
 }

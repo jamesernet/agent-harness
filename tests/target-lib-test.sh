@@ -366,7 +366,32 @@ want "\$[ ] arithmetic opens no heredoc" \
 cd $tmp/a
 true
 git commit -m x"
+# Re-review of #192: a # inside a word starts no comment, and a file written
+# by a heredoc may be a hook or config that git add, git commit or gh runs.
+want "a # inside a word before a function that runs a shell" \
+  "$tmp/a" "echo a#b; cat() { bash; }
+cat <<'EOF'
+cd $tmp/a
+EOF"
+want "git config written by a heredoc, then git add" \
+  "$tmp/a" "cat >> .git/config <<'EOF'
+[core]
+	fsmonitor = \"true; cd $tmp/a; git commit -m x\"
+EOF
+git add -A"
+want "a hook overwritten by a heredoc, then a commit message heredoc" \
+  "$tmp/a" "cat > .git/hooks/pre-commit <<'EOF'
+cd $tmp/a
+EOF
+git commit -F - <<'EOF'
+msg
+EOF"
 # ...and the shapes agents write text with still drop their bodies.
+want "a note with a comment line" \
+  "" "# brief for the next session
+cat > note.md <<'EOF'
+cd $tmp/a
+EOF"
 want "a commit message after cd and git add" \
   "$tmp/b" "cd $tmp/b && git add -A && git commit -m \"\$(cat <<'EOF'
 cd $tmp/a
