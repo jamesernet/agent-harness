@@ -122,6 +122,63 @@ environment_rejects_trailing_newline "environment.skills" \
   '{"target":"other","skills":"website\n"}' \
   "environment.skills must be a bundle name"
 
+# A key under environment.cloud is printed back by `llmctx env explain` beside
+# its value, so it is held to a name too. The credential denylist cannot see it:
+# [.. | strings] yields no object keys. The guard compares the decoded keys, so
+# a "\n" in the fixture is proven to be a real newline.
+environment_cloud_key_rejected() { # label cloud-object decoded-keys
+  local label="$1" cloud="$2" keys="$3"
+  printf '{"schemaVersion":1,"environment":{"target":"other","cloud":%s}}\n' "$cloud" >"$repo/.llmctx.json"
+  [[ "$(jq -c '.environment.cloud | keys' "$repo/.llmctx.json")" == "$keys" ]] ||
+    fail "$label fixture does not decode to the keys $keys"
+  if llmctx_policy_validate "$repo"; then
+    fail "$label must be rejected"
+  fi
+  [[ "$LLMCTX_POLICY_ERROR" == *"environment.cloud keys must be plain identifiers"* ]] ||
+    fail "$label: unexpected validation error: $LLMCTX_POLICY_ERROR"
+}
+
+printf '%s\n' '{"schemaVersion":1,"environment":{"target":"other","cloud":{"awsProfile":"acme-readonly","awsRegion":"us-west-2"}}}' >"$repo/.llmctx.json"
+llmctx_policy_validate "$repo" || fail "awsProfile and awsRegion keys should validate: $LLMCTX_POLICY_ERROR"
+
+# An access key id is letters and digits, so it fits the identifier shape; only
+# the credential denylist can turn it away.
+environment_cloud_key_rejected "an environment.cloud key shaped like an access key id" \
+  '{"AKIAIOSFODNN7EXAMPLE":"acme"}' \
+  '["AKIAIOSFODNN7EXAMPLE"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a newline inside it" \
+  '{"aws\nProfile":"acme"}' \
+  '["aws\nProfile"]'
+
+environment_cloud_key_rejected "an environment.cloud key ending in a newline" \
+  '{"awsProfile\n":"acme"}' \
+  '["awsProfile\n"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a scheme" \
+  '{"vault://op/item":"acme"}' \
+  '["vault://op/item"]'
+
+# The key shape is camelCase letters and digits, stricter than a value: a dash or
+# a leading digit is a value's shape, not a key's.
+environment_cloud_key_rejected "an environment.cloud key with a dash" \
+  '{"aws-profile":"acme"}' \
+  '["aws-profile"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a leading digit" \
+  '{"1abc":"acme"}' \
+  '["1abc"]'
+
+# llmctx env check relies on this: it reports an unmapped requires_env name as
+# a conflict rather than hinting it, because an UPPER_SNAKE key is rejected.
+environment_cloud_key_rejected "an environment.cloud key in UPPER_SNAKE" \
+  '{"AWS_PROFILE":"acme"}' \
+  '["AWS_PROFILE"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a dot" \
+  '{"aws.profile":"acme"}' \
+  '["aws.profile"]'
+
 rm -f "$repo/.llmctx.json"
 
 # --- mergePolicy: the same four tiers, read by skills rather than hooks ------

@@ -436,6 +436,52 @@ for conf in "$SRC"/targets/*.conf; do
   done <<<"$body"
 done
 
+# --- a required name with no cloud key mapping is the checker's gap ---------
+# The fallback used to offer the variable name itself as the key, telling the
+# user to add "VERCEL_ORG_ID" to .environment.cloud: an UPPER_SNAKE key the
+# validator rejects. A conf file can add a name; only the checker can map it.
+# The checker reads targets beside its own bin/, so a copy carries a fixture.
+fixture_src="$tmp/fixture-src"
+mkdir -p "$fixture_src/bin" "$fixture_src/targets"
+cp -R "$SRC/bin/env-check.sh" "$SRC/bin/lib" "$fixture_src/bin/"
+printf 'description=Fixture target requiring an unmapped name\nrequires_env=VERCEL_ORG_ID\n' >"$fixture_src/targets/unmapped.conf"
+d="$(repo unmapped '{"schemaVersion":1,"environment":{"target":"unmapped"}}')"
+set +e
+output="$(CI='' HOME="$tmp/home" "$fixture_src/bin/env-check.sh" check "$d" 2>&1)"
+status=$?
+set -e
+[[ "$status" -eq 1 && "$output" == *"CONFLICT env:VERCEL_ORG_ID"*"target unmapped requires VERCEL_ORG_ID, which has no .environment.cloud key mapping"*"bin/env-check.sh"* ]] ||
+  fail "an unmapped required name must be a CONFLICT naming the checker: $output"
+[[ "$output" != *'add "VERCEL_ORG_ID"'* ]] || fail "an UPPER_SNAKE cloud key must never be hinted: $output"
+# The check must run to its summary: printing the CONFLICT and then dying on
+# the unset key would also exit 1.
+[[ "$output" == *"Result: 1 finding(s) require attention"* ]] ||
+  fail "an unmapped required name must be the run's one finding, and the run must finish: $output"
+
+# So every name a shipped target requires must map to a key the validator
+# accepts, or adding a target reintroduces the gap above as a CONFLICT. Round
+# trip: take the key the checker hints, declare it, and the checker (and the
+# validator it runs first) must accept the declaration as satisfying the name.
+for conf in "$SRC"/targets/*.conf; do
+  name="$(basename "$conf" .conf)"
+  required="$(sed -n 's/^requires_env=//p' "$conf" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d')"
+  [[ -n "$required" ]] || continue
+  d="$(repo "requires-$name" "{\"schemaVersion\":1,\"environment\":{\"target\":\"$name\"}}")"
+  run "$d"
+  cloud='{}'
+  while IFS= read -r want; do
+    key="$(sed -n "/^MISSING  env:$want /{n;s/^ *fix: add \"\([^\"]*\)\" to \.environment\.cloud in \.llmctx\.json\$/\1/p;}" <<<"$output")"
+    [[ -n "$key" ]] || fail "$name requires $want, and the checker hints no cloud key for it: $output"
+    cloud="$(jq -c --arg key "$key" '. + {($key): "x"}' <<<"$cloud")"
+  done <<<"$required"
+  d="$(repo "declares-$name" "$(jq -nc --arg target "$name" --argjson cloud "$cloud" '{schemaVersion: 1, environment: {target: $target, cloud: $cloud}}')")"
+  run "$d"
+  while IFS= read -r want; do
+    [[ "$output" == *"OK       env:$want "* ]] ||
+      fail "$name requires $want, and declaring the hinted key does not satisfy it: $output"
+  done <<<"$required"
+done
+
 # A private policy is required even if a profile resolves or CI would exempt
 # local AWS configuration. Profile names are compared to the attested ambient
 # name, never guessed from suffixes such as "admin" or "readonly".

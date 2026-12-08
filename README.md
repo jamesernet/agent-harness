@@ -216,8 +216,8 @@ A project declares what it needs to run and deploy, by name, in the same
 `targets/<name>.conf` describes a *kind* of destination; adding one is adding a
 file. The declaration names identifiers and environment variable NAMES and
 nothing else, and the validator enforces that on **every** field rather than on
-`secrets` alone: cloud values must be plain identifiers, tools and MCP servers
-plain names, and any string anywhere in the block that carries a scheme, a
+`secrets` alone: cloud keys and values must be plain identifiers, tools and MCP
+servers plain names, and any string anywhere in the block that carries a scheme, a
 host, or a known credential shape is rejected. A vault path or an SSO start URL
 here would be a client identity map in a repository that client can read.
 
