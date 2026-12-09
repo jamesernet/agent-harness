@@ -181,8 +181,9 @@ llmctx_target_statements() {
 #
 # KNOWN LIMITS. A substitution inside an unquoted body runs, and bash 3.2 can
 # end a body inside `$( )` early at an unbalanced `)`. A body written to a file
-# that something outside this command runs, such as `cat >> ~/.zshenv`, is no
-# longer judged here; before #181 its lines were read as statements.
+# that something outside this command runs, such as `cat >> ~/.zshenv`, is not
+# judged here. Before #181 the directory resolver read its lines as statements;
+# the irreversible-action gate never did.
 #
 # `st` is the stack of what encloses the current character: s '…', e $'…',
 # d "…", b `…`, v ${…}, p ( ), a (( )), n a parenthesis inside (( )), r $[ ].
