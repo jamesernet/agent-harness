@@ -73,6 +73,33 @@ denied "$(run "$(bash_payload 'git -C $HOME/repos/acme/app commit -am x' "$HOME/
   fail "git -C \$HOME/... into a routed tree was not denied"
 [[ -z "$(run "$(bash_payload "cd $HOME/repos/personal && ls" "$HOME/repos/acme/app")")" ]] ||
   fail "cd out of a routed tree was still denied"
+# #181: a note written through a heredoc may quote a routed path. The body is
+# data, so the write is judged where it lands, not where the prose points.
+[[ -z "$(run "$(bash_payload "cat > /tmp/brief.md <<'EOF'
+Run:
+cd $HOME/repos/acme/app
+EOF" "$HOME/repos/personal")")" ]] ||
+  fail "a heredoc note quoting a statement-initial cd into a routed tree was denied"
+[[ -z "$(run "$(bash_payload "cat > /tmp/brief.md <<'EOF'
+Check with git -C $HOME/repos/acme/app status first.
+EOF" "$HOME/repos/personal")")" ]] ||
+  fail "a heredoc note quoting git -C into a routed tree was denied"
+denied "$(run "$(bash_payload "bash <<'EOF'
+cd $HOME/repos/acme/app
+echo hi > y.py
+EOF" "$HOME/repos/personal")")" ||
+  fail "a heredoc fed to bash that enters a routed tree was not denied"
+denied "$(run "$(bash_payload "cat > /tmp/fix.sh <<'EOF'
+cd $HOME/repos/acme/app
+echo hi > y.py
+EOF
+bash /tmp/fix.sh" "$HOME/repos/personal")")" ||
+  fail "a script written by a heredoc and run by bash in a routed tree was not denied"
+denied "$(run "$(bash_payload "\\. /dev/stdin <<'EOF'
+cd $HOME/repos/acme/app
+EOF
+echo hi > y.py" "$HOME/repos/personal")")" ||
+  fail "a heredoc sourced by an escaped . that enters a routed tree was not denied"
 # The remediation the denial prints must itself be allowed.
 [[ -z "$(run "$(bash_payload "touch $HOME/.claude/.allow-cross-account" "$HOME/repos/acme/app")")" ]] ||
   fail "touching the sentinel from inside the routed tree was denied"
