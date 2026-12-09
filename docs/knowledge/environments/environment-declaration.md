@@ -25,7 +25,7 @@ A project declares what it needs in the `environment` block of the same
 secrets, and the names of tools and MCP servers.[^readme]
 
 It holds names and nothing else. The validator constrains every field: cloud
-values must be plain identifiers, tool and MCP names plain slugs, and any string
+keys and values must be plain identifiers, tool and MCP names plain slugs, and any string
 that carries a scheme, a host or a known credential shape is rejected wherever
 it appears. A vault path or a sign-on URL here would be a map of a client's
 identity in a repository that client can read.[^policy]

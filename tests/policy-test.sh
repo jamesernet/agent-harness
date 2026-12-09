@@ -73,6 +73,112 @@ llmctx_policy_validate "$repo" && fail "a non-slug target must be rejected"
 printf '%s\n' '{"schemaVersion":1,"environment":{"cloud":{"awsProfile":"x"}}}' >"$repo/.llmctx.json"
 llmctx_policy_validate "$repo" && fail "an environment without a target must be rejected"
 
+# A name ending in a newline is not a plain name. In jq's regex engine `$`
+# also matches before one final "\n", so a check anchored with ^...$ let it
+# through. Each field must reject it with its usual message, and still accept
+# the same value without it. The JSON text carries the escape \n, and the guard
+# below proves it decodes to a real newline rather than a backslash and an n.
+environment_rejects_trailing_newline() { # label plain-environment newline-environment message
+  local label="$1" plain="$2" newline="$3" message="$4"
+  printf '{"schemaVersion":1,"environment":%s}\n' "$plain" >"$repo/.llmctx.json"
+  llmctx_policy_validate "$repo" || fail "$label without a trailing newline should validate: $LLMCTX_POLICY_ERROR"
+  printf '{"schemaVersion":1,"environment":%s}\n' "$newline" >"$repo/.llmctx.json"
+  jq -e '[.environment | .. | strings | select(endswith("\n"))] | length == 1' "$repo/.llmctx.json" >/dev/null ||
+    fail "$label fixture does not hold a value ending in a newline"
+  if llmctx_policy_validate "$repo"; then
+    fail "$label ending in a newline must be rejected"
+  fi
+  [[ "$LLMCTX_POLICY_ERROR" == *"$message"* ]] ||
+    fail "$label: unexpected validation error: $LLMCTX_POLICY_ERROR"
+}
+
+environment_rejects_trailing_newline "environment.target" \
+  '{"target":"cloudflare-pages"}' \
+  '{"target":"cloudflare-pages\n"}' \
+  "environment.target must be a lowercase slug"
+
+environment_rejects_trailing_newline "environment.cloud value" \
+  '{"target":"other","cloud":{"awsProfile":"acme"}}' \
+  '{"target":"other","cloud":{"awsProfile":"acme\n"}}' \
+  "environment.cloud values must be plain identifiers"
+
+environment_rejects_trailing_newline "environment.secrets entry" \
+  '{"target":"other","secrets":["FOO"]}' \
+  '{"target":"other","secrets":["FOO\n"]}' \
+  "environment.secrets must be environment variable NAMES, not values"
+
+environment_rejects_trailing_newline "environment.tools entry" \
+  '{"target":"other","tools":["wrangler"]}' \
+  '{"target":"other","tools":["wrangler\n"]}' \
+  "environment.tools and .mcp must be plain names"
+
+environment_rejects_trailing_newline "environment.mcp entry" \
+  '{"target":"other","mcp":["cloudflare"]}' \
+  '{"target":"other","mcp":["cloudflare\n"]}' \
+  "environment.tools and .mcp must be plain names"
+
+environment_rejects_trailing_newline "environment.skills" \
+  '{"target":"other","skills":"website"}' \
+  '{"target":"other","skills":"website\n"}' \
+  "environment.skills must be a bundle name"
+
+# A key under environment.cloud is printed back by `llmctx env explain` beside
+# its value, so it is held to a name too. The credential denylist cannot see it:
+# [.. | strings] yields no object keys. The guard compares the decoded keys, so
+# a "\n" in the fixture is proven to be a real newline.
+environment_cloud_key_rejected() { # label cloud-object decoded-keys
+  local label="$1" cloud="$2" keys="$3"
+  printf '{"schemaVersion":1,"environment":{"target":"other","cloud":%s}}\n' "$cloud" >"$repo/.llmctx.json"
+  [[ "$(jq -c '.environment.cloud | keys' "$repo/.llmctx.json")" == "$keys" ]] ||
+    fail "$label fixture does not decode to the keys $keys"
+  if llmctx_policy_validate "$repo"; then
+    fail "$label must be rejected"
+  fi
+  [[ "$LLMCTX_POLICY_ERROR" == *"environment.cloud keys must be plain identifiers"* ]] ||
+    fail "$label: unexpected validation error: $LLMCTX_POLICY_ERROR"
+}
+
+printf '%s\n' '{"schemaVersion":1,"environment":{"target":"other","cloud":{"awsProfile":"acme-readonly","awsRegion":"us-west-2"}}}' >"$repo/.llmctx.json"
+llmctx_policy_validate "$repo" || fail "awsProfile and awsRegion keys should validate: $LLMCTX_POLICY_ERROR"
+
+# An access key id is letters and digits, so it fits the identifier shape; only
+# the credential denylist can turn it away.
+environment_cloud_key_rejected "an environment.cloud key shaped like an access key id" \
+  '{"AKIAIOSFODNN7EXAMPLE":"acme"}' \
+  '["AKIAIOSFODNN7EXAMPLE"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a newline inside it" \
+  '{"aws\nProfile":"acme"}' \
+  '["aws\nProfile"]'
+
+environment_cloud_key_rejected "an environment.cloud key ending in a newline" \
+  '{"awsProfile\n":"acme"}' \
+  '["awsProfile\n"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a scheme" \
+  '{"vault://op/item":"acme"}' \
+  '["vault://op/item"]'
+
+# The key shape is camelCase letters and digits, stricter than a value: a dash or
+# a leading digit is a value's shape, not a key's.
+environment_cloud_key_rejected "an environment.cloud key with a dash" \
+  '{"aws-profile":"acme"}' \
+  '["aws-profile"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a leading digit" \
+  '{"1abc":"acme"}' \
+  '["1abc"]'
+
+# llmctx env check relies on this: it reports an unmapped requires_env name as
+# a conflict rather than hinting it, because an UPPER_SNAKE key is rejected.
+environment_cloud_key_rejected "an environment.cloud key in UPPER_SNAKE" \
+  '{"AWS_PROFILE":"acme"}' \
+  '["AWS_PROFILE"]'
+
+environment_cloud_key_rejected "an environment.cloud key with a dot" \
+  '{"aws.profile":"acme"}' \
+  '["aws.profile"]'
+
 rm -f "$repo/.llmctx.json"
 
 # --- mergePolicy: the same four tiers, read by skills rather than hooks ------

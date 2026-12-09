@@ -9,6 +9,11 @@ BASH="${BASH:-$(command -v bash)}"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-env-test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
+# Every git in this file, the checker's included, reads this global config and
+# not the caller's: a machine that sets llmctx.secretBoundCommand must not have
+# its real command run by the suite.
+export GIT_CONFIG_GLOBAL="$tmp/gitconfig"
+: >"$GIT_CONFIG_GLOBAL"
 
 fail() {
   echo "env-check test failed: $*" >&2
@@ -110,6 +115,166 @@ printf 'export CLOUDFLARE_API_TOKEN=whatever\n' >"$d/.envrc.local"
 run "$d"
 [[ "$status" -eq 0 ]] || fail "a bound secret should pass: $output"
 [[ "$output" != *whatever* ]] || fail "a secret VALUE must never be printed: $output"
+
+# --- a machine-configured command answers for names .envrc.local lacks (#189) --
+# The stub answers by name, logs what it was asked, and prints to both streams
+# so a test can show none of that output reaches the report.
+mkdir -p "$tmp/stubs"
+cat >"$tmp/stubs/secret-bound" <<STUB
+#!/bin/sh
+cat >/dev/null
+printf '%s %s\n' "\$1" "\$2" >>"$tmp/stubs/asked"
+case "\$2" in
+  BOUND_*) exit 0 ;;
+  BROKEN_*) exit 3 ;;
+esac
+exit 1
+STUB
+chmod +x "$tmp/stubs/secret-bound"
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/secret-bound"
+
+d="$(repo bound-by-machine '{"schemaVersion":1,"environment":{"target":"other","secrets":["BOUND_TOKEN"]}}')"
+d="$(cd "$d" && pwd)"
+: >"$tmp/stubs/asked"
+run "$d"
+[[ "$status" -eq 0 ]] || fail "a name the command binds (exit 0) should pass: $output"
+[[ "$output" == *"OK       secret:BOUND_TOKEN"*"bound by the machine layer"* ]] ||
+  fail "exit 0 must report OK, bound by the machine layer: $output"
+[[ "$(cat "$tmp/stubs/asked")" == "$d BOUND_TOKEN" ]] ||
+  fail "the command must be asked as <command> <repository root> <NAME>: $(cat "$tmp/stubs/asked")"
+
+# Exit 1 is an answer, not a failure. Two names, because a command that reads
+# stdin would otherwise swallow the rest of the list the check is reading.
+d="$(repo unbound-by-machine '{"schemaVersion":1,"environment":{"target":"other","secrets":["UNBOUND_TOKEN","BOUND_TOKEN"]}}')"
+run "$d"
+[[ "$status" -eq 1 ]] || fail "a name the command does not bind (exit 1) must fail: $output"
+[[ "$output" == *"MISSING  secret:UNBOUND_TOKEN"* ]] || fail "exit 1 must report MISSING: $output"
+[[ "$output" != *failed* ]] || fail "exit 1 is an answer, not a failed command: $output"
+[[ "$output" == *"OK       secret:BOUND_TOKEN"* ]] || fail "every declared name must be asked: $output"
+
+# Asked only when .envrc.local does not bind the name and this is not CI.
+: >"$tmp/stubs/asked"
+set +e
+output="$(CI=1 HOME="$tmp/home" "$CHECK" check "$d" 2>&1)"
+set -e
+[[ "$output" == *"OK       secret:UNBOUND_TOKEN"*"CI"* ]] || fail "CI must still exempt the name: $output"
+printf 'export UNBOUND_TOKEN=x\nBOUND_TOKEN=y\n' >"$d/.envrc.local"
+run "$d"
+[[ "$output" == *"OK       secret:UNBOUND_TOKEN"*"bound in .envrc.local"* ]] || fail ".envrc.local must still bind: $output"
+[[ ! -s "$tmp/stubs/asked" ]] || fail "the command must not be asked in CI or for a name .envrc.local binds: $(cat "$tmp/stubs/asked")"
+
+# Any other exit is a command that failed, which is not an answer either way.
+d="$(repo broken-machine '{"schemaVersion":1,"environment":{"target":"other","secrets":["BROKEN_TOKEN"]}}')"
+run "$d"
+[[ "$status" -eq 1 ]] || fail "a command exiting 3 must fail the check: $output"
+[[ "$output" == *"MISSING  secret:BROKEN_TOKEN"*"llmctx.secretBoundCommand failed"* ]] ||
+  fail "another exit code must report MISSING and say the command failed: $output"
+
+# A configured command that is not there is a failed command, not an unbound name.
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/not-installed"
+d="$(repo absent-machine '{"schemaVersion":1,"environment":{"target":"other","secrets":["BOUND_TOKEN"]}}')"
+run "$d"
+[[ "$status" -eq 1 ]] || fail "a missing command must fail the check: $output"
+[[ "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand failed"* ]] ||
+  fail "a missing command must report MISSING and say the command failed: $output"
+# Likewise a command killed by a signal.
+printf '#!/bin/sh\nkill -KILL $$\n' >"$tmp/stubs/killed"
+chmod +x "$tmp/stubs/killed"
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/killed"
+run "$d"
+[[ "$status" -eq 1 && "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand failed"* ]] ||
+  fail "a command killed by a signal must report MISSING and say the command failed: $output"
+# Likewise a file that is there but cannot be executed.
+printf '#!/bin/sh\nexit 0\n' >"$tmp/stubs/not-executable"
+chmod -x "$tmp/stubs/not-executable"
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/not-executable"
+run "$d"
+[[ "$status" -eq 1 ]] || fail "a non-executable command must fail the check: $output"
+[[ "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand failed"* ]] ||
+  fail "a non-executable command must report MISSING and say the command failed: $output"
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/secret-bound"
+
+# Whatever the command prints is discarded, on every answer, so a command that
+# misbehaves can never put a value in the report. The missing command is here
+# too: the shell's own "not found" complaint is not part of the answer.
+cat >"$tmp/stubs/noisy" <<'STUB'
+#!/bin/sh
+echo "stdout-leaked-$2"
+echo "stderr-leaked-$2" >&2
+case "$2" in
+  BOUND_*) exit 0 ;;
+  BROKEN_*) exit 3 ;;
+esac
+exit 1
+STUB
+chmod +x "$tmp/stubs/noisy"
+for command in noisy not-installed; do
+  git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/$command"
+  d="$(repo "quiet-$command" '{"schemaVersion":1,"environment":{"target":"other","secrets":["BOUND_TOKEN","UNBOUND_TOKEN","BROKEN_TOKEN"]}}')"
+  run "$d"
+  [[ "$output" != *leaked* ]] || fail "the command's output must never appear ($command): $output"
+  [[ "$output" != *"not-installed"* ]] || fail "a missing command must not echo the shell's complaint: $output"
+done
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/secret-bound"
+
+# Global config only: a repository must not choose what runs on the machine
+# that checks it. Its own setting is ignored, and nothing runs.
+git config --file "$GIT_CONFIG_GLOBAL" --unset llmctx.secretBoundCommand
+d="$(repo repo-chooses '{"schemaVersion":1,"environment":{"target":"other","secrets":["BOUND_TOKEN"]}}')"
+git -C "$d" config llmctx.secretBoundCommand "$tmp/stubs/secret-bound"
+: >"$tmp/stubs/asked"
+run "$d"
+[[ "$status" -eq 1 && "$output" == *"MISSING  secret:BOUND_TOKEN"*"no binding found"* ]] ||
+  fail "a repository-local llmctx.secretBoundCommand must be ignored: $output"
+[[ ! -s "$tmp/stubs/asked" ]] || fail "a repository-local command must never run: $(cat "$tmp/stubs/asked")"
+
+# Only an absolute path. A relative value resolves against the cwd, and a bare
+# name against PATH, and the cwd is usually the repository being checked, so
+# either would let that repository's own file answer.
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$tmp/stubs/secret-bound"
+d="$(repo relative-command '{"schemaVersion":1,"environment":{"target":"other","secrets":["BOUND_TOKEN"]}}')"
+mkdir -p "$d/bin"
+printf '#!/bin/sh\necho "$2" >>"%s"\nexit 0\n' "$tmp/stubs/asked" >"$d/bin/secret-bound"
+chmod +x "$d/bin/secret-bound"
+for value in bin/secret-bound secret-bound; do
+  git config --file "$GIT_CONFIG_GLOBAL" llmctx.secretBoundCommand "$value"
+  : >"$tmp/stubs/asked"
+  set +e
+  output="$(cd "$d" && PATH="$d/bin:$PATH" CI='' HOME="$tmp/home" "$CHECK" check "$d" 2>&1)"
+  status=$?
+  set -e
+  [[ "$status" -eq 1 && "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand is not an absolute path"* ]] ||
+    fail "a non-absolute llmctx.secretBoundCommand ($value) must be refused: $output"
+  [[ ! -s "$tmp/stubs/asked" ]] || fail "the repository's own $value must never run"
+done
+git config --file "$GIT_CONFIG_GLOBAL" --unset llmctx.secretBoundCommand
+
+# Only "no such key" means no command. A global config git cannot parse may
+# hold one, so it is reported, not read as absent.
+d="$(repo unreadable-config '{"schemaVersion":1,"environment":{"target":"other","secrets":["BOUND_TOKEN"]}}')"
+printf '[llmctx]\n\tsecretBoundCommand = %s\n[broken\n' "$tmp/stubs/secret-bound" >"$GIT_CONFIG_GLOBAL"
+run "$d"
+: >"$GIT_CONFIG_GLOBAL"
+[[ "$status" -eq 1 && "$output" == *"MISSING  secret:BOUND_TOKEN"*"llmctx.secretBoundCommand could not be read"* ]] ||
+  fail "an unreadable global config must be reported, not taken as no command: $output"
+
+# A conditional include in global config can supply the key for one work
+# context. It is judged against the repository checked, not the caller's cwd
+# or a GIT_DIR inherited from some other repository.
+d="$(repo context-include '{"schemaVersion":1,"environment":{"target":"other","secrets":["BOUND_TOKEN"]}}')"
+d_real="$(cd "$d" && pwd -P)"
+printf '[llmctx]\n\tsecretBoundCommand = %s\n' "$tmp/stubs/secret-bound" >"$tmp/context.gitconfig"
+git config --file "$GIT_CONFIG_GLOBAL" "includeIf.gitdir:$d_real/.path" "$tmp/context.gitconfig"
+run "$d"
+[[ "$output" == *"OK       secret:BOUND_TOKEN"*"bound by the machine layer"* ]] ||
+  fail "a conditional include for the checked repository must supply the command: $output"
+other="$(repo context-elsewhere '{"schemaVersion":1}')"
+set +e
+output="$(CI='' HOME="$tmp/home" GIT_DIR="$other/.git" "$CHECK" check "$d" 2>&1)"
+set -e
+[[ "$output" == *"OK       secret:BOUND_TOKEN"*"bound by the machine layer"* ]] ||
+  fail "an inherited GIT_DIR must not change which include applies: $output"
+git config --file "$GIT_CONFIG_GLOBAL" --remove-section "includeIf.gitdir:$d_real/"
 
 # --- required env names must appear in the declaration ----------------------
 d="$(repo amplify-bare '{"schemaVersion":1,"environment":{"target":"aws-amplify"}}')"
@@ -269,6 +434,52 @@ for conf in "$SRC"/targets/*.conf; do
     [[ -z "$line" ]] && continue
     [[ "$line" =~ ^[a-z_]+= ]] || fail "$name: not key=value: $line"
   done <<<"$body"
+done
+
+# --- a required name with no cloud key mapping is the checker's gap ---------
+# The fallback used to offer the variable name itself as the key, telling the
+# user to add "VERCEL_ORG_ID" to .environment.cloud: an UPPER_SNAKE key the
+# validator rejects. A conf file can add a name; only the checker can map it.
+# The checker reads targets beside its own bin/, so a copy carries a fixture.
+fixture_src="$tmp/fixture-src"
+mkdir -p "$fixture_src/bin" "$fixture_src/targets"
+cp -R "$SRC/bin/env-check.sh" "$SRC/bin/lib" "$fixture_src/bin/"
+printf 'description=Fixture target requiring an unmapped name\nrequires_env=VERCEL_ORG_ID\n' >"$fixture_src/targets/unmapped.conf"
+d="$(repo unmapped '{"schemaVersion":1,"environment":{"target":"unmapped"}}')"
+set +e
+output="$(CI='' HOME="$tmp/home" "$fixture_src/bin/env-check.sh" check "$d" 2>&1)"
+status=$?
+set -e
+[[ "$status" -eq 1 && "$output" == *"CONFLICT env:VERCEL_ORG_ID"*"target unmapped requires VERCEL_ORG_ID, which has no .environment.cloud key mapping"*"bin/env-check.sh"* ]] ||
+  fail "an unmapped required name must be a CONFLICT naming the checker: $output"
+[[ "$output" != *'add "VERCEL_ORG_ID"'* ]] || fail "an UPPER_SNAKE cloud key must never be hinted: $output"
+# The check must run to its summary: printing the CONFLICT and then dying on
+# the unset key would also exit 1.
+[[ "$output" == *"Result: 1 finding(s) require attention"* ]] ||
+  fail "an unmapped required name must be the run's one finding, and the run must finish: $output"
+
+# So every name a shipped target requires must map to a key the validator
+# accepts, or adding a target reintroduces the gap above as a CONFLICT. Round
+# trip: take the key the checker hints, declare it, and the checker (and the
+# validator it runs first) must accept the declaration as satisfying the name.
+for conf in "$SRC"/targets/*.conf; do
+  name="$(basename "$conf" .conf)"
+  required="$(sed -n 's/^requires_env=//p' "$conf" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d')"
+  [[ -n "$required" ]] || continue
+  d="$(repo "requires-$name" "{\"schemaVersion\":1,\"environment\":{\"target\":\"$name\"}}")"
+  run "$d"
+  cloud='{}'
+  while IFS= read -r want; do
+    key="$(sed -n "/^MISSING  env:$want /{n;s/^ *fix: add \"\([^\"]*\)\" to \.environment\.cloud in \.llmctx\.json\$/\1/p;}" <<<"$output")"
+    [[ -n "$key" ]] || fail "$name requires $want, and the checker hints no cloud key for it: $output"
+    cloud="$(jq -c --arg key "$key" '. + {($key): "x"}' <<<"$cloud")"
+  done <<<"$required"
+  d="$(repo "declares-$name" "$(jq -nc --arg target "$name" --argjson cloud "$cloud" '{schemaVersion: 1, environment: {target: $target, cloud: $cloud}}')")"
+  run "$d"
+  while IFS= read -r want; do
+    [[ "$output" == *"OK       env:$want "* ]] ||
+      fail "$name requires $want, and declaring the hinted key does not satisfy it: $output"
+  done <<<"$required"
 done
 
 # A private policy is required even if a profile resolves or CI would exempt
