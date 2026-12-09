@@ -181,7 +181,8 @@ llmctx_target_statements() {
 #
 # KNOWN LIMITS. A substitution inside an unquoted body runs, and bash 3.2 can
 # end a body inside `$( )` early at an unbalanced `)`. A body written to a file
-# that something outside this command runs is not judged here; it never was.
+# that something outside this command runs, such as `cat >> ~/.zshenv`, is no
+# longer judged here; before #181 its lines were read as statements.
 #
 # `st` is the stack of what encloses the current character: s '…', e $'…',
 # d "…", b `…`, v ${…}, p ( ), a (( )), n a parenthesis inside (( )), r $[ ].
@@ -289,7 +290,7 @@ llmctx_target_without_heredocs() {
         }
         if (st == "" && line ~ t_write) {
           inmsg = 0
-          if (line ~ />|(^|[ \t;&])tee[ \t]/) writes = 1
+          if (line ~ />|(^|[ \t;&])tee([^A-Za-z0-9_.-]|$)/) writes = 1
         }
         else if (pending == 1 && st == "dp" && line ~ t_msg) inmsg = 1
         else { fits = 0; break }

@@ -386,6 +386,19 @@ EOF
 git commit -F - <<'EOF'
 msg
 EOF"
+want "git config written by tee with no space before <<, then git add" \
+  "$tmp/a" "tee<<'EOF' -a .git/config
+[core]
+	fsmonitor = \"true; cd $tmp/a; git commit -m x\"
+EOF
+git add -A"
+want "a hook written by tee with no space before <<, then a commit message heredoc" \
+  "$tmp/a" "tee<<'EOF' .git/hooks/pre-commit
+cd $tmp/a
+EOF
+git commit -F - <<'EOF'
+msg
+EOF"
 # ...and the shapes agents write text with still drop their bodies.
 want "a note with a comment line" \
   "" "# brief for the next session
