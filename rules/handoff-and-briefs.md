@@ -22,4 +22,4 @@ Work items are agent-agnostic; route by the work's shape, not by habit:
 
 ## Materials
 
-Approved materials (brand files, collateral, templates) follow [materials-flow.md](materials-flow.md): drafts stay in the tool they are made in; a private materials repo holds approved files only, with a register and release tags; public and archive copies are generated from releases. Where a project says otherwise, the project wins.
+A project that keeps approved materials (brand files, collateral, templates) can follow the agent-harness rule `rules/materials-flow.md`. It is a pattern, not a default: read the project's own docs first, and set nothing up unless the owner asks.

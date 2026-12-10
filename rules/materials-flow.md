@@ -1,8 +1,10 @@
 # Materials Flow
 
-Where a project's approved materials live, and how a file gets from a draft to the master. Materials means brand files (logos, guides, fonts and colours, icons), collateral (one-pagers, checklists, decks, handouts), document templates, and reference copies. It doesn't mean code or business records.
+Where a project's approved materials live, and how a file gets from a draft to the master. Materials means brand files (logos, guides, fonts and colors, icons), collateral (one-pagers, checklists, decks, handouts), document templates, and reference copies. It doesn't mean code or business records.
 
 **Where a project says otherwise, the project wins.** A project that follows this flow records its own repo names, folders and decisions in its own docs; this file says only the shape.
+
+**This is a pattern, not an instruction to set one up.** Opening a PR, tagging, releasing, publishing and copying to the archive happen only when the owner asks, as everywhere else.
 
 ## One master per kind of thing
 
@@ -16,14 +18,14 @@ Each kind of asset has exactly one master, and everything else is a copy of it.
 | Business records: plans, financials, investor material, signed agreements, client records | A restricted shared drive, or an archive with access control | Never in a repo, never handed to an agent |
 | Archive and backup of all of the above | The owner's archive store, such as a NAS | Not where collaboration happens |
 
-"What's correct for this iteration?" is then always answerable. For approved materials, it's the latest release tag of the materials repo. For anything else, it's whatever the project's register links to.
+"What's correct for this iteration?" is then always answerable. For approved materials, it's the latest release tag of the materials repo. For anything else, it's whatever the project's index of masters points to.
 
 ## The flow
 
 1. **Draft** in the working tool. Reviews and revisions happen there, in comments or on a review page, never in the materials repo.
 2. **Approve.** The owner signs off.
 3. **Register.** Export the approved file and name it by the project's naming rule; a common one is `<brand>-<asset>-<variant>-<colorway>-<size>-v<NN>.<ext>`. Add an entry for it to the register: path, origin, notes, size, SHA-256. Then open a PR. The CI check confirms that every file is registered and that hashes, names and required items are right. A superseded file moves to an archive folder in the same PR; nothing is deleted.
-4. **Release.** After the merge, tag the repo (`<repo>-vYYYY.MM.N`). Attach a zip of the real files to the release, because a forge's own source archives contain LFS pointers, not the files.
+4. **Release.** After the merge, tag the repo, for example `<repo>-vYYYY.MM.N`. Attach a zip of the real files to the release, because a forge's source archives can contain LFS pointers rather than the files; that's GitHub's default.
 5. **Publish.** A script copies the public subset, listed in a data file, from the release into the site. It checks every file against the register, refuses LFS pointers, and removes files that are no longer listed. The result goes to the site by PR.
 6. **Archive.** Copy the release to the archive store and verify every hash there. Run the check in its content-required mode, so a copy holding only LFS pointers fails.
 
@@ -31,7 +33,7 @@ Each kind of asset has exactly one master, and everything else is a copy of it.
 
 - **Approved files only in the materials repo.** The check fails on a drafts folder.
 - **A register entry for every file**, with its SHA-256. The register is the answer to "which file is the real one".
-- **Licences decide what can be public.** A licence that allows using an asset inside your own documents may forbid redistributing the asset file itself; stock icon sets commonly do. Check before a file enters the public subset, and record the licence in the register.
+- **Licenses decide what can be public.** A license that allows using an asset inside your own documents may forbid redistributing the asset file itself; stock icon sets commonly do. Check before a file enters the public subset, and record the license in the register.
 - **Byte-exact storage.** Disable line-ending conversion for materials folders, or registered hashes will stop matching.
 - **Watch global ignore rules.** A common global pattern for macOS folder icons, `Icon?`, also matches a folder named `icons` on a case-insensitive filesystem. Re-include it in the repo's `.gitignore`.
 - **Merge PDFs with a tool that keeps the text layer.** Some image-based merges turn the pages into pictures, so the text can't be searched or copied.
