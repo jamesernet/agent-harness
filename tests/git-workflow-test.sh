@@ -6,7 +6,7 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-git-reference.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 fixture="$tmp/source with spaces"
 mkdir -p "$fixture" "$tmp/home"
-cp -R "$SRC/bin" "$SRC/rules" "$SRC/claude" "$fixture/"
+cp -R "$SRC/bin" "$SRC/rules" "$SRC/standards" "$SRC/claude" "$fixture/"
 cp "$generator" "$fixture/bin/build-adapters.sh"
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"

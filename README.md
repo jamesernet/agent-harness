@@ -177,6 +177,7 @@ secret or change the environment. They do not verify IAM permissions or replace
 ```text
 rules/ ────────────────> <claude-account>/CLAUDE.md
        └───────────────> <codex-account>/AGENTS.md
+standards/ ── by path ─> a link in both adapters; read on demand, nothing copied
 claude/settings.json ──> <claude-account>/settings.json (portable keys merged)
 bin/claude-hooks/ ─────> <claude-account>/hooks/
 skills/ + vendor/ ─────> <claude-account>/skills/ and <codex-account>/skills/
@@ -197,6 +198,12 @@ Git state changes or cleanup. The reference is not imported or concatenated
 into every session. Adapter installation and drift checks refuse a missing,
 empty, or unreadable reference. It is source content, with no additional file
 installed over a user-owned destination.
+
+Deliverable standards under [standards/](standards/README.md) reach an agent
+the same way. Each adapter names the file by path and says when to read it:
+the visualization standard before producing a chart or a diagram. Nothing is
+imported or concatenated, and installation and drift checks refuse a missing,
+empty, or unreadable standard.
 
 Those `@import` lines are paths, not content, and Claude Code says nothing when one does not resolve — the session simply runs without those rules. `llmctx doctor` checks that every direct import exists and names the one that does not.
 
