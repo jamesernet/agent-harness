@@ -19,3 +19,7 @@ Work items are agent-agnostic; route by the work's shape, not by habit:
 - **Codex** — alternate implementer; use for parallel work alongside Claude sessions or as a second opinion on the same ticket. Same tickets, same conventions, prose rules only (no hooks inside the tool — git hooks still apply).
 - **Human engineer** — anything requiring judgment the ticket can't encode: ambiguous product calls, credentials/infra access agents shouldn't hold, irreversible migrations. Hand over the ticket, not a chat log.
 - **Mid-flight handoff** (any direction): comment on the ticket saying where the work stands, update its status, stop. The next session resumes from the tracker, not from memory and not from a file.
+
+## Materials
+
+A project that keeps approved materials (brand files, collateral, templates) can follow the agent-harness rule `rules/materials-flow.md`. It is a pattern, not a default: read the project's own docs first, and set nothing up unless the owner asks.
