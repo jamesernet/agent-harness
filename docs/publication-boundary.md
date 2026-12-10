@@ -27,7 +27,7 @@ overlays merged with public defaults.
 
 - Personal permissions, credentials, account identifiers, work-context files, and
   private repository names stay in `workstation` or project-local configuration.
-- `rules/`, `brand/`, examples, tests, and documentation are public by design.
+- `rules/`, `standards/`, `brand/`, examples, tests, and documentation are public by design.
 - `claude/settings.json` declares only portable safety settings. Its installer
   preserves keys supplied by a private machine overlay.
 - Third-party skills are pinned by commit and content hash in

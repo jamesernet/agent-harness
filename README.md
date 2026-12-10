@@ -423,6 +423,7 @@ install.sh        entry point; runs bin/llmctx install
 vendor.lock.json  the pin for vendor/
 .github/          the CI workflow
 rules/            portable behavioral, communication, and handoff rules
+standards/        deliverable standards, read on demand: how a kind of deliverable is made
 claude/           portable Claude safety settings
 targets/          hosting-target descriptions for environment declarations
 skills/           owned skills
