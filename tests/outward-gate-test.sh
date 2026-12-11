@@ -1201,8 +1201,6 @@ if grep -q 'this branch' <<<"$reason"; then fail "the reason says 'this branch':
 # A command with no number still gets the command that would grant it.
 reason="$(reason_of "$repo" "$GH pr comment --body x")"
 grep -q "branch.$B.llmctxGrant\" pr:new" <<<"$reason" || fail "an unnumbered comment is not told how to be granted: $reason"
-reason="$(reason_of "$repo" "$GH pr merge --squash")"
-grep -q "branch.$B.llmctxGrant\" merge:<N>" <<<"$reason" || fail "an unnumbered merge is not told how to be granted: $reason"
 
 # What the quote-blind reading saw is said in the command's own words.
 grant pr:12
@@ -1276,6 +1274,112 @@ ln -s "$repo/.git/config" "$tmp/config-link"
 want_file ask "a symlink to a repository's config" Edit "$repo" "$tmp/config-link"
 no_grants
 
+# ==================== round 2: crafted spellings ====================
+# Found by review (#89, round 2). $repo holds the grants and $other holds none.
+no_grants
+grant push merge:5
+
+# A command in a function or a loop body runs wherever the shell stands when
+# the body runs, which a cd later in the text can change.
+want ask "a push in a function body, called after a cd" "$repo" "f() { $P origin HEAD; }; cd $other; f"
+want ask "a merge in a function body, called after a cd" "$repo" "m() { $GH pr merge 5; }; cd $other; m"
+want ask "a push in a loop body, with a cd after it" "$repo" "for i in 1 2; do $P origin HEAD; cd $other; done"
+want ask "a push as a loop's condition, with a cd in the body" "$repo" "while $P origin HEAD; do cd $other; done"
+want allow "a push in a loop body, with no cd anywhere" "$repo" "for i in 1; do $P origin $B; done"
+want allow "a push in a function body, with no cd anywhere" "$repo" "f() { $P origin $B; }; f"
+
+# A relative -C or --git-dir is relative to wherever a cd has gone.
+want ask "a relative -C after a cd" "$repo" "cd $other && git -C . push origin HEAD"
+want ask "a relative --git-dir after a cd" "$repo" "cd $other && git --git-dir=.git push origin HEAD"
+want allow "a relative -C with no cd" "$repo" "git -C . push origin $B"
+
+# cd \$VAR is followed only when the name is set once, whatever sets it.
+for c in "D=$repo; export D=$other; cd \$D && $P origin HEAD" \
+  "D=$repo; declare D=$other; cd \$D && $P origin HEAD" \
+  "D=$repo; read D <<< $other; cd \$D && $P origin HEAD" \
+  "D=$repo; printf -v D %s $other; cd \$D && $P origin HEAD" \
+  "D=$repo; for D in $other; do :; done; cd \$D && $P origin HEAD" \
+  "D=$repo; D+=/../other; cd \$D && $P origin HEAD"; do
+  want ask "a variable set twice: $c" "$plain" "$c"
+done
+want allow "a variable set once" "$plain" "D=$repo; cd \$D && $P origin $B"
+
+# More ways to set a variable that moves git or gh, and the check holds from a
+# repository whose own policy is off.
+want ask "export GIT_DIR+=" "$repo" "export GIT_DIR+=$other/.git; $P origin HEAD"
+want ask "read GIT_DIR" "$repo" "read GIT_DIR <<< $other/.git; $P origin HEAD"
+want ask "a default assignment to GIT_DIR" "$repo" ": \${GIT_DIR:=$other/.git}; $P origin HEAD"
+want ask "printf -v GIT_DIR" "$repo" "printf -v GIT_DIR %s $other/.git; $P origin HEAD"
+want ask "read GH_REPO before gh" "$repo" "read GH_REPO <<< o/r; $GH pr merge 5"
+want ask "CDPATH before a cd" "$tmp" "CDPATH=$tmp/elsewhere; cd repo; $P origin HEAD"
+git -C "$repo" config llmctx.outwardPolicy off
+want ask "GIT_DIR exported, from a repository whose policy is off" "$repo" "export GIT_DIR=$other/.git; $P origin HEAD"
+want ask "GIT_DIR exported before a grant write, from a repository whose policy is off" "$repo" "export GIT_DIR=$other/.git; git config --add branch.feature/y.llmctx""Grant push"
+git -C "$repo" config --unset llmctx.outwardPolicy
+
+# A wrapper flag that changes directory before the command runs.
+want ask "env --chdir" "$repo" "env --chdir=$other $P origin HEAD"
+want ask "env --chdir before gh" "$repo" "env --chdir=$other $GH pr merge 5"
+want ask "sudo --chdir" "$repo" "sudo --chdir=$other $P origin HEAD"
+want ask "sudo -D" "$repo" "sudo -D $other $P origin HEAD"
+want ask "sudo -i" "$repo" "sudo -i $P origin HEAD"
+
+# 9&> is the argument 9 and a redirection, not file descriptor 9.
+want ask "a number glued to &>" "$repo" "$GH pr merge 9&>/dev/null"
+want allow "the granted number glued to &>" "$repo" "$GH pr merge 5&>/dev/null"
+no_grants
+
+# A # inside [[ ]] is not a comment, so what follows it is still read.
+want ask "a push after # inside [[ ]]" "$repo" "[[ \$x =~ (a|b)# ]] || git \\
+push origin main"
+want ask "a policy change after # inside [[ ]]" "$repo" "[[ \$x =~ (a|b)# ]] || git \\
+config $PK off"
+want ask "a merge after # inside [[ ]]" "$repo" "[[ \$x =~ (a|b)# ]] || FOO=\"a b\" $GH pr merge 5 --admin"
+want allow "a comment after ]] is still a comment" "$repo" "[[ -n \$x ]] # then $P origin main"
+# A gh read or a call for help is not a write that a write may pair with.
+want ask "a gh api write after a gh api read" "$repo" "$GH \\
+api user; [[ \$x =~ (a|b)# ]] && $GH api -X DELETE repos/o/r/git/refs/heads/x"
+want ask "a merge after a call for help" "$repo" "$GH \\
+pr merge --help; [[ \$x =~ (a|b)# ]] || $GH pr merge 5 --admin"
+
+# A git subcommand or a config key that is not written out.
+want ask "an escape in the subcommand" "$repo" "git \$'\\x70ush' origin main"
+want ask "a glob as the subcommand" "$repo" "git pus[h] origin main"
+want ask "a star as the subcommand" "$repo" "git p* origin main"
+want ask "a brace as the subcommand" "$repo" "git {push,} origin main"
+want ask "an escape in the policy key" "$repo" "git config llmctx.\$'outwardP\\x6flicy' off"
+want ask "an escape in the grant key" "$repo" "git config --add branch.$B.\$'llmctx\\x47rant' push"
+want allow "a key in a variable that is only read" "$repo" "git config --get \"branch.\$b.remote\""
+want allow "a subcommand written out, with a variable after it" "$repo" "git --no-pager log \"\$ref\""
+want allow "git -C with a variable" "$repo" "git -C \"\$dir\" status"
+
+# The reader stopping part of the way through asks, whatever it printed.
+fakebin="$tmp/fakebin"
+mkdir -p "$fakebin"
+printf '%s\n' '#!/bin/sh' \
+  '# Stands in for an awk that dies part of the way through the reader.' \
+  'for a in "$@"; do case "$a" in *"function unquote"*) printf "0\t-\t;\techo partial\n"; exit 1 ;; esac; done' \
+  "exec $(command -v awk) \"\$@\"" >"$fakebin/awk"
+chmod +x "$fakebin/awk"
+got="$(payload "$repo" "$P origin main" | PATH="$fakebin:$PATH" "$GATE_BASH" "$HOOK" 2>/dev/null || true)"
+[[ "$(printf '%s' "$got" | jq -r '.hookSpecificOutput.permissionDecision')" == ask ]] ||
+  fail "a reader that stops early: expected ask, got $got"
+grep -q 'could not read this command' <<<"$got" || fail "a reader that stops early does not say so: $got"
+
+# What the prompts say, continued.
+grant push
+reason="$(reason_of "$repo" "op run -- $P origin $B")"
+grep -q 'is not the command it starts with' <<<"$reason" || fail "a wrapped command is not told why it asks: $reason"
+reason="$(reason_of "$repo" "$GH api repos/\$OWNER/\$REPO/pulls")"
+grep -q 'quote the argument' <<<"$reason" || fail "an unquoted gh api argument is not told to quote it: $reason"
+reason="$(reason_of "$other" "if false; then cd $repo; fi; $P")"
+grep -q 'directory change' <<<"$reason" || fail "a cd the gate does not follow is not named: $reason"
+grep -q 'on its own' <<<"$reason" || fail "a cd the gate does not follow is not told what to do: $reason"
+no_grants
+reason="$(reason_of "$repo" "$GH pr merge --squash")"
+if grep -q 'merge:<' <<<"$reason"; then fail "the merge hint can be pasted as a redirection: $reason"; fi
+grep -q 'with the number' <<<"$reason" || fail "an unnumbered merge is not told to name the pull request: $reason"
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.
@@ -1305,7 +1409,7 @@ if [[ -n "$other_pass" ]]; then
     cat "$tmp/other-pass.log" >&2
     exit 1
   fi
-  echo "outward gate tests: passed under $(bash -c 'echo "bash $BASH_VERSION"') and /bin/bash $(/bin/bash -c 'echo "$BASH_VERSION"')"
+  echo "outward gate tests: passed under $(bash -c 'echo "bash $BASH_VERSION"') and /bin/bash $(/bin/bash -c 'echo "$BASH_VERSION"')${OUTWARD_GATE_HOOK:+ (hook under test: $HOOK)}"
 else
-  echo "outward gate tests: passed"
+  echo "outward gate tests: passed${OUTWARD_GATE_HOOK:+ (hook under test: $HOOK)}"
 fi
