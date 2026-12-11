@@ -1311,6 +1311,8 @@ want ask "read GIT_DIR" "$repo" "read GIT_DIR <<< $other/.git; $P origin HEAD"
 want ask "a default assignment to GIT_DIR" "$repo" ": \${GIT_DIR:=$other/.git}; $P origin HEAD"
 want ask "printf -v GIT_DIR" "$repo" "printf -v GIT_DIR %s $other/.git; $P origin HEAD"
 want ask "read GH_REPO before gh" "$repo" "read GH_REPO <<< o/r; $GH pr merge 5"
+want ask "a for loop over GIT_DIR" "$repo" "for GIT_DIR in $other/.git; do :; done; $P origin HEAD"
+want ask "a select over GH_REPO" "$repo" "select GH_REPO in o/r; do break; done; $GH pr merge 5"
 want ask "CDPATH before a cd" "$tmp" "CDPATH=$tmp/elsewhere; cd repo; $P origin HEAD"
 git -C "$repo" config llmctx.outwardPolicy off
 want ask "GIT_DIR exported, from a repository whose policy is off" "$repo" "export GIT_DIR=$other/.git; $P origin HEAD"

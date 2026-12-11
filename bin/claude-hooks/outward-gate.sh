@@ -109,7 +109,7 @@ set -euo pipefail
 #     `GIT_EXEC_PATH`, `GIT_PUSH_OPTION_*`, `HOME`, `XDG_CONFIG_HOME`,
 #     `CDPATH`, `GH_REPO`, `GH_HOST`. "Set" is a word that begins `NAME=` or
 #     `NAME+=` or holds `${NAME:=`, or the bare name after `export`, `declare`,
-#     `typeset`, `readonly`, `local`, `read` or `printf`.
+#     `typeset`, `readonly`, `local`, `read`, `printf`, `for` or `select`.
 #
 # The last of those is looked for among the unquoted words of the whole
 # command, so the name inside a quoted title or body is text and does not
@@ -175,8 +175,9 @@ set -euo pipefail
 #   * A command string handed to another interpreter (`eval`, `bash -c`,
 #     `sh -c`, a script, a sourced file, an alias, a shell function defined
 #     elsewhere, a `trap`), and the verb itself held in a variable or built by
-#     an expansion (`$g push`, `{gh,} pr merge 5`, `g{i,}t push`). Judging
-#     those means evaluating shell, which this never does.
+#     an expansion (`$g push`, `{gh,} pr merge 5`, `g{i,}t push`, zsh's `=git`
+#     behind a wrapper the prefix list does not know, as in `noglob =git
+#     push`). Judging those means evaluating shell, which this never does.
 #   * A `git` subcommand or a `git config` key that is not written out and is
 #     not where the paragraph above looks: behind a global option other than
 #     the five named there (`git --literal-pathspecs $'\x70ush'`), or a config
@@ -189,7 +190,8 @@ set -euo pipefail
 #   * A grant or a policy that arrives without a `git config` write the gate
 #     reads: `git init --template=<dir>` or `git clone --template=<dir>`
 #     copying a config that holds one, a config value with a newline in it
-#     that reads as two values, `git branch -{m,} old new`.
+#     that reads as two values, a `git branch` whose move or copy flag is not
+#     written out (`git branch -{m,} old new`, `git branch $flag old new`).
 #   * A write to `.git/config` from Bash that does not go through
 #     `git config`: `sed -i`, `echo >>`, the editor `git config -e` opens. That
 #     is a matcher problem, and this does not attempt it.
@@ -215,7 +217,9 @@ set -euo pipefail
 #     bare directory name), a `trap 'cd B' …`, a sourced file, a function or
 #     an alias defined earlier in the session, `eval`.
 #   * A variable that moves git or gh, set in a way the list above does not
-#     name: `source ./envfile`, `v=GIT_DIR; export $v=…`, a brace form.
+#     name: `source ./envfile`, `v=GIT_DIR; export $v=…`, a brace form or an
+#     escape in the name. And one outside that list: `PATH`,
+#     `GIT_CEILING_DIRECTORIES`, `GH_CONFIG_DIR`, an `unset`.
 trap 'finish' EXIT
 
 # Set once the payload is known to mention something this gate may cover, and
@@ -1477,7 +1481,7 @@ if [[ "$cmd" == *GH_* || "$cmd" == *GIT_* || "$cmd" == *HOME* || "$cmd" == *CDPA
   for ((k = 0; k < ${#b_text[@]}; k++)); do
     read -r -a env_words <<<"${b_text[k]}"
     declaring=0
-    case "${env_words[0]:-}" in export | declare | typeset | readonly | local | read | printf) declaring=1 ;; esac
+    case "${env_words[0]:-}" in export | declare | typeset | readonly | local | read | printf | for | select) declaring=1 ;; esac
     for w in ${env_words[@]+"${env_words[@]}"}; do
       if [[ "$w" =~ $env_assign_re ]] || [[ "$w" =~ $env_default_re ]] || { [[ "$declaring" -eq 1 ]] && [[ "$w" =~ ^($env_names)$ ]]; }; then
         env_set="$env_set${BASH_REMATCH[1]} "
