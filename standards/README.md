@@ -16,6 +16,14 @@ It is not a rule, a skill or a template:
 |---|---|---|
 | [Visualization](visualization.md) | proposed, 1.0 | producing a chart, a diagram or other visual documentation |
 
+## How an agent reaches a standard
+
+Each tool adapter, the generated `CLAUDE.md` for Claude Code and `AGENTS.md`
+for Codex, carries one line per standard: when to read it, and its path in the
+installed release. The file is not loaded into every session. If the path
+cannot be read, the agent says so and does not describe its work as following
+the standard.
+
 ## What a status asks of you
 
 - **proposed**: follow it. Where it cannot be followed, or following it gives a
@@ -59,6 +67,7 @@ automated checks, examples, diagram patterns for payment flows) is in
 
 ## Adding a standard
 
-Add the file here and a row to the table above. No version in the filename; the
-document states its version and status at the top. Define nothing here that a
-skill already owns.
+Add the file here, a row to the table above, and a line to `STANDARDS` in
+`bin/build-adapters.sh`; `tests/standards-test.sh` fails when a standard here
+is not linked. No version in the filename; the document states its version and
+status at the top. Define nothing here that a skill already owns.

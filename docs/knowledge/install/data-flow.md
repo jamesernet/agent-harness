@@ -3,7 +3,7 @@ type: Concept
 title: Source to installed
 description: Which directory in this repository becomes which file in an account, and the one path that can fail without an error.
 tags: [install, data-flow]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-11-30T12:13:43Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-10T22:30:00Z }
 status: draft
 sources:
   - id: readme
@@ -18,6 +18,9 @@ sources:
   - id: adr
     resource: https://github.com/jamesernet/agent-harness/issues/159
     title: "ADR-003, naming"
+  - id: standards
+    resource: https://github.com/jamesernet/agent-harness/issues/200
+    title: "Candidate deliverable standards"
 ---
 
 # Source to installed
@@ -29,6 +32,7 @@ form.[^readme]
 | Source here | Becomes | How |
 |---|---|---|
 | `rules/` | the account's [tool adapter](../language/tool-adapter.md) | rendered |
+| `standards/` | a link in the account's tool adapter | named by path, nothing copied |
 | `claude/settings.json` | the account's `settings.json` | portable keys merged in |
 | `bin/claude-hooks/` | the account's `hooks/` | copied |
 | `skills/` and `vendor/` | the account's `skills/` | copied with an ownership marker |
@@ -52,9 +56,16 @@ follow from that:
   resolving.[^readme] The link has since been removed, so an account still
   naming `global/` fails the `llmctx doctor` check above.[^adr]
 
+A [deliverable standard](../language/deliverable-standard.md) is linked the
+same way, by absolute path, so its link also dies with a worktree.[^standards]
+It is not an import: the `llmctx doctor` import check does not read it, and
+what guards it is `bin/build-adapters.sh`, which refuses to build or pass
+`--check` when a standard it names is missing, empty or unreadable.
+
 What is and is not overwritten is in [What install owns](ownership.md).
 
 [^readme]: README, Data flow, `README.md`.
 [^builder]: Adapter builder, `bin/build-adapters.sh`.
 [^ops]: Operations reference, `docs/operations.md`.
 [^adr]: ADR-003, naming.
+[^standards]: Candidate deliverable standards, issue 200.
