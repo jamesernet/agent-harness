@@ -101,7 +101,7 @@ Run `bin/llmctx repo diff /path/to/repo`. It checks policy resolution, canonical
 
 Statuses are:
 
-- `OK`: matches the resolved standard;
+- `OK`: matches the resolved policy and conventions;
 - `OVERRIDE`: an intentional repository-local Git override, or a convention the repository declared in `.llmctx.json`;
 - `MISSING`: a required convention is absent;
 - `CONFLICT`: policy is invalid, a declaration disagrees with the repository's state, or the repository's location is unsafe for Git;

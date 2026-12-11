@@ -12,6 +12,10 @@ set -euo pipefail
 #   <account>/CLAUDE.md   Claude Code — supports @import, so it references the files.
 #   ~/.codex/AGENTS.md    Codex — no @import, so the files are concatenated inline.
 #
+# Deliverable standards (from standards/) are linked by path from both
+# adapters and never imported or concatenated: an agent reads one when it is
+# about to make that kind of deliverable, not in every session.
+#
 # Claude output is built into EVERY registered account (bin/lib/accounts.sh),
 # not just ~/.claude, because the alternative is what actually happened: a
 # second account was created, the installer kept writing only to the first, and
@@ -30,6 +34,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
 RULES_DIR="$SRC/rules"
+STANDARDS_DIR="$SRC/standards"
 # shellcheck source=bin/lib/accounts.sh
 source "$SCRIPT_DIR/lib/accounts.sh"
 
@@ -61,6 +66,13 @@ SHARED=(
   behavioral-guidelines.md
   communication-style.md
   handoff-and-briefs.md
+)
+
+# standards/ files an agent reads on demand: file|link text|what it is about to do.
+# No field may contain "|". Keep at least one entry: "${STANDARDS[@]}" on an
+# empty array is an unbound variable under `set -u` in bash 3.2.
+STANDARDS=(
+  "visualization.md|visualization standard|producing a chart, a diagram or other visual documentation"
 )
 
 # Per-account destinations. Empty until use_account() points them at one config
@@ -283,11 +295,24 @@ preflight_git_workflow() {
   [[ -r "$reference" ]] || die "unreadable Git workflow reference: $reference"
 }
 
+# The adapter names each standard by path and never contains it, so a path this
+# script did not see is a link to nothing that no later check would report.
+preflight_standards() {
+  local entry reference
+  for entry in "${STANDARDS[@]}"; do
+    reference="$STANDARDS_DIR/${entry%%|*}"
+    [[ -f "$reference" ]] || die "missing deliverable standard: $reference (named in STANDARDS)"
+    [[ -s "$reference" ]] || die "empty deliverable standard: $reference"
+    [[ -r "$reference" ]] || die "unreadable deliverable standard: $reference"
+  done
+}
+
 # Fail before touching anything if an input is missing or empty. Cheaper to
 # catch here than to discover a half-rendered adapter later.
 preflight_sources() {
   local f lib
   preflight_git_workflow
+  preflight_standards
   for f in "${SHARED[@]}"; do
     [[ -f "$RULES_DIR/$f" ]] || die "missing source: $RULES_DIR/$f"
     [[ -s "$RULES_DIR/$f" ]] || die "empty source: $RULES_DIR/$f"
@@ -362,6 +387,20 @@ render_git_workflow() {
   printf 'Before changing Git state or cleaning up worktrees, read the required [Git workflow](<%s/git-workflow.md>). If it cannot be read, stop and report the missing reference.\n\n' "$RULES_DIR"
 }
 
+# "Say so" rather than the Git workflow's "stop": drawing a chart without the
+# standard is recoverable, and the work should not halt on a missing reference.
+render_standards() {
+  local entry file label doing
+  echo "## Deliverable standards"
+  echo
+  for entry in "${STANDARDS[@]}"; do
+    IFS='|' read -r file label doing <<<"$entry"
+    printf -- '- Before %s, read the [%s](<%s/%s>).\n' "$doing" "$label" "$STANDARDS_DIR" "$file"
+  done
+  echo
+  printf 'If one cannot be read, say so and do not describe the work as following it.\n\n'
+}
+
 render_claude() {
   echo "# CLAUDE.md — Global Defaults"
   echo
@@ -370,6 +409,7 @@ render_claude() {
   for f in "${SHARED[@]}"; do echo "@$RULES_DIR/$f"; done
   echo
   render_git_workflow
+  render_standards
   # WHICH ACCOUNT THIS IS. Claude Code loads ~/.claude/CLAUDE.md in addition to the
   # one for the active CLAUDE_CONFIG_DIR, so in a non-default account's session TWO
   # of these files sit in context at once. They come from one template and differ
@@ -417,6 +457,7 @@ render_codex() {
     echo
   done
   render_git_workflow
+  render_standards
   echo "## Codex specifics"
   echo
   echo "There is no \`PreToolUse\` hook in Codex. The \"branch before you build\" rule is prose-only here — rely on remote branch protection or a repo pre-commit hook as the backstop."
@@ -511,6 +552,7 @@ fi
 
 if [[ "$check_only" -eq 1 ]]; then
   preflight_git_workflow
+  preflight_standards
   drift=0
   unresolved=0
   while IFS=$'\t' read -r account_name account_dir; do

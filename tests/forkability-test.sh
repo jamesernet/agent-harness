@@ -42,6 +42,7 @@ allow=(
   "skills/README.md"                                              # clone URL: a fork edits it
   "skills/review-shopify-storefront/scripts/storefront-prices.sh" # the User-Agent names the repository: a fork renames it
   "skills/tech-due-diligence/SKILL.md"                            # points at the owner's website repository for playbook templates: a fork edits or drops it
+  "standards/README.md"                                           # links to the issues that track candidate standards: a fork retargets or drops them
   "targets/cloudflare-pages.conf"                                 # "modelled on" note: a fork may leave it
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
   "tests/forkability-test.sh"                                     # this file
