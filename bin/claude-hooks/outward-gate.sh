@@ -6,13 +6,14 @@ set -euo pipefail
 # "Never push or open a PR without being asked" was a sentence in the
 # guidelines with nothing behind it. ADR-004 (#89) gives it a mechanism: the
 # owner's yes is written into the branch's own git config as a grant, and this
-# gate asks before any `git push` or `gh pr` write no grant covers.
+# gate asks before any `git push` or `gh` write no grant covers.
 #
 #   branch.<branch>.llmctxGrant   multi-valued, read from --local config only
 #
 #     push       push this branch to its own ref, never forced
 #     pr:new     open a pull request from this branch
 #     pr:N       comment on, edit, review, mark ready or close pull request N
+#     issue:N    comment on, edit, label, close or reopen issue N
 #     merge:N    merge pull request N; `pr:N` never covers a merge
 #
 # THIRD TENANT ON THE LADDER. `outwardPolicy` resolves like `irreversiblePolicy`
@@ -45,6 +46,16 @@ set -euo pipefail
 #              repository and the gate does not resolve which one that names.
 #              `--admin` and `--delete-branch` ask: they do more than merge or
 #              close pull request N. `gh pr new` is `gh pr create`.
+#   gh issue comment|edit|close|reopen N      with `issue:N`, for every number
+#              named; the repository rule above applies.
+#
+# AND WHAT NO GRANT COVERS, so these get the policy whatever is granted:
+#
+#   gh issue create   It has no number a grant could name.
+#   gh api            when it writes: a method other than GET, or a field or
+#              an `--input` with no method given, which gh sends as POST. The
+#              target is a URL, and the gate does not tie one to a pull
+#              request or an issue. A read is not covered at all.
 #
 # The branch is the one checked out where the STATEMENT runs: its own
 # `git -C`, `--git-dir` or `GIT_DIR=`, else the last `cd` in front of it in the
@@ -206,11 +217,18 @@ source "$TARGET_LIB"
 # shellcheck disable=SC2016  # an awk program, not a shell string
 READER='
 function top() { return st == "" ? "" : substr(st, length(st), 1) }
-function push(c) { st = st c; mark[length(st)] = length(buf[lvl]) }
+function push(c) { st = st c; mark[length(st)] = length(buf[lvl]); quoted = 0 }
 function pop() { st = substr(st, 1, length(st) - 1) }
 function add(c) { buf[lvl] = buf[lvl] c }
 function last() { return buf[lvl] == "" ? " " : substr(buf[lvl], length(buf[lvl]), 1) }
-function q(c) { return c ~ /[A-Za-z0-9_.\/:=@+,%^~$-]/ ? c : "?" }
+function plain(c) { return c ~ /[A-Za-z0-9_.\/:=@+,%^~$-]/ ? c : "?" }
+# A character inside quotes. Past 200 of them the rest of the quoted text is
+# one "?": no word the gate reads is that long, and appending a large body a
+# character at a time is quadratic.
+function inq(c) {
+  quoted++
+  if (quoted <= 200) add(plain(c)); else if (quoted == 201) add("?")
+}
 function enter() { lvl++; buf[lvl] = ""; unq[lvl] = 0; grp[lvl] = grp[lvl - 1] "." (++groups) }
 # An empty quoted string is still a word.
 function unquote() { if (length(buf[lvl]) == mark[length(st)]) add("?"); pop() }
@@ -221,25 +239,25 @@ function flush(    s) {
   if (s != "") print grp[lvl] "\t" (unq[lvl] ? "u" : "") (heredoc ? "h" : "") "-\t" s
   unq[lvl] = 0
 }
-{ text = text (NR > 1 ? "\n" : "") $0 }
-END {
-  sq = "\047"; lvl = 0; grp[0] = "0"; buf[0] = ""; unq[0] = 0; n = length(text)
+BEGIN { sq = "\047"; lvl = 0; grp[0] = "0"; buf[0] = ""; unq[0] = 0 }
+{
+  text = $0 "\n"; n = length(text)
   for (i = 1; i <= n; i++) {
     c = substr(text, i, 1); nx = substr(text, i + 1, 1); x = top()
-    if (x == "s") { if (c == sq) unquote(); else add(q(c)); continue }
+    if (x == "s") { if (c == sq) unquote(); else inq(c); continue }
     if (x == "e") {
-      if (c == "\\") { add("?"); i++ } else if (c == sq) unquote(); else add(q(c))
+      if (c == "\\") { inq("?"); i++ } else if (c == sq) unquote(); else inq(c)
       continue
     }
     if (x == "d") {
-      if (c == "\\") { if (nx != "\n") add("?"); i++ }
+      if (c == "\\") { if (nx != "\n") inq("?"); i++ }
       else if (c == "\"") unquote()
       else if (c == "$" && nx == "(") { add("?"); push("P"); enter(); i++ }
       else if (c == "`") { add("?"); push("B"); enter() }
-      else add(q(c))
+      else inq(c)
       continue
     }
-    if (c == "\\") { if (nx != "\n") add(q(nx)); i++ }
+    if (c == "\\") { if (nx != "\n") add(plain(nx)); i++ }
     else if (c == sq) push("s")
     else if (c == "\"") push("d")
     else if (c == "$" && nx == sq) { push("e"); i++ }
@@ -255,13 +273,15 @@ END {
     else if (c == ")") { flush(); if (x == "P" || x == "G") { lvl--; pop() } }
     else if (c == "\n" || c == ";" || c == "|") flush()
     else if (c == "&") { if (last() == ">" || last() == "<" || nx == ">") add("&"); else flush() }
-    else if (c == "#" && last() == " ") { while (i < n && substr(text, i + 1, 1) != "\n") i++ }
+    else if (c == "#" && last() == " ") i = n - 1
     else if (c == " " || c == "\t") { if (last() != " ") add(" ") }
     else if (c == "<" && nx == "<" && last() != "<" && substr(text, i + 2, 1) != "<") { add("<<"); heredoc = 1; i++ }
     else if (c == "$") { add("$"); unq[lvl] = 1 }
     else if (c == "?") add("*")
     else add(c)
   }
+}
+END {
   lost = st != ""
   while (lvl >= 0) { flush(); lvl-- }
   if (lost) print "!"
@@ -284,7 +304,8 @@ is_literal() { [[ "$1" =~ ^[A-Za-z0-9_./:=@+,%^~-]+$ ]]; }
 
 # The gh commands the gate covers, and every word that names one of them.
 gh_pr_verbs=" create comment edit review ready close merge "
-gh_words=" create new comment edit review ready close merge "
+gh_issue_verbs=" create comment edit close reopen "
+gh_words=" api create new comment edit review ready close merge reopen "
 
 # Which gh command the words after `gh` spell. Sets GH_KEY -- `pr:merge` and
 # the like, empty when it is not a covered command, `?` when the gate cannot
@@ -311,6 +332,8 @@ gh_command() { # <words after gh>
       *)
         if [[ -z "$group" ]]; then
           group="$w"
+          # `gh api` has no verb: its arguments start here.
+          [[ "$group" != "api" ]] || break
         else
           verb="$w"
           break
@@ -324,11 +347,13 @@ gh_command() { # <words after gh>
   done
   [[ "$verb" != "new" ]] || verb="create"
   case "$group" in
+    api) GH_KEY="api" ;;
     pr) [[ "$gh_pr_verbs" != *" $verb "* ]] || GH_KEY="pr:$verb" ;;
+    issue) [[ "$gh_issue_verbs" != *" $verb "* ]] || GH_KEY="issue:$verb" ;;
   esac
   [[ -z "$group" ]] || is_literal "$group" || unsure=1
   case "$group" in
-    pr)
+    pr | issue)
       if [[ -n "$verb" ]] && ! is_literal "$verb"; then
         GH_KEY="?"
         return 0
@@ -350,6 +375,8 @@ gh_command() { # <words after gh>
 # Sets SIG (empty: not covered).
 sig_of() { # <statement>
   SIG=""
+  # Cheap, and most lines of a long script stop here.
+  [[ "$1" == *[Gg][Ii][Tt]* || "$1" == *[Gg][Hh]* ]] || return 0
   if [[ "$1" =~ $push_re ]]; then
     SIG="push"
   elif [[ "$1" =~ $gh_re ]]; then
@@ -559,7 +586,7 @@ gh_flags() { # <key>
       VALUE=" -a --assignee --attach -B --base -b --body -F --body-file -H --head -l --label -m --milestone -p --project --recover -r --reviewer -T --template -t --title "
       SWITCH=" -d --draft --dry-run -e --editor -f --fill --fill-first --fill-verbose --no-maintainer-edit -w --web "
       ;;
-    pr:comment)
+    pr:comment | issue:comment)
       VALUE=" --attach -b --body -F --body-file "
       SWITCH=" --create-if-none --delete-last --edit-last -e --editor -w --web --yes "
       ;;
@@ -583,12 +610,33 @@ gh_flags() { # <key>
       VALUE=" -A --author-email -b --body -F --body-file --match-head-commit -t --subject "
       SWITCH=" --auto --disable-auto -m --merge -r --rebase -s --squash "
       ;;
+    issue:create)
+      VALUE=" -a --assignee --attach --blocked-by --blocking -b --body -F --body-file -l --label -m --milestone --parent -p --project --recover -T --template -t --title --type "
+      SWITCH=" -e --editor -w --web "
+      ;;
+    issue:edit)
+      VALUE=" --add-assignee --add-blocked-by --add-blocking --add-label --add-project --add-sub-issue --attach -b --body -F --body-file -m --milestone --parent --remove-assignee --remove-blocked-by --remove-blocking --remove-label --remove-project --remove-sub-issue -t --title --type "
+      SWITCH=" --remove-milestone --remove-parent --remove-type "
+      ;;
+    issue:close)
+      VALUE=" -c --comment --duplicate-of -r --reason "
+      SWITCH=" "
+      ;;
+    issue:reopen)
+      VALUE=" -c --comment "
+      SWITCH=" "
+      ;;
+    api)
+      VALUE=" --cache -F --field -H --header --hostname --input -q --jq -X --method -p --preview -f --raw-field -t --template "
+      SWITCH=" --allow-escape-sequences -i --include --paginate --silent --slurp --verbose "
+      return 0
+      ;;
     *)
       VALUE=" "
       SWITCH=" "
       ;;
   esac
-  # Every pr command inherits these two.
+  # Every pr and issue command inherits these two.
   VALUE="$VALUE-R --repo "
 }
 
@@ -599,6 +647,7 @@ flag_eq_re='^(--[A-Za-z][A-Za-z0-9-]*)='
 gh_arguments() { # <key> <words after the verb>
   local key="$1" words=() n i=0 w flag value letters
   ARG_POS=() ARG_HEAD="" ARG_HEAD_SET=0 ARG_HELP=0 ARG_BAD=""
+  ARG_METHOD="" ARG_METHOD_SET=0 ARG_FIELDS=0 ARG_EXPANDS=0
   gh_flags "$key"
   read -r -a words <<<"$2"
   n=${#words[@]}
@@ -615,6 +664,7 @@ gh_arguments() { # <key> <words after the verb>
         ARG_BAD="the gate cannot read the argument $w"
         return 0
         ;;
+      '$'*) ARG_EXPANDS=1 ;;
     esac
     flag="" value=""
     if [[ "$w" == "--help" ]]; then
@@ -676,6 +726,11 @@ gh_arguments() { # <key> <words after the verb>
         ARG_HEAD="$value"
         ARG_HEAD_SET=1
         ;;
+      api:-X | api:--method)
+        ARG_METHOD="$value"
+        ARG_METHOD_SET=1
+        ;;
+      api:-f | api:--raw-field | api:-F | api:--field | api:--input) ARG_FIELDS=1 ;;
       *:-R | *:--repo) GH_NAMED_REPO=1 ;;
     esac
   done
@@ -705,12 +760,30 @@ parse_gh() { # <statement> <flag>
     SKIP=1
     return 0
   fi
+  if [[ "$GH_KEY" == "api" ]]; then
+    # gh sends GET unless told otherwise, and POST once a field or a body is
+    # given; `-X GET` turns the fields into a query string. A read is not this
+    # gate's business. An unquoted `$ARGS` could hold `-X POST`, so that is
+    # not a read the gate can vouch for.
+    if [[ "$2" == *u* && "$ARG_EXPANDS" -eq 1 ]]; then
+      WHY="an unquoted expansion decides its arguments"
+    elif [[ "$ARG_METHOD_SET" -eq 1 ]]; then
+      [[ ! "$ARG_METHOD" =~ ^[Gg][Ee][Tt]$ ]] || SKIP=1
+    elif [[ "$ARG_FIELDS" -eq 0 ]]; then
+      SKIP=1
+    fi
+    [[ "$SKIP" -eq 1 || -n "$WHY" ]] ||
+      WHY="a gh api write cannot be tied to a pull request or an issue, so no grant covers it"
+    return 0
+  fi
   if [[ "$2" == *u* ]]; then
     WHY="an unquoted expansion decides its arguments"
   elif [[ "$cmd" =~ GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE ]]; then
     WHY="the command sets ${BASH_REMATCH[0]}, so the gate cannot tie it to this branch's repository"
   elif [[ "$GH_NAMED_REPO" -eq 1 ]]; then
     WHY="it names a repository with -R or --repo, and a grant is for this branch's own; drop the flag if that is this repository"
+  elif [[ "$GH_KEY" == "issue:create" ]]; then
+    WHY="opening an issue has no number a grant could name, so it gets the policy"
   fi
 }
 
@@ -736,6 +809,22 @@ cover_gh() {
       return 0
       ;;
     pr:merge) kind="merge" ;;
+    issue:*)
+      # An issue is always named, and `gh issue edit` takes several.
+      if [[ "${#ARG_POS[@]}" -eq 0 ]]; then
+        WHY="it names no issue number"
+      fi
+      for number in ${ARG_POS[@]+"${ARG_POS[@]}"}; do
+        if ! [[ "$number" =~ $number_re ]]; then
+          WHY="the gate reads an issue by its number only, and this names $number"
+        elif ! has_grant "issue:$number"; then
+          NEED="issue:$number"
+          WHY="it needs the grant \`issue:$number\`"
+        fi
+        [[ -z "$WHY" ]] || break
+      done
+      return 0
+      ;;
     *) kind="pr" ;;
   esac
   case "${#ARG_POS[@]}" in

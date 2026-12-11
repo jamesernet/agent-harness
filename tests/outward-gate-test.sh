@@ -10,8 +10,8 @@ set -euo pipefail
 # granted. The gate runs before every Bash call.
 #
 # The hook must run under macOS /bin/bash 3.2 as well as a modern bash, so on a
-# machine that has both this file runs twice: once with the bash on PATH and
-# once with /bin/bash.
+# machine that has both this file runs twice, side by side: once with the bash
+# on PATH and once with /bin/bash.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -20,7 +20,14 @@ GATE_BASH="${GATE_BASH:-bash}"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-outward-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd -P)"
-trap 'rm -rf "$tmp"' EXIT
+other_pass=""
+trap '[[ -z "$other_pass" ]] || kill "$other_pass" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+
+if [[ "$GATE_BASH" == bash && -x /bin/bash ]] &&
+  [[ "$(/bin/bash -c 'echo ${BASH_VERSINFO[0]}')" != "$(bash -c 'echo ${BASH_VERSINFO[0]}')" ]]; then
+  GATE_BASH=/bin/bash bash "${BASH_SOURCE[0]}" >"$tmp/other-pass.log" 2>&1 &
+  other_pass=$!
+fi
 
 export HOME="$tmp/home"
 export GIT_CONFIG_GLOBAL="$tmp/home/.gitconfig"
@@ -516,6 +523,120 @@ EOF
 want allow "the same push on its own" "$repo" "$P origin $B"
 no_grants
 
+# ============================ gh issue ============================
+no_grants
+for verb in comment edit close reopen; do
+  want ask "issue $verb 89, no grant" "$repo" "$GH issue $verb 89"
+done
+
+grant issue:89
+for verb in comment edit close reopen; do
+  want allow "issue $verb 89" "$repo" "$GH issue $verb 89"
+done
+want allow "comment with a body" "$repo" "$GH issue comment 89 --body 'Grabbed; working on it (see the branch).'"
+want allow "comment, the usual heredoc body" "$repo" "$GH issue comment 89 --body \"\$(cat <<'EOF'
+Handing off: it's half done.
+- [ ] the rest (see above)
+EOF
+)\""
+want allow "edit labels" "$repo" "$GH issue edit 89 --add-label ready --remove-label triage"
+want allow "edit the title and body" "$repo" "$GH issue edit 89 --title 'A new title' --body-file body.md"
+want allow "close with a reason and a comment" "$repo" "$GH issue close 89 --reason completed --comment 'Landed in 12.'"
+want allow "close -r takes a value there" "$repo" "$GH issue close 89 -r 'not planned'"
+want allow "reopen with a comment" "$repo" "$GH issue reopen 89 -c 'not fixed'"
+want allow "the number after the flags" "$repo" "$GH issue comment --body 'see 90' 89"
+want ask "another issue" "$repo" "$GH issue comment 90 --body x"
+want ask "a number in the body is not the target" "$repo" "$GH issue comment --body 89 90"
+want ask "two issues, one of them not granted" "$repo" "$GH issue edit 89 90 --add-label x"
+want ask "no number" "$repo" "$GH issue comment --body x"
+want ask "a URL instead of a number" "$repo" "$GH issue comment https://github.com/o/r/issues/89 --body x"
+want ask "a variable instead of a number" "$repo" "$GH issue comment \"\$ISSUE\" --body x"
+want ask "-R with the granted number" "$repo" "$GH issue comment 89 -R o/r --body x"
+want ask "--repo with the granted number" "$repo" "$GH issue close 89 --repo o/r"
+want ask "-R in front of the verb" "$repo" "$GH issue -R o/r close 89"
+want ask "GH_REPO in front" "$repo" "GH_REPO=o/r $GH issue close 89"
+want ask "a flag the gate does not know" "$repo" "$GH issue close 89 --frobnicate"
+want ask "issue:89 does not cover pull request 89" "$repo" "$GH pr comment 89 --body x"
+want ask "issue:89 does not cover a merge of 89" "$repo" "$GH pr merge 89"
+want ask "from a repository whose branch holds no grant" "$other" "$GH issue comment 89 --body x"
+want ask "outside any repository" "$plain" "$GH issue comment 89 --body x"
+want ask "sudo, another issue" "$repo" "sudo $GH issue close 90"
+want ask "a leading path, another issue" "$repo" "/usr/local/bin/$GH issue close 90"
+want ask "upper-case verb, another issue" "$repo" "GH issue close 90"
+want ask "a continued line, another issue" "$repo" "$GH issue close \\
+  90"
+grant issue:90
+want allow "two issues, both granted" "$repo" "$GH issue edit 89 90 --add-label x"
+no_grants
+grant pr:89
+want ask "pr:89 does not cover issue 89" "$repo" "$GH issue comment 89 --body x"
+no_grants
+
+# Opening an issue has no number to grant, so it gets the policy whatever is
+# granted.
+grant push pr:new issue:89
+want ask "issue create" "$repo" "$GH issue create --title t --body b"
+want ask "issue new" "$repo" "$GH issue new --title t --body b"
+no_grants
+
+# ============================ gh api ============================
+# A write cannot be tied to a pull request or an issue, so no grant covers it.
+grant push pr:new pr:12 merge:12 issue:89
+want ask "api -X POST" "$repo" "$GH api -X POST repos/o/r/issues/89/comments"
+want ask "api --method PATCH" "$repo" "$GH api repos/o/r/issues/89 --method PATCH"
+want ask "api --method=PUT" "$repo" "$GH api --method=PUT repos/o/r/pulls/12/merge"
+want ask "api -XDELETE" "$repo" "$GH api -XDELETE repos/o/r/git/refs/heads/x"
+want ask "api -X post" "$repo" "$GH api -X post repos/o/r/issues"
+want ask "api -iX POST" "$repo" "$GH api -iX POST repos/o/r/issues"
+want ask "api -f implies POST" "$repo" "$GH api repos/o/r/issues/89/comments -f body='hi there'"
+want ask "api -F implies POST" "$repo" "$GH api repos/o/r/issues -F title=t"
+want ask "api --raw-field implies POST" "$repo" "$GH api repos/o/r/issues --raw-field title=t"
+want ask "api --field implies POST" "$repo" "$GH api repos/o/r/issues --field title=t"
+want ask "api --field= implies POST" "$repo" "$GH api repos/o/r/issues --field=title=t"
+want ask "api --input implies POST" "$repo" "$GH api repos/o/r/rulesets --input file.json"
+want ask "api graphql with a query" "$repo" "$GH api graphql -f query='query { viewer { login } }'"
+want ask "api with the method in a variable" "$repo" "$GH api -X \"\$METHOD\" repos/o/r/issues"
+want ask "api with its arguments in a variable" "$repo" "$GH api \$ARGS"
+want ask "api with a flag the gate does not know" "$repo" "$GH api repos/o/r/issues --frobnicate"
+want ask "api with a flag in front" "$repo" "$GH --frobnicate api repos/o/r/issues"
+want ask "api write behind sudo" "$repo" "sudo $GH api -X POST repos/o/r/issues"
+want ask "api write behind a path" "$repo" "/opt/homebrew/bin/$GH api -X POST repos/o/r/issues"
+want ask "api write in \$( )" "$repo" "id=\$($GH api -X POST repos/o/r/issues -f title=t --jq .number)"
+want ask "api write on a continued line" "$repo" "$GH api \\
+  -X POST \\
+  repos/o/r/issues"
+want ask "api write, upper-case verb" "$repo" "GH api -X POST repos/o/r/issues"
+want ask "a jq filter does not hide the method after it" "$repo" "$GH api repos/o/r/issues --jq -f -X POST"
+# A read is not covered at all.
+no_grants
+want allow "api read" "$repo" "$GH api repos/o/r/pulls"
+want allow "api read with a jq filter" "$repo" "$GH api repos/o/r/pulls --jq '.[] | select(.draft) | .number'"
+want allow "api read with -q" "$repo" "$GH api repos/o/r/pulls -q '.[0].number'"
+want allow "api read, paginated" "$repo" "$GH api --paginate repos/o/r/issues"
+want allow "api -X GET with fields" "$repo" "$GH api -X GET search/issues -f q='repo:o/r is:open'"
+want allow "api --method GET with fields" "$repo" "$GH api --method GET search/issues -f q=x"
+want allow "api -XGET" "$repo" "$GH api -XGET repos/o/r/pulls"
+want allow "api --method=get" "$repo" "$GH api --method=get repos/o/r/pulls"
+want allow "api read with a header" "$repo" "$GH api -H 'Accept: application/vnd.github.raw+json' repos/o/r/readme"
+want allow "api read with placeholders" "$repo" "$GH api repos/{owner}/{repo}/pulls"
+want allow "api read with variables in the path" "$repo" "$GH api \"repos/\$OWNER/\$REPO/pulls/\$N/comments\""
+want allow "api read with unquoted variables in the path" "$repo" "$GH api repos/\$OWNER/\$REPO/pulls"
+want allow "api read in a substitution" "$repo" "n=\$($GH api repos/o/r/pulls --jq length)"
+want allow "a jq filter that looks like a method" "$repo" "$GH api repos/o/r/issues --jq '-X POST'"
+want allow "api --help" "$repo" "$GH api --help"
+
+# ======================= gh that is not covered =======================
+for c in "pr view 12" "pr list" "pr list --search merge" "pr status" "pr checks 12 --watch" "pr diff 12" \
+  "pr checkout 12" "pr view 12 --json title --jq .title" "issue view 89" "issue list --label ready" \
+  "issue view 89 --comments" "repo view" "auth status" "run list" "run view 5 --log" "search issues merge" \
+  "--version" "pr merge --help" "issue close --help" "pr --help"; do
+  want allow "$c" "$repo" "$GH $c"
+done
+want allow "a read inside a quoted substitution" "$repo" "echo \"PR: \$($GH pr view 12 --json url -q .url)\""
+want allow "a word that only contains the letters" "$repo" "echo high right though; ls gh-pages"
+want allow "gh handed to another shell is a stated limit" "$repo" "bash -c '$GH pr merge 12'"
+want allow "gh arguments in a variable are a stated limit" "$repo" "$GH \$ARGS"
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.
@@ -538,9 +659,11 @@ want allow "eval is a stated limit" "$repo" "eval '$P origin main'"
 want allow "a verb in a variable is a stated limit" "$repo" "g=git; \$g push origin main"
 
 # ======================= both bash versions =======================
-if [[ "$GATE_BASH" == bash && -x /bin/bash ]] &&
-  [[ "$(/bin/bash -c 'echo ${BASH_VERSINFO[0]}')" != "$(bash -c 'echo ${BASH_VERSINFO[0]}')" ]]; then
-  GATE_BASH=/bin/bash bash "${BASH_SOURCE[0]}" >/dev/null
+if [[ -n "$other_pass" ]]; then
+  if ! wait "$other_pass"; then
+    cat "$tmp/other-pass.log" >&2
+    exit 1
+  fi
   echo "outward gate tests: passed under $(bash -c 'echo "bash $BASH_VERSION"') and /bin/bash $(/bin/bash -c 'echo "$BASH_VERSION"')"
 else
   echo "outward gate tests: passed"
