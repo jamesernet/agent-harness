@@ -346,6 +346,9 @@ function flush(how,    s) {
   while (sub(/^[ \t]*([{}]|(then|do|else|elif|!)([ \t]+|$))/, "", s)) { }
   gsub(/^[ \t]+|[ \t]+$/, "", s)
   if (s != "") print grp[lvl] "\t" (unq[lvl] ? "u" : "") (heredoc ? "h" : "") (funcdef ? "f" : "") "-\t" how "\t" s
+  # `( … ) && cd x`: what the `&&` follows is in another group, so a `:` stands
+  # in for it here and the `cd` after it is still seen to be conditional.
+  else if (how ~ /^(&&|\|\||\||&)$/) print grp[lvl] "\t-\t" how "\t:"
   unq[lvl] = 0
 }
 BEGIN { sq = "\047"; lvl = 0; grp[0] = "0"; buf[0] = ""; unq[0] = 0; redir[0] = 0 }
@@ -575,25 +578,73 @@ is_redirect() { # <word>
 # let `git -C <granted repo> status && git push` push from the session's
 # directory on the other repository's grant. So it is asked about the statement
 # alone, and then about only the `cd`s and assignments that reach it.
+#
+# A `cd` is followed only where the shell certainly performs it before the
+# statement and in the statement's own shell: written plainly as the first
+# word, not in a pipeline or the background, not after `||`, after `&&` only
+# when `&&` then joins everything up to the statement, not inside a function
+# body, and with a variable only when that variable is assigned once. Any other
+# `cd`, `pushd` or `popd` that could reach the statement makes its directory
+# unknown, and an unknown directory asks.
 dir_of() { # <n>
-  local n="$1" k own reach="" first cds=0 unknown=0 d
+  local n="$1" k j own reach="" first cds=0 unknown=0 d words=() w places=0 func=0 before text var rest
   DIR=""
+  # More than one option that says where: git obeys the last and target.sh
+  # reads the first.
+  read -r -a words <<<"${b_text[n]}"
+  for w in ${words[@]+"${words[@]}"}; do
+    case "$w" in -C | --git-dir | --git-dir=*) places=$((places + 1)) ;; esac
+  done
+  [[ "$places" -le 1 ]] || return 0
   own="$(llmctx_target_from_command "${b_text[n]}")"
   if [[ -n "$own" ]]; then
     d="$own"
   else
     for ((k = 0; k < n; k++)); do
       case "${b_group[n]}" in "${b_group[k]}" | "${b_group[k]}".*) ;; *) continue ;; esac
-      [[ "${b_text[k]}" =~ ^[^\ ]+ ]] || continue
+      text="${b_text[k]}"
+      [[ "$text" =~ ^[^\ ]+ ]] || continue
       first="${BASH_REMATCH[0]}"
-      case "$first" in
-        cd)
+      [[ "${b_flag[k]}" != *f* && "$first" != "function" ]] || func=1
+      case " $text " in
+        *" cd "* | *" pushd "* | *" popd "*)
+          if [[ "$first" != "cd" || "$text" == "cd" || "$func" -eq 1 ]]; then
+            unknown=1
+            continue
+          fi
+          # What ended the statement before it, in the same shell.
+          before=";"
+          for ((j = k - 1; j >= 0; j--)); do
+            if [[ "${b_group[j]}" == "${b_group[k]}" ]]; then
+              before="${b_end[j]}"
+              break
+            fi
+          done
+          case "$before:${b_end[k]}" in
+            "||":* | "|":* | *:"|" | *:"&") unknown=1 ;;
+            "&&":*)
+              for ((j = k; j < n; j++)); do
+                [[ "${b_group[j]}" == "${b_group[k]}" ]] || continue
+                case "${b_end[j]}" in "&&" | "(") ;; *) unknown=1 ;; esac
+              done
+              ;;
+          esac
+          # target.sh looks a variable up by its first assignment; the shell
+          # uses its last.
+          if [[ "$text" =~ ^cd\ \$\{?([A-Za-z_][A-Za-z0-9_]*) ]]; then
+            var="${BASH_REMATCH[1]}"
+            rest="$nl$reach"
+            rest="${rest#*"$nl$var="}"
+            [[ "$rest" != *"$nl$var="* ]] || unknown=1
+          fi
           cds=$((cds + 1))
-          [[ "${b_text[k]}" != "cd" ]] || unknown=1 # a bare `cd` goes home
-          reach="$reach${b_text[k]}$nl"
+          reach="$reach$text$nl"
           ;;
-        pushd | popd) unknown=1 ;;
-        *=*) [[ "${b_text[k]}" == *" "* ]] || reach="$reach${b_text[k]}$nl" ;;
+        *)
+          case "$first" in
+            *=*) [[ "$text" == *" "* ]] || reach="$reach$text$nl" ;;
+          esac
+          ;;
       esac
     done
     d=""
@@ -655,7 +706,7 @@ own_ref() { # <refspec>
 }
 
 judge_push() { # <statement> <flag>
-  local st="$1" words=() n i=0 w remote="" refs=0 value rc
+  local st="$1" words=() n i=0 w remote="" refs=0 alone=0 value rc
   WHY=""
   if [[ "$2" == *u* ]]; then
     WHY="an unquoted expansion decides its arguments"
@@ -665,15 +716,16 @@ judge_push() { # <statement> <flag>
     WHY="it has a git option in front of push that can change what is pushed"
     return 0
   fi
-  if [[ "$cmd" == *GIT_CONFIG* ]]; then
-    WHY="GIT_CONFIG_* in the command can change what is pushed"
+  st="${st:${#BASH_REMATCH[0]}}" # what follows `push`
+  if sets_env 'GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_NAMESPACE|GIT_CONFIG[A-Z0-9_]*|HOME|XDG_CONFIG_HOME'; then
+    WHY="the command sets $ENV_HIT, which can change the repository or the config a push uses"
     return 0
   fi
   if [[ -z "$BRANCH" ]]; then
     WHY="no branch is checked out there, so no grant can cover it"
     return 0
   fi
-  read -r -a words <<<"${st:${#BASH_REMATCH[0]}}"
+  read -r -a words <<<"$st"
   n=${#words[@]}
   while ((i < n)); do
     w="${words[i]}"
@@ -703,6 +755,7 @@ judge_push() { # <statement> <flag>
           remote="$w"
         elif own_ref "$w"; then
           refs=$((refs + 1))
+          [[ "$w" == *:* ]] || alone=1
         else
           WHY="$w is not this branch's own ref"
           return 0
@@ -725,11 +778,17 @@ judge_push() { # <statement> <flag>
         return 0
         ;;
     esac
+  fi
+  if [[ "$refs" -eq 0 || "$alone" -eq 1 ]]; then
+    # A remote's own push refspec decides where a refspec with no destination
+    # lands, as it does where no refspec is given: with
+    # `remote.origin.push = refs/heads/x:refs/heads/main`, `git push origin x`
+    # updates main.
     git -C "$DIR" config --get-regexp '^remote\..*\.(push|mirror)$' >/dev/null 2>&1 && rc=0 || rc=$?
     case "$rc" in
       1) ;;
       0)
-        WHY="a remote there has a push refspec or mirror set, so a push with no refspec can push other refs; name the branch"
+        WHY="a remote there has a push refspec or mirror set, which can send this push to another ref; give the destination as well ($BRANCH:$BRANCH)"
         return 0
         ;;
       *)
@@ -996,8 +1055,8 @@ parse_gh() { # <statement> <flag>
   fi
   if [[ "$2" == *u* ]]; then
     WHY="an unquoted expansion decides its arguments"
-  elif [[ "$cmd" =~ GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE ]]; then
-    WHY="the command sets ${BASH_REMATCH[0]}, so the gate cannot tie it to this branch's repository"
+  elif sets_env 'GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE'; then
+    WHY="the command sets $ENV_HIT, so the gate cannot tie it to this branch's repository"
   elif [[ "$GH_NAMED_REPO" -eq 1 ]]; then
     WHY="it names a repository with -R or --repo, and a grant is for this branch's own; drop the flag if that is this repository"
   elif [[ "$GH_KEY" == "issue:create" ]]; then
@@ -1121,6 +1180,30 @@ if [[ "$ended" -eq 0 ]]; then
 fi
 
 [[ "${#a_sigs[@]}" -gt 0 || "$covered" -gt 0 ]] || silent
+
+# The variables this command assigns or exports that move git or gh to another
+# repository or another config. An assignment is a word that begins `NAME=`, or
+# a bare NAME after `export` and its kin, among the unquoted words of the
+# quote-aware reading. The name inside a title, a body or a file name is text.
+env_names='GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_NAMESPACE|GIT_CONFIG[A-Z0-9_]*|HOME|XDG_CONFIG_HOME'
+env_set=" "
+if [[ "$cmd" == *GH_REPO* || "$cmd" == *GH_HOST* || "$cmd" == *GIT_* || "$cmd" == *HOME* ]]; then
+  for ((k = 0; k < ${#b_text[@]}; k++)); do
+    read -r -a env_words <<<"${b_text[k]}"
+    declaring=0
+    case "${env_words[0]:-}" in export | declare | typeset | readonly | local) declaring=1 ;; esac
+    for w in ${env_words[@]+"${env_words[@]}"}; do
+      if [[ "$w" =~ ^($env_names)= ]] || { [[ "$declaring" -eq 1 ]] && [[ "$w" =~ ^($env_names)$ ]]; }; then
+        env_set="$env_set${BASH_REMATCH[1]} "
+      fi
+    done
+  done
+fi
+sets_env() { # <names, as a regex alternation>: sets ENV_HIT
+  local re=" ($1) "
+  [[ "$env_set" =~ $re ]] || return 1
+  ENV_HIT="${BASH_REMATCH[1]}"
+}
 
 # target.sh drops a heredoc body only when the whole command has one of the
 # shapes that just write text. Where it dropped nothing and the command does

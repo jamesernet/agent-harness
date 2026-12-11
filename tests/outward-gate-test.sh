@@ -990,6 +990,68 @@ want ask "a grant write after text that looks like a comment" "$repo" "git \\
 config --get $K; echo \${x:- #}; git config --add $K push"
 want allow "a # inside \${ } is not a comment" "$repo" "echo \${x:- #}; git status"
 
+# ============== where: the grant's repository is the command's ==============
+# Found by review (#89, round 1). The grant was read in one repository while
+# the command ran in another, or pushed somewhere the grant does not name.
+no_grants
+grant push pr:new issue:89
+
+# A push refspec on the remote decides where a refspec with no destination
+# lands, as it does for a push with no refspec at all.
+git -C "$repo" config remote.origin.push "refs/heads/$B:refs/heads/main"
+want ask "a remote push refspec redirects the branch named alone" "$repo" "$P origin $B"
+want ask "a remote push refspec redirects HEAD named alone" "$repo" "$P origin HEAD"
+want allow "a refspec with its own destination is not redirected" "$repo" "$P origin $B:$B"
+git -C "$repo" config --unset remote.origin.push
+want allow "the branch named alone, with no push refspec on the remote" "$repo" "$P origin $B"
+
+# More than one option that says where: git takes the last, the resolver the
+# first. $repo holds the grant and $other does not.
+want ask "two -C" "$plain" "git -C $repo -C $other push"
+want ask "-C with --git-dir" "$plain" "git -C $repo --git-dir=$other/.git push"
+want ask "two --git-dir" "$plain" "git --git-dir=$repo/.git --git-dir $other/.git push"
+
+# A variable that moves git, set anywhere in the command.
+want ask "GIT_DIR exported before a push" "$repo" "export GIT_DIR=$other/.git; $P"
+want ask "GIT_DIR assigned, then exported" "$repo" "GIT_DIR=$other/.git; export GIT_DIR; $P"
+want ask "GIT_DIR in front of a push" "$repo" "GIT_DIR=$other/.git $P origin $B"
+want ask "GIT_DIR through env" "$repo" "env GIT_DIR=$other/.git $P origin $B"
+want ask "GIT_WORK_TREE in front of a push" "$repo" "GIT_WORK_TREE=$other $P origin $B"
+want ask "HOME in front of a push" "$repo" "HOME=/x $P origin $B"
+want ask "XDG_CONFIG_HOME in front of a push" "$repo" "XDG_CONFIG_HOME=/x $P origin $B"
+want ask "GIT_NAMESPACE in front of a push" "$repo" "GIT_NAMESPACE=foo $P origin $B"
+want ask "GH_HOST exported before gh" "$repo" "export GH_HOST=ghe.example.com; $GH pr create --fill"
+
+# A cd the shell does not perform, or performs somewhere the gate does not
+# read, must not lend its directory's grant. The session stands in $other,
+# which holds no grant, and the bare push would be covered in $repo.
+for c in "cd $repo | cat; $P" "cd $repo & $P" "false && cd $repo; $P" "true || cd $repo; $P" \
+  "echo x | cd $repo; $P" "f() { cd $repo; }; $P" "f () { cd $repo; }; $P" "function f { cd $repo; }; $P" \
+  "D=$repo; D=$other; cd \$D; $P" "(true) && cd $repo; $P"; do
+  want ask "a cd that does not move the push: $c" "$other" "$c"
+done
+# ...and one the gate does not follow asks, wherever it would have led.
+for c in "if cd $repo; then $P; fi" "builtin cd $repo && $P" "command cd $repo; $P" "cd $repo; cd -; $P" \
+  "pushd $repo; $P" "cd; $P"; do
+  want ask "a cd the gate does not follow: $c" "$other" "$c"
+done
+# The ordinary ones are still followed.
+want allow "cd && push" "$plain" "cd $repo && $P"
+want allow "cd; push" "$plain" "cd $repo; $P origin $B"
+want allow "cd || exit; push" "$plain" "cd $repo || exit 1; $P origin $B"
+want allow "mkdir && cd && push" "$plain" "mkdir -p $repo/sub && cd $repo && $P origin $B"
+want allow "cd and push in a subshell" "$plain" "(cd $repo && $P origin $B)"
+want allow "cd, then a pipeline with the push" "$plain" "cd $repo && $P origin $B 2>&1 | tail -3"
+want allow "one variable, assigned once" "$plain" "WT=$repo; cd \"\$WT\" && $GH pr create --fill"
+
+# The name of such a variable in text is not an assignment of it.
+want allow "a title that names GIT_DIR" "$repo" "$GH pr create --title \"Tests unset GIT_DIR before making repositories\" --body \"GH_REPO, GH_HOST and GIT_WORK_TREE are named here.\""
+want allow "a comment that names GH_HOST" "$repo" "$GH issue comment 89 --body \"-R, --repo and GH_HOST are not resolved by the gate.\""
+want allow "a commit message that names GIT_CONFIG_GLOBAL, then a push" "$repo" "git commit -m \"Isolate GIT_CONFIG_GLOBAL in the suite\"; $P origin $B"
+want allow "a file named for the variable, then a push" "$repo" "git add docs/GIT_DIR.md HOME.md; $P origin $B"
+want allow "unsetting the variable" "$repo" "unset GIT_DIR GH_REPO; $P origin $B"
+no_grants
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.
