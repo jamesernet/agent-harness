@@ -1,11 +1,14 @@
 ---
 type: Concept
 title: Gates
-description: The three Claude hooks that run before a tool call and can refuse it, and what each one judges.
+description: The four Claude hooks that run before a tool call and can refuse it, and what each one judges.
 tags: [guardrails, claude-hooks]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T12:00:00Z }
 status: draft
 sources:
+  - id: adr4
+    resource: https://github.com/jamesernet/agent-harness/issues/89
+    title: "ADR-004, outward actions need a grant"
   - id: settings
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/claude/settings.json
     title: "Managed Claude settings"
@@ -23,14 +26,15 @@ sources:
 # Gates
 
 A gate is a Claude `PreToolUse` hook: it runs before a tool call and can refuse
-it. `claude/settings.json` registers three, and the scripts are in
-`bin/claude-hooks/`.[^settings]
+it. `claude/settings.json` registers four, and the scripts are in
+`bin/claude-hooks/`.[^settings][^adr4]
 
 | Gate | Runs before | Judges |
 |---|---|---|
 | `branch-gate.sh` | edits, writes and shell commands | whether the work is on a protected branch |
 | `account-gate.sh` | edits, writes and shell commands | whether this path is routed to another account |
 | `irreversible-gate.sh` | shell commands | whether the command destroys something |
+| `outward-gate.sh` | shell commands, and edits and writes | whether a push or a GitHub write is covered by a grant |
 
 The branch gate obeys the `branchPolicy` setting, one of `off`, `remind`, `ask`
 or `deny`.[^readme]
@@ -46,12 +50,21 @@ reaches outside the repository. Its default is `ask` in every repository, and
 `remind` is treated as `ask`, because warning once and then allowing every
 destructive command protects nothing.[^readme]
 
-A gate fails open. When it cannot decide, because a tool it needs is missing, a
-library is missing or the policy does not resolve, it allows the call; the
-account gate says so in its header, and says the branch gate does the
-same.[^account] The account gate can also be suspended on purpose with a marker
-file in the account directory.[^readme] A gate is a strong default, not a
-guarantee.
+The outward gate judges what leaves the machine: `git push`, the `gh pr` and
+`gh issue` commands that write, and a `gh api` call that writes. It allows one
+silently when the branch's local Git configuration holds a grant for it, under
+`branch.<branch>.llmctxGrant`: `push`, `pr:new`, `pr:N`, `issue:N` or
+`merge:N`. Where no grant covers the action it obeys `outwardPolicy`, `ask` by
+default. Writing a grant always asks, because that prompt is the owner's
+approval, and so does an edit or a write to a repository's `.git/config`.[^adr4]
+
+The first three gates fail open. When one cannot decide, because a tool it needs
+is missing, a library is missing or the policy does not resolve, it allows the
+call; the account gate says so in its header, and says the branch gate does the
+same.[^account] The outward gate fails the other way on the commands it covers:
+what it cannot read counts as no grant, and it asks.[^adr4] The account gate
+can also be suspended on purpose with a marker file in the account
+directory.[^readme] A gate is a strong default, not a guarantee.
 
 The hook files were renamed in 2026-11. `bin/claude-hooks/retired.conf` lists
 each old name with its successor, so an install drops the old registration
@@ -61,6 +74,7 @@ The values the gates obey come from [Policy resolution](policy-resolution.md).
 What no gate looks at is in [What is not checked](not-checked.md).
 
 [^settings]: Managed Claude settings, `claude/settings.json`.
+[^adr4]: ADR-004, outward actions need a grant, issue 89.
 [^readme]: README, Provider accounts and Repository policy, `README.md`.
 [^retired]: Retired hook names, `bin/claude-hooks/retired.conf`.
 [^account]: Account gate, `bin/claude-hooks/account-gate.sh`.

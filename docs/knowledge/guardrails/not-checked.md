@@ -3,9 +3,12 @@ type: Concept
 title: What is not checked
 description: The actions no hook judges and the limits of the checks that exist, each left that way on purpose.
 tags: [guardrails, limits]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T12:00:00Z }
 status: draft
 sources:
+  - id: adr4
+    resource: https://github.com/jamesernet/agent-harness/issues/89
+    title: "ADR-004, outward actions need a grant"
   - id: policy
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/repository-policy.md
     title: "Repository policy reference"
@@ -32,11 +35,13 @@ nothing. Several things are left unchecked for that reason.[^readme]
   connection string points where.[^policy]
 - `git rebase` and `git commit --amend`. They are the ordinary way to tidy a
   branch before review.[^policy]
-- Pushing, or opening a pull request, without being asked. The stage for that
-  would be a `pre-push` hook, which this repository does not have.[^readme]
 
 **Limits of the checks that exist**
 
+- The outward [gate](gates.md) judges `git push` and a named set of `gh`
+  commands. Every other `gh` command that writes, a command handed to another
+  shell, and a write to `.git/config` from the shell that does not go through
+  `git config` are not judged.[^adr4]
 - A [notice](notices.md) cannot block. It informs.[^readme]
 - The [Git backstop](git-backstop.md) cannot prompt, so `ask` and `remind`
   degrade to a warning there.[^hook]
@@ -52,6 +57,7 @@ asked.[^rules] They place no restriction on rebase or amend. The hooks are the
 part that does not depend on an agent having read the rules; the actions they
 do check are in [Gates](gates.md).
 
+[^adr4]: ADR-004, outward actions need a grant, issue 89.
 [^policy]: Repository policy reference, `docs/repository-policy.md`.
 [^readme]: README, Repository policy and Environments, `README.md`.
 [^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.

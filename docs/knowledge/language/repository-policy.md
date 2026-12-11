@@ -14,8 +14,9 @@ sources:
 # Repository policy
 
 **Repository policy** is `.llmctx.json` and its keys: the
-[repository profile](repository-profile.md), the branch, irreversible-action and
-merge policies, the protected branches, and a few declarable conventions. It
+[repository profile](repository-profile.md), the branch, irreversible-action,
+outward-action and merge policies, the protected branches, and a few declarable
+conventions. It
 holds no machine paths, identities or credentials.[^policy]
 
 `docs/repository-policy.md` is the authority for the schema and for what each

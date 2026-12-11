@@ -347,9 +347,28 @@ What it does not check matters as much. Database drops and migrations against a
 non-local environment are named in the guidelines and are not recognisable from
 a command string without guessing which connection string points where.
 `git rebase` and `commit --amend` are the ordinary way to tidy a branch before
-review. A push or pull request opened without being asked has no mechanism here,
-because its stage is a `pre-push` hook this repository does not have. A guard
-that is wrong on ordinary work gets switched off, and then it protects nothing.
+review. A guard that is wrong on ordinary work gets switched off, and then it
+protects nothing.
+
+`outwardPolicy` is the third key a hook reads, with the same values, the same
+tiers and the same `ask` default. It governs what leaves the machine: `git
+push`, the `gh pr` and `gh issue` commands that write, and a `gh api` call that
+writes. The gate applies it only where no grant covers the action. A grant is
+the owner's yes for one branch, held in that branch's local git config:
+
+```sh
+git config --add branch.<branch>.llmctxGrant push
+bin/llmctx explain outwardPolicy
+```
+
+The values are `push`, `pr:new`, `pr:N`, `issue:N` and `merge:N`. Merging is
+its own value, so approving a pull request never approves its merge. Writing a
+grant always asks, because that prompt is the approval, and `git branch -d`
+removes the grants with the branch. This gate fails the other way from the
+others: on a command it covers, what it cannot read counts as no grant. The
+hook is `<account>/hooks/outward-gate.sh`, and its header lists what it does
+not claim to catch. [Repository policy](docs/repository-policy.md) says what
+each value covers.
 
 There is intentionally no repository-init command. `llmctx repo diff` reports missing conventions and exact remediation without modifying an external repository. See [repository policy](docs/repository-policy.md) for the schema, precedence, statuses, and adoption workflow.
 

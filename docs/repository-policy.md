@@ -10,6 +10,7 @@
   "profile": "personal",
   "branchPolicy": "remind",
   "irreversiblePolicy": "ask",
+  "outwardPolicy": "ask",
   "protectedBranches": ["main", "master"],
   "briefs": "tree",
   "claudeImport": true,
@@ -26,7 +27,33 @@ All fields except `schemaVersion` are optional. Repository profiles are `persona
 
 `irreversiblePolicy` takes the same four values and governs actions that cannot be undone rather than the branch they happen on: force push, hard reset, history rewrite, force branch deletion, remote branch deletion, and a recursive delete whose target resolves outside the repository. Two things differ from `branchPolicy` on purpose. Its built-in default is `ask` for **both** repository profiles, because "stop and confirm before destroying something" is the same answer in a personal repository and a client engagement, where branch strictness genuinely is a dial. And `remind` is treated as `ask`, because reminding once that a destructive command is destructive and then allowing every one that follows protects nothing.
 
-What it does not check is as deliberate: database drops, migrations against a non-local environment, `git rebase`, `git commit --amend`, and opening a pull request without being asked. The first two are not recognisable from a command string without guessing which connection string points where; the next two are the ordinary way to tidy a branch before review; the last has no mechanism here, since its stage is a `pre-push` hook this repository does not have.
+What it does not check is as deliberate: database drops, migrations against a non-local environment, `git rebase` and `git commit --amend`. The first two are not recognisable from a command string without guessing which connection string points where; the other two are the ordinary way to tidy a branch before review.
+
+`outwardPolicy` takes the same four values and governs actions that leave the machine: `git push`, `gh pr create|comment|edit|review|ready|close|merge`, `gh issue create|comment|edit|close|reopen`, and a `gh api` call that writes. Like `irreversiblePolicy`, its built-in default is `ask` for both repository profiles and `remind` is treated as `ask`. It applies to an action only where no grant covers it.
+
+A grant is the owner's yes for one branch. It lives in that branch's local git config as `branch.<branch>.llmctxGrant`, which is multi-valued:
+
+| value | what it covers |
+|---|---|
+| `push` | pushing this branch to its own ref, never forced |
+| `pr:new` | opening a pull request from this branch |
+| `pr:N` | commenting on, editing, reviewing, marking ready or closing pull request N |
+| `issue:N` | commenting on, editing, labelling, closing or reopening issue N |
+| `merge:N` | merging pull request N |
+
+```sh
+git config --add branch.<branch>.llmctxGrant push
+```
+
+- Merging is its own value, so `pr:N` never covers a merge.
+- A `gh pr` command that names no number acts on the branch's own pull request. `pr:new` or any `pr:N` on the branch covers it, and for a merge only a `merge:N`.
+- The gate reads `--local` config only. A grant in global or included config is ignored.
+- `git branch -d` removes the grants with the branch.
+- **Writing a grant always asks**, under every policy but `off`, `deny` included. An agent can run `git config`, so that prompt is what makes a grant the owner's decision. An Edit or Write to a repository's `.git/config` asks for the same reason. Removing a grant is allowed.
+- No grant covers `gh issue create` or a `gh api` write, because neither names a number. They get the policy.
+- A `gh` command that names its repository with `-R`, `--repo` or `GH_REPO` gets the policy: a grant is for the branch's own repository.
+
+This gate fails the other way from the other two. On a command it covers, anything it cannot read counts as no grant: an argument held in a variable, a flag it does not know, a directory it cannot resolve, a config file git cannot parse, a grant value outside the table. An invalid `outwardPolicy` asks; it does not switch the gate off. The hook is `<account>/hooks/outward-gate.sh`, and its header lists what it does not claim to catch, which includes every `gh` command not named above and a command handed to another shell.
 
 ## Declarable conventions
 
