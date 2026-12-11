@@ -48,7 +48,8 @@ contracts/<org>/
   guardrails.md         fixed; prepended to every prompt; hashed by the runtime
   personas/<name>/
     persona.md          who is speaking, what it cares about, what it never does
-    knowledge/*.md      optional material only this persona reads
+    knowledge/*.md      optional material only this persona reads, as data
+                        fenced under its file name; rules go in persona.md
 ```
 
 The pattern lives here; the instances live in the org's own repo. Two

@@ -25,13 +25,13 @@ def test_filled_contract(contract):
     assert skeptic.weight("SCIENCE") == 3 and skeptic.weight("LOCAL") == 0 and skeptic.threshold(4) == 4
 
 
-def test_knowledge_files_are_read(tmp_path):
+def test_knowledge_files_are_read_with_the_file_each_came_from(tmp_path):
     c = write_contract(tmp_path)
     k = c / "personas" / "skeptic" / "knowledge"
     k.mkdir()
     (k / "b.md").write_text("second")
     (k / "a.md").write_text("first")
-    assert load_contract(c).personas["skeptic"].knowledge == "first\n\nsecond"
+    assert list(load_contract(c).personas["skeptic"].knowledge.items()) == [("knowledge/a.md", "first"), ("knowledge/b.md", "second")]
 
 
 def test_persona_name_must_match_directory(tmp_path):
