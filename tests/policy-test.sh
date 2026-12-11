@@ -361,4 +361,35 @@ rm -f "$orepo/.llmctx.json"
 
 GIT_CONFIG_GLOBAL="$global_config"
 
+# An invalid outwardPolicy is the outward gate's to answer for, and it asks.
+# It must not fail the whole resolve: the branch gate and the pre-commit
+# backstop both fail open on that, so one bad value for this key used to switch
+# the branch rule off (#89 review). The resolve records the error and carries on.
+git -C "$orepo" config --local llmctx.branchPolicy deny
+git -C "$orepo" config --local llmctx.outwardPolicy sometimes
+llmctx_policy_resolve "$orepo" || fail "an invalid repo-local outwardPolicy failed the whole resolve: $LLMCTX_POLICY_ERROR"
+assert_eq "$LLMCTX_BRANCH_POLICY" deny
+[[ "$LLMCTX_OUTWARD_POLICY_ERROR" == *outwardPolicy* ]] || fail "the resolve did not record the invalid outwardPolicy"
+git -C "$orepo" config --local --unset llmctx.outwardPolicy
+
+git config --global llmctx.outwardPolicy sometimes
+llmctx_policy_resolve "$orepo" || fail "an invalid global outwardPolicy failed the whole resolve: $LLMCTX_POLICY_ERROR"
+assert_eq "$LLMCTX_BRANCH_POLICY" deny
+git config --global --unset llmctx.outwardPolicy
+
+printf '%s\n' '{"schemaVersion":1,"outwardPolicy":"sometimes"}' >"$orepo/.llmctx.json"
+llmctx_policy_resolve "$orepo" || fail "an invalid committed outwardPolicy failed the whole resolve: $LLMCTX_POLICY_ERROR"
+assert_eq "$LLMCTX_BRANCH_POLICY" deny
+[[ "$LLMCTX_OUTWARD_POLICY_ERROR" == *outwardPolicy* ]] || fail "the resolve did not record the invalid committed outwardPolicy"
+# ...while validation on its own, which is what `env check` runs, still says so.
+if llmctx_policy_validate "$orepo"; then
+  fail "validation accepted an invalid committed outwardPolicy"
+fi
+rm -f "$orepo/.llmctx.json"
+
+llmctx_policy_resolve "$orepo" || fail "resolve failed once the value was gone: $LLMCTX_POLICY_ERROR"
+[[ -z "$LLMCTX_OUTWARD_POLICY_ERROR" ]] || fail "the recorded error outlived the bad value: $LLMCTX_OUTWARD_POLICY_ERROR"
+assert_eq "$LLMCTX_OUTWARD_POLICY" ask
+git -C "$orepo" config --local --unset llmctx.branchPolicy
+
 echo "policy tests: passed"

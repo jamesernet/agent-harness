@@ -56,6 +56,16 @@ output="$($CLI explain outwardPolicy "$repo")"
   fail "a repo-local outwardPolicy was not reported: $output"
 git -C "$repo" config --local --unset llmctx.outwardPolicy
 
+# An invalid outwardPolicy is reported for that key and for no other.
+git -C "$repo" config --local llmctx.outwardPolicy sometimes
+if "$CLI" explain outwardPolicy "$repo" >/dev/null 2>"$tmp/explain.err"; then
+  fail "explain reported an invalid outwardPolicy as if it were valid"
+fi
+grep -q 'outwardPolicy' "$tmp/explain.err" || fail "explain did not name the invalid key: $(cat "$tmp/explain.err")"
+output="$($CLI explain branchPolicy "$repo")" || fail "an invalid outwardPolicy stopped explain branchPolicy"
+[[ "$output" == "branchPolicy = "* ]] || fail "unexpected branchPolicy explain: $output"
+git -C "$repo" config --local --unset llmctx.outwardPolicy
+
 if "$CLI" explain unknown "$repo" >/dev/null 2>&1; then
   fail "unknown setting was accepted"
 fi

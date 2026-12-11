@@ -68,9 +68,11 @@ llmctx_policy_validate() {
       ;;
   esac
 
+  # llmctx_policy_resolve skips this one check (see there): a bad outwardPolicy
+  # must not fail the resolve the branch gate depends on.
   outward_policy="$(jq -r '.outwardPolicy // empty' "$file")"
-  case "$outward_policy" in
-    "" | off | remind | ask | deny) ;;
+  case "${LLMCTX_POLICY_OUTWARD_LATER:-}:$outward_policy" in
+    1:* | : | :off | :remind | :ask | :deny) ;;
     *)
       llmctx_policy_error "invalid outwardPolicy in $file: $outward_policy"
       return 1
@@ -288,7 +290,7 @@ llmctx_policy_resolve_merge() {
 
 llmctx_policy_resolve() {
   local root="$1" file value profile_default
-  llmctx_policy_validate "$root" || return 1
+  LLMCTX_POLICY_OUTWARD_LATER=1 llmctx_policy_validate "$root" || return 1
   file="$(llmctx_policy_file "$root")"
 
   if value="$(git -C "$root" config --local --get llmctx.profile 2>/dev/null)"; then
@@ -326,7 +328,17 @@ llmctx_policy_resolve() {
   esac
 
   llmctx_policy_resolve_irreversible "$root" || return 1
-  llmctx_policy_resolve_outward "$root" || return 1
+  # An invalid outwardPolicy does not fail this function. branch-gate.sh and
+  # the pre-commit backstop fail OPEN when it fails, so one bad value for the
+  # outward gate's key would switch the branch rule off -- and the outward gate
+  # is the one caller that fails the other way and asks on a bad value, so
+  # nothing is lost by leaving the answer to it. The error is kept beside the
+  # value for `llmctx explain` and `repo diff` to report.
+  LLMCTX_OUTWARD_POLICY_ERROR=""
+  if ! llmctx_policy_resolve_outward "$root"; then
+    LLMCTX_OUTWARD_POLICY_ERROR="$LLMCTX_POLICY_ERROR"
+    LLMCTX_POLICY_ERROR=""
+  fi
   llmctx_policy_resolve_merge "$root" || return 1
 
   if value="$(git -C "$root" config --local --get llmctx.protectedBranches 2>/dev/null)"; then

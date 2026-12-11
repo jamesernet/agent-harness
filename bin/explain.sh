@@ -38,6 +38,11 @@ case "$setting" in
     source_name="$LLMCTX_IRREVERSIBLE_POLICY_SOURCE"
     ;;
   outwardPolicy)
+    # The resolve carries on past a bad value for this key; here it is said.
+    [[ -z "$LLMCTX_OUTWARD_POLICY_ERROR" ]] || {
+      echo "$LLMCTX_OUTWARD_POLICY_ERROR" >&2
+      exit 1
+    }
     value="$LLMCTX_OUTWARD_POLICY"
     source_name="$LLMCTX_OUTWARD_POLICY_SOURCE"
     ;;

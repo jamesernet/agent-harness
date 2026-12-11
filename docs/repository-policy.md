@@ -49,11 +49,12 @@ git config --add branch.<branch>.llmctxGrant push
 - A `gh pr` command that names no number acts on the branch's own pull request. `pr:new` or any `pr:N` on the branch covers it, and for a merge only a `merge:N`.
 - The gate reads `--local` config only. A grant in global or included config is ignored.
 - `git branch -d` removes the grants with the branch.
-- **Writing a grant always asks**, under every policy but `off`, `deny` included. An agent can run `git config`, so that prompt is what makes a grant the owner's decision. An Edit or Write to a repository's `.git/config` asks for the same reason. Removing a grant is allowed.
+- **Writing a grant always asks**, under every policy but `off`, `deny` included. An agent can run `git config`, so that prompt is what makes a grant the owner's decision. An Edit or Write to a repository's `.git/config` asks for the same reason, and so does `git branch -m` or `-c` where the repository holds a grant, because a branch's grants go with its name. Removing a grant is allowed.
+- **Changing `outwardPolicy` with `git config` asks** in the same way, since the key decides whether the gate asks at all. An Edit to `.llmctx.json` or to the global git config file is not caught.
 - No grant covers `gh issue create` or a `gh api` write, because neither names a number. They get the policy.
 - A `gh` command that names its repository with `-R`, `--repo` or `GH_REPO` gets the policy: a grant is for the branch's own repository.
 
-This gate fails the other way from the other two. On a command it covers, anything it cannot read counts as no grant: an argument held in a variable, a flag it does not know, a directory it cannot resolve, a config file git cannot parse, a grant value outside the table. An invalid `outwardPolicy` asks; it does not switch the gate off. The hook is `<account>/hooks/outward-gate.sh`, and its header lists what it does not claim to catch, which includes every `gh` command not named above and a command handed to another shell.
+This gate fails the other way from the other three. On a command it covers, anything it cannot read counts as no grant: an argument held in a variable, a flag it does not know, a directory it cannot resolve, a covered command behind a wrapper such as `op run --` or `xargs`, a config file git cannot parse, a grant value outside the table. An invalid `outwardPolicy` makes this gate ask. It does not switch this gate off, and it leaves the branch gate and the pre-commit backstop as they were: `llmctx explain outwardPolicy` and `llmctx repo diff` report the bad value. The hook is `<account>/hooks/outward-gate.sh`, and its header lists what it does not claim to catch, which includes every `gh` command not named above and a command handed to another shell.
 
 ## Declarable conventions
 
