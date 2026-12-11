@@ -2,8 +2,8 @@
 
 ## Purpose
 
-This repository is the source of truth for portable agent behavior, shared
-skills, managed Claude settings, and Git safety hooks. Machine setup and private
+This repository is the source of truth for portable agent behavior, deliverable
+standards, shared skills, managed Claude settings, and Git safety hooks. Machine setup and private
 values belong in the workstation repository; project-specific rules belong in
 their project repositories.
 

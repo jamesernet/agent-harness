@@ -3,12 +3,15 @@ type: Concept
 title: Deliverable standard
 description: A document under standards that says how one kind of deliverable is made, read on demand; the only thing the word standard names here.
 tags: [language, standards]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-10T22:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T08:00:00Z }
 status: draft
 sources:
   - id: adr
     resource: https://github.com/jamesernet/agent-harness/issues/159
     title: "ADR-003, naming"
+  - id: index
+    resource: https://github.com/jamesernet/agent-harness/blob/45e1ddec4349afefd5a518b27bdfc44d4712e15f/standards/README.md
+    title: "Deliverable standards index"
   - id: candidates
     resource: https://github.com/jamesernet/agent-harness/issues/200
     title: "Candidate deliverable standards"
@@ -20,9 +23,9 @@ A **deliverable standard** is a document under `standards/` that says how one
 kind of deliverable is made: what it must contain, how it is checked, and what
 counts as not ready. An agent reads one when it is about to make that kind of
 thing, not in every session. `standards/README.md` is the index and the
-authority for which standards exist and what each status asks. Each
+authority for which standards exist and what each status asks.[^index] Each
 [tool adapter](tool-adapter.md) links every standard by path and says when to
-read it.
+read it.[^index]
 
 The first is the visualization standard, `standards/visualization.md`. Others
 are candidates only, and may never be written.[^candidates]
@@ -39,4 +42,5 @@ standard". `standard` as a `level` value in a work-context file is a setting and
 stays as written. See [Words that are always qualified](qualified-words.md).
 
 [^adr]: ADR-003, naming.
+[^index]: Deliverable standards index, `standards/README.md`.
 [^candidates]: Candidate deliverable standards, issue 200.
