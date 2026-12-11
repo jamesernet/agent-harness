@@ -15,7 +15,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
-HOOK="$SRC/bin/claude-hooks/outward-gate.sh"
+HOOK="${OUTWARD_GATE_HOOK:-$SRC/bin/claude-hooks/outward-gate.sh}"
 GATE_BASH="${GATE_BASH:-bash}"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-outward-test.XXXXXX")"
@@ -36,9 +36,13 @@ unset GH_REPO GH_HOST GIT_DIR GIT_WORK_TREE
 mkdir -p "$HOME"
 : >"$GIT_CONFIG_GLOBAL"
 
+# OUTWARD_GATE_KEEP_GOING=1 prints every failing case instead of stopping at
+# the first, which is how a change is seen to be red in all the places meant.
+failures=0
 fail() {
   echo "outward-gate test failed ($("$GATE_BASH" -c 'echo "bash $BASH_VERSION"')): $*" >&2
-  exit 1
+  [[ -n "${OUTWARD_GATE_KEEP_GOING:-}" ]] || exit 1
+  failures=$((failures + 1))
 }
 
 B="feature/x" # the branch every grant in this file is written for
@@ -620,7 +624,7 @@ want allow "api --method=get" "$repo" "$GH api --method=get repos/o/r/pulls"
 want allow "api read with a header" "$repo" "$GH api -H 'Accept: application/vnd.github.raw+json' repos/o/r/readme"
 want allow "api read with placeholders" "$repo" "$GH api repos/{owner}/{repo}/pulls"
 want allow "api read with variables in the path" "$repo" "$GH api \"repos/\$OWNER/\$REPO/pulls/\$N/comments\""
-want allow "api read with unquoted variables in the path" "$repo" "$GH api repos/\$OWNER/\$REPO/pulls"
+want ask "api read with unquoted variables in the path" "$repo" "$GH api repos/\$OWNER/\$REPO/pulls"
 want allow "api read in a substitution" "$repo" "n=\$($GH api repos/o/r/pulls --jq length)"
 want allow "a jq filter that looks like a method" "$repo" "$GH api repos/o/r/issues --jq '-X POST'"
 want allow "api --help" "$repo" "$GH api --help"
@@ -905,13 +909,94 @@ stray="$(awk '/^   - \*\*`hold`\*\*/ { inside = 1 } /^   - \*\*`queue`\*\*/ { in
 [[ -z "$stray" ]] || fail "grab names a merge grant outside its hold and review-and-merge bullets: $stray"
 no_grants
 
+# ==================== reading: what the gate must not miss ====================
+# Found by review (#89, round 1). Each of these was allowed with no grant.
+
+# `!` after a keyword is still that keyword's command.
+no_grants
+want ask "if ! push" "$repo" "if ! $P -u origin $B; then echo failed; fi"
+want ask "while ! push" "$repo" "while ! $P; do sleep 1; done"
+want ask "if ! gh pr merge" "$repo" "if ! $GH pr merge 5; then echo no; fi"
+want ask "if ! a grant write" "$repo" "if ! git config --add $K push; then echo no; fi"
+grant push
+want allow "if ! push, granted" "$repo" "if ! $P -u origin $B; then echo failed; fi"
+want ask "if ! push of another branch, granted" "$repo" "if ! $P origin main; then echo failed; fi"
+no_grants
+
+# Text that is not ASCII must not stop the reader: a reading that ends early
+# has statements missing, and here the missing one is the push.
+grant push pr:5 merge:5
+want ask "a push after quoted non-ASCII text" "$repo" "git commit -m \"naïve fix\" && GIT_SSH_COMMAND=\"ssh -i ~/.ssh/deploy\" $P origin main"
+want ask "a merge after quoted non-ASCII text" "$repo" "echo \"✓\"; FOO=\"a b\" $GH pr merge 5 --admin"
+want ask "an unquoted non-ASCII refspec" "$repo" "$P origin naïve"
+want allow "a granted comment with non-ASCII text" "$repo" "$GH pr comment 5 --body \"done ✓\""
+want allow "a granted push after a non-ASCII commit message" "$repo" "git commit -m \"naïve fix — done\"; $P origin $B"
+no_grants
+
+# A covered command that is not the statement's verb is "cannot tell". Every
+# grant is held here, so each ask is the gate saying it cannot read the command,
+# not that a grant is missing.
+grant push pr:new pr:5 merge:5
+for c in "timeout -k 5 60 $P origin $B" "timeout -s KILL 5 $P origin $B" "env -u FOO $P origin $B" \
+  "env -C /tmp $P origin $B" "op run -- $P -u origin $B" "op run --env-file=.env -- $GH pr create --fill" \
+  "direnv exec . $P origin $B" "mise exec -- $GH pr create --fill" "echo 5 | xargs $GH pr merge" \
+  "builtin command $P origin $B" "coproc $P origin $B" "time ! $P origin $B" "noglob $GH pr merge 5" \
+  "caffeinate -i $GH pr merge 5" "git submodule foreach $P origin $B" \
+  "op run -- git config --add $K merge:9" "nice op run -- $GH api -X POST repos/o/r/issues"; do
+  want ask "not at verb position: $c" "$repo" "$c"
+done
+# ...and a redirection is not part of any word, wherever it is written.
+want allow "a redirection glued to the refspec" "$repo" "$P origin $B>out.log"
+want ask "a redirection glued to the subcommand" "$repo" "git push>out.log origin main"
+want allow "a redirection glued to the subcommand, this branch" "$repo" "git push>out.log origin $B"
+want ask "a redirection between git and its subcommand" "$repo" "git >out.log push origin main"
+want allow "a redirection between git and its subcommand, this branch" "$repo" "git >out.log push origin $B"
+want ask "a redirection written first" "$repo" ">/dev/null $P origin main"
+want allow "redirections written first, this branch" "$repo" ">/dev/null 2>&1 $P origin $B"
+want ask ">| is a redirection, not a pipe" "$repo" "$P origin $B >| /dev/null main"
+want ask "&> written first" "$repo" "&>/dev/null $GH pr merge 99"
+want allow "&> written first, the granted number" "$repo" "&>/dev/null $GH pr merge 5"
+want ask "gh api with a redirection glued to it" "$repo" "$GH api>out.json repos/o/r/issues -f a=b"
+want allow "a file descriptor is not an argument" "$repo" "$P origin $B 2>/dev/null 1>&2"
+want ask "a number glued to a redirection is a file descriptor" "$repo" "$GH pr merge 5>out.log --admin"
+no_grants
+# These hold a covered word and are nothing of the kind.
+for c in "git stash push -m wip" "git log -- docs/push-notes.md" "$GH pr view 12" "which git" "man git-push" \
+  "command -v $GH" "brew upgrade $GH git" "cd ~/tools/$GH && ls" "git log --oneline > push.log" \
+  "echo done > $GH.txt" "git remote -v | grep push" "ls bin/git bin/$GH"; do
+  want allow "stays silent: $c" "$repo" "$c"
+done
+
+# A gh api call with an argument that is an expansion is not a read the gate
+# can vouch for: the expansion can be a method or a field.
+for c in "$GH api \"\$M\" repos/o/r/issues" "$GH api \"\${args[@]}\"" \
+  "$GH api repos/o/r/issues \"\$(echo -XPOST)\"" "$GH api repos/\$X"; do
+  want ask "an expansion as a gh api argument: $c" "$repo" "$c"
+done
+want allow "a quoted variable inside a gh api path" "$repo" "$GH api \"repos/\$OWNER/\$REPO/pulls\""
+want allow "a quoted expansion as a flag's value" "$repo" "$GH api repos/o/r/pulls --jq \"\$FILTER\""
+
+# $'…' inside a word is still the word.
+grant push merge:5
+want ask "ANSI-C quoting inside the subcommand" "$repo" "git pu\$'sh' origin main"
+want allow "ANSI-C quoting inside the subcommand, this branch" "$repo" "git pu\$'sh' origin $B"
+want ask "ANSI-C quoting inside the verb" "$repo" "g\$'h' pr merge 99"
+no_grants
+
+# The two readings must agree statement by statement, not only on how many
+# statements of a kind there are: here the quote-blind one sees the write and
+# the other, before it read \${ }, saw only the read.
+want ask "a grant write after text that looks like a comment" "$repo" "git \\
+config --get $K; echo \${x:- #}; git config --add $K push"
+want allow "a # inside \${ } is not a comment" "$repo" "echo \${x:- #}; git status"
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.
 want allow "status" "$repo" "git status"
 want allow "commit" "$repo" "git commit -m 'push the button'"
 want allow "a message naming a push" "$repo" "git commit -m 'then $P origin main'"
-want allow "echoing a push" "$repo" "echo $P origin main"
+want ask "an unquoted push after echo is not told from a wrapped one" "$repo" "echo $P origin main"
 want allow "grepping for a push" "$repo" "grep -rn '$P' docs"
 want allow "stash push" "$repo" "git stash push -m wip"
 want allow "a remote named in config" "$repo" "git config remote.pushDefault origin"
@@ -925,6 +1010,8 @@ want allow "ls" "$repo" "ls -la"
 want allow "handed to another shell is a stated limit" "$repo" "bash -c '$P origin main'"
 want allow "eval is a stated limit" "$repo" "eval '$P origin main'"
 want allow "a verb in a variable is a stated limit" "$repo" "g=git; \$g push origin main"
+
+[[ "$failures" -eq 0 ]] || exit 1
 
 # ======================= both bash versions =======================
 if [[ -n "$other_pass" ]]; then

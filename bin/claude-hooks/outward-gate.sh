@@ -176,7 +176,9 @@ emit() { # <ask|deny> <reason>
 # may be in any case. No pattern substitution: bash 3.2 takes minutes to run one
 # over a large command.
 nl=$'\n'
-j='[\"'"'$nl"']*'
+# What may sit between two letters of a word and still leave the word: a
+# backslash, either quote, the `$` of `$'…'`, and a continued line's newline.
+j='[\"'"'\$$nl"']*'
 mention_re="p${j}u${j}s${j}h|(^|[^[:alnum:]_.-]|\\\\[ntr])${j}g${j}h${j}([^[:alnum:]_-]|\$)"
 mention_re="${mention_re}|l${j}l${j}m${j}c${j}t${j}x${j}g${j}r${j}a${j}n${j}t"
 mention_re="${mention_re}|r${j}e${j}n${j}a${j}m${j}e${j}-${j}s${j}e${j}c${j}t${j}i${j}o${j}n"
@@ -282,31 +284,53 @@ load_libraries || exit 0
 
 # ---------------------------------------------------------------- reading
 
-# The reader that knows quotes. One statement per line: `<group>\t<flag>\t<text>`.
+# The reader that knows quotes. One statement per line:
+# `<group>\t<flag>\t<end>\t<text>`.
 #
 #   group  which shell the statement runs in: `0` at the top, `0.3` inside the
 #          third `( )`, `$( )` or backtick pair opened. A `cd` moves a statement
 #          only when its group is the statement's own or one enclosing it.
 #   flag   `u` when the statement holds an unquoted `$` expansion or
 #          substitution, whose result the shell splits into words; `h` when it
-#          ends after a `<<` somewhere in the text; a closing `-` always.
+#          ends after a `<<` somewhere in the text; `f` when it ends after a
+#          function definition; a closing `-` always.
+#   end    what ended it: `;` (or a newline), `&&`, `||`, `|`, `&`, `(`, `)`.
 #   text   the words, single-spaced, quotes removed. Inside quotes a character
 #          that is not plain ([A-Za-z0-9_./:=@+,%^~-] and `$`) becomes `?`, so a
 #          quoted string is one word and a `?` always means "quoted, opaque".
-#          An unquoted `?` is written `*`: both are globs.
+#          An unquoted `?` is written `*`: both are globs. A redirection is
+#          left out, operator and target both, so `git push>log` and
+#          `>log git push` read as `git push`.
 #
 # `st` is the stack of what encloses the current character: s '…', e $'…',
-# d "…", and three that hold statements of their own -- P `$( )` or `<( )`,
-# B backticks, G a plain `( )`. A last line `!` means the text ended inside one
-# of them: the reader lost its place, and the caller treats that as unreadable.
+# d "…", v `${…}`, and three that hold statements of their own -- P `$( )` or
+# `<( )`, B backticks, G a plain `( )`. The last line is `.` when the text was
+# read to its end and `!` when it ended inside one of those. No last line at
+# all means awk died, and the caller treats both as unreadable. It runs under
+# LC_ALL=C: bytes, so text that is not ASCII cannot stop it.
 # shellcheck disable=SC2016  # an awk program, not a shell string
 READER='
 function top() { return st == "" ? "" : substr(st, length(st), 1) }
 function push(c) { st = st c; mark[length(st)] = length(buf[lvl]); quoted = 0 }
 function pop() { st = substr(st, 1, length(st) - 1) }
-function add(c) { buf[lvl] = buf[lvl] c }
+# While a redirection target is being read its characters go nowhere.
+function add(c) { if (redir[lvl]) { if (c != " ") redir[lvl] = 2 } else buf[lvl] = buf[lvl] c }
 function last() { return buf[lvl] == "" ? " " : substr(buf[lvl], length(buf[lvl]), 1) }
 function plain(c) { return c ~ /[A-Za-z0-9_.\/:=@+,%^~$-]/ ? c : "?" }
+# A character inside ${ }: opaque inside double quotes, itself outside them.
+function inv(c, raw) { if (st ~ /d/) inq(c); else add(raw ? c : plain(c)) }
+# A redirection operator starts here: `>`, `2>>`, `<<-`, `>&`, `>|`, `&>`. The
+# file descriptor in front of it is not a word, the operator is not one either,
+# and the word after it is the target. `<(` and `>(` hold a command instead.
+function redirect(    w) {
+  w = buf[lvl]
+  if (!redir[lvl] && match(w, /(^| )[0-9]+$/)) buf[lvl] = substr(w, 1, RSTART - (substr(w, RSTART, 1) == " " ? 0 : 1))
+  if (c == "<" && nx == "<" && substr(text, i + 2, 1) != "<") heredoc = 1
+  if (nx == "(") { add("$"); unq[lvl] = 1; push("P"); enter(); i++; return }
+  while (substr(text, i + 1, 1) ~ /[<>&|]/) i++
+  if (substr(text, i + 1, 1) == "-" && substr(text, i - 1, 2) == "<<") i++
+  redir[lvl] = 1
+}
 # A character inside quotes. Past 200 of them the rest of the quoted text is
 # one "?": no word the gate reads is that long, and appending a large body a
 # character at a time is quadratic.
@@ -314,17 +338,17 @@ function inq(c) {
   quoted++
   if (quoted <= 200) add(plain(c)); else if (quoted == 201) add("?")
 }
-function enter() { lvl++; buf[lvl] = ""; unq[lvl] = 0; grp[lvl] = grp[lvl - 1] "." (++groups) }
+function enter() { lvl++; buf[lvl] = ""; unq[lvl] = 0; redir[lvl] = 0; grp[lvl] = grp[lvl - 1] "." (++groups) }
 # An empty quoted string is still a word.
 function unquote() { if (length(buf[lvl]) == mark[length(st)]) add("?"); pop() }
-function flush(    s) {
-  s = buf[lvl]; buf[lvl] = ""
+function flush(how,    s) {
+  s = buf[lvl]; buf[lvl] = ""; redir[lvl] = 0
   while (sub(/^[ \t]*([{}]|(then|do|else|elif|!)([ \t]+|$))/, "", s)) { }
   gsub(/^[ \t]+|[ \t]+$/, "", s)
-  if (s != "") print grp[lvl] "\t" (unq[lvl] ? "u" : "") (heredoc ? "h" : "") "-\t" s
+  if (s != "") print grp[lvl] "\t" (unq[lvl] ? "u" : "") (heredoc ? "h" : "") (funcdef ? "f" : "") "-\t" how "\t" s
   unq[lvl] = 0
 }
-BEGIN { sq = "\047"; lvl = 0; grp[0] = "0"; buf[0] = ""; unq[0] = 0 }
+BEGIN { sq = "\047"; lvl = 0; grp[0] = "0"; buf[0] = ""; unq[0] = 0; redir[0] = 0 }
 {
   text = $0 "\n"; n = length(text)
   for (i = 1; i <= n; i++) {
@@ -334,10 +358,22 @@ BEGIN { sq = "\047"; lvl = 0; grp[0] = "0"; buf[0] = ""; unq[0] = 0 }
       if (c == "\\") { inq("?"); i++ } else if (c == sq) unquote(); else inq(c)
       continue
     }
+    if (x == "v") {
+      if (c == "}") { inv("}", 1); pop() }
+      else if (c == "\\") { inv("?"); i++ }
+      else if (c == "\"") push("d")
+      else if (c == sq && st !~ /d/) push("s")
+      else if (c == "$" && nx == "(") { inv("?"); push("P"); enter(); i++ }
+      else if (c == "`") { inv("?"); push("B"); enter() }
+      else if (c == "$" && nx == "{") { inv("$"); inv("{", 1); push("v"); i++ }
+      else inv(c)
+      continue
+    }
     if (x == "d") {
       if (c == "\\") { if (nx != "\n") inq("?"); i++ }
       else if (c == "\"") unquote()
       else if (c == "$" && nx == "(") { add("?"); push("P"); enter(); i++ }
+      else if (c == "$" && nx == "{") { inq("$"); inq("{"); push("v"); i++ }
       else if (c == "`") { add("?"); push("B"); enter() }
       else inq(c)
       continue
@@ -347,35 +383,48 @@ BEGIN { sq = "\047"; lvl = 0; grp[0] = "0"; buf[0] = ""; unq[0] = 0 }
     else if (c == "\"") push("d")
     else if (c == "$" && nx == sq) { push("e"); i++ }
     else if (c == "$" && nx == "(") { add("$"); unq[lvl] = 1; push("P"); enter(); i++ }
+    else if (c == "$" && nx == "{") { add("${"); unq[lvl] = 1; push("v"); i++ }
     else if (c == "`") {
-      if (x == "B") { flush(); lvl--; pop() }
+      if (x == "B") { flush(")"); lvl--; pop() }
       else { add("$"); unq[lvl] = 1; push("B"); enter() }
     }
+    else if (c == "<" || c == ">") redirect()
     else if (c == "(") {
-      if (last() == "<" || last() == ">") { add("$"); unq[lvl] = 1; push("P"); enter() }
-      else { flush(); push("G"); enter() }
+      # `name()` opens a function body: a `cd` in one runs when it is called.
+      if (nx == ")" && buf[lvl] != "") funcdef = 1
+      flush("("); push("G"); enter()
     }
-    else if (c == ")") { flush(); if (x == "P" || x == "G") { lvl--; pop() } }
-    else if (c == "\n" || c == ";" || c == "|") flush()
-    else if (c == "&") { if (last() == ">" || last() == "<" || nx == ">") add("&"); else flush() }
-    else if (c == "#" && last() == " ") i = n - 1
-    else if (c == " " || c == "\t") { if (last() != " ") add(" ") }
-    else if (c == "<" && nx == "<" && last() != "<" && substr(text, i + 2, 1) != "<") { add("<<"); heredoc = 1; i++ }
+    else if (c == ")") { flush(")"); if (x == "P" || x == "G") { lvl--; pop() } }
+    else if (c == "\n" || c == ";") flush(";")
+    else if (c == "|") { if (nx == "|") { flush("||"); i++ } else { flush("|"); if (nx == "&") i++ } }
+    else if (c == "&") {
+      if (nx == ">") { i++; c = ">"; nx = substr(text, i + 1, 1); redirect() }
+      else if (nx == "&") { flush("&&"); i++ }
+      else flush("&")
+    }
+    else if (c == "#" && last() == " " && !redir[lvl]) i = n - 1
+    else if (c == " " || c == "\t") {
+      if (redir[lvl] == 2) redir[lvl] = 0
+      if (!redir[lvl] && last() != " ") add(" ")
+    }
     else if (c == "$") { add("$"); unq[lvl] = 1 }
     else if (c == "?") add("*")
     else add(c)
   }
 }
+# The last line is always one of these two, so a reader that died part of the
+# way through is told apart from one that read to the end.
 END {
   lost = st != ""
-  while (lvl >= 0) { flush(); lvl-- }
-  if (lost) print "!"
+  while (lvl >= 0) { flush(";"); lvl-- }
+  print lost ? "!" : "."
 }'
 
 # What a shell allows in front of a verb, from the library the other gates use,
-# plus the three keywords whose condition is itself a command. The verb is
-# matched in any case: on a case-insensitive filesystem `GIT` runs git.
-verb_re="^[[:space:]]*((if|while|until)[[:space:]]+)*${LLMCTX_CMD_PREFIX_RE}([^[:space:]]*/)?"
+# plus the three keywords whose condition is itself a command and the `!` that
+# may follow one. The verb is matched in any case: on a case-insensitive
+# filesystem `GIT` runs git.
+verb_re="^[[:space:]]*((if|while|until|!)[[:space:]]+)*${LLMCTX_CMD_PREFIX_RE}([^[:space:]]*/)?"
 git_re="${verb_re}[Gg][Ii][Tt][[:space:]]+"
 push_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}push([[:space:]]|\$)"
 # The global options a push may sit behind and still be read: the ones that say
@@ -468,15 +517,44 @@ sig_of() { # <statement>
     SIG="push"
   elif [[ "$1" =~ $config_re ]]; then
     # A `git config` that names the grant key, or that renames a section onto
-    # or off a branch, which moves whatever grants the section holds.
+    # or off a branch, which moves whatever grants the section holds. Whether
+    # it writes is part of what it is: the two readings must agree on that
+    # too, or a read in one could stand in for a write in the other.
     if [[ "$1" =~ $grant_key_re ]] ||
       { [[ "$1" == *rename-section* ]] && [[ "$1" =~ $branch_section_re ]]; }; then
       SIG="grant"
+      parse_grant "$1" "-" loose
+      [[ "$SKIP" -eq 0 ]] || SIG="grant:read"
     fi
   elif [[ "$1" =~ $gh_re ]]; then
     gh_command "${1:${#BASH_REMATCH[0]}}"
     [[ -z "$GH_KEY" ]] || SIG="gh:$GH_KEY"
   fi
+}
+
+# A covered command that is in a statement but is not its verb: behind a
+# wrapper the prefix list does not know (`op run --`, `direnv exec .`,
+# `xargs`), behind a wrapper flag that takes a value the list does not expect
+# (`timeout -k 5 60`), behind `builtin` or `coproc`. The gate cannot tell what
+# runs, and that is "not covered". Looked for among the unquoted words of the
+# quote-aware reading only, so text inside quotes never counts. Sets STRAY.
+stray_of() { # <statement>
+  local words=() n i
+  STRAY=""
+  [[ "$1" == *[Gg][Ii][Tt]* || "$1" == *[Gg][Hh]* ]] || return 0
+  read -r -a words <<<"$1"
+  n=${#words[@]}
+  for ((i = 1; i < n; i++)); do
+    [[ "${words[i]}" =~ (^|/)([Gg][Ii][Tt]|[Gg][Hh])$ ]] || continue
+    sig_of "${words[*]:i}"
+    case "$SIG" in
+      "" | *:read) ;;
+      *)
+        STRAY="${words[i]} ${words[i + 1]:-}"
+        return 0
+        ;;
+    esac
+  done
 }
 
 # `2>&1`, `>/dev/null`, `<<EOF`: sets REDIRECT_TARGET to what follows the
@@ -687,8 +765,14 @@ parse_grant() { # <statement> <flag>
       [[ -n "$REDIRECT_TARGET" ]] || i=$((i + 1))
       continue
     fi
-    case "$w" in
+    # An unquoted glob or brace can become any words at all. In the quote-blind
+    # reading (`loose`) those characters were as likely quoted, and it is the
+    # other reading that decides.
+    case "${3:-}:$w" in
+      loose:*) ;;
       *'*'* | *'['* | *'{'*) return 0 ;;
+    esac
+    case "$w" in
       --local | --global | --system | --worktree | --show-origin | --show-scope | --null | -z | --name-only | --all) ;;
       --get | --get-all | --get-regexp | --unset | --unset-all | --remove-section | -l | --list) action=1 ;;
       -*) return 0 ;;
@@ -776,7 +860,7 @@ flag_eq_re='^(--[A-Za-z][A-Za-z0-9-]*)='
 gh_arguments() { # <key> <words after gh> <how many of them the verb took>
   local key="$1" words=() n i="$3" w flag value letters
   ARG_POS=() ARG_HEAD="" ARG_HEAD_SET=0 ARG_HELP=0 ARG_BAD=""
-  ARG_METHOD="" ARG_METHOD_SET=0 ARG_FIELDS=0 ARG_EXPANDS=0
+  ARG_METHOD="" ARG_METHOD_SET=0 ARG_FIELDS=0
   gh_flags "$key"
   read -r -a words <<<"$2"
   n=${#words[@]}
@@ -793,7 +877,6 @@ gh_arguments() { # <key> <words after gh> <how many of them the verb took>
         ARG_BAD="the gate cannot read the argument $w"
         return 0
         ;;
-      '$'*) ARG_EXPANDS=1 ;;
     esac
     flag="" value=""
     if [[ "$w" == "--help" ]]; then
@@ -896,8 +979,12 @@ parse_gh() { # <statement> <flag>
     # given; `-X GET` turns the fields into a query string. A read is not this
     # gate's business. An unquoted `$ARGS` could hold `-X POST`, so that is
     # not a read the gate can vouch for.
-    if [[ "$2" == *u* && "$ARG_EXPANDS" -eq 1 ]]; then
+    # The same goes for a whole word that is an expansion, quoted or not:
+    # `"$(echo -XPOST)"` is one word and gh reads it as a flag.
+    if [[ "$2" == *u* ]]; then
       WHY="an unquoted expansion decides its arguments"
+    elif [[ " ${ARG_POS[*]+${ARG_POS[*]}}" == *" "[\$?]* ]]; then
+      WHY="one of its arguments is an expansion, which could be a method or a field"
     elif [[ "$ARG_METHOD_SET" -eq 1 ]]; then
       [[ ! "$ARG_METHOD" =~ ^[Gg][Ee][Tt]$ ]] || SKIP=1
     elif [[ "$ARG_FIELDS" -eq 0 ]]; then
@@ -986,27 +1073,52 @@ cover_gh() {
 
 # Both readings. A statement of the first has its quotes and backslashes
 # removed for matching, as irreversible-gate.sh does.
+#
+# Every awk here runs under LC_ALL=C. In a UTF-8 locale BSD awk stops with
+# "multibyte conversion failure" on some text that is not ASCII, and a reading
+# that stops early is a reading with statements missing.
 a_sigs=()
 while IFS= read -r line; do
   sig_of "$line"
-  [[ -z "$SIG" ]] || a_sigs+=("$SIG")
-done < <(llmctx_target_action_statements "$cmd" | tr -d '\\"'"'")
+  case "$SIG" in "" | *:read) ;; *) a_sigs+=("$SIG") ;; esac
+done < <(LC_ALL=C llmctx_target_action_statements "$cmd" | LC_ALL=C tr -d '\\"'"'")
 
-plain="$(llmctx_target_without_heredocs "$cmd")"
-b_group=() b_flag=() b_text=() b_sig=()
-lost=0 covered=0
-while IFS=$'\t' read -r group flag text; do
-  if [[ "$group" == "!" ]]; then
-    lost=1
-    continue
-  fi
+plain="$(LC_ALL=C llmctx_target_without_heredocs "$cmd")"
+b_group=() b_flag=() b_end=() b_text=() b_sig=()
+lost=0 ended=0 covered=0
+while IFS=$'\t' read -r group flag end text; do
+  case "$group" in
+    "!")
+      lost=1 ended=1
+      continue
+      ;;
+    ".")
+      ended=1
+      continue
+      ;;
+  esac
   sig_of "$text"
-  [[ -z "$SIG" ]] || covered=$((covered + 1))
+  if [[ "$SIG" == "grant:read" ]]; then
+    parse_grant "$text" "$flag"
+    [[ "$SKIP" -eq 1 ]] || SIG="grant"
+  elif [[ -z "$SIG" ]]; then
+    stray_of "$text"
+    [[ -z "$STRAY" ]] || SIG="stray"
+  fi
+  case "$SIG" in "" | *:read) SIG="" ;; *) covered=$((covered + 1)) ;; esac
   b_group+=("$group")
   b_flag+=("$flag")
+  b_end+=("$end")
   b_text+=("$text")
   b_sig+=("$SIG")
-done < <(awk "$READER" <<<"$plain")
+done < <(LC_ALL=C awk "$READER" <<<"$plain")
+
+# No last line from the reader: it died, and what it printed is not the whole
+# command. That asks whatever it did print.
+if [[ "$ended" -eq 0 ]]; then
+  emit ask "The outward gate could not read this command (its reader stopped part of the way through), and the command may push or write to GitHub, so it asks. Approve it if this is what you meant."
+  exit 0
+fi
 
 [[ "${#a_sigs[@]}" -gt 0 || "$covered" -gt 0 ]] || silent
 
@@ -1072,6 +1184,10 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     case "${b_sig[k]}" in
       gh:*) parse_gh "$text" "${b_flag[k]}" ;;
       grant) parse_grant "$text" "${b_flag[k]}" ;;
+      stray)
+        stray_of "$text"
+        WHY="\`$STRAY\` is in it but is not the command it starts with, so the gate cannot tell what runs or with which arguments. Run it directly for a grant to cover it"
+        ;;
     esac
   fi
   [[ "$SKIP" -eq 0 ]] || continue
