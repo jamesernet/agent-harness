@@ -78,6 +78,26 @@ want ask irreversible-gate.sh "$(jq -nc --arg c "$repo" --arg cmd "$PF origin ma
   '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')" \
   "a force push"
 
+# The outward gate, through its registration. It fails the other way from the
+# gates above, so "it asked" alone would not show its libraries were found: a
+# gate that cannot find them asks about every push. The push the branch holds a
+# grant for is the case that needs them.
+git -C "$repo" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+P="git"" push"
+push_payload="$(jq -nc --arg c "$repo" --arg cmd "$P origin main" \
+  '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
+want ask outward-gate.sh "$push_payload" "a push no grant covers"
+git -C "$repo" config --add branch.main.llmctxGrant push
+want allow outward-gate.sh "$push_payload" "a push the branch holds a grant for"
+want ask outward-gate.sh "$(jq -nc --arg c "$repo" --arg f "$repo/.git/config" \
+  '{tool_name:"Edit",session_id:"t",tool_input:{file_path:$f},cwd:$c}')" \
+  "an edit to the repository's config file"
+# Its matcher has to carry the editor tools as well as Bash, or that last case
+# never reaches it in a real session.
+jq -e '[.hooks.PreToolUse[] | select(any(.hooks[]; .command | endswith("/outward-gate.sh"))) | .matcher]
+  == ["Edit|Write|MultiEdit|Bash"]' "$settings" >/dev/null ||
+  fail "the outward gate is not registered for Edit, Write, MultiEdit and Bash"
+
 # Registered after the build, so the build installed the default account only.
 git config --global --add llmctx.claudeAccount "acme=$HOME/.claude-acme"
 git config --global --add llmctx.accountRoute "acme=~/repos/acme"
