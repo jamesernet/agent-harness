@@ -118,7 +118,12 @@ set -euo pipefail
 #     `git config --add "$key" push`). Judging those means evaluating shell,
 #     which this never does.
 #   * A wrapper the shared prefix list does not know: `op run -- git push`,
-#     `direnv exec . gh pr create`. The verb there is `op` or `direnv`.
+#     `direnv exec . gh pr create`, `noglob gh pr merge 5`. The verb there is
+#     `op`, `direnv` or `noglob`.
+#   * A verb reached some other way: behind a redirection written first
+#     (`>/dev/null git push`), through a git alias (`git -c alias.x=push x`),
+#     through brace expansion (`{gh,} pr merge 5`), or by plumbing that pushes
+#     without `git push` (`git send-pack`).
 #   * A write to `.git/config` from Bash that does not go through
 #     `git config`: `sed -i`, `echo >>`, the editor `git config -e` opens. That
 #     is a matcher problem, and this does not attempt it.
