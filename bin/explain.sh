@@ -8,9 +8,9 @@ source "$SCRIPT_DIR/lib/policy.sh"
 setting="${1:-}"
 repo_path="${2:-.}"
 case "$setting" in
-  profile | branchPolicy | irreversiblePolicy | mergePolicy | protectedBranches) ;;
+  profile | branchPolicy | irreversiblePolicy | outwardPolicy | mergePolicy | protectedBranches) ;;
   *)
-    echo "usage: llmctx explain <profile|branchPolicy|irreversiblePolicy|mergePolicy|protectedBranches> [repo]" >&2
+    echo "usage: llmctx explain <profile|branchPolicy|irreversiblePolicy|outwardPolicy|mergePolicy|protectedBranches> [repo]" >&2
     exit 2
     ;;
 esac
@@ -36,6 +36,10 @@ case "$setting" in
   irreversiblePolicy)
     value="$LLMCTX_IRREVERSIBLE_POLICY"
     source_name="$LLMCTX_IRREVERSIBLE_POLICY_SOURCE"
+    ;;
+  outwardPolicy)
+    value="$LLMCTX_OUTWARD_POLICY"
+    source_name="$LLMCTX_OUTWARD_POLICY_SOURCE"
     ;;
   mergePolicy)
     value="$LLMCTX_MERGE_POLICY"

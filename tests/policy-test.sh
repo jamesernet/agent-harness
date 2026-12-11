@@ -294,6 +294,71 @@ fi
 [[ "$LLMCTX_POLICY_ERROR" == *irreversiblePolicy* ]] ||
   fail "the error does not name the field: $LLMCTX_POLICY_ERROR"
 
+# --- outwardPolicy: the same tiers again, for push and gh writes ------------
+#
+# In its own repository and its own global config, for the reason the
+# irreversiblePolicy block gives.
+orepo="$tmp/outward"
+mkdir -p "$orepo"
+git -C "$orepo" init -q
+GIT_CONFIG_GLOBAL="$tmp/outward.gitconfig"
+: >"$GIT_CONFIG_GLOBAL"
+
+# The built-in is `ask` for both profiles, like irreversiblePolicy.
+for prof in personal client; do
+  printf '{"schemaVersion":1,"profile":"%s"}\n' "$prof" >"$orepo/.llmctx.json"
+  llmctx_policy_resolve "$orepo" || fail "resolve failed for profile $prof: $LLMCTX_POLICY_ERROR"
+  assert_eq "$LLMCTX_OUTWARD_POLICY" ask
+  assert_eq "$LLMCTX_OUTWARD_POLICY_SOURCE" "built-in"
+done
+rm -f "$orepo/.llmctx.json"
+
+# global < repo-policy < git-local
+git config --global llmctx.outwardPolicy off
+llmctx_policy_resolve_outward "$orepo"
+assert_eq "$LLMCTX_OUTWARD_POLICY" off
+assert_eq "$LLMCTX_OUTWARD_POLICY_SOURCE" "git-global"
+
+printf '%s\n' '{"schemaVersion":1,"outwardPolicy":"deny"}' >"$orepo/.llmctx.json"
+llmctx_policy_resolve_outward "$orepo"
+assert_eq "$LLMCTX_OUTWARD_POLICY" deny
+assert_eq "$LLMCTX_OUTWARD_POLICY_SOURCE" "repo-policy"
+
+git -C "$orepo" config --local llmctx.outwardPolicy remind
+llmctx_policy_resolve_outward "$orepo"
+assert_eq "$LLMCTX_OUTWARD_POLICY" remind
+assert_eq "$LLMCTX_OUTWARD_POLICY_SOURCE" "git-local"
+git -C "$orepo" config --local --unset llmctx.outwardPolicy
+git config --global --unset llmctx.outwardPolicy
+
+# The whole-file resolve carries it too, so `llmctx explain` can report it.
+llmctx_policy_resolve "$orepo" || fail "resolve failed with outwardPolicy committed: $LLMCTX_POLICY_ERROR"
+assert_eq "$LLMCTX_OUTWARD_POLICY" deny
+
+# An invalid value is rejected at validation and names its key...
+printf '%s\n' '{"schemaVersion":1,"outwardPolicy":"sometimes"}' >"$orepo/.llmctx.json"
+if llmctx_policy_validate "$orepo"; then
+  fail "an invalid outwardPolicy was accepted"
+fi
+[[ "$LLMCTX_POLICY_ERROR" == *"invalid outwardPolicy"* ]] ||
+  fail "the error does not name the field: $LLMCTX_POLICY_ERROR"
+# ...and the resolver on its own refuses it instead of handing it to a gate.
+if llmctx_policy_resolve_outward "$orepo"; then
+  fail "an invalid outwardPolicy resolved"
+fi
+rm -f "$orepo/.llmctx.json"
+git -C "$orepo" config --local llmctx.outwardPolicy sometimes
+if llmctx_policy_resolve_outward "$orepo"; then
+  fail "an invalid repo-local outwardPolicy resolved"
+fi
+git -C "$orepo" config --local --unset llmctx.outwardPolicy
+
+# A typo in an unrelated key must not decide this one: resolved on its own.
+printf '%s\n' '{"schemaVersion":1,"branchPolicy":"stirct","outwardPolicy":"deny"}' >"$orepo/.llmctx.json"
+llmctx_policy_resolve_outward "$orepo" || fail "resolve_outward failed behind a bad branchPolicy: $LLMCTX_POLICY_ERROR"
+assert_eq "$LLMCTX_OUTWARD_POLICY" deny
+rm -f "$orepo/.llmctx.json"
+
 GIT_CONFIG_GLOBAL="$global_config"
 
 echo "policy tests: passed"

@@ -14,6 +14,7 @@ git config --file "$tmp/state.gitconfig" llmctx.accountRoute "acme=$HOME/work"
 git config --file "$tmp/state.gitconfig" llmctx.branchPolicy deny
 git config --file "$tmp/state.gitconfig" llmctx.mergePolicy review-and-merge
 git config --file "$tmp/state.gitconfig" llmctx.irreversiblePolicy deny
+git config --file "$tmp/state.gitconfig" llmctx.outwardPolicy deny
 git config --file "$tmp/state.gitconfig" llmctx.protectedBranches release
 
 fail() {
@@ -44,6 +45,7 @@ llmctx_policy_resolve "$HOME/work"
 [[ "$LLMCTX_BRANCH_POLICY" == deny ]] || fail "included branch policy was ignored"
 [[ "$LLMCTX_MERGE_POLICY" == review-and-merge ]] || fail "included merge policy was ignored"
 [[ "$LLMCTX_IRREVERSIBLE_POLICY" == deny ]] || fail "included irreversible policy was ignored"
+[[ "$LLMCTX_OUTWARD_POLICY" == deny ]] || fail "included outward policy was ignored"
 [[ "$LLMCTX_PROTECTED_BRANCHES" == release ]] || fail "included protected branches were ignored"
 
 "$SRC/bin/doctor.sh" --json >"$tmp/doctor.json" || true

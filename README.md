@@ -75,7 +75,7 @@ bin/llmctx repo diff [repo] [--json]
 bin/llmctx env check [repo]
 bin/llmctx env explain [repo]
 bin/llmctx env session [directory]
-bin/llmctx explain <profile|branchPolicy|irreversiblePolicy|mergePolicy|protectedBranches> [repo]
+bin/llmctx explain <profile|branchPolicy|irreversiblePolicy|outwardPolicy|mergePolicy|protectedBranches> [repo]
 bin/llmctx account list [--provider claude|codex] [--json]
 bin/llmctx account add [--provider claude|codex] <name> <dir>
 bin/llmctx account remove [--provider claude|codex] <name>

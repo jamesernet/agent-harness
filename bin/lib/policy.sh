@@ -21,7 +21,7 @@ llmctx_policy_file() {
 }
 
 llmctx_policy_validate() {
-  local root="$1" file schema profile branch_policy irreversible_policy merge_policy invalid_branch invalid_environment
+  local root="$1" file schema profile branch_policy irreversible_policy outward_policy merge_policy invalid_branch invalid_environment
   file="$(llmctx_policy_file "$root")"
   LLMCTX_POLICY_ERROR=""
   [[ -f "$file" ]] || return 0
@@ -64,6 +64,15 @@ llmctx_policy_validate() {
     "" | off | remind | ask | deny) ;;
     *)
       llmctx_policy_error "invalid irreversiblePolicy in $file: $irreversible_policy"
+      return 1
+      ;;
+  esac
+
+  outward_policy="$(jq -r '.outwardPolicy // empty' "$file")"
+  case "$outward_policy" in
+    "" | off | remind | ask | deny) ;;
+    *)
+      llmctx_policy_error "invalid outwardPolicy in $file: $outward_policy"
       return 1
       ;;
   esac
@@ -209,6 +218,36 @@ llmctx_policy_resolve_irreversible() {
   esac
 }
 
+# outwardPolicy: the same ladder, a third tenant read by a hook. Governs
+# actions that leave the machine -- `git push` and `gh` writes -- which no grant
+# in the branch's git config covers (ADR-004, #89).
+#
+# Its built-in default is `ask` for both profiles, and it is resolved on its
+# own, for the reasons given above for irreversiblePolicy. One thing differs,
+# and it is the caller's: outward-gate.sh treats a failure here as `ask` on the
+# commands it covers, where irreversible-gate.sh treats one as allow.
+llmctx_policy_resolve_outward() {
+  local root="$1" file value
+  file="$(llmctx_policy_file "$root")"
+  if value="$(git -C "$root" config --local --get llmctx.outwardPolicy 2>/dev/null)"; then
+    LLMCTX_OUTWARD_POLICY="$value"
+    LLMCTX_OUTWARD_POLICY_SOURCE="git-local"
+  elif [[ -f "$file" ]] && value="$(jq -r '.outwardPolicy // empty' "$file" 2>/dev/null)" && [[ -n "$value" ]]; then
+    LLMCTX_OUTWARD_POLICY="$value"
+    LLMCTX_OUTWARD_POLICY_SOURCE="repo-policy"
+  elif value="$(git config --global --includes --get llmctx.outwardPolicy 2>/dev/null)"; then
+    LLMCTX_OUTWARD_POLICY="$value"
+    LLMCTX_OUTWARD_POLICY_SOURCE="git-global"
+  else
+    LLMCTX_OUTWARD_POLICY="ask"
+    LLMCTX_OUTWARD_POLICY_SOURCE="built-in"
+  fi
+  case "$LLMCTX_OUTWARD_POLICY" in
+    off | remind | ask | deny) ;;
+    *) llmctx_policy_error "invalid resolved outwardPolicy: $LLMCTX_OUTWARD_POLICY" || return 1 ;;
+  esac
+}
+
 # mergePolicy: what a session may do with a pull request it has finished.
 # The same four tiers, a fourth tenant -- and the first one no hook reads: this
 # is about what a session CHOOSES, not what it is stopped from doing, so the
@@ -287,6 +326,7 @@ llmctx_policy_resolve() {
   esac
 
   llmctx_policy_resolve_irreversible "$root" || return 1
+  llmctx_policy_resolve_outward "$root" || return 1
   llmctx_policy_resolve_merge "$root" || return 1
 
   if value="$(git -C "$root" config --local --get llmctx.protectedBranches 2>/dev/null)"; then

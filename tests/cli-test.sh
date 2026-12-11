@@ -48,6 +48,14 @@ output="$($CLI explain mergePolicy "$repo")"
   fail "a repo-local mergePolicy was not reported: $output"
 git -C "$repo" config --local --unset llmctx.mergePolicy
 
+output="$($CLI explain outwardPolicy "$repo")"
+[[ "$output" == "outwardPolicy = ask (source: built-in)" ]] || fail "unexpected outwardPolicy explain: $output"
+git -C "$repo" config --local llmctx.outwardPolicy deny
+output="$($CLI explain outwardPolicy "$repo")"
+[[ "$output" == "outwardPolicy = deny (source: git-local)" ]] ||
+  fail "a repo-local outwardPolicy was not reported: $output"
+git -C "$repo" config --local --unset llmctx.outwardPolicy
+
 if "$CLI" explain unknown "$repo" >/dev/null 2>&1; then
   fail "unknown setting was accepted"
 fi
