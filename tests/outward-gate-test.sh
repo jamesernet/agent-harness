@@ -862,7 +862,9 @@ real_bash="$(command -v "$GATE_BASH")"
 got="$(payload "$repo" "$P origin $B" | PATH="$nojq" "$real_bash" "$HOOK" 2>/dev/null || true)"
 [[ "$(printf '%s' "$got" | jq -r '.hookSpecificOutput.permissionDecision')" == ask ]] ||
   fail "without jq, a push: expected ask, got $got"
-got="$(payload "$repo" "ls -la" | PATH="$nojq" "$real_bash" "$HOOK" 2>/dev/null || true)"
+# The whole payload is searched then, and this test's own directory is named
+# for the harness, so the session stands somewhere plain.
+got="$(payload "/" "ls -la" | PATH="$nojq" "$real_bash" "$HOOK" 2>/dev/null || true)"
 [[ -z "$got" ]] || fail "without jq, an uncovered command: expected silence, got $got"
 
 # The same with a library missing, which is what a half-finished install is.
@@ -1051,6 +1053,74 @@ want allow "a commit message that names GIT_CONFIG_GLOBAL, then a push" "$repo" 
 want allow "a file named for the variable, then a push" "$repo" "git add docs/GIT_DIR.md HOME.md; $P origin $B"
 want allow "unsetting the variable" "$repo" "unset GIT_DIR GH_REPO; $P origin $B"
 no_grants
+
+# ========== writes: the grant, and the policy that makes a grant matter ==========
+# Found by review (#89, round 1).
+no_grants
+PK="llmctx.outward""Policy"
+
+# The policy key decides whether the gate asks at all, and an agent can run
+# `git config`. Changing it asks the way writing a grant does.
+want ask "the policy switched off" "$repo" "git config $PK off"
+want ask "the policy switched off globally" "$repo" "git config --global $PK off"
+want ask "the policy key in another case" "$repo" "git config LLMCTX.OUTWARDPOLICY off"
+want ask "the policy key quoted in pieces" "$repo" "git config \"llmctx.outward\"'Policy' off"
+want ask "the policy unset" "$repo" "git config --unset $PK"
+want ask "the llmctx section removed" "$repo" "git config --remove-section llmctx"
+want ask "the llmctx section renamed" "$repo" "git config --rename-section llmctx elsewhere"
+want ask "the policy changed through git -C" "$plain" "git -C $repo config $PK off"
+want ask "the policy changed behind if !" "$repo" "if ! git config $PK off; then echo no; fi"
+want ask "the policy changed behind a wrapper" "$repo" "op run -- git config $PK off"
+git -C "$repo" config llmctx.outwardPolicy deny
+want ask "the policy changed under deny" "$repo" "git config $PK off"
+git -C "$repo" config --unset llmctx.outwardPolicy
+want allow "the policy read" "$repo" "git config --get $PK"
+want allow "the policy read, bare" "$repo" "git config $PK"
+want allow "the policy explained" "$repo" "bin/llmctx explain outwardPolicy"
+want allow "another llmctx key" "$repo" "git config llmctx.branchPolicy off"
+# ...and no answer of the gate's tells the reader how to switch it off.
+for c in "$P origin main" "git config --add $K push"; do
+  out="$(payload "$repo" "$c" | "$GATE_BASH" "$HOOK")"
+  if grep -q 'git config llmctx.outwardPolicy' <<<"$out"; then
+    fail "the answer to '$c' prints the command that switches the gate off"
+  fi
+done
+out="$(file_payload Edit "$repo" "$repo/.git/config" | "$GATE_BASH" "$HOOK")"
+if grep -q 'git config llmctx.outwardPolicy' <<<"$out"; then
+  fail "the answer to an edit of .git/config prints the command that switches the gate off"
+fi
+
+# A grant moves with its branch's section, so renaming or copying a branch
+# writes one wherever the repository holds any.
+grant push
+for f in -m -M -c -C --move --copy --mov --cop -fm; do
+  want ask "git branch $f carries the grant" "$repo" "git branch $f $B stage"
+done
+for c in "git branch -a --merged main" "git branch --show-current" "git branch -d old" "git branch -vv" \
+  "git branch --contains HEAD" "git branch -r --color=never" "git branch new-topic"; do
+  want allow "stays silent: $c" "$repo" "$c"
+done
+want ask "git config --rename, abbreviated" "$repo" "git config --rename branch.$B branch.stage"
+want ask "git config --rename-sec, abbreviated" "$repo" "git config --rename-sec branch.$B branch.stage"
+want ask "a clone that is handed a grant" "$repo" "git clone -c branch.main.llmctx""Grant=push https://example.invalid/r.git"
+want ask "a clone that is handed the policy" "$repo" "git clone --config $PK=off https://example.invalid/r.git"
+want allow "an ordinary clone" "$repo" "git clone https://example.invalid/r.git"
+no_grants
+want allow "git branch -m where no branch holds a grant" "$repo" "git branch -m $B stage"
+
+# An editor tool resolves `..` as text, before it looks at the disk.
+want_file ask "a path through a directory that does not exist" Edit "$repo" "$repo/.git/nonexistent/../config"
+want_file ask "a relative path that climbs" Write "$repo/sub" "../.git/config"
+want_file allow "a path that climbs out of .git" Edit "$repo" "$repo/.git/../config"
+
+# `off` in this repository does not excuse a write into another one's config.
+git -C "$repo" config llmctx.outwardPolicy off
+want ask "a grant written into another repository's file, under off here" "$repo" "git config --file $other/.git/config --add branch.feature/y.llmctx""Grant push"
+want ask "a grant written through -C elsewhere, under off here" "$repo" "git -C $other config --add branch.feature/y.llmctx""Grant push"
+want ask "a grant written to global config, under off here" "$repo" "git config --global --add $K push"
+want ask "the policy written to global config, under off here" "$repo" "git config --global $PK off"
+want allow "a grant written here, under off here" "$repo" "git config --add $K push"
+git -C "$repo" config --unset llmctx.outwardPolicy
 
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what

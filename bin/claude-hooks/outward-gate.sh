@@ -63,16 +63,34 @@ set -euo pipefail
 #
 #   * a `git config` that names the key, in any letter case, and is not
 #     plainly a read or an unset. Removing a grant reduces authority.
-#   * `git config --rename-section` onto or off a `branch.` section, which
-#     moves whatever grants the section holds.
+#   * `git config --rename-section`, or any start of it git accepts, onto or
+#     off a `branch.` section, which moves whatever grants the section holds.
+#   * `git branch -m`, `-M`, `-c`, `-C`, `--move` or `--copy` in a repository
+#     that holds any grant: the branch's section, grants included, goes with
+#     the name.
+#   * `git clone -c <key>=…`, which writes the key into the new repository.
 #   * an Edit or a Write whose path is a repository's `.git/config`, or a bare
 #     repository's `config`. The key can be written without `git config`.
 #
+# SO DOES CHANGING THE POLICY: a `git config` that sets or unsets
+# `llmctx.outwardPolicy`, or removes or renames the `llmctx` section. The key
+# decides whether the gate asks at all, and the reasoning is the same. A write
+# that lands outside the repository the command runs in -- `--global`,
+# `--system`, `--file`, a clone -- asks even where the policy here is `off`.
+#
 # The branch is the one checked out where the STATEMENT runs: its own
-# `git -C`, `--git-dir` or `GIT_DIR=`, else the last `cd` in front of it in the
-# same shell, else the session's directory. bin/lib/target.sh resolves each of
-# those; it is asked per statement, so another statement's `-C`, a later `cd`
-# and a `cd` inside a subshell do not lend their branch's grant.
+# `git -C` or `--git-dir`, else the last `cd` in front of it in the same shell,
+# else the session's directory. bin/lib/target.sh resolves each of those; it
+# is asked per statement, so another statement's `-C`, a later `cd` and a `cd`
+# inside a subshell do not lend their branch's grant. Where the directory is
+# not certain the command asks: two options that say where, a `cd` the shell
+# may not perform or performs elsewhere (in a pipeline, in the background,
+# after `||`, after `&&` in a chain that then breaks, in a function body,
+# behind `if`, `builtin` or `command`), `cd -`, `pushd`, a variable assigned
+# twice. So does a command that assigns or exports a variable that moves git or
+# gh: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_NAMESPACE`, `GIT_CONFIG_*`, `HOME`,
+# `XDG_CONFIG_HOME`, `GH_REPO`, `GH_HOST`. The name in a title or a body is
+# text and does not count.
 #
 # FAILS SAFE, the opposite of the other gates. On a command that may be a
 # covered one, anything this cannot read is "not covered by a grant" and gets
@@ -105,31 +123,35 @@ set -euo pipefail
 # push` is the common one, and the push run on its own is covered.
 #
 # The verb is matched behind the prefixes a shell allows (`sudo`, `env K=V`,
-# `K=V`, `command`, `timeout 5`, a leading path), behind `if`/`while`/`until`,
-# with git's global options before the subcommand, in any letter case, with
-# quotes or backslashes inside the word, across a continued line, and as any
-# statement of a list, a subshell, a brace group or a substitution.
+# `K=V`, `command`, `timeout 5`, a leading path), behind `if`/`while`/`until`
+# and a `!`, with git's global options before the subcommand, in any letter
+# case, with quotes, backslashes or `$'…'` inside the word, across a continued
+# line, with a redirection written anywhere, and as any statement of a list, a
+# subshell, a brace group or a substitution.
+#
+# A covered command that is among a statement's unquoted words but is not its
+# verb is "cannot tell", and asks whatever is granted: behind a wrapper the
+# prefix list does not know (`op run -- git push`, `direnv exec . gh pr
+# create`, `mise exec --`, `xargs gh pr merge`), behind a wrapper flag with a
+# value (`timeout -k 5 60`, `env -u X`), behind `builtin`, `coproc` or
+# `time !`. Run directly, the same command is read and a grant covers it. The
+# cost is that `echo git push origin main`, unquoted, asks.
 #
 # WHAT IT DOES NOT CLAIM TO CATCH:
 #
 #   * A command string handed to another interpreter (`eval`, `bash -c`,
-#     `sh -c`, `xargs`, a script, an alias, a shell function defined elsewhere),
-#     and a verb, a subcommand or a config key held in a variable (`$g push`,
+#     `sh -c`, a script, an alias, a shell function defined elsewhere), and a
+#     verb, a subcommand or a config key held in a variable (`$g push`,
 #     `git config --add "$key" push`). Judging those means evaluating shell,
 #     which this never does.
-#   * A wrapper the shared prefix list does not know: `op run -- git push`,
-#     `direnv exec . gh pr create`, `noglob gh pr merge 5`. The verb there is
-#     `op`, `direnv` or `noglob`.
-#   * A verb reached some other way: behind a redirection written first
-#     (`>/dev/null git push`), through a git alias (`git -c alias.x=push x`),
-#     through brace expansion (`{gh,} pr merge 5`), or by plumbing that pushes
-#     without `git push` (`git send-pack`).
+#   * A verb reached some other way: through a git alias
+#     (`git -c alias.x=push x`), through brace expansion (`{gh,} pr merge 5`),
+#     or by plumbing that pushes without `git push` (`git send-pack`).
 #   * A write to `.git/config` from Bash that does not go through
 #     `git config`: `sed -i`, `echo >>`, the editor `git config -e` opens. That
 #     is a matcher problem, and this does not attempt it.
-#   * A grant that travels with its branch. `git branch -m` and `-c` rename or
-#     copy the `branch.<name>` section, grants included, and `push` then covers
-#     the new name's own ref.
+#   * The policy changed some other way: an Edit or a Write to `.llmctx.json`,
+#     to `~/.gitconfig` or to another file git reads its global config from.
 #   * Which remote a push goes to. `push` covers this branch's own ref on any
 #     remote, and nothing here gates `git remote add` or a `pushurl`.
 #   * Config that makes a push carry more than the branch, such as
@@ -142,10 +164,9 @@ set -euo pipefail
 #     the session's environment.
 #   * A substitution inside an unquoted heredoc body that target.sh dropped as
 #     data. It runs, and nothing reads it; target.sh names the same limit.
-#   * A `cd` that only a shell could follow: `cd -`, `pushd`, a relative `cd`
-#     after another `cd`. Those are "cannot resolve the directory", so a covered
-#     command behind one asks; they are listed because the answer is an ask,
-#     not a judgement.
+#   * A directory changed without the word `cd`, `pushd` or `popd` in the
+#     command: a function or an alias defined earlier in the session that
+#     changes it, or `eval`.
 trap 'finish' EXIT
 
 # Set once the payload is known to mention something this gate may cover, and
@@ -180,8 +201,11 @@ nl=$'\n'
 # backslash, either quote, the `$` of `$'…'`, and a continued line's newline.
 j='[\"'"'\$$nl"']*'
 mention_re="p${j}u${j}s${j}h|(^|[^[:alnum:]_.-]|\\\\[ntr])${j}g${j}h${j}([^[:alnum:]_-]|\$)"
-mention_re="${mention_re}|l${j}l${j}m${j}c${j}t${j}x${j}g${j}r${j}a${j}n${j}t"
-mention_re="${mention_re}|r${j}e${j}n${j}a${j}m${j}e${j}-${j}s${j}e${j}c${j}t${j}i${j}o${j}n"
+# The grant key and the policy key both hold `llmctx`; a section is renamed
+# with `rename-section` or any `--ren…`; a branch carries its grants with it.
+mention_re="${mention_re}|l${j}l${j}m${j}c${j}t${j}x"
+mention_re="${mention_re}|r${j}e${j}n${j}a${j}m${j}e|-${j}-${j}r${j}e${j}n"
+mention_re="${mention_re}|b${j}r${j}a${j}n${j}c${j}h"
 mentions() { # <text>
   local hit=1
   shopt -s nocasematch
@@ -246,6 +270,20 @@ case "$tool" in
     candidate=1
     load_libraries || exit 0
     [[ "$file" == /* ]] || file="$cwd/$file"
+    # `.` and `..` are taken out as text first, the way an editor tool resolves
+    # a path: `.git/nonexistent/../config` is `.git/config` to it, and to a
+    # lookup on disk it is a path that does not exist.
+    IFS=/ read -r -a parts <<<"$file"
+    kept=()
+    for part in ${parts[@]+"${parts[@]}"}; do
+      case "$part" in
+        "" | .) ;;
+        ..) [[ "${#kept[@]}" -eq 0 ]] || unset "kept[$((${#kept[@]} - 1))]" ;;
+        *) kept+=("$part") ;;
+      esac
+    done
+    file=""
+    for part in ${kept[@]+"${kept[@]}"}; do file="$file/$part"; done
     file="$(llmctx_target_strip_slashes "$file")"
     config_dir="$(llmctx_target_canonical "$(dirname "$file")")"
     config_repo=""
@@ -271,7 +309,7 @@ case "$tool" in
 
 $policy_line
 
-If the change is what you meant, approve it. To change the policy:  git config llmctx.outwardPolicy off|ask|deny"
+If the change is what you meant, approve it."
     exit 0
     ;;
   *) exit 0 ;;
@@ -440,6 +478,18 @@ config_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}config([[:space:]]+|\$)"
 # case-insensitively, so `Branch.x.LLMCTXGRANT` is the same key.
 grant_key_re='[Ll][Ll][Mm][Cc][Tt][Xx][Gg][Rr][Aa][Nn][Tt]'
 branch_section_re='(^|[[:space:]])[Bb][Rr][Aa][Nn][Cc][Hh]\.'
+# The policy key, which decides whether the gate asks at all, and its section.
+policy_key_re='[Ll][Ll][Mm][Cc][Tt][Xx]\.[Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]'
+llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
+# git takes any unambiguous start of a long option, so `--rename` and
+# `--rename-sec` are `--rename-section`.
+rename_op_re='(^|[[:space:]])(--ren[a-z-]*|rename-section)([[:space:]]|$)'
+section_op_re='(^|[[:space:]])(--re[nm][a-z-]*|rename-section|remove-section)([[:space:]]|$)'
+branch_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}branch([[:space:]]+|\$)"
+clone_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}clone([[:space:]]+|\$)"
+# `git branch -m`, `-M`, `-c`, `-C`, in a cluster or not, and `--move`, `--copy`
+# or a start of either.
+move_flag_re='(^|[[:space:]])(-[A-Za-z]*[mMcC][A-Za-z]*|--(mo|mov|move|cop|copy))([[:space:]]|$)'
 
 # A word with nothing in it the gate has to guess at.
 is_literal() { [[ "$1" =~ ^[A-Za-z0-9_./:=@+,%^~-]+$ ]]; }
@@ -524,11 +574,28 @@ sig_of() { # <statement>
     # it writes is part of what it is: the two readings must agree on that
     # too, or a read in one could stand in for a write in the other.
     if [[ "$1" =~ $grant_key_re ]] ||
-      { [[ "$1" == *rename-section* ]] && [[ "$1" =~ $branch_section_re ]]; }; then
+      { [[ "$1" =~ $rename_op_re ]] && [[ "$1" =~ $branch_section_re ]]; }; then
       SIG="grant"
       parse_grant "$1" "-" loose
       [[ "$SKIP" -eq 0 ]] || SIG="grant:read"
+    elif [[ "$1" =~ $policy_key_re ]] ||
+      { [[ "$1" =~ $section_op_re ]] && [[ "$1" =~ $llmctx_section_re ]]; }; then
+      # The policy key, or its whole section removed or renamed.
+      SIG="policy"
+      parse_grant "$1" "-" loose policy
+      [[ "$SKIP" -eq 0 ]] || SIG="policy:read"
     fi
+  elif [[ "$1" =~ $clone_re ]]; then
+    # `git clone -c <key>=<value>` writes the key into the new repository.
+    if [[ "$1" =~ $grant_key_re ]]; then
+      SIG="grant"
+    elif [[ "$1" =~ $policy_key_re ]]; then
+      SIG="policy"
+    fi
+  elif [[ "$1" =~ $branch_re ]]; then
+    # Renaming or copying a branch renames or copies its config section, and
+    # the grants in it.
+    if [[ "${1:${#BASH_REMATCH[0]}}" =~ $move_flag_re ]]; then SIG="move"; fi
   elif [[ "$1" =~ $gh_re ]]; then
     gh_command "${1:${#BASH_REMATCH[0]}}"
     [[ -z "$GH_KEY" ]] || SIG="gh:$GH_KEY"
@@ -811,13 +878,27 @@ judge_push() { # <statement> <flag>
 # first word is `get`, `list`, `unset` or `remove-section`, or the key is the
 # only word. Anything else is a write: `--comment --get <key> <value>` writes,
 # with a comment that reads "--get".
-parse_grant() { # <statement> <flag>
+#
+# With `policy` as the fourth argument the statement names the policy key, and
+# there an unset is a change like any other: it can take a `deny` away.
+#
+# Sets ELSEWHERE when the write goes to a file other than the config of the
+# repository the statement runs in: `--global`, `--system`, `--file`, and a
+# clone's new repository. This repository's policy has no say over that one.
+parse_grant() { # <statement> <flag> [loose] [policy]
   local words=() n i w positional=0 action=0
-  SKIP=0 WHY="it writes a grant"
-  [[ "$1" =~ $config_re ]] || return 0
-  [[ "$2" != *u* ]] || return 0
+  SKIP=0 ELSEWHERE=0 WHY="it writes a grant"
+  [[ "${4:-}" != "policy" ]] || WHY="it changes outwardPolicy, which decides whether a push or a GitHub write asks at all"
+  if ! [[ "$1" =~ $config_re ]]; then
+    ELSEWHERE=1
+    return 0
+  fi
   read -r -a words <<<"${1:${#BASH_REMATCH[0]}}"
   n=${#words[@]}
+  for ((i = 0; i < n; i++)); do
+    case "${words[i]}" in --global | --system | -f | -f?* | --file | --file=* | --blob | --blob=*) ELSEWHERE=1 ;; esac
+  done
+  [[ "$2" != *u* ]] || return 0
   for ((i = 0; i < n; i++)); do
     w="${words[i]}"
     if is_redirect "$w"; then
@@ -833,12 +914,19 @@ parse_grant() { # <statement> <flag>
     esac
     case "$w" in
       --local | --global | --system | --worktree | --show-origin | --show-scope | --null | -z | --name-only | --all) ;;
-      --get | --get-all | --get-regexp | --unset | --unset-all | --remove-section | -l | --list) action=1 ;;
+      --get | --get-all | --get-regexp | -l | --list) action=1 ;;
+      --unset | --unset-all | --remove-section)
+        [[ "${4:-}" != "policy" ]] || return 0
+        action=1
+        ;;
       -*) return 0 ;;
       *) positional=$((positional + 1)) ;;
     esac
   done
-  case "${words[0]:-}" in get | list | unset | remove-section) action=1 ;; esac
+  case "${4:-}:${words[0]:-}" in
+    *:get | *:list | :unset | :remove-section) action=1 ;;
+    policy:unset | policy:remove-section) return 0 ;;
+  esac
   [[ "$positional" -ne 1 ]] || action=1
   [[ "$action" -eq 1 ]] || return 0
   SKIP=1 WHY=""
@@ -1160,6 +1248,9 @@ while IFS=$'\t' read -r group flag end text; do
   if [[ "$SIG" == "grant:read" ]]; then
     parse_grant "$text" "$flag"
     [[ "$SKIP" -eq 1 ]] || SIG="grant"
+  elif [[ "$SIG" == "policy:read" ]]; then
+    parse_grant "$text" "$flag" "" policy
+    [[ "$SKIP" -eq 1 ]] || SIG="policy"
   elif [[ -z "$SIG" ]]; then
     stray_of "$text"
     [[ -z "$STRAY" ]] || SIG="stray"
@@ -1259,14 +1350,16 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   [[ "${#label}" -le 100 ]] || label="${label:0:100}..."
   # What it is, before where it runs: a statement that turns out not to be an
   # outward action must not ask because its directory is unknown.
-  SKIP=0 WHY="" NEED="" kind="uncovered"
-  [[ "${b_sig[k]}" != "grant" ]] || kind="write"
+  SKIP=0 ELSEWHERE=0 WHY="" NEED="" kind="uncovered"
+  case "${b_sig[k]}" in grant | policy | move) kind="write" ;; esac
   if [[ "$heredoc_read" -eq 1 && "${b_flag[k]}" == *h* ]]; then
     WHY="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read. Run it on its own, or pass the text with --body-file"
   else
     case "${b_sig[k]}" in
       gh:*) parse_gh "$text" "${b_flag[k]}" ;;
       grant) parse_grant "$text" "${b_flag[k]}" ;;
+      policy) parse_grant "$text" "${b_flag[k]}" "" policy ;;
+      move) WHY="it renames or copies a branch, and the grants a branch holds go with its name" ;;
       stray)
         stray_of "$text"
         WHY="\`$STRAY\` is in it but is not the command it starts with, so the gate cannot tell what runs or with which arguments. Run it directly for a grant to cover it"
@@ -1274,12 +1367,25 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     esac
   fi
   [[ "$SKIP" -eq 0 ]] || continue
+  # A write to another repository's config, or to the global one, is not this
+  # repository's to wave through: it asks whatever the policy is here.
+  [[ "$kind" != "write" || "$ELSEWHERE" -eq 0 ]] || kind="elsewhere"
   dir_of "$k"
   if [[ -z "$DIR" ]]; then
     note "$kind" "$cwd" "\`$label\`: ${WHY:-the gate cannot tell which directory it runs in}"
     continue
   fi
+  if [[ "$kind" == "elsewhere" ]]; then
+    note elsewhere "$DIR" "\`$label\`: $WHY"
+    continue
+  fi
   if [[ "$kind" == "write" ]]; then
+    if [[ "${b_sig[k]}" == "move" ]]; then
+      # Only where there is a grant to carry. git config exits 1 when no key
+      # matches and higher when it could not read the config at all.
+      git -C "$DIR" config --local --no-includes --get-regexp '^branch\..*\.llmctxgrant$' >/dev/null 2>&1 && rc=0 || rc=$?
+      [[ "$rc" -ne 1 ]] || continue
+    fi
     note write "$DIR" "\`$label\`: $WHY"
     continue
   fi
@@ -1312,6 +1418,7 @@ for ((k = 0; k < ${#f_why[@]}; k++)); do
   if llmctx_policy_resolve_outward "$root" >/dev/null 2>&1; then
     line="outwardPolicy = $LLMCTX_OUTWARD_POLICY (source: $LLMCTX_OUTWARD_POLICY_SOURCE) in $root"
     case "$LLMCTX_OUTWARD_POLICY:${f_kind[k]}" in
+      off:elsewhere) ;;
       off:*) continue ;;
       deny:uncovered) want="deny" ;;
     esac
@@ -1319,7 +1426,7 @@ for ((k = 0; k < ${#f_why[@]}; k++)); do
     line="outwardPolicy could not be resolved in $root, so this asks: $LLMCTX_POLICY_ERROR"
   fi
   [[ "$decision" == "deny" ]] || decision="$want"
-  if [[ "${f_kind[k]}" == "write" ]]; then
+  if [[ "${f_kind[k]}" != "uncovered" ]]; then
     writes="$writes$nl  ${f_why[k]}"
   else
     uncovered="$uncovered$nl  ${f_why[k]}"
@@ -1330,7 +1437,7 @@ done
 
 reason=""
 if [[ -n "$writes" ]]; then
-  reason="A grant lets its branch push or write to GitHub without asking again, so writing one always asks. Approving this prompt is the approval:
+  reason="This changes what may be pushed or written to GitHub without asking: a grant lets its branch do that, and outwardPolicy decides whether the gate asks at all. A change to either always asks, and approving this prompt is the approval:
 $writes
 "
 fi
@@ -1354,6 +1461,5 @@ else
 
 If this is what you meant, approve it."
 fi
-reason="$reason To change the policy:  git config llmctx.outwardPolicy off|ask|deny"
 
 emit "$decision" "$reason"
