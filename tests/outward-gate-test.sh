@@ -871,6 +871,40 @@ got="$(payload "$repo" "$P origin $B" | "$GATE_BASH" "$alone/outward-gate.sh" 2>
 got="$(payload "$repo" "ls -la" | "$GATE_BASH" "$alone/outward-gate.sh" 2>/dev/null || true)"
 [[ -z "$got" ]] || fail "without its libraries, an uncovered command: expected silence, got $got"
 
+# ============================ grab step 6 ============================
+# The grab skill writes the grants at publish time, in one command, so the
+# owner sees one prompt naming all of them. The command is read out of the
+# skill itself, so the skill and the gate cannot drift apart unnoticed.
+SKILL="$SRC/skills/grab/SKILL.md"
+no_grants
+publish="$(sed -n -e 's/^[[:space:]]*//' -e "s|<branch>|$B|g" -e '/llmctxGrant push/p' "$SKILL" | head -1)"
+[[ "$publish" == "git config --add "*"llmctxGrant push && git config --add "*"llmctxGrant pr:new" ]] ||
+  fail "grab step 6 does not write push and pr:new in one command: $publish"
+want ask "a push before the grants are written" "$repo" "$P -u origin $B"
+out="$(payload "$repo" "$publish" | "$GATE_BASH" "$HOOK")"
+[[ "$(printf '%s\n' "$out" | jq -s 'length')" -eq 1 ]] || fail "grab's grant command did not get exactly one answer: $out"
+[[ "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision')" == ask ]] ||
+  fail "grab's grant command was not asked about: $out"
+reason="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+grep -q "llmctxGrant push" <<<"$reason" || fail "the one prompt does not name push: $reason"
+grep -q "llmctxGrant pr:new" <<<"$reason" || fail "the one prompt does not name pr:new: $reason"
+# Approved: the command runs as the skill wrote it, and the publish is silent.
+(cd "$repo" && eval "$publish")
+want allow "the push, once granted" "$repo" "$P -u origin $B"
+want allow "the pull request, once granted" "$repo" "$GH pr create --title t --body b"
+want allow "recording the review on it" "$repo" "$GH pr comment --body 'Reviewed: ready.'"
+# Nothing wrote merge:N, which is what `hold` means: the merge still asks.
+want ask "the merge, under hold" "$repo" "$GH pr merge --squash"
+if git -C "$repo" config --get-all "branch.$B.llmctxGrant" | grep -q '^merge:'; then
+  fail "grab's grant command wrote a merge grant"
+fi
+# The skill names merge:<N> only in its hold bullet, which says it is not
+# written, and its review-and-merge bullet, which says when it is.
+grep -q 'no `merge:<N>` grant' "$SKILL" || fail "grab's hold bullet does not rule out a merge grant"
+stray="$(awk '/^   - \*\*`hold`\*\*/ { inside = 1 } /^   - \*\*`queue`\*\*/ { inside = 0 } !inside && /merge:/' "$SKILL")"
+[[ -z "$stray" ]] || fail "grab names a merge grant outside its hold and review-and-merge bullets: $stray"
+no_grants
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.

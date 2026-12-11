@@ -75,13 +75,34 @@ session per worktree.
    `bin/llmctx explain mergePolicy` (agent-harness; elsewhere read
    `mergePolicy` in `.llmctx.json`, defaulting to `hold`).
 
+   **Write the grants first, in one command.** Where the outward-action gate is
+   installed (`<account>/hooks/outward-gate.sh`), a push or a `gh` write that no
+   grant on the branch covers stops and asks. A grant is the owner's yes, held
+   in the branch's own git config, and writing one always asks. That prompt is
+   the approval, so raise it once, naming everything the publish needs, now
+   that the work exists:
+
+   ```sh
+   git config --add branch.<branch>.llmctxGrant push && git config --add branch.<branch>.llmctxGrant pr:new
+   ```
+
+   Chain `&& git config --add branch.<branch>.llmctxGrant issue:<N>` for each
+   issue the publish will comment on, label or close. Write only what was asked
+   for: "push it" is `push` alone. `pr:new` also covers a comment on or an edit
+   to this branch's own pull request when the command names no number. Nothing
+   is written when the worktree is opened, and `git branch -d` removes the
+   grants with the branch.
+
    - **`hold`** — push, open the pull request, record the review on it, say it
-     is ready, and stop. The merge is a person's.
+     is ready, and stop. The merge is a person's, so no `merge:<N>` grant is
+     written.
    - **`review-and-merge`** — dispatch a **fresh** reviewer, never this
      session's own context, briefed to falsify the claims the PR body makes
      (see [the agents README](../../agents/README.md) on sizing that brief).
      Update a behind branch before dispatching that reviewer. Merge only on a
-     clean verdict and green required CI for the same current head. If any
+     clean verdict and green required CI for the same current head, and write
+     `merge:<N>` only then, in its own command: that prompt is the yes for the
+     merge, and this is the one policy under which it is written. If any
      commit or merge-forward changes that head afterwards, the verdict is
      stale: obtain a fresh independent review and CI for the new head before
      merging. A finding goes back through fix and re-review, never
