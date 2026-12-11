@@ -98,7 +98,8 @@ set -euo pipefail
 #   * `cd -`, `pushd`, `popd`, zsh's `chdir`, a relative `cd` after another;
 #   * `cd $VAR` unless the name is set exactly once before it by a plain
 #     `VAR=<path>` statement. `export`, `declare`, `read`, `printf -v`, `for`
-#     and `+=` all count as setting it;
+#     and `+=` all count as setting it. An array element (`D[0]=B`) and a
+#     nameref (`declare -n R=D; R=B`) do not, and are a limit;
 #   * a covered command in a function body or in a loop, condition or body,
 #     where a `cd`, `pushd` or `popd` is anywhere in the command: the body runs
 #     where the shell stands by then;
@@ -108,8 +109,12 @@ set -euo pipefail
 #     `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_NAMESPACE`, `GIT_CONFIG_*`,
 #     `GIT_EXEC_PATH`, `GIT_PUSH_OPTION_*`, `HOME`, `XDG_CONFIG_HOME`,
 #     `CDPATH`, `GH_REPO`, `GH_HOST`. "Set" is a word that begins `NAME=` or
-#     `NAME+=` or holds `${NAME:=`, or the bare name after `export`, `declare`,
-#     `typeset`, `readonly`, `local`, `read`, `printf`, `for` or `select`.
+#     `NAME+=` or holds `${NAME:=`, or the bare name in a statement whose
+#     first word is `export`, `declare`, `typeset`, `readonly`, `local`,
+#     `read`, `printf`, `for` or `select`. Only the first word: `IFS= read -r
+#     GIT_DIR`, `while read GIT_DIR`, `builtin read GIT_DIR`, `mapfile`,
+#     `getopts` and `GIT_DIR[0]=` are not seen. Those reach git only where the
+#     name is already exported or `set -a` is on.
 #
 # The last of those is looked for among the unquoted words of the whole
 # command, so the name inside a quoted title or body is text and does not
@@ -158,9 +163,10 @@ set -euo pipefail
 # A `git` statement whose subcommand is not written out -- an expansion, a
 # `$'\x70'` escape, a glob or a brace in the word, as in `git pus[h]` -- asks:
 # it may be any of the commands above. So does a `git config` whose key is not
-# written out, unless it is plainly a read. This holds where that word comes
-# first after `git` or after `-C`, `-c`, `--git-dir`, `--work-tree`,
-# `--no-pager`; behind any other global option it is a limit, below.
+# written out, unless it is plainly a read. The subcommand is looked for
+# directly after `git` only: behind a global option (`git -C . $'\x70ush'`,
+# `git -c a=b $cmd`, `git --no-pager $cmd`) the word does not wake the gate
+# by itself. The key has limits of its own. Both are named below.
 #
 # A covered command that is among a statement's unquoted words but is not its
 # verb is "cannot tell", and asks whatever is granted: behind a wrapper the
@@ -179,11 +185,23 @@ set -euo pipefail
 #     behind a wrapper the prefix list does not know, as in `noglob =git
 #     push`). Judging those means evaluating shell, which this never does.
 #   * A `git` subcommand or a `git config` key that is not written out and is
-#     not where the paragraph above looks: behind a global option other than
-#     the five named there (`git --literal-pathspecs $'\x70ush'`), or a config
-#     command with no word in it that wakes the gate at all
-#     (`git config "$key" pr:new`). `gh` with its group or verb in a variable
-#     asks only when a covered word is also in the statement.
+#     not where the paragraph above looks: a subcommand behind any global
+#     option (`git -C . $'\x70ush' origin main`), unless some other word in the
+#     command wakes the gate; a config command with no word in it that wakes
+#     the gate at all (`git config "$key" pr:new`); a config key written with
+#     an escape behind a flag that takes a value (`git config -f <file>
+#     llmctx.$'outwardP\x6flicy' off`, `--type <t>`), where the flag's value
+#     is read as the key. `gh` with its group or verb in a variable asks only
+#     when a covered word is also in the statement.
+#   * Text the quote-aware reader loses its place in: a `[[ ]]` nested in
+#     another through a substitution, a `]]` inside a regex
+#     (`[[ $x =~ a]](b|c)# ]] || …`), a `#` straight after an array assignment
+#     (`x=(a b)#c; …`). What follows on the line is then read as a comment. A
+#     covered command there is missed only when the other reading cannot see
+#     its verb either: split by a line continuation (`git \⏎push`) or behind
+#     a quoted prefix value.
+#   * A `sudo` flag cluster with `i` in it (`sudo -ni`, `sudo -Hi`). `-i` on
+#     its own asks.
 #   * A verb reached some other way: through a git alias
 #     (`git -c alias.x=push x`), or by plumbing that pushes without `git push`
 #     (`git send-pack`).
@@ -455,6 +473,7 @@ function flush(how,    s, inner, inloop) {
   if (s ~ /^[ \t]*\{/) { compound++; inner = 1 }
   while (sub(/^[ \t]*([{}]|(then|do|else|elif|!)([ \t]+|$))/, "", s)) { }
   gsub(/^[ \t]+|[ \t]+$/, "", s)
+  if (s ~ /^function([ \t]|$)/) funcdef = 1
   if (s ~ /^(if|while|until|for|case|select)([ \t]|$)/) compound++
   else if (s ~ /^(fi|done|esac)([ \t]|$)/ && compound > 0) compound--
   # A loop runs its condition and its body again, after whatever the body did.
@@ -510,6 +529,7 @@ BEGIN { sq = "\047"; lvl = 0; grp[0] = "0"; buf[0] = ""; unq[0] = 0; redir[0] = 
     else if (c == "<" || c == ">") redirect()
     else if (c == "(") {
       # `name()` opens a function body: a `cd` in one runs when it is called.
+      # flush() sees the other spelling, `function name {`.
       if (nx == ")" && buf[lvl] != "") funcdef = 1
       flush("("); push("G"); enter()
     }
@@ -668,8 +688,9 @@ gh_reads() { # <words after gh>
 
 # Is the key of a `git config` statement not written out: an expansion, an
 # escape, a glob or a brace in it? Then it may be the grant key or the policy
-# key. The key is the first word that is not a flag or a subcommand; a flag's
-# value in front of it is taken for it, which errs toward asking.
+# key. The key is the first word that is not a flag or a subcommand. A flag's
+# value in front of it (`-f <file>`, `--type <t>`) is taken for the key, so a
+# key written with an escape behind one is not seen: a limit the header names.
 config_key_opaque() { # <words after config>
   local words=() w n=0
   read -r -a words <<<"$1"

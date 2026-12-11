@@ -1283,6 +1283,11 @@ grant push merge:5
 # the body runs, which a cd later in the text can change.
 want ask "a push in a function body, called after a cd" "$repo" "f() { $P origin HEAD; }; cd $other; f"
 want ask "a merge in a function body, called after a cd" "$repo" "m() { $GH pr merge 5; }; cd $other; m"
+want ask "a push in a body opened with the function keyword, called after a cd" "$repo" "function f {
+$P origin HEAD
+}
+cd $other
+f"
 want ask "a push in a loop body, with a cd after it" "$repo" "for i in 1 2; do $P origin HEAD; cd $other; done"
 want ask "a push as a loop's condition, with a cd in the body" "$repo" "while $P origin HEAD; do cd $other; done"
 want allow "a push in a loop body, with no cd anywhere" "$repo" "for i in 1; do $P origin $B; done"
