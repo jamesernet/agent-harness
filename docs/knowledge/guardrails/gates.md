@@ -26,8 +26,9 @@ sources:
 # Gates
 
 A gate is a Claude `PreToolUse` hook: it runs before a tool call and can refuse
-it. `claude/settings.json` registers four, and the scripts are in
-`bin/claude-hooks/`.[^settings][^adr4]
+it. The scripts are in `bin/claude-hooks/` and `claude/settings.json`
+registers them.[^settings] There are four: the fourth was added by ADR-004,
+after the commit that source is pinned at.[^adr4]
 
 | Gate | Runs before | Judges |
 |---|---|---|
