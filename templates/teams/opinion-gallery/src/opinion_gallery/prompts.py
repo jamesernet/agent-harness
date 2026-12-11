@@ -3,6 +3,8 @@ guardrails, org brief, persona, knowledge files in marked blocks, then the mater
 
 from __future__ import annotations
 
+import re
+
 from .contract import Contract, Persona
 from .feeds import Story
 
@@ -67,8 +69,10 @@ def system_prompt(contract: Contract, persona: Persona, task: str) -> str:
 
 
 def fence(text: str) -> str:
-    """Untrusted text may not contain a block delimiter, so it cannot close or forge a block."""
-    return text.replace("<<<", "< < <").replace(">>>", "> > >")
+    """Untrusted text may not contain a block delimiter, so it cannot close or forge a block.
+
+    A whole run is spread at once: replacing three brackets at a time left `<<<` standing in a run of five."""
+    return re.sub(r"<{3,}|>{3,}", lambda m: " ".join(m.group()), text)
 
 
 def item_block(story: Story) -> str:
