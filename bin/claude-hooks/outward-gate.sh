@@ -6,11 +6,14 @@ set -euo pipefail
 # "Never push or open a PR without being asked" was a sentence in the
 # guidelines with nothing behind it. ADR-004 (#89) gives it a mechanism: the
 # owner's yes is written into the branch's own git config as a grant, and this
-# gate asks before any `git push` no grant covers.
+# gate asks before any `git push` or `gh pr` write no grant covers.
 #
 #   branch.<branch>.llmctxGrant   multi-valued, read from --local config only
 #
 #     push       push this branch to its own ref, never forced
+#     pr:new     open a pull request from this branch
+#     pr:N       comment on, edit, review, mark ready or close pull request N
+#     merge:N    merge pull request N; `pr:N` never covers a merge
 #
 # THIRD TENANT ON THE LADDER. `outwardPolicy` resolves like `irreversiblePolicy`
 # (repo-local git config, committed .llmctx.json, global git config, built-in
@@ -28,6 +31,20 @@ set -euo pipefail
 #              push.default is unset, `simple`, `current` or `nothing` and no
 #              remote carries a push refspec or `mirror`. A forced push is never
 #              covered; irreversible-gate.sh has its own opinion of that one.
+#   gh pr create                              with `pr:new`, and a `--head`
+#              that names this branch if it is given at all.
+#   gh pr comment|edit|review|ready|close N   with `pr:N`.
+#   gh pr merge N                             with `merge:N`.
+#              With no number gh acts on this branch's own pull request:
+#              `pr:new` or any `pr:N` on the branch covers that, and for a
+#              merge only a `merge:N` does. The number is read as a number
+#              only -- a URL or a branch name asks -- and found with the
+#              verb's own flag table, so a number inside `--body` is not it.
+#              A command that names its repository (`-R`, `--repo`, `GH_REPO`,
+#              `GH_HOST`, `GIT_DIR`) asks: a grant is for this branch's
+#              repository and the gate does not resolve which one that names.
+#              `--admin` and `--delete-branch` ask: they do more than merge or
+#              close pull request N. `gh pr new` is `gh pr create`.
 #
 # The branch is the one checked out where the STATEMENT runs: its own
 # `git -C`, `--git-dir` or `GIT_DIR=`, else the last `cd` in front of it in the
@@ -60,6 +77,11 @@ set -euo pipefail
 # such as `-m "see (git push origin main)"`; a heredoc body in one of the
 # shapes target.sh lists is dropped before either reading and does not ask.
 #
+# A heredoc in any other shape keeps its body, and both readings then read the
+# body as shell, which it may not be. Every covered command that ends after
+# that `<<` asks, granted or not: `git commit -m "$(cat <<'EOF' … )" && git
+# push` is the common one, and the push run on its own is covered.
+#
 # The verb is matched behind the prefixes a shell allows (`sudo`, `env K=V`,
 # `K=V`, `command`, `timeout 5`, a leading path), behind `if`/`while`/`until`,
 # with git's global options before the subcommand, in any letter case, with
@@ -76,6 +98,14 @@ set -euo pipefail
 #     remote, and nothing here gates `git remote add` or a `pushurl`.
 #   * Config that makes a push carry more than the branch, such as
 #     `push.followTags`.
+#   * A `gh` alias, an extension, and every `gh` command not listed above:
+#     `gh pr reopen`, `gh release`, `gh repo`, `gh workflow run` and the rest
+#     write to GitHub and are not judged. Nor is how often a grant is used:
+#     `pr:new` reads "open one pull request" and nothing counts them.
+#   * A repository named outside the command: a `GH_REPO` already exported in
+#     the session's environment.
+#   * A substitution inside an unquoted heredoc body that target.sh dropped as
+#     data. It runs, and nothing reads it; target.sh names the same limit.
 #   * A `cd` that only a shell could follow: `cd -`, `pushd`, a relative `cd`
 #     after another `cd`. Those are "cannot resolve the directory", so a covered
 #     command behind one asks; they are listed because the answer is an ask,
@@ -162,7 +192,8 @@ source "$TARGET_LIB"
 #          third `( )`, `$( )` or backtick pair opened. A `cd` moves a statement
 #          only when its group is the statement's own or one enclosing it.
 #   flag   `u` when the statement holds an unquoted `$` expansion or
-#          substitution, whose result the shell splits into words; else `-`.
+#          substitution, whose result the shell splits into words; `h` when it
+#          ends after a `<<` somewhere in the text; a closing `-` always.
 #   text   the words, single-spaced, quotes removed. Inside quotes a character
 #          that is not plain ([A-Za-z0-9_./:=@+,%^~-] and `$`) becomes `?`, so a
 #          quoted string is one word and a `?` always means "quoted, opaque".
@@ -187,7 +218,7 @@ function flush(    s) {
   s = buf[lvl]; buf[lvl] = ""
   while (sub(/^[ \t]*([{}]|(then|do|else|elif|!)([ \t]+|$))/, "", s)) { }
   gsub(/^[ \t]+|[ \t]+$/, "", s)
-  if (s != "") print grp[lvl] "\t" (unq[lvl] ? "u" : "-") "\t" s
+  if (s != "") print grp[lvl] "\t" (unq[lvl] ? "u" : "") (heredoc ? "h" : "") "-\t" s
   unq[lvl] = 0
 }
 { text = text (NR > 1 ? "\n" : "") $0 }
@@ -226,6 +257,7 @@ END {
     else if (c == "&") { if (last() == ">" || last() == "<" || nx == ">") add("&"); else flush() }
     else if (c == "#" && last() == " ") { while (i < n && substr(text, i + 1, 1) != "\n") i++ }
     else if (c == " " || c == "\t") { if (last() != " ") add(" ") }
+    else if (c == "<" && nx == "<" && last() != "<" && substr(text, i + 2, 1) != "<") { add("<<"); heredoc = 1; i++ }
     else if (c == "$") { add("$"); unq[lvl] = 1 }
     else if (c == "?") add("*")
     else add(c)
@@ -245,17 +277,86 @@ push_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}push([[:space:]]|\$)"
 # where, and the pager. `-c <k>=<v>` is not one, because it can change what a
 # bare push pushes.
 push_strict_re="${git_re}(-C[[:space:]]+[^[:space:]]+[[:space:]]+|--(git-dir|work-tree)(=|[[:space:]]+)[^[:space:]]+[[:space:]]+|--no-pager[[:space:]]+|-[pP][[:space:]]+)*push([[:space:]]|\$)"
+gh_re="${verb_re}[Gg][Hh]([[:space:]]+|\$)"
+
+# A word with nothing in it the gate has to guess at.
+is_literal() { [[ "$1" =~ ^[A-Za-z0-9_./:=@+,%^~-]+$ ]]; }
+
+# The gh commands the gate covers, and every word that names one of them.
+gh_pr_verbs=" create comment edit review ready close merge "
+gh_words=" create new comment edit review ready close merge "
+
+# Which gh command the words after `gh` spell. Sets GH_KEY -- `pr:merge` and
+# the like, empty when it is not a covered command, `?` when the gate cannot
+# tell -- GH_ARGS, the words after the verb, and GH_NAMED_REPO.
+#
+# Only `-R <repo>` and `--repo <repo>` are read past in front of the verb. Any
+# other flag there may or may not take the next word as its value, so the verb
+# is no longer certain: `gh pr --body x merge 12` merges.
+gh_command() { # <words after gh>
+  local words=() n i=0 w group="" verb="" unsure=0
+  GH_KEY="" GH_ARGS="" GH_NAMED_REPO=0
+  read -r -a words <<<"$1"
+  n=${#words[@]}
+  while ((i < n)); do
+    w="${words[i]}"
+    i=$((i + 1))
+    case "$w" in
+      -R | --repo)
+        GH_NAMED_REPO=1
+        i=$((i + 1))
+        ;;
+      -R* | --repo=*) GH_NAMED_REPO=1 ;;
+      -*) unsure=1 ;;
+      *)
+        if [[ -z "$group" ]]; then
+          group="$w"
+        else
+          verb="$w"
+          break
+        fi
+        ;;
+    esac
+  done
+  while ((i < n)); do
+    GH_ARGS="$GH_ARGS ${words[i]}"
+    i=$((i + 1))
+  done
+  [[ "$verb" != "new" ]] || verb="create"
+  case "$group" in
+    pr) [[ "$gh_pr_verbs" != *" $verb "* ]] || GH_KEY="pr:$verb" ;;
+  esac
+  [[ -z "$group" ]] || is_literal "$group" || unsure=1
+  case "$group" in
+    pr)
+      if [[ -n "$verb" ]] && ! is_literal "$verb"; then
+        GH_KEY="?"
+        return 0
+      fi
+      ;;
+  esac
+  [[ "$unsure" -eq 1 ]] || return 0
+  GH_KEY=""
+  for ((i = 0; i < n; i++)); do
+    if [[ "$gh_words" == *" ${words[i]} "* ]]; then
+      GH_KEY="?"
+      return 0
+    fi
+  done
+}
 
 # Which covered command a statement is, by its verb alone. Used on both
 # readings, so it must not depend on arguments being in the right places.
 # Sets SIG (empty: not covered).
 sig_of() { # <statement>
   SIG=""
-  if [[ "$1" =~ $push_re ]]; then SIG="push"; fi
+  if [[ "$1" =~ $push_re ]]; then
+    SIG="push"
+  elif [[ "$1" =~ $gh_re ]]; then
+    gh_command "${1:${#BASH_REMATCH[0]}}"
+    [[ -z "$GH_KEY" ]] || SIG="gh:$GH_KEY"
+  fi
 }
-
-# A word with nothing in it the gate has to guess at.
-is_literal() { [[ "$1" =~ ^[A-Za-z0-9_./:=@+,%^~-]+$ ]]; }
 
 # `2>&1`, `>/dev/null`, `<<EOF`: sets REDIRECT_TARGET to what follows the
 # operator inside the same word, empty when the target is the next word.
@@ -284,7 +385,8 @@ dir_of() { # <n>
   else
     for ((k = 0; k < n; k++)); do
       case "${b_group[n]}" in "${b_group[k]}" | "${b_group[k]}".*) ;; *) continue ;; esac
-      first="${b_text[k]%% *}"
+      [[ "${b_text[k]}" =~ ^[^\ ]+ ]] || continue
+      first="${BASH_REMATCH[0]}"
       case "$first" in
         cd)
           cds=$((cds + 1))
@@ -356,7 +458,7 @@ own_ref() { # <refspec>
 judge_push() { # <statement> <flag>
   local st="$1" words=() n i=0 w remote="" refs=0 value rc
   WHY=""
-  if [[ "$2" == "u" ]]; then
+  if [[ "$2" == *u* ]]; then
     WHY="an unquoted expansion decides its arguments"
     return 0
   fi
@@ -443,6 +545,223 @@ judge_push() { # <statement> <flag>
   fi
 }
 
+# The flags a covered gh command takes: VALUE holds the ones that take a value,
+# SWITCH the ones that do not. Read from `gh <command> --help`, gh 2.106.
+#
+# This table is what finds the pull request number among the words, so a flag
+# in the wrong list would point the gate at the wrong one. A flag in neither
+# list is "cannot read", and two are left out on purpose: `--admin` merges past
+# the branch's protections, and `-d`/`--delete-branch` deletes the remote
+# branch, which is more than merging or closing pull request N.
+gh_flags() { # <key>
+  case "$1" in
+    pr:create)
+      VALUE=" -a --assignee --attach -B --base -b --body -F --body-file -H --head -l --label -m --milestone -p --project --recover -r --reviewer -T --template -t --title "
+      SWITCH=" -d --draft --dry-run -e --editor -f --fill --fill-first --fill-verbose --no-maintainer-edit -w --web "
+      ;;
+    pr:comment)
+      VALUE=" --attach -b --body -F --body-file "
+      SWITCH=" --create-if-none --delete-last --edit-last -e --editor -w --web --yes "
+      ;;
+    pr:edit)
+      VALUE=" --add-assignee --add-label --add-project --add-reviewer --attach -B --base -b --body -F --body-file -m --milestone --remove-assignee --remove-label --remove-project --remove-reviewer -t --title "
+      SWITCH=" --remove-milestone "
+      ;;
+    pr:review)
+      VALUE=" -b --body -F --body-file "
+      SWITCH=" -a --approve -c --comment -r --request-changes "
+      ;;
+    pr:ready)
+      VALUE=" "
+      SWITCH=" --undo "
+      ;;
+    pr:close)
+      VALUE=" -c --comment "
+      SWITCH=" "
+      ;;
+    pr:merge)
+      VALUE=" -A --author-email -b --body -F --body-file --match-head-commit -t --subject "
+      SWITCH=" --auto --disable-auto -m --merge -r --rebase -s --squash "
+      ;;
+    *)
+      VALUE=" "
+      SWITCH=" "
+      ;;
+  esac
+  # Every pr command inherits these two.
+  VALUE="$VALUE-R --repo "
+}
+
+# The words after a gh verb, read with that verb's flags. Sets ARG_POS (the
+# words that are not a flag or a flag's value), ARG_HEAD, ARG_HELP, and ARG_BAD
+# when a word cannot be placed.
+flag_eq_re='^(--[A-Za-z][A-Za-z0-9-]*)='
+gh_arguments() { # <key> <words after the verb>
+  local key="$1" words=() n i=0 w flag value letters
+  ARG_POS=() ARG_HEAD="" ARG_HEAD_SET=0 ARG_HELP=0 ARG_BAD=""
+  gh_flags "$key"
+  read -r -a words <<<"$2"
+  n=${#words[@]}
+  while ((i < n)); do
+    w="${words[i]}"
+    i=$((i + 1))
+    if is_redirect "$w"; then
+      [[ -n "$REDIRECT_TARGET" ]] || i=$((i + 1))
+      continue
+    fi
+    # Unquoted, so the shell may turn it into several words or none.
+    case "$w" in
+      *'*'* | *'['* | *'{'*','*'}'* | *'{'*'..'*'}'*)
+        ARG_BAD="the gate cannot read the argument $w"
+        return 0
+        ;;
+    esac
+    flag="" value=""
+    if [[ "$w" == "--help" ]]; then
+      ARG_HELP=1
+      continue
+    elif [[ "$w" =~ $flag_eq_re ]]; then
+      flag="${BASH_REMATCH[1]}"
+      value="${w:${#flag}+1}"
+      [[ "$SWITCH" != *" $flag "* ]] || continue
+      if [[ "$VALUE" != *" $flag "* ]]; then
+        ARG_BAD="$flag is not a flag a grant covers"
+        return 0
+      fi
+    elif [[ "$w" == --?* ]]; then
+      flag="$w"
+      [[ "$SWITCH" != *" $flag "* ]] || continue
+      if [[ "$VALUE" != *" $flag "* || "$i" -ge "$n" ]]; then
+        ARG_BAD="$flag is not a flag a grant covers"
+        return 0
+      fi
+      value="${words[i]}"
+      i=$((i + 1))
+    elif [[ "$w" == -[!-]* ]]; then
+      # A cluster: switches, then at most one flag that takes the rest of the
+      # word, or the next word, as its value.
+      letters="${w:1}"
+      while [[ -n "$letters" ]]; do
+        flag="-${letters:0:1}"
+        letters="${letters:1}"
+        if [[ "$SWITCH" == *" $flag "* ]]; then
+          flag=""
+          continue
+        fi
+        if [[ "$VALUE" != *" $flag "* ]]; then
+          ARG_BAD="$flag is not a flag a grant covers"
+          return 0
+        fi
+        if [[ -n "$letters" ]]; then
+          value="$letters"
+          letters=""
+        elif ((i < n)); then
+          value="${words[i]}"
+          i=$((i + 1))
+        else
+          ARG_BAD="the flag $flag has no value"
+          return 0
+        fi
+      done
+      [[ -n "$flag" ]] || continue
+    elif [[ "$w" == "--" ]]; then
+      ARG_BAD="the gate does not read past --"
+      return 0
+    else
+      ARG_POS+=("$w")
+      continue
+    fi
+    case "$key:$flag" in
+      pr:create:-H | pr:create:--head)
+        ARG_HEAD="$value"
+        ARG_HEAD_SET=1
+        ;;
+      *:-R | *:--repo) GH_NAMED_REPO=1 ;;
+    esac
+  done
+}
+
+# What a gh statement is, before where it runs matters. Sets SKIP when it is
+# not an outward action after all, and WHY when no grant could cover it
+# wherever it runs.
+parse_gh() { # <statement> <flag>
+  SKIP=0 WHY=""
+  if ! [[ "$1" =~ $gh_re ]]; then
+    WHY="the gate cannot read it"
+    return 0
+  fi
+  gh_command "${1:${#BASH_REMATCH[0]}}"
+  if [[ "$GH_KEY" == "?" ]]; then
+    WHY="the gate cannot tell which gh command this is"
+    return 0
+  fi
+  gh_arguments "$GH_KEY" "$GH_ARGS"
+  if [[ -n "$ARG_BAD" ]]; then
+    WHY="$ARG_BAD"
+    return 0
+  fi
+  # --help prints and writes nothing.
+  if [[ "$ARG_HELP" -eq 1 ]]; then
+    SKIP=1
+    return 0
+  fi
+  if [[ "$2" == *u* ]]; then
+    WHY="an unquoted expansion decides its arguments"
+  elif [[ "$cmd" =~ GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE ]]; then
+    WHY="the command sets ${BASH_REMATCH[0]}, so the gate cannot tie it to this branch's repository"
+  elif [[ "$GH_NAMED_REPO" -eq 1 ]]; then
+    WHY="it names a repository with -R or --repo, and a grant is for this branch's own; drop the flag if that is this repository"
+  fi
+}
+
+# Does a grant on this branch cover the gh statement parse_gh just read?
+number_re='^[1-9][0-9]*$'
+cover_gh() {
+  local kind number
+  WHY=""
+  if [[ -z "$BRANCH" ]]; then
+    WHY="no branch is checked out there, so no grant can cover it"
+    return 0
+  fi
+  case "$GH_KEY" in
+    pr:create)
+      if [[ "${#ARG_POS[@]}" -gt 0 ]]; then
+        WHY="the gate cannot read the argument ${ARG_POS[0]}"
+      elif [[ "$ARG_HEAD_SET" -eq 1 && "$ARG_HEAD" != "$BRANCH" && "$ARG_HEAD" != *":$BRANCH" ]]; then
+        WHY="--head names $ARG_HEAD, and \`pr:new\` opens a pull request from this branch"
+      elif ! has_grant pr:new; then
+        NEED="pr:new"
+        WHY="it needs the grant \`pr:new\`"
+      fi
+      return 0
+      ;;
+    pr:merge) kind="merge" ;;
+    *) kind="pr" ;;
+  esac
+  case "${#ARG_POS[@]}" in
+    0)
+      # No number: gh acts on this branch's own pull request. `pr:new` or any
+      # `pr:N` on the branch covers that, and for a merge only a `merge:N`.
+      if [[ "$kind" == "merge" ]]; then
+        [[ "$nl$GRANTS" == *"${nl}merge:"* ]] ||
+          WHY="it needs the grant \`merge:<N>\` for this branch's pull request"
+      elif [[ "$nl$GRANTS" != *"${nl}pr:"* ]]; then
+        WHY="it needs the grant \`pr:new\`, or \`pr:<N>\` for this branch's pull request"
+      fi
+      ;;
+    1)
+      number="${ARG_POS[0]}"
+      if ! [[ "$number" =~ $number_re ]]; then
+        WHY="the gate reads a pull request by its number only, and this names $number"
+      elif ! has_grant "$kind:$number"; then
+        NEED="$kind:$number"
+        WHY="it needs the grant \`$kind:$number\`"
+      fi
+      ;;
+    *) WHY="it names more than one pull request" ;;
+  esac
+}
+
 # ---------------------------------------------------------------- main
 
 # Both readings. A statement of the first has its quotes and backslashes
@@ -453,6 +772,7 @@ while IFS= read -r line; do
   [[ -z "$SIG" ]] || a_sigs+=("$SIG")
 done < <(llmctx_target_action_statements "$cmd" | tr -d '\\"'"'")
 
+plain="$(llmctx_target_without_heredocs "$cmd")"
 b_group=() b_flag=() b_text=() b_sig=()
 lost=0 covered=0
 while IFS=$'\t' read -r group flag text; do
@@ -466,9 +786,18 @@ while IFS=$'\t' read -r group flag text; do
   b_flag+=("$flag")
   b_text+=("$text")
   b_sig+=("$SIG")
-done < <(llmctx_target_without_heredocs "$cmd" | awk "$READER")
+done < <(awk "$READER" <<<"$plain")
 
 [[ "${#a_sigs[@]}" -gt 0 || "$covered" -gt 0 ]] || silent
+
+# target.sh drops a heredoc body only when the whole command has one of the
+# shapes that just write text. Where it dropped nothing and the command does
+# hold a heredoc, the body lines above were read as shell, which they may not
+# be: an apostrophe in one is an open quote to the reader. From the `<<` on,
+# that reading is not one to allow anything on.
+heredoc_read=0
+heredoc_re='(^|[^<])<<[^<]'
+if [[ "$plain" == "$(printf '%s\n' "$cmd")" && "$cmd" =~ $heredoc_re ]]; then heredoc_read=1; fi
 
 # Every covered verb the quote-blind reading saw must be one the quote-aware
 # reading saw too.
@@ -511,16 +840,29 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   text="${b_text[k]}"
   label="$text"
   [[ "${#label}" -le 100 ]] || label="${label:0:100}..."
+  # What it is, before where it runs: a statement that turns out not to be an
+  # outward action must not ask because its directory is unknown.
+  SKIP=0 WHY="" NEED=""
+  if [[ "$heredoc_read" -eq 1 && "${b_flag[k]}" == *h* ]]; then
+    WHY="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read. Run it on its own, or pass the text with --body-file"
+  else
+    case "${b_sig[k]}" in
+      gh:*) parse_gh "$text" "${b_flag[k]}" ;;
+    esac
+  fi
+  [[ "$SKIP" -eq 0 ]] || continue
   dir_of "$k"
   if [[ -z "$DIR" ]]; then
-    note "$cwd" "\`$label\`: the gate cannot tell which directory it runs in"
+    note "$cwd" "\`$label\`: ${WHY:-the gate cannot tell which directory it runs in}"
     continue
   fi
   load_dir "$DIR"
-  NEED=""
-  case "${b_sig[k]}" in
-    push) judge_push "$text" "${b_flag[k]}" ;;
-  esac
+  if [[ -z "$WHY" ]]; then
+    case "${b_sig[k]}" in
+      push) judge_push "$text" "${b_flag[k]}" ;;
+      gh:*) cover_gh ;;
+    esac
+  fi
   [[ -n "$WHY" ]] || continue
   [[ -z "$GRANT_NOTE" ]] || WHY="$WHY ($GRANT_NOTE)"
   note "$DIR" "\`$label\`: $WHY"

@@ -83,6 +83,7 @@ no_grants() {
 # Literals are split so that an agent can edit this file, or run a command that
 # quotes it, without a gate matching the test's own source.
 P="git"" push"
+GH="g""h"
 
 # ============================ git push ============================
 # The default policy is `ask`, from the built-in, with nothing configured.
@@ -284,6 +285,235 @@ else
 fi
 chmod 644 "$repo/.git/config"
 want allow "the config file restored" "$repo" "$P origin $B"
+no_grants
+
+# ============================ gh pr ============================
+no_grants
+for verb in create comment edit review ready close merge; do
+  want ask "pr $verb, no grant" "$repo" "$GH pr $verb"
+  want ask "pr $verb 12, no grant" "$repo" "$GH pr $verb 12"
+done
+want ask "pr new is create" "$repo" "$GH pr new --title t --body b"
+
+# pr:new opens a pull request from this branch...
+grant pr:new
+want allow "create" "$repo" "$GH pr create --title 'Add the gate' --body 'It asks.'"
+want allow "create, draft with a base" "$repo" "$GH pr create --draft --base main --title t --body b"
+want allow "create, short flags" "$repo" "$GH pr create -d -B main -t t -b b"
+want allow "create, clustered short flags" "$repo" "$GH pr create -dfB main"
+want allow "create, --flag=value" "$repo" "$GH pr create --title=t --body=b --draft=true"
+want allow "create, the usual heredoc body" "$repo" "$GH pr create --title \"Add the gate\" --body \"\$(cat <<'EOF'
+## Summary
+- asks before a push; see (the issue)
+- \`git status\` is not covered, and it's quiet
+
+Closes #89
+EOF
+)\""
+want allow "create, continued lines" "$repo" "$GH pr create \\
+  --title \"Add the gate\" \\
+  --body \"It asks; see (the issue).\""
+want allow "create with --head naming this branch" "$repo" "$GH pr create --head $B --title t --body b"
+want allow "create with --head owner:branch" "$repo" "$GH pr create --head someone:$B --title t --body b"
+want allow "create with --fill" "$repo" "$GH pr create --fill"
+want allow "create, its URL captured" "$repo" "url=\$($GH pr create --title t --body b)"
+want allow "create, quoted variables as text" "$repo" "$GH pr create --title \"\$TITLE\" --body \"\$BODY\""
+want allow "create, the body from a file" "$repo" "$GH pr create --title t --body-file notes.md"
+want allow "create, its output piped" "$repo" "$GH pr create --fill 2>&1 | tail -1"
+want allow "cd into the repository, then create" "$plain" "cd $repo && $GH pr create --fill"
+want allow "pr new" "$repo" "$GH pr new --fill"
+# ...and, with no number, covers a write to this branch's own pull request...
+want allow "comment on this branch's pull request" "$repo" "$GH pr comment --body 'done'"
+want allow "edit this branch's pull request" "$repo" "$GH pr edit --title t"
+want allow "mark this branch's pull request ready" "$repo" "$GH pr ready"
+# ...but not a numbered one, not a merge, and not a pull request from elsewhere.
+want ask "a numbered pull request under pr:new" "$repo" "$GH pr comment 12 --body x"
+want ask "merge under pr:new" "$repo" "$GH pr merge"
+want ask "merge 12 under pr:new" "$repo" "$GH pr merge 12 --squash"
+want ask "--head naming another branch" "$repo" "$GH pr create --head other --title t --body b"
+want ask "-H naming another branch" "$repo" "$GH pr create -H other --fill"
+want ask "--head=another branch" "$repo" "$GH pr create --head=other --fill"
+want ask "--head held in a variable" "$repo" "$GH pr create --head \"\$HEAD_BRANCH\" --fill"
+want ask "-R names a repository" "$repo" "$GH pr create -R o/r --fill"
+want ask "--repo names a repository" "$repo" "$GH pr create --fill --repo o/r"
+want ask "--repo= names a repository" "$repo" "$GH pr create --fill --repo=o/r"
+want ask "GH_REPO in front" "$repo" "GH_REPO=o/r $GH pr create --fill"
+want ask "GH_REPO exported earlier" "$repo" "export GH_REPO=o/r; $GH pr create --fill"
+want ask "GIT_DIR in front" "$repo" "GIT_DIR=$other/.git $GH pr create --fill"
+want ask "a flag the gate does not know" "$repo" "$GH pr create --fill --frobnicate"
+want ask "a positional, which create does not take" "$repo" "$GH pr create extra --fill"
+want ask "an unquoted variable" "$repo" "$GH pr create --title \$TITLE --body b"
+want ask "from a repository whose branch holds no grant" "$other" "$GH pr create --fill"
+want ask "cd to another repository" "$repo" "cd $other && $GH pr create --fill"
+want ask "another statement's -C does not lend its grant" "$other" "git -C $repo status && $GH pr create --fill"
+want ask "outside any repository" "$plain" "$GH pr create --fill"
+no_grants
+
+# pr:N covers comment, edit, review, ready and close on pull request N.
+grant pr:12
+for verb in comment edit review ready close; do
+  want allow "pr $verb 12" "$repo" "$GH pr $verb 12"
+done
+want allow "comment with a body" "$repo" "$GH pr comment 12 --body 'looks good; merging (soon)'"
+want allow "the body before the number" "$repo" "$GH pr comment --body 'see 34' 12"
+want allow "-b" "$repo" "$GH pr comment 12 -b ok"
+want allow "-b glued to its value" "$repo" "$GH pr comment 12 -bok"
+want allow "review, approving" "$repo" "$GH pr review 12 --approve --body ok"
+want allow "review -a -b" "$repo" "$GH pr review 12 -a -b ok"
+want allow "review -c is a switch there" "$repo" "$GH pr review 12 -c -b text"
+want allow "edit labels" "$repo" "$GH pr edit 12 --add-label bug --remove-label wip"
+want allow "close with a comment" "$repo" "$GH pr close 12 --comment 'superseded by 13'"
+want allow "close -c takes a value there" "$repo" "$GH pr close 12 -c superseded"
+want allow "no number: this branch's pull request" "$repo" "$GH pr comment --body x"
+want allow "a body read from standard input" "$repo" "$GH pr comment 12 --body-file - <<'EOF'
+Done; see (the log).
+EOF"
+want ask "another pull request" "$repo" "$GH pr comment 13 --body x"
+want ask "a number in the body is not the target" "$repo" "$GH pr comment --body 12 13"
+want ask "a quoted body in front of the real number" "$repo" "$GH pr comment --body 'a; b 12' 13"
+want ask "a close comment naming the granted number" "$repo" "$GH pr close 13 -c 12"
+want ask "create is not covered by pr:N" "$repo" "$GH pr create --fill"
+want ask "a URL instead of a number" "$repo" "$GH pr comment https://github.com/o/r/pull/12 --body x"
+want ask "a branch instead of a number" "$repo" "$GH pr comment $B --body x"
+want ask "a variable instead of a number" "$repo" "$GH pr comment \"\$PR\" --body x"
+want ask "two numbers" "$repo" "$GH pr comment 12 13"
+want ask "a number with a leading zero" "$repo" "$GH pr comment 012 --body x"
+want ask "-R with the granted number" "$repo" "$GH pr comment 12 -R o/r --body x"
+want ask "-R glued to its value" "$repo" "$GH pr comment 12 -Ro/r --body x"
+want ask "-R in front of the verb" "$repo" "$GH pr -R o/r comment 12 --body x"
+want ask "close --delete-branch" "$repo" "$GH pr close 12 --delete-branch"
+want ask "close -d" "$repo" "$GH pr close 12 -d"
+
+# merge:N is its own value: pr:N never covers a merge.
+want ask "merge 12 under pr:12" "$repo" "$GH pr merge 12"
+want ask "merge 12 --squash under pr:12" "$repo" "$GH pr merge 12 --squash"
+want ask "merge with no number under pr:12" "$repo" "$GH pr merge --squash"
+want ask "merge with a flag in front of the verb" "$repo" "$GH pr --body x merge 12"
+grant merge:12
+want allow "merge 12" "$repo" "$GH pr merge 12 --squash"
+want allow "merge -s" "$repo" "$GH pr merge 12 -s"
+want allow "merge --merge" "$repo" "$GH pr merge 12 --merge"
+want allow "merge --rebase --auto" "$repo" "$GH pr merge 12 --rebase --auto"
+want allow "merge with no number" "$repo" "$GH pr merge --squash"
+want allow "merge with a subject and a body" "$repo" "$GH pr merge 12 --squash --subject 'The gate (#12)' --body 'b'"
+want ask "merge another pull request" "$repo" "$GH pr merge 13 --squash"
+want ask "merge --admin" "$repo" "$GH pr merge 12 --squash --admin"
+want ask "merge --delete-branch" "$repo" "$GH pr merge 12 --squash --delete-branch"
+want ask "merge -d" "$repo" "$GH pr merge 12 -s -d"
+want ask "merge -sd" "$repo" "$GH pr merge 12 -sd"
+no_grants
+grant merge:12
+want ask "merge:12 does not cover a comment on 12" "$repo" "$GH pr comment 12 --body x"
+want ask "merge:12 does not cover a comment with no number" "$repo" "$GH pr comment --body x"
+no_grants
+
+# Spellings. pr:12 and merge:12 are granted and every command names 99, so an
+# ask means the gate saw the command, and the allow beside it that it read it.
+grant pr:12 merge:12
+want ask "sudo" "$repo" "sudo $GH pr merge 99"
+want allow "sudo, the granted number" "$repo" "sudo $GH pr merge 12"
+want ask "sudo -u root" "$repo" "sudo -u root $GH pr merge 99"
+want ask "a leading path" "$repo" "/opt/homebrew/bin/$GH pr merge 99"
+want allow "a leading path, the granted number" "$repo" "/opt/homebrew/bin/$GH pr merge 12"
+want ask "env prefix" "$repo" "env GH_PAGER=cat $GH pr merge 99"
+want ask "assignment prefix" "$repo" "GH_PAGER=cat $GH pr merge 99"
+want allow "assignment prefix, the granted number" "$repo" "GH_PAGER=cat $GH pr merge 12"
+want ask "command prefix" "$repo" "command $GH pr merge 99"
+want ask "time prefix" "$repo" "time $GH pr merge 99"
+want ask "timeout prefix" "$repo" "timeout 60 $GH pr merge 99"
+want ask "quoted verb" "$repo" "\"$GH\" pr merge 99"
+want ask "quoted words" "$repo" "$GH 'pr' \"merge\" 99"
+want ask "quotes inside a word" "$repo" "$GH pr mer\"g\"e 99"
+want ask "an escaped letter" "$repo" "g\\h pr merge 99"
+want ask "upper-case verb" "$repo" "GH pr merge 99"
+want ask "extra spaces" "$repo" "$GH   pr    merge   99"
+want ask "a continued line" "$repo" "$GH \\
+  pr merge \\
+  99"
+want allow "a continued line, the granted number" "$repo" "$GH pr merge \\
+  12 \\
+  --squash"
+want ask "a line continued inside the verb" "$repo" "g\\
+h pr merge 99"
+want ask "after &&" "$repo" "git fetch && $GH pr merge 99"
+want ask "after ;" "$repo" "echo hi; $GH pr merge 99"
+want ask "after a newline" "$repo" "echo hi
+$GH pr merge 99"
+want ask "after a pipe" "$repo" "echo y | $GH pr merge 99"
+want ask "in a subshell" "$repo" "($GH pr merge 99)"
+want ask "in a brace group" "$repo" "{ $GH pr merge 99; }"
+want ask "in \$( )" "$repo" "echo \"\$($GH pr merge 99)\""
+want ask "in an unquoted \$( )" "$repo" "out=\$($GH pr merge 99)"
+want allow "in an unquoted \$( ), the granted number" "$repo" "out=\$($GH pr merge 12)"
+want ask "in backticks" "$repo" "echo \`$GH pr merge 99\`"
+want ask "if condition" "$repo" "if $GH pr merge 99; then echo ok; fi"
+want ask "then branch" "$repo" "if true; then $GH pr merge 99; fi"
+want ask "negated" "$repo" "! $GH pr merge 99"
+want ask "backgrounded" "$repo" "$GH pr merge 99 &"
+want ask "the verb in a variable under pr" "$repo" "$GH pr \"\$VERB\" 12"
+# Heredocs and the text that only looks like one (#190, #181).
+want ask "after a here-string" "$repo" "cat <<<foo
+$GH pr merge 99"
+want ask "fed a here-string" "$repo" "$GH pr merge 99 <<<y"
+want allow "fed a here-string, the granted number" "$repo" "$GH pr merge 12 <<<y"
+want ask "after a bit shift" "$repo" "x=\$((1 << n))
+$GH pr merge 99"
+want ask "after quoted text naming a heredoc" "$repo" "echo \"use <<EOF here\"
+$GH pr merge 99"
+want ask "after a comment naming a heredoc" "$repo" "# don't use <<EOF here
+$GH pr merge 99"
+want ask "an unclosed heredoc" "$repo" "cat <<EOF
+$GH pr merge 99"
+want ask "in a heredoc fed to bash" "$repo" "bash <<'EOF'
+$GH pr merge 99
+EOF"
+want ask "in a heredoc piped to sh" "$repo" "cat <<'EOF' | sh
+$GH pr merge 99
+EOF"
+want allow "in a heredoc that only writes a note" "$repo" "cat > notes.md <<'EOF'
+$GH pr merge 99
+EOF"
+want ask "after a heredoc that writes a note" "$repo" "cat > notes.md <<'EOF'
+hello
+EOF
+$GH pr merge 99"
+# A heredoc body the gate has to read as shell makes every covered command
+# that ends after its `<<` ask, granted or not: from there on the reading
+# cannot be trusted. A command that ends before it is read as usual.
+want ask "the granted number with a heredoc body read as shell" "$repo" "$GH pr merge 12 --body \"\$(cat <<'EOF'
+it's merged
+EOF
+)\""
+want ask "the same with nothing odd in the body" "$repo" "$GH pr merge 12 --body \"\$(cat <<'EOF'
+merged
+EOF
+)\""
+want ask "the granted number after a heredoc read as shell" "$repo" "cat > notes.md <<'EOF'
+hello
+EOF
+$GH pr merge 12"
+want allow "the granted number before a heredoc read as shell" "$repo" "$GH pr merge 12 && python3 - <<'EOF'
+print(\"it's done\")
+EOF"
+# Quoted text that reads as a covered command asks, which is the price of the
+# quote-blind reading.
+want ask "a covered command named in quoted text" "$repo" "$GH pr comment 12 --body 'then ($GH pr merge 12) later'"
+want allow "the same text without a statement start" "$repo" "$GH pr comment 12 --body 'then $GH pr merge 12 later'"
+no_grants
+grant push
+want ask "a granted push chained to a commit message from a heredoc" "$repo" "git commit -m \"\$(cat <<'EOF'
+The subject
+
+It's the body.
+EOF
+)\" && $P origin $B"
+want allow "the same commit on its own" "$repo" "git commit -m \"\$(cat <<'EOF'
+The subject
+
+It's the body, and it names $P origin main.
+EOF
+)\""
+want allow "the same push on its own" "$repo" "$P origin $B"
 no_grants
 
 # ======================= MUST STAY SILENT =======================
