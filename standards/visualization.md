@@ -1,6 +1,6 @@
 # Visualization standard
 
-**STATUS: proposed.** Version 1.0.
+**STATUS: proposed.** Version 1.1.
 
 How an agent makes a chart, a diagram, an architecture illustration or any other
 visual documentation, in any renderer and any output format. The aim is a visual
@@ -52,13 +52,16 @@ These need nothing from the renderer except boxes, lines and text.
    direction or a number. Say what the source of truth was.
 2. **Pick the form from the question** (section 4). A flowchart is one option. A
    table or a paragraph is a valid answer.
-3. **Label every edge that carries meaning** with a short verb phrase in sentence
-   case: "Verifies ownership", "Sends payment instructions".
+3. **Label every edge that carries meaning,** briefly and in sentence case. Use
+   a verb phrase for an action ("Verifies ownership", "Sends payment
+   instructions") and a noun phrase for a standing relationship ("Supply
+   contract", "Parent company"). A verb on a standing relationship implies
+   something happened; say no more than the source supports.
 4. **Say how sure each claim is, in words.** Anything not established carries
    "intended", "proposed", "unverified" or "alleged" in its label. Line style can
    repeat this; it cannot replace it. Where the whole visual has one standing,
    say it once in the caption instead: "Shows the process as designed, not as
-   observed."
+   observed." Where it matters what a claim rests on, say that too (section 5).
 5. **An edge that moves money or assets says what moves.** In a diagram of
    specific transfers: amount, asset and date where known, and "amount unknown"
    where not. In a diagram of how money moves in general: the kind of amount,
@@ -66,9 +69,12 @@ These need nothing from the renderer except boxes, lines and text.
 6. **Give the reader a direction.** Left to right for process and time. Top to
    bottom for hierarchy and decisions. Keep one direction per diagram.
 7. **Stop at about fifteen nodes.** Past that, split into an overview and detail
-   diagrams.
+   diagrams. Fifteen is a ceiling, not a target: split earlier when labels are
+   long, edges are dense or the space is small.
 8. **Add a legend** whenever more than one line style, arrowhead or color role
-   appears. Put it in a caption if the renderer cannot draw one.
+   appears. Put it in a caption if the renderer cannot draw one. Diagrams that
+   share conventions and always travel together in one document can share one
+   legend; any diagram that may be exported or passed on alone carries its own.
 9. **Add a provenance line** to anything at the working tier or above: the basis,
    the as-of date, the status (draft, for review, final) and, where it could be
    misread, what the visual is not.
@@ -137,7 +143,18 @@ An edge says two separate things, on two separate channels.
 |---|---|---|
 | Established or observed | Solid | None needed |
 | Intended, designed or proposed | Dashed | "intended", "as designed", "proposed" |
-| Unverified or alleged | Dotted | "unverified", "alleged" |
+| Not established | Dotted | "unverified", "alleged", "as recalled", "reported" |
+
+Line style says how settled a claim is. It does not say what the claim rests
+on, and three styles are enough; where the basis matters, put it in the label
+or the caption: "per signed agreement", "per invoice", "as recalled by a
+participant", "alleged by the counterparty". Three distinctions to keep:
+
+- A firsthand recollection is not an allegation. Name it as a recollection.
+- A document that records a statement shows the statement was made, not that it
+  is true.
+- A documented procedure is "as designed" until something shows it was
+  followed.
 
 The dashed and dotted styles are for a diagram that mixes kinds of claim: what
 was meant to happen against what the records show, or a proposal against the
@@ -153,7 +170,7 @@ border.
 | Process step or dependency | Open | Optional where the order is obvious |
 | Communication, assistance or coordination | Open | Required: a verb phrase |
 | Movement of money or assets | Small, filled | Required: what moves (rule 5) |
-| Structural relationship with no direction | None | Required when not obvious |
+| Structural relationship with no direction | None | Required when not obvious: a noun phrase |
 | Two-way exchange | Two edges, or one double-ended edge only where both directions mean the same | As above |
 
 These are house conventions, not universal notation, which is why rule 8
@@ -249,14 +266,23 @@ at full width. They are starting values (section 14).
 | Edge label | 14 px, medium |
 | Caption | 13 px, regular |
 
-**Draw at the size it will be shown.** If the visual will be shown narrower
-than 1200 px, draw it on a canvas of that width with the same values and fit
-less on it; do not draw wide and let it be scaled down. Where the display width
-is not known, assume 720 px for anything embedded in a document, a README or a
-ticket, and the full canvas for a standalone file.
+**Find out where it will be placed, then draw at that size.** An embedded
+figure, a standalone file, a slide and a printed page give the same diagram
+different widths, and the same grammar may need a different composition for
+each. If the visual will be shown narrower than 1200 px, draw it on a canvas of
+that width with the same values and fit less on it; do not draw wide and let it
+be scaled down. Only where the placement cannot be found out, assume 720 px for
+anything embedded in a document, a README or a ticket, and the full canvas for
+a standalone file. For print, work from the physical width; 10 px is 7.5 pt.
+
+A narrower canvas makes a taller diagram: one relationship graph redrawn from
+1200 px to 720 px wide took about 69 percent more height at the same displayed
+width. That is the price of legible text. If the height is not acceptable, cut
+content or split the diagram; do not shrink it.
 
 No text may end up smaller than 10 px as displayed: the size in the file, times
-display width, divided by canvas width. In the fixture shown at half size, the
+display width, divided by canvas width. That is a floor, not a size to aim for;
+the token sizes are the target. In the fixture shown at half size, the
 14 px labels came out at 7 px and were barely legible, and the two arrowheads
 could not be told apart.
 
@@ -391,8 +417,8 @@ Any one of these means the visual is not ready, whatever it scores.
 - A missing unit, a misleading scale, or a missing certainty word or source
   where one was needed.
 - Any breach of a section 3 rule that applies: a secret or a full account
-  identifier shown, color as the only carrier of a meaning, or a missing legend,
-  provenance line or text equivalent.
+  identifier shown, color as the only carrier of a meaning, or a missing legend
+  (its own or its document's), provenance line or text equivalent.
 - A visual reported as checked when nobody has looked at the rendered output.
 
 ### Score
@@ -416,20 +442,23 @@ noticeable issues, 4 needs substantial revision, 0 is absent or wrong.
 - 80 or more but not ready by the line above: not ready; minor refinement.
 - Under 80: not ready; revise.
 
-Three conditions make the score mean something:
+Four conditions make the score mean something:
 
 - Each category score names what was inspected. A score given without opening
   the rendered file is not a score.
 - Where someone other than the author is available, a second agent or a person,
-  they do the grading.
+  they do the grading. Say who scored it. An author's own score is an estimate,
+  and a point or two either side of 90 is not a difference it can show.
+- Never adjust a score to cross a threshold. Revise the visual, or stop and list
+  what remains.
 - Revise at most three rounds. Then change the form or the renderer, or deliver
   with the open issues listed. Do not keep polishing an approach that keeps
   producing the same defect.
 
 ## 13. Working order
 
-1. Settle the tier, the audience, the question, the source of truth and the
-   output format.
+1. Settle the tier, the audience, the question, the source of truth, the output
+   format and where the visual will be placed.
 2. Choose the form (section 4), respecting any required notation or named
    format.
 3. Settle roles, labels, certainty and layout before any styling.
@@ -450,5 +479,9 @@ Three conditions make the score mean something:
 - Not yet calibrated: the tokens, the 10 px floor and the 720 px assumption in
   section 7, the weights and thresholds in section 12, and the fifteen-node
   limit. They are house defaults, to be revised after use on real work.
+- Tried on real work once: a five-node relationship graph at the deliverable
+  tier, on 2026-12-11, led to the changes in 1.1 (edge label wording, evidence
+  basis, placement before canvas, shared legends, who scored). It did not
+  exercise dashed edges, arrowheads, print or more than five nodes.
 - Not built: a token file, reference components, automated checks and example
   fixtures. This document is the whole of the standard for now.

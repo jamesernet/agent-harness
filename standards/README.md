@@ -14,7 +14,7 @@ It is not a rule, a skill or a template:
 
 | Standard | Status | Read before |
 |---|---|---|
-| [Visualization](visualization.md) | proposed, 1.0 | producing a chart, a diagram or other visual documentation |
+| [Visualization](visualization.md) | proposed, 1.1 | producing a chart, a diagram or other visual documentation |
 
 ## How an agent reaches a standard
 
