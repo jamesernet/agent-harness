@@ -57,6 +57,17 @@ set -euo pipefail
 #              target is a URL, and the gate does not tie one to a pull
 #              request or an issue. A read is not covered at all.
 #
+# WRITING A GRANT ALWAYS ASKS, under every policy but `off`, `deny` included.
+# An agent can run `git config`, so a grant it could write silently would be a
+# boundary it can step over; that one prompt is the owner's yes. What counts:
+#
+#   * a `git config` that names the key, in any letter case, and is not
+#     plainly a read or an unset. Removing a grant reduces authority.
+#   * `git config --rename-section` onto or off a `branch.` section, which
+#     moves whatever grants the section holds.
+#   * an Edit or a Write whose path is a repository's `.git/config`, or a bare
+#     repository's `config`. The key can be written without `git config`.
+#
 # The branch is the one checked out where the STATEMENT runs: its own
 # `git -C`, `--git-dir` or `GIT_DIR=`, else the last `cd` in front of it in the
 # same shell, else the session's directory. bin/lib/target.sh resolves each of
@@ -67,9 +78,9 @@ set -euo pipefail
 # covered one, anything this cannot read is "not covered by a grant" and gets
 # the policy: an unparsed refspec, an argument held in a variable, a flag it
 # does not know, a directory it cannot resolve, a config file git cannot parse,
-# a grant value outside the vocabulary. Where it cannot even resolve the policy
-# -- jq or a library missing, an error of its own -- it asks. On every other
-# command it prints nothing and costs one jq.
+# a grant value outside the vocabulary. Where it cannot resolve the policy
+# either -- an invalid value, jq or a library missing, an error of its own --
+# it asks. On every other command it prints nothing and costs one jq.
 #
 # HOW A COMMAND IS READ. Twice, and the two readings must agree:
 #
@@ -103,8 +114,17 @@ set -euo pipefail
 #
 #   * A command string handed to another interpreter (`eval`, `bash -c`,
 #     `sh -c`, `xargs`, a script, an alias, a shell function defined elsewhere),
-#     and a verb or subcommand held in a variable (`$g push`). Judging those
-#     means evaluating shell, which this never does.
+#     and a verb, a subcommand or a config key held in a variable (`$g push`,
+#     `git config --add "$key" push`). Judging those means evaluating shell,
+#     which this never does.
+#   * A wrapper the shared prefix list does not know: `op run -- git push`,
+#     `direnv exec . gh pr create`. The verb there is `op` or `direnv`.
+#   * A write to `.git/config` from Bash that does not go through
+#     `git config`: `sed -i`, `echo >>`, the editor `git config -e` opens. That
+#     is a matcher problem, and this does not attempt it.
+#   * A grant that travels with its branch. `git branch -m` and `-c` rename or
+#     copy the `branch.<name>` section, grants included, and `push` then covers
+#     the new name's own ref.
 #   * Which remote a push goes to. `push` covers this branch's own ref on any
 #     remote, and nothing here gates `git remote add` or a `pushurl`.
 #   * Config that makes a push carry more than the branch, such as
@@ -138,6 +158,12 @@ silent() {
   settled=1
   exit 0
 }
+# The same answer shape the other gates give Claude Code.
+emit() { # <ask|deny> <reason>
+  jq -nc --arg r "$2" --arg d "$1" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: $d, permissionDecisionReason: $r}}'
+  settled=1
+}
 
 # Could this text spell a covered command at all? Loose on purpose: it only
 # decides whether the rest of this script runs. Letters may be separated by the
@@ -147,6 +173,8 @@ silent() {
 nl=$'\n'
 j='[\"'"'$nl"']*'
 mention_re="p${j}u${j}s${j}h|(^|[^[:alnum:]_.-]|\\\\[ntr])${j}g${j}h${j}([^[:alnum:]_-]|\$)"
+mention_re="${mention_re}|l${j}l${j}m${j}c${j}t${j}x${j}g${j}r${j}a${j}n${j}t"
+mention_re="${mention_re}|r${j}e${j}n${j}a${j}m${j}e${j}-${j}s${j}e${j}c${j}t${j}i${j}o${j}n"
 mentions() { # <text>
   local hit=1
   shopt -s nocasematch
@@ -157,43 +185,95 @@ mentions() { # <text>
 
 input="$(cat)"
 
+# Without jq the payload cannot be read at all, so the whole of it is searched
+# for anything this gate might cover.
+mentions_anything() { # <payload text>
+  mentions "$1" || [[ "$1" == *.[Gg][Ii][Tt]/[Cc][Oo][Nn][Ff][Ii][Gg]* ]]
+}
+
 if ! command -v jq >/dev/null 2>&1; then
-  if mentions "$input"; then candidate=1; fi
+  if mentions_anything "$input"; then candidate=1; fi
   exit 0
 fi
 
 # One jq for the whole payload: this runs before every Bash call.
-tool="" cwd="" cmd=""
+tool="" cwd="" cmd="" file=""
 if ! {
-  IFS= read -r -d '' tool && IFS= read -r -d '' cwd && IFS= read -r -d '' cmd
-} < <(jq -j '[.tool_name, .cwd, .tool_input.command]
+  IFS= read -r -d '' tool && IFS= read -r -d '' cwd &&
+    IFS= read -r -d '' cmd && IFS= read -r -d '' file
+} < <(jq -j '[.tool_name, .cwd, .tool_input.command, .tool_input.file_path]
     | map(if type == "string" then gsub("\u0000"; "") else "" end)
     | join("\u0000") + "\u0000"' 2>/dev/null <<<"$input"); then
   # Not a payload jq can read. It is not a tool call either, but if it names a
   # covered command the safe answer is still to ask.
-  if mentions "$input"; then candidate=1; fi
+  if mentions_anything "$input"; then candidate=1; fi
   exit 0
 fi
 [[ -n "$cwd" ]] || cwd="."
 
-# Only Bash. The matcher in claude/settings.json is re-checked here rather than
-# trusted, as in the other gates.
-[[ "$tool" == "Bash" && -n "$cmd" ]] || exit 0
+# The libraries the other gates use, from beside this file when installed and
+# from bin/lib in a checkout. Sourced only once a payload may be covered.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+load_libraries() {
+  POLICY_LIB="$SCRIPT_DIR/llmctx-policy.sh"
+  [[ -f "$POLICY_LIB" ]] || POLICY_LIB="$SCRIPT_DIR/../lib/policy.sh"
+  [[ -f "$POLICY_LIB" ]] || return 1
+  # shellcheck source=../lib/policy.sh
+  source "$POLICY_LIB"
+  TARGET_LIB="$SCRIPT_DIR/llmctx-target.sh"
+  [[ -f "$TARGET_LIB" ]] || TARGET_LIB="$SCRIPT_DIR/../lib/target.sh"
+  [[ -f "$TARGET_LIB" ]] || return 1
+  # shellcheck source=../lib/target.sh
+  source "$TARGET_LIB"
+}
+
+# The tool is re-checked here rather than trusted to the matcher in
+# claude/settings.json, as in the other gates.
+case "$tool" in
+  Bash) ;;
+  Edit | Write | MultiEdit)
+    # A repository's config file holds its grants, and an editor tool can
+    # write one without `git config`. An Edit or a Write to that file asks, as
+    # a grant write does: under every policy but `off`.
+    [[ "$file" == *[Cc][Oo][Nn][Ff][Ii][Gg]* ]] || exit 0
+    candidate=1
+    load_libraries || exit 0
+    [[ "$file" == /* ]] || file="$cwd/$file"
+    file="$(llmctx_target_strip_slashes "$file")"
+    config_dir="$(llmctx_target_canonical "$(dirname "$file")")"
+    config_repo=""
+    # In any case: on a case-insensitive filesystem `.git/CONFIG` is the file.
+    shopt -s nocasematch
+    if [[ "${file##*/}" == "config" ]]; then
+      if [[ "${config_dir##*/}" == ".git" ]]; then
+        config_repo="${config_dir%/*}"
+        [[ -n "$config_repo" ]] || config_repo="/"
+      elif [[ -f "$config_dir/HEAD" && -d "$config_dir/objects" && -d "$config_dir/refs" ]]; then
+        config_repo="$config_dir" # a bare repository, or a separate git dir
+      fi
+    fi
+    shopt -u nocasematch
+    [[ -n "$config_repo" ]] || silent
+    if llmctx_policy_resolve_outward "$config_repo" >/dev/null 2>&1; then
+      [[ "$LLMCTX_OUTWARD_POLICY" != "off" ]] || silent
+      policy_line="outwardPolicy = $LLMCTX_OUTWARD_POLICY (source: $LLMCTX_OUTWARD_POLICY_SOURCE) in $config_repo"
+    else
+      policy_line="outwardPolicy could not be resolved in $config_repo, so this asks: $LLMCTX_POLICY_ERROR"
+    fi
+    emit ask "This changes $file, the git config file that holds this repository's grants (branch.<branch>.llmctxGrant). A grant lets its branch push or write to GitHub without asking again, so a change to this file always asks, as writing a grant through git config does.
+
+$policy_line
+
+If the change is what you meant, approve it. To change the policy:  git config llmctx.outwardPolicy off|ask|deny"
+    exit 0
+    ;;
+  *) exit 0 ;;
+esac
+
+[[ -n "$cmd" ]] || exit 0
 mentions "$cmd" || exit 0
 candidate=1
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-POLICY_LIB="$SCRIPT_DIR/llmctx-policy.sh"
-[[ -f "$POLICY_LIB" ]] || POLICY_LIB="$SCRIPT_DIR/../lib/policy.sh"
-[[ -f "$POLICY_LIB" ]] || exit 0
-# shellcheck source=../lib/policy.sh
-source "$POLICY_LIB"
-
-TARGET_LIB="$SCRIPT_DIR/llmctx-target.sh"
-[[ -f "$TARGET_LIB" ]] || TARGET_LIB="$SCRIPT_DIR/../lib/target.sh"
-[[ -f "$TARGET_LIB" ]] || exit 0
-# shellcheck source=../lib/target.sh
-source "$TARGET_LIB"
+load_libraries || exit 0
 
 # ---------------------------------------------------------------- reading
 
@@ -298,6 +378,11 @@ push_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}push([[:space:]]|\$)"
 # bare push pushes.
 push_strict_re="${git_re}(-C[[:space:]]+[^[:space:]]+[[:space:]]+|--(git-dir|work-tree)(=|[[:space:]]+)[^[:space:]]+[[:space:]]+|--no-pager[[:space:]]+|-[pP][[:space:]]+)*push([[:space:]]|\$)"
 gh_re="${verb_re}[Gg][Hh]([[:space:]]+|\$)"
+config_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}config([[:space:]]+|\$)"
+# The grant key and the section it lives in, in any case: git matches both
+# case-insensitively, so `Branch.x.LLMCTXGRANT` is the same key.
+grant_key_re='[Ll][Ll][Mm][Cc][Tt][Xx][Gg][Rr][Aa][Nn][Tt]'
+branch_section_re='(^|[[:space:]])[Bb][Rr][Aa][Nn][Cc][Hh]\.'
 
 # A word with nothing in it the gate has to guess at.
 is_literal() { [[ "$1" =~ ^[A-Za-z0-9_./:=@+,%^~-]+$ ]]; }
@@ -309,14 +394,14 @@ gh_words=" api create new comment edit review ready close merge reopen "
 
 # Which gh command the words after `gh` spell. Sets GH_KEY -- `pr:merge` and
 # the like, empty when it is not a covered command, `?` when the gate cannot
-# tell -- GH_ARGS, the words after the verb, and GH_NAMED_REPO.
+# tell -- GH_VERB_END, how many of the words the verb took, and GH_NAMED_REPO.
 #
 # Only `-R <repo>` and `--repo <repo>` are read past in front of the verb. Any
 # other flag there may or may not take the next word as its value, so the verb
 # is no longer certain: `gh pr --body x merge 12` merges.
 gh_command() { # <words after gh>
   local words=() n i=0 w group="" verb="" unsure=0
-  GH_KEY="" GH_ARGS="" GH_NAMED_REPO=0
+  GH_KEY="" GH_VERB_END=0 GH_NAMED_REPO=0
   read -r -a words <<<"$1"
   n=${#words[@]}
   while ((i < n)); do
@@ -341,10 +426,7 @@ gh_command() { # <words after gh>
         ;;
     esac
   done
-  while ((i < n)); do
-    GH_ARGS="$GH_ARGS ${words[i]}"
-    i=$((i + 1))
-  done
+  GH_VERB_END="$i"
   [[ "$verb" != "new" ]] || verb="create"
   case "$group" in
     api) GH_KEY="api" ;;
@@ -379,6 +461,13 @@ sig_of() { # <statement>
   [[ "$1" == *[Gg][Ii][Tt]* || "$1" == *[Gg][Hh]* ]] || return 0
   if [[ "$1" =~ $push_re ]]; then
     SIG="push"
+  elif [[ "$1" =~ $config_re ]]; then
+    # A `git config` that names the grant key, or that renames a section onto
+    # or off a branch, which moves whatever grants the section holds.
+    if [[ "$1" =~ $grant_key_re ]] ||
+      { [[ "$1" == *rename-section* ]] && [[ "$1" =~ $branch_section_re ]]; }; then
+      SIG="grant"
+    fi
   elif [[ "$1" =~ $gh_re ]]; then
     gh_command "${1:${#BASH_REMATCH[0]}}"
     [[ -z "$GH_KEY" ]] || SIG="gh:$GH_KEY"
@@ -572,6 +661,41 @@ judge_push() { # <statement> <flag>
   fi
 }
 
+# Does a `git config` statement that names the grant key write it? Sets SKIP
+# for a read or an unset: removing a grant reduces authority.
+#
+# It is a read or an unset only when every flag is one of a short list that
+# takes no value, and either one of them is a read or an unset action, or the
+# first word is `get`, `list`, `unset` or `remove-section`, or the key is the
+# only word. Anything else is a write: `--comment --get <key> <value>` writes,
+# with a comment that reads "--get".
+parse_grant() { # <statement> <flag>
+  local words=() n i w positional=0 action=0
+  SKIP=0 WHY="it writes a grant"
+  [[ "$1" =~ $config_re ]] || return 0
+  [[ "$2" != *u* ]] || return 0
+  read -r -a words <<<"${1:${#BASH_REMATCH[0]}}"
+  n=${#words[@]}
+  for ((i = 0; i < n; i++)); do
+    w="${words[i]}"
+    if is_redirect "$w"; then
+      [[ -n "$REDIRECT_TARGET" ]] || i=$((i + 1))
+      continue
+    fi
+    case "$w" in
+      *'*'* | *'['* | *'{'*) return 0 ;;
+      --local | --global | --system | --worktree | --show-origin | --show-scope | --null | -z | --name-only | --all) ;;
+      --get | --get-all | --get-regexp | --unset | --unset-all | --remove-section | -l | --list) action=1 ;;
+      -*) return 0 ;;
+      *) positional=$((positional + 1)) ;;
+    esac
+  done
+  case "${words[0]:-}" in get | list | unset | remove-section) action=1 ;; esac
+  [[ "$positional" -ne 1 ]] || action=1
+  [[ "$action" -eq 1 ]] || return 0
+  SKIP=1 WHY=""
+}
+
 # The flags a covered gh command takes: VALUE holds the ones that take a value,
 # SWITCH the ones that do not. Read from `gh <command> --help`, gh 2.106.
 #
@@ -644,8 +768,8 @@ gh_flags() { # <key>
 # words that are not a flag or a flag's value), ARG_HEAD, ARG_HELP, and ARG_BAD
 # when a word cannot be placed.
 flag_eq_re='^(--[A-Za-z][A-Za-z0-9-]*)='
-gh_arguments() { # <key> <words after the verb>
-  local key="$1" words=() n i=0 w flag value letters
+gh_arguments() { # <key> <words after gh> <how many of them the verb took>
+  local key="$1" words=() n i="$3" w flag value letters
   ARG_POS=() ARG_HEAD="" ARG_HEAD_SET=0 ARG_HELP=0 ARG_BAD=""
   ARG_METHOD="" ARG_METHOD_SET=0 ARG_FIELDS=0 ARG_EXPANDS=0
   gh_flags "$key"
@@ -740,17 +864,19 @@ gh_arguments() { # <key> <words after the verb>
 # not an outward action after all, and WHY when no grant could cover it
 # wherever it runs.
 parse_gh() { # <statement> <flag>
+  local rest
   SKIP=0 WHY=""
   if ! [[ "$1" =~ $gh_re ]]; then
     WHY="the gate cannot read it"
     return 0
   fi
-  gh_command "${1:${#BASH_REMATCH[0]}}"
+  rest="${1:${#BASH_REMATCH[0]}}"
+  gh_command "$rest"
   if [[ "$GH_KEY" == "?" ]]; then
     WHY="the gate cannot tell which gh command this is"
     return 0
   fi
-  gh_arguments "$GH_KEY" "$GH_ARGS"
+  gh_arguments "$GH_KEY" "$rest" "$GH_VERB_END"
   if [[ -n "$ARG_BAD" ]]; then
     WHY="$ARG_BAD"
     return 0
@@ -905,11 +1031,13 @@ for ((a = 0; a < ${#a_sigs[@]}; a++)); do
   [[ "$found" -eq 1 ]] || unmatched="${a_sigs[a]}"
 done
 
-# Findings: what is not covered, and where its policy is read from.
-f_dir=() f_why=()
-note() { # <dir> <why>
-  f_dir+=("$1")
-  f_why+=("$2")
+# Findings: what is not covered, or what writes a grant, and where its policy
+# is read from.
+f_kind=() f_dir=() f_why=()
+note() { # <uncovered|write> <dir> <why>
+  f_kind+=("$1")
+  f_dir+=("$2")
+  f_why+=("$3")
 }
 grant_hint=""
 
@@ -918,9 +1046,9 @@ if [[ "$lost" -eq 1 || -n "$unmatched" ]]; then
   case "$whole" in "" | /*) ;; *) whole="$cwd/$whole" ;; esac
   [[ -n "$whole" && -d "$whole" ]] || whole="$cwd"
   if [[ "$lost" -eq 1 ]]; then
-    note "$whole" "the gate could not read this command to its end (an unclosed quote or bracket), and it may push or write to GitHub"
+    note uncovered "$whole" "the gate could not read this command to its end (an unclosed quote or bracket), and it may push or write to GitHub"
   else
-    note "$whole" "quoted text in this command reads as a command of its own (${unmatched}), and the gate cannot tell the two apart. Passing that text through a heredoc or a file avoids this"
+    note uncovered "$whole" "quoted text in this command reads as a command of its own (${unmatched}), and the gate cannot tell the two apart. Passing that text through a heredoc or a file avoids this"
   fi
 fi
 
@@ -931,18 +1059,24 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   [[ "${#label}" -le 100 ]] || label="${label:0:100}..."
   # What it is, before where it runs: a statement that turns out not to be an
   # outward action must not ask because its directory is unknown.
-  SKIP=0 WHY="" NEED=""
+  SKIP=0 WHY="" NEED="" kind="uncovered"
+  [[ "${b_sig[k]}" != "grant" ]] || kind="write"
   if [[ "$heredoc_read" -eq 1 && "${b_flag[k]}" == *h* ]]; then
     WHY="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read. Run it on its own, or pass the text with --body-file"
   else
     case "${b_sig[k]}" in
       gh:*) parse_gh "$text" "${b_flag[k]}" ;;
+      grant) parse_grant "$text" "${b_flag[k]}" ;;
     esac
   fi
   [[ "$SKIP" -eq 0 ]] || continue
   dir_of "$k"
   if [[ -z "$DIR" ]]; then
-    note "$cwd" "\`$label\`: ${WHY:-the gate cannot tell which directory it runs in}"
+    note "$kind" "$cwd" "\`$label\`: ${WHY:-the gate cannot tell which directory it runs in}"
+    continue
+  fi
+  if [[ "$kind" == "write" ]]; then
+    note write "$DIR" "\`$label\`: $WHY"
     continue
   fi
   load_dir "$DIR"
@@ -954,7 +1088,7 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   fi
   [[ -n "$WHY" ]] || continue
   [[ -z "$GRANT_NOTE" ]] || WHY="$WHY ($GRANT_NOTE)"
-  note "$DIR" "\`$label\`: $WHY"
+  note uncovered "$DIR" "\`$label\`: $WHY"
   if [[ -n "$NEED" && -n "$BRANCH" && -n "$ROOT" && -z "$GRANT_NOTE" ]]; then
     grant_hint="$grant_hint
   git -C \"$ROOT\" config --add \"branch.$BRANCH.llmctxGrant\" $NEED"
@@ -964,39 +1098,58 @@ done
 [[ "${#f_why[@]}" -gt 0 ]] || silent
 
 # The policy, for each finding's own repository. An unreadable or invalid
-# policy asks; only an explicit `off` is silent.
-decision="" reasons="" policies=""
+# policy asks, and only an explicit `off` is silent. A grant write asks even
+# under `deny`: that prompt is how the owner says yes, and a policy that
+# refused it would leave no way to grant anything.
+decision="" uncovered="" writes="" policies=""
 for ((k = 0; k < ${#f_why[@]}; k++)); do
   root="$(git -C "${f_dir[k]}" rev-parse --show-toplevel 2>/dev/null)" || root="${f_dir[k]}"
   want="ask"
   if llmctx_policy_resolve_outward "$root" >/dev/null 2>&1; then
     line="outwardPolicy = $LLMCTX_OUTWARD_POLICY (source: $LLMCTX_OUTWARD_POLICY_SOURCE) in $root"
-    case "$LLMCTX_OUTWARD_POLICY" in
-      off) continue ;;
-      deny) want="deny" ;;
+    case "$LLMCTX_OUTWARD_POLICY:${f_kind[k]}" in
+      off:*) continue ;;
+      deny:uncovered) want="deny" ;;
     esac
   else
     line="outwardPolicy could not be resolved in $root, so this asks: $LLMCTX_POLICY_ERROR"
   fi
   [[ "$decision" == "deny" ]] || decision="$want"
-  reasons="$reasons
-  ${f_why[k]}"
+  if [[ "${f_kind[k]}" == "write" ]]; then
+    writes="$writes$nl  ${f_why[k]}"
+  else
+    uncovered="$uncovered$nl  ${f_why[k]}"
+  fi
   [[ "$nl$policies$nl" == *"$nl$line$nl"* ]] || policies="$policies$nl$line"
 done
 [[ -n "$decision" ]] || silent
 
-reason="An outward action that no grant on the branch covers:
-$reasons
-$policies"
+reason=""
+if [[ -n "$writes" ]]; then
+  reason="A grant lets its branch push or write to GitHub without asking again, so writing one always asks. Approving this prompt is the approval:
+$writes
+"
+fi
+if [[ -n "$uncovered" ]]; then
+  reason="${reason}${reason:+$nl}An outward action that no grant on the branch covers:
+$uncovered
+"
+fi
+reason="$reason$policies"
 if [[ -n "$grant_hint" ]]; then
   reason="$reason
 
 A grant is the owner's yes for one branch. Writing one asks, and that prompt is the approval:$grant_hint"
 fi
-reason="$reason
+if [[ "$decision" == "deny" ]]; then
+  reason="$reason
 
-If this is what you meant, approve it. To change the policy here:  git config llmctx.outwardPolicy off|ask|deny"
+The policy here is deny, so this is refused until a grant covers it."
+else
+  reason="$reason
 
-jq -nc --arg r "$reason" --arg d "$decision" \
-  '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: $d, permissionDecisionReason: $r}}'
-settled=1
+If this is what you meant, approve it."
+fi
+reason="$reason To change the policy:  git config llmctx.outwardPolicy off|ask|deny"
+
+emit "$decision" "$reason"

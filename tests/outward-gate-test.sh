@@ -637,6 +637,240 @@ want allow "a word that only contains the letters" "$repo" "echo high right thou
 want allow "gh handed to another shell is a stated limit" "$repo" "bash -c '$GH pr merge 12'"
 want allow "gh arguments in a variable are a stated limit" "$repo" "$GH \$ARGS"
 
+# ============================ writing a grant ============================
+# An agent can run `git config`, so a grant it could write silently would be a
+# boundary it can step over. Every write to the key asks; that prompt is the
+# owner's yes.
+no_grants
+K="branch.$B.llmctx""Grant"
+want ask "set" "$repo" "git config $K push"
+want ask "--add" "$repo" "git config --add $K push"
+want ask "--replace-all" "$repo" "git config --replace-all $K push"
+want ask "--local --add" "$repo" "git config --local --add $K pr:new"
+want ask "new-style set" "$repo" "git config set $K push"
+want ask "new-style set --append" "$repo" "git config set --append $K pr:new"
+want ask "git -C" "$plain" "git -C $repo config --add $K push"
+want ask "for another branch" "$repo" "git config --add branch.other.llmctx""Grant push"
+want ask "to global config" "$repo" "git config --global --add $K push"
+want ask "to a named file" "$repo" "git config --file .git/config --add $K push"
+want ask "several in one command" "$repo" "git config --add $K push && git config --add $K pr:new && git config --add $K issue:89"
+# The section and the key match in any case, as they do for git.
+want ask "the key in upper case" "$repo" "git config --add branch.$B.LLMCTXGRANT push"
+want ask "the key in lower case" "$repo" "git config --add branch.$B.llmctxgrant push"
+want ask "the section in another case" "$repo" "git config --add Branch.$B.LlmCtxGrant push"
+# Spellings.
+want ask "a quoted key" "$repo" "git config --add \"$K\" push"
+want ask "quotes inside the key" "$repo" "git config --add branch.$B.llmctx\"Gr\"ant push"
+want ask "an escaped letter in the key" "$repo" "git config --add branch.$B.llmctx\\Grant push"
+want ask "the branch from a substitution" "$repo" "git config --add \"branch.\$(git branch --show-current).llmctx""Grant\" push"
+want ask "sudo" "$repo" "sudo git config --add $K push"
+want ask "a leading path" "$repo" "/usr/bin/git config --add $K push"
+want ask "upper-case verb" "$repo" "GIT config --add $K push"
+want ask "--no-pager" "$repo" "git --no-pager config --add $K push"
+want ask "a continued line" "$repo" "git config \\
+  --add $K \\
+  push"
+want ask "after &&" "$repo" "git fetch && git config --add $K push"
+want ask "in \$( )" "$repo" "echo \"\$(git config --add $K push)\""
+want ask "an unset, then a write" "$repo" "git config --unset-all $K; git config --add $K merge:12"
+# Moving a section onto a branch moves its grants.
+want ask "--rename-section" "$repo" "git config --rename-section branch.other branch.$B"
+want ask "new-style rename-section" "$repo" "git config rename-section Branch.other branch.$B"
+# A flag whose value could pass for a read does not make a write a read.
+want ask "--comment with a value that looks like a read" "$repo" "git config --comment --get $K push"
+want ask "-f with a value that looks like a subcommand" "$repo" "git config -f get $K push"
+want ask "arguments in a variable" "$repo" "git config \$ARGS $K"
+
+# Removing a grant reduces authority, and reading one changes nothing.
+for c in "--unset $K" "--unset $K push" "--unset-all $K" "unset $K" "unset --all $K" \
+  "--get $K" "--get-all $K" "--local --get-all $K" "get --all $K" "$K" \
+  "--get-regexp '^branch\\..*\\.llmctxgrant\$'" "--show-origin --get-all $K"; do
+  want allow "config $c" "$repo" "git config $c"
+done
+want allow "--remove-section" "$repo" "git config --remove-section branch.$B"
+want allow "listing and grepping" "$repo" "git config --local -l | grep -i llmctxgrant"
+want allow "grepping the file" "$repo" "grep -n llmctxGrant .git/config"
+
+# It asks whatever the policy is...
+git -C "$repo" config llmctx.outwardPolicy deny
+want ask "a grant write under deny" "$repo" "git config --add $K push"
+want ask "a case-variant grant write under deny" "$repo" "git config --add BRANCH.$B.LLMCTXGRANT push"
+want allow "an unset under deny" "$repo" "git config --unset-all $K"
+want allow "a read under deny" "$repo" "git config --get-all $K"
+want deny "an uncovered push beside a grant write under deny" "$repo" "git config --add $K push && $P origin $B"
+git -C "$repo" config llmctx.outwardPolicy remind
+want ask "a grant write under remind" "$repo" "git config --add $K push"
+# ...except off.
+git -C "$repo" config llmctx.outwardPolicy off
+want allow "a grant write under off" "$repo" "git config --add $K push"
+git -C "$repo" config --unset llmctx.outwardPolicy
+
+# The prompt names what is being granted, since it is the approval.
+out="$(payload "$repo" "git config --add $K push && git config --add $K pr:new" | "$GATE_BASH" "$HOOK")"
+reason="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+grep -q 'push' <<<"$reason" || fail "the reason for a grant write does not name push: $reason"
+grep -q 'pr:new' <<<"$reason" || fail "the reason for a grant write does not name pr:new: $reason"
+grep -q "branch.$B" <<<"$reason" || fail "the reason for a grant write does not name the branch: $reason"
+
+# ==================== .git/config through Edit or Write ====================
+# The same key can be written without `git config`. An Edit or a Write to a
+# repository's config file asks; a Bash write that does not go through
+# `git config` is a stated limit.
+file_payload() { # <tool> <cwd> <path>
+  jq -nc --arg t "$1" --arg d "$2" --arg f "$3" \
+    '{tool_name: $t, cwd: $d, tool_input: {file_path: $f, old_string: "a", new_string: "b", content: "c"}}'
+}
+want_file() { # <expected> <description> <tool> <cwd> <path>
+  local got
+  got="$(run_hook "$(file_payload "$3" "$4" "$5")")"
+  [[ "$got" == "$1" ]] || fail "$2: expected $1, got $got  [$3 $5]"
+}
+bare="$tmp/bare.git"
+git init --quiet --bare "$bare"
+want_file ask "Edit" Edit "$repo" "$repo/.git/config"
+want_file ask "Write" Write "$repo" "$repo/.git/config"
+want_file ask "MultiEdit" MultiEdit "$repo" "$repo/.git/config"
+want_file ask "a relative path" Edit "$repo" ".git/config"
+want_file ask "a path with a dot segment" Edit "$repo" "$repo/sub/../.git/./config"
+want_file ask "a doubled slash" Write "$repo" "$repo/.git//config"
+want_file ask "from another directory" Edit "$plain" "$repo/.git/config"
+want_file ask "the path in another case" Edit "$repo" "$repo/.git/CONFIG"
+want_file ask "a bare repository's config" Edit "$plain" "$bare/config"
+want_file allow "another file in .git" Write "$repo" "$repo/.git/description"
+want_file allow "a hook" Write "$repo" "$repo/.git/hooks/pre-commit"
+want_file allow "a file named config in the work tree" Edit "$repo" "$repo/config"
+want_file allow "a file named config in a subdirectory" Edit "$repo" "$repo/sub/config"
+want_file allow "an ssh config" Edit "$repo" "$HOME/.ssh/config"
+want_file allow "a file that only ends in config" Edit "$repo" "$repo/.git/myconfig"
+want_file allow "an ordinary file" Edit "$repo" "$repo/README.md"
+want_file allow "a Read is not a write" Read "$repo" "$repo/.git/config"
+# Like a grant write through git config: it asks under deny, and off is silent.
+git -C "$repo" config llmctx.outwardPolicy deny
+want_file ask "under deny" Edit "$repo" "$repo/.git/config"
+git -C "$repo" config llmctx.outwardPolicy off
+want_file allow "under off" Edit "$repo" "$repo/.git/config"
+git -C "$repo" config --unset llmctx.outwardPolicy
+
+# ============================ the ladder ============================
+# outwardPolicy resolves from repo-local git config, the committed
+# .llmctx.json and global git config, and is `ask` when none of them says.
+no_grants
+want ask "the built-in default" "$repo" "$P origin $B"
+git config --global llmctx.outwardPolicy deny
+want deny "global deny" "$repo" "$P origin $B"
+want deny "global deny, gh" "$repo" "$GH pr create --fill"
+want deny "global deny, outside any repository" "$plain" "$GH issue comment 89 --body x"
+git config --global llmctx.outwardPolicy off
+want allow "global off is silent" "$repo" "$P origin main"
+want allow "global off is silent for gh" "$repo" "$GH pr merge 12 --admin"
+want allow "global off is silent for a gh api write" "$repo" "$GH api -X DELETE repos/o/r"
+# remind is treated as ask, and asks every time, not once.
+git config --global llmctx.outwardPolicy remind
+want ask "remind behaves as ask" "$repo" "$P origin $B"
+want ask "remind asks again" "$repo" "$P origin $B"
+git config --global --unset llmctx.outwardPolicy
+
+# The committed policy outranks global config...
+git config --global llmctx.outwardPolicy off
+printf '%s\n' '{"schemaVersion": 1, "outwardPolicy": "deny"}' >"$repo/.llmctx.json"
+want deny "the committed policy outranks global" "$repo" "$P origin $B"
+want deny "the committed policy is read from a subdirectory" "$repo/sub" "$P origin $B"
+# ...and repo-local git config outranks both.
+git -C "$repo" config llmctx.outwardPolicy ask
+want ask "repo-local outranks the committed policy" "$repo" "$P origin $B"
+git -C "$repo" config --unset llmctx.outwardPolicy
+git config --global --unset llmctx.outwardPolicy
+rm -f "$repo/.llmctx.json"
+
+# A grant is not a policy: under deny a covered action still runs silently.
+git -C "$repo" config llmctx.outwardPolicy deny
+grant push pr:new
+want allow "a granted push under deny" "$repo" "$P origin $B"
+want allow "a granted pull request under deny" "$repo" "$GH pr create --fill"
+want deny "an action the grants do not cover, under deny" "$repo" "$GH pr merge 12"
+no_grants
+git -C "$repo" config --unset llmctx.outwardPolicy
+
+# The default is `ask` for both profiles, as it is for irreversiblePolicy.
+for prof in personal client; do
+  printf '{"schemaVersion": 1, "profile": "%s"}\n' "$prof" >"$repo/.llmctx.json"
+  want ask "default under profile=$prof" "$repo" "$P origin $B"
+done
+
+# The fail direction is the opposite of the other gates'. An invalid policy
+# asks; it does not switch the gate off...
+printf '%s\n' '{"schemaVersion": 1, "outwardPolicy": "sometimes"}' >"$repo/.llmctx.json"
+want ask "an invalid committed policy asks" "$repo" "$P origin $B"
+rm -f "$repo/.llmctx.json"
+git -C "$repo" config llmctx.outwardPolicy never
+want ask "an invalid repo-local policy asks" "$repo" "$P origin $B"
+git -C "$repo" config --unset llmctx.outwardPolicy
+# ...a typo in an unrelated key changes nothing...
+printf '%s\n' '{"schemaVersion": 1, "branchPolicy": "stirct", "outwardPolicy": "deny"}' >"$repo/.llmctx.json"
+want deny "a typo in branchPolicy does not hide an explicit deny" "$repo" "$P origin $B"
+# ...and a policy file that is not JSON is "nothing declared here".
+printf '%s\n' '{not json' >"$repo/.llmctx.json"
+want ask "an unreadable policy file falls through to the default" "$repo" "$P origin $B"
+rm -f "$repo/.llmctx.json"
+
+# ============================ the payload ============================
+no_grants
+out="$(payload "$repo" "$P origin main" | "$GATE_BASH" "$HOOK")"
+printf '%s' "$out" | jq -e '.hookSpecificOutput.hookEventName == "PreToolUse"' >/dev/null ||
+  fail "the hook event name is wrong"
+reason="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+grep -q 'main is not this branch' <<<"$reason" || fail "the reason does not say why: $reason"
+grep -q 'outwardPolicy = ask (source: built-in)' <<<"$reason" ||
+  fail "the reason does not report the policy and its source: $reason"
+grep -q "$repo" <<<"$reason" || fail "the reason does not name the repository: $reason"
+# A missing grant is named, with the command that writes it.
+out="$(payload "$repo" "$GH pr comment 12 --body x" | "$GATE_BASH" "$HOOK")"
+reason="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+grep -q "branch.$B.llmctxGrant\" pr:12" <<<"$reason" || fail "the reason does not say how to grant it: $reason"
+
+# The hook never exits non-zero, whatever it decides.
+for c in "$P origin main" "ls" "$GH api -X POST repos/o/r/issues"; do
+  st=0
+  payload "$repo" "$c" | "$GATE_BASH" "$HOOK" >/dev/null 2>&1 || st=$?
+  [[ "$st" -eq 0 ]] || fail "the hook exited $st on: $c"
+done
+
+# A payload that is not a tool call is not this gate's business, and it says
+# nothing on stderr either.
+for bad in 'not json at all' '' '{' '{"tool_name":"Bash"}' '{"tool_name":"Bash","tool_input":{}}' \
+  '{"tool_name":"Bash","tool_input":"ls"}' '[1,2]' '{"tool_name":"Read","tool_input":{"file_path":"/x"}}'; do
+  st=0
+  out="$(printf '%s' "$bad" | "$GATE_BASH" "$HOOK" 2>"$tmp/bad.err")" || st=$?
+  [[ "$st" -eq 0 ]] || fail "the hook exited $st on payload: $bad"
+  [[ -z "${out//[[:space:]]/}" ]] || fail "the hook had an opinion on payload: $bad"
+  [[ ! -s "$tmp/bad.err" ]] || fail "wrote to stderr on payload '$bad': $(cat "$tmp/bad.err")"
+done
+# ...unless it names a covered command, where "cannot read it" is an ask.
+got="$(run_hook '{"tool_name":"Bash","tool_input":{"command":"'"$P"' origin main"')"
+[[ "$got" == ask ]] || fail "a truncated payload naming a push: expected ask, got $got"
+
+# Without jq the gate cannot read a payload at all. One that names a covered
+# command asks; anything else stays silent.
+nojq="$tmp/nojq"
+mkdir -p "$nojq"
+ln -s "$(command -v cat)" "$nojq/cat"
+real_bash="$(command -v "$GATE_BASH")"
+got="$(payload "$repo" "$P origin $B" | PATH="$nojq" "$real_bash" "$HOOK" 2>/dev/null || true)"
+[[ "$(printf '%s' "$got" | jq -r '.hookSpecificOutput.permissionDecision')" == ask ]] ||
+  fail "without jq, a push: expected ask, got $got"
+got="$(payload "$repo" "ls -la" | PATH="$nojq" "$real_bash" "$HOOK" 2>/dev/null || true)"
+[[ -z "$got" ]] || fail "without jq, an uncovered command: expected silence, got $got"
+
+# The same with a library missing, which is what a half-finished install is.
+alone="$tmp/alone"
+mkdir -p "$alone"
+cp "$HOOK" "$alone/outward-gate.sh"
+got="$(payload "$repo" "$P origin $B" | "$GATE_BASH" "$alone/outward-gate.sh" 2>/dev/null || true)"
+[[ "$(printf '%s' "$got" | jq -r '.hookSpecificOutput.permissionDecision')" == ask ]] ||
+  fail "without its libraries, a push: expected ask, got $got"
+got="$(payload "$repo" "ls -la" | "$GATE_BASH" "$alone/outward-gate.sh" 2>/dev/null || true)"
+[[ -z "$got" ]] || fail "without its libraries, an uncovered command: expected silence, got $got"
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.
