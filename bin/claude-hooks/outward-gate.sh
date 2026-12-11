@@ -86,9 +86,11 @@ set -euo pipefail
 # not certain the command asks: two options that say where, a `cd` the shell
 # may not perform or performs elsewhere (in a pipeline, in the background,
 # after `||`, after `&&` in a chain that then breaks, in a function body,
-# behind `if`, `builtin` or `command`), `cd -`, `pushd`, a variable assigned
+# behind `if`, `builtin` or `command`, inside a compound command or a brace
+# group), `cd -`, `pushd`, zsh's `chdir`, a variable assigned
 # twice. So does a command that assigns or exports a variable that moves git or
-# gh: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_NAMESPACE`, `GIT_CONFIG_*`, `HOME`,
+# gh: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_NAMESPACE`, `GIT_CONFIG_*`,
+# `GIT_EXEC_PATH`, `GIT_PUSH_OPTION_*`, `HOME`,
 # `XDG_CONFIG_HOME`, `GH_REPO`, `GH_HOST`. The name in a title or a body is
 # text and does not count.
 #
@@ -152,6 +154,9 @@ set -euo pipefail
 #     is a matcher problem, and this does not attempt it.
 #   * The policy changed some other way: an Edit or a Write to `.llmctx.json`,
 #     to `~/.gitconfig` or to another file git reads its global config from.
+#   * A push by a git command other than `push`, `subtree push` or `lfs push`:
+#     `git send-pack`, `git svn dcommit`. And what a push travels over:
+#     `GIT_SSH_COMMAND`, a remote's URL, `gh repo set-default`.
 #   * Which remote a push goes to. `push` covers this branch's own ref on any
 #     remote, and nothing here gates `git remote add` or a `pushurl`.
 #   * Config that makes a push carry more than the branch, such as
@@ -284,6 +289,12 @@ case "$tool" in
     done
     file=""
     for part in ${kept[@]+"${kept[@]}"}; do file="$file/$part"; done
+    # A symlink to the file is the file.
+    if [[ -L "$file" ]]; then
+      link="$(readlink "$file")"
+      [[ "$link" == /* ]] || link="${file%/*}/$link"
+      file="$link"
+    fi
     file="$(llmctx_target_strip_slashes "$file")"
     config_dir="$(llmctx_target_canonical "$(dirname "$file")")"
     config_repo=""
@@ -331,7 +342,8 @@ load_libraries || exit 0
 #   flag   `u` when the statement holds an unquoted `$` expansion or
 #          substitution, whose result the shell splits into words; `h` when it
 #          ends after a `<<` somewhere in the text; `f` when it ends after a
-#          function definition; a closing `-` always.
+#          function definition; `k` when it is inside a compound command or a
+#          brace group; a closing `-` always.
 #   end    what ended it: `;` (or a newline), `&&`, `||`, `|`, `&`, `(`, `)`.
 #   text   the words, single-spaced, quotes removed. Inside quotes a character
 #          that is not plain ([A-Za-z0-9_./:=@+,%^~-] and `$`) becomes `?`, so a
@@ -377,13 +389,24 @@ function inq(c) {
   if (quoted <= 200) add(plain(c)); else if (quoted == 201) add("?")
 }
 function enter() { lvl++; buf[lvl] = ""; unq[lvl] = 0; redir[lvl] = 0; grp[lvl] = grp[lvl - 1] "." (++groups) }
-# An empty quoted string is still a word.
-function unquote() { if (length(buf[lvl]) == mark[length(st)]) add("?"); pop() }
-function flush(how,    s) {
+# An empty quoted string is still a word when it stands alone. Inside a word it
+# is nothing: pu""sh is push.
+function unquote() {
+  if (length(buf[lvl]) == mark[length(st)] && last() == " " && (nx == "" || nx == sprintf("%c", 10) || index(" \t;|&)<>", nx))) add("?")
+  pop()
+}
+function flush(how,    s, inner) {
   s = buf[lvl]; buf[lvl] = ""; redir[lvl] = 0
+  # Inside if, a loop, a case or a brace group a statement runs only sometimes,
+  # or in a subshell when the group is piped. The flag k marks one.
+  if (s ~ /^[ \t]*\}/ && compound > 0) compound--
+  inner = compound > 0 || s ~ /^[ \t]*[{}! \t]*(then|do|else|elif)([ \t]|$)/
+  if (s ~ /^[ \t]*\{/) { compound++; inner = 1 }
   while (sub(/^[ \t]*([{}]|(then|do|else|elif|!)([ \t]+|$))/, "", s)) { }
   gsub(/^[ \t]+|[ \t]+$/, "", s)
-  if (s != "") print grp[lvl] "\t" (unq[lvl] ? "u" : "") (heredoc ? "h" : "") (funcdef ? "f" : "") "-\t" how "\t" s
+  if (s ~ /^(if|while|until|for|case|select)([ \t]|$)/) compound++
+  else if (s ~ /^(fi|done|esac)([ \t]|$)/ && compound > 0) compound--
+  if (s != "") print grp[lvl] "\t" (unq[lvl] ? "u" : "") (heredoc ? "h" : "") (funcdef ? "f" : "") (inner ? "k" : "") "-\t" how "\t" s
   # `( … ) && cd x`: what the `&&` follows is in another group, so a `:` stands
   # in for it here and the `cd` after it is still seen to be conditional.
   else if (how ~ /^(&&|\|\||\||&)$/) print grp[lvl] "\t-\t" how "\t:"
@@ -464,8 +487,8 @@ END {
 # What a shell allows in front of a verb, from the library the other gates use,
 # plus the three keywords whose condition is itself a command and the `!` that
 # may follow one. The verb is matched in any case: on a case-insensitive
-# filesystem `GIT` runs git.
-verb_re="^[[:space:]]*((if|while|until|!)[[:space:]]+)*${LLMCTX_CMD_PREFIX_RE}([^[:space:]]*/)?"
+# filesystem `GIT` runs git. zsh's `=git` is git's path, and runs it.
+verb_re="^[[:space:]]*((if|while|until|!)[[:space:]]+)*${LLMCTX_CMD_PREFIX_RE}=?([^[:space:]]*/)?"
 git_re="${verb_re}[Gg][Ii][Tt][[:space:]]+"
 push_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}push([[:space:]]|\$)"
 # The global options a push may sit behind and still be read: the ones that say
@@ -473,6 +496,8 @@ push_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}push([[:space:]]|\$)"
 # bare push pushes.
 push_strict_re="${git_re}(-C[[:space:]]+[^[:space:]]+[[:space:]]+|--(git-dir|work-tree)(=|[[:space:]]+)[^[:space:]]+[[:space:]]+|--no-pager[[:space:]]+|-[pP][[:space:]]+)*push([[:space:]]|\$)"
 gh_re="${verb_re}[Gg][Hh]([[:space:]]+|\$)"
+# `git subtree push` and `git lfs push` push too, by their own rules.
+other_push_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}(subtree|lfs)[[:space:]]+([^[:space:]]+[[:space:]]+)*push([[:space:]]|\$)"
 config_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}config([[:space:]]+|\$)"
 # The grant key and the section it lives in, in any case: git matches both
 # case-insensitively, so `Branch.x.LLMCTXGRANT` is the same key.
@@ -568,6 +593,8 @@ sig_of() { # <statement>
   [[ "$1" == *[Gg][Ii][Tt]* || "$1" == *[Gg][Hh]* ]] || return 0
   if [[ "$1" =~ $push_re ]]; then
     SIG="push"
+  elif [[ "$1" =~ $other_push_re ]]; then
+    SIG="otherpush"
   elif [[ "$1" =~ $config_re ]]; then
     # A `git config` that names the grant key, or that renames a section onto
     # or off a branch, which moves whatever grants the section holds. Whether
@@ -674,8 +701,8 @@ dir_of() { # <n>
       first="${BASH_REMATCH[0]}"
       [[ "${b_flag[k]}" != *f* && "$first" != "function" ]] || func=1
       case " $text " in
-        *" cd "* | *" pushd "* | *" popd "*)
-          if [[ "$first" != "cd" || "$text" == "cd" || "$func" -eq 1 ]]; then
+        *" cd "* | *" pushd "* | *" popd "* | *" chdir "*)
+          if [[ "$first" != "cd" || "$text" == "cd" || "$func" -eq 1 || "${b_flag[k]}" == *k* ]]; then
             unknown=1
             continue
           fi
@@ -784,8 +811,8 @@ judge_push() { # <statement> <flag>
     return 0
   fi
   st="${st:${#BASH_REMATCH[0]}}" # what follows `push`
-  if sets_env 'GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_NAMESPACE|GIT_CONFIG[A-Z0-9_]*|HOME|XDG_CONFIG_HOME'; then
-    WHY="the command sets $ENV_HIT, which can change the repository or the config a push uses"
+  if sets_env 'GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_NAMESPACE|GIT_CONFIG[A-Z0-9_]*|GIT_EXEC_PATH|GIT_PUSH_OPTION[A-Z0-9_]*|HOME|XDG_CONFIG_HOME'; then
+    WHY="the command sets $ENV_HIT, which can change the repository, the config or the program a push uses"
     return 0
   fi
   if [[ -z "$BRANCH" ]]; then
@@ -1301,9 +1328,9 @@ fi
 # repository or another config. An assignment is a word that begins `NAME=`, or
 # a bare NAME after `export` and its kin, among the unquoted words of the
 # quote-aware reading. The name inside a title, a body or a file name is text.
-env_names='GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_NAMESPACE|GIT_CONFIG[A-Z0-9_]*|HOME|XDG_CONFIG_HOME'
+env_names='GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_NAMESPACE|GIT_CONFIG[A-Z0-9_]*|GIT_EXEC_PATH|GIT_PUSH_OPTION[A-Z0-9_]*|HOME|XDG_CONFIG_HOME'
 env_set=" "
-if [[ "$cmd" == *GH_REPO* || "$cmd" == *GH_HOST* || "$cmd" == *GIT_* || "$cmd" == *HOME* ]]; then
+if [[ "$cmd" == *GH_* || "$cmd" == *GIT_* || "$cmd" == *HOME* || "$cmd" == *[\\\"\']* ]]; then
   for ((k = 0; k < ${#b_text[@]}; k++)); do
     read -r -a env_words <<<"${b_text[k]}"
     declaring=0
@@ -1396,6 +1423,7 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
       grant) parse_grant "$text" "${b_flag[k]}" ;;
       policy) parse_grant "$text" "${b_flag[k]}" "" policy ;;
       move) WHY="it renames or copies a branch, and the grants a branch holds go with its name" ;;
+      otherpush) WHY="it pushes through a git command the gate does not read the arguments of, so no grant covers it" ;;
       stray)
         stray_of "$text"
         WHY="\`$STRAY\` is in it but is not the command it starts with, so the gate cannot tell what runs or with which arguments. Run it directly for a grant to cover it"
@@ -1408,6 +1436,9 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   [[ "$kind" != "write" || "$ELSEWHERE" -eq 0 ]] || kind="elsewhere"
   dir_of "$k"
   if [[ -z "$DIR" ]]; then
+    # Whose policy applies is not known either, so this asks even where the
+    # session's own repository says off.
+    if [[ "$kind" == "uncovered" ]]; then kind="unplaced"; else kind="elsewhere"; fi
     note "$kind" "$cwd" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: ${WHY:-the gate cannot tell which directory it runs in}"
     continue
   fi
@@ -1454,15 +1485,15 @@ for ((k = 0; k < ${#f_why[@]}; k++)); do
   if llmctx_policy_resolve_outward "$root" >/dev/null 2>&1; then
     line="outwardPolicy = $LLMCTX_OUTWARD_POLICY (source: $LLMCTX_OUTWARD_POLICY_SOURCE) in $root"
     case "$LLMCTX_OUTWARD_POLICY:${f_kind[k]}" in
-      off:elsewhere) ;;
+      off:elsewhere | off:unplaced) ;;
       off:*) continue ;;
-      deny:uncovered) want="deny" ;;
+      deny:uncovered | deny:unplaced) want="deny" ;;
     esac
   else
     line="outwardPolicy could not be resolved in $root, so this asks: $LLMCTX_POLICY_ERROR"
   fi
   [[ "$decision" == "deny" ]] || decision="$want"
-  if [[ "${f_kind[k]}" != "uncovered" ]]; then
+  if [[ "${f_kind[k]}" == "write" || "${f_kind[k]}" == "elsewhere" ]]; then
     writes="$writes$nl  ${f_why[k]}"
   else
     uncovered="$uncovered$nl  ${f_why[k]}"

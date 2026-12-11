@@ -1227,6 +1227,55 @@ EOF
 grep -q 'body-file' <<<"$reason" || fail "the heredoc answer does not offer --body-file to gh: $reason"
 no_grants
 
+# ========== round 1, from rerunning the reviewer's cases on the fixes ==========
+no_grants
+grant push merge:9
+
+# zsh spells cd as chdir too, and a cd inside a compound command or a brace
+# group runs only sometimes, or in a subshell when the group is piped.
+want ask "chdir is zsh's cd" "$other" "chdir $repo && $P"
+want ask "chdir away from the repository that holds the grant" "$repo" "chdir $other && $P"
+want ask "a cd inside a brace group that is piped" "$other" "{ cd $repo; } | cat; $P"
+want ask "a cd inside an if branch" "$other" "if false; then cd $repo; fi; $P"
+want ask "a cd inside a loop body" "$other" "for d in 1; do cd $repo; done; $P"
+want ask "a cd inside a case arm" "$other" "case x in y) cd $repo ;; esac; $P"
+want allow "a cd before a compound command still counts" "$plain" "cd $repo && if true; then $P; fi"
+want allow "a cd after a compound command has closed still counts" "$plain" "if true; then echo hi; fi; cd $repo && $P"
+
+# Where the directory is unknown, so is the repository whose policy applies:
+# `off` in the session's own does not make that silent.
+git -C "$other" config llmctx.outwardPolicy off
+want ask "two -C from a repository whose policy is off" "$other" "git -C $other -C $repo push origin main"
+want ask "a cd the gate cannot follow, from a repository whose policy is off" "$other" "cd \"\$SOMEWHERE\" && $P origin main"
+want ask "a grant write with two -C, from a repository whose policy is off" "$other" "git -C $other -C $repo config --add $K push"
+want allow "a push that runs here, where the policy is off" "$other" "$P origin main"
+git -C "$other" config --unset llmctx.outwardPolicy
+
+# Quotes and a backslash inside a variable's name leave the name.
+want ask "an empty quote inside the variable's name" "$repo" "export GH_REP\"\"O=o/r; $GH pr merge 9"
+want ask "quotes around part of the variable's name" "$repo" "export \"GH_\"REPO=o/r; $GH pr merge 9"
+want ask "a backslash inside the variable's name" "$repo" "export GH_RE\\PO=o/r; $GH pr merge 9"
+want ask "an empty quote inside the subcommand" "$repo" "git pu''sh origin main"
+want allow "an empty quote inside the subcommand, this branch" "$repo" "git pu''sh origin $B"
+want allow "an empty string as a flag's value is still a word" "$repo" "$GH pr merge 9 --body \"\""
+want ask "an empty string where the number goes" "$repo" "$GH pr merge \"\" --squash"
+
+# Two more variables that change what a push does.
+want ask "GIT_EXEC_PATH in front of a push" "$repo" "GIT_EXEC_PATH=/tmp/x $P origin $B"
+want ask "GIT_PUSH_OPTION_COUNT in front of a push" "$repo" "GIT_PUSH_OPTION_COUNT=1 GIT_PUSH_OPTION_0=x $P origin $B"
+
+# A push by another git command, and zsh's =command.
+want ask "git subtree push" "$repo" "git subtree push --prefix=dist origin gh-pages"
+want ask "git lfs push" "$repo" "git lfs push origin main --all"
+want allow "git subtree pull" "$repo" "git subtree pull --prefix=dist origin main"
+want ask "zsh's =git" "$repo" "=git push origin main"
+want allow "zsh's =git, this branch" "$repo" "=git push origin $B"
+
+# A symlink to a repository's config file is that file.
+ln -s "$repo/.git/config" "$tmp/config-link"
+want_file ask "a symlink to a repository's config" Edit "$repo" "$tmp/config-link"
+no_grants
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.
