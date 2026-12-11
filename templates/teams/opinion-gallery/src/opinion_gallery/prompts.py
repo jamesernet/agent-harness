@@ -96,7 +96,7 @@ KNOWLEDGE_NOTE = (
 
 
 def knowledge_block(file: str, text: str) -> str:
-    return f"<<<KNOWLEDGE from {file}\n{text.strip()}\nKNOWLEDGE>>>"
+    return f"<<<KNOWLEDGE from {fence(file)}\n{fence(text.strip())}\nKNOWLEDGE>>>"
 
 
 STANCE_SCALE = (
