@@ -3,7 +3,7 @@ type: Concept
 title: Source to installed
 description: Which directory in this repository becomes which file in an account, and the one path that can fail without an error.
 tags: [install, data-flow]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-10T22:30:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T08:00:00Z }
 status: draft
 sources:
   - id: readme
@@ -19,8 +19,8 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/issues/159
     title: "ADR-003, naming"
   - id: standards
-    resource: https://github.com/jamesernet/agent-harness/issues/200
-    title: "Candidate deliverable standards"
+    resource: https://github.com/jamesernet/agent-harness/blob/45e1ddec4349afefd5a518b27bdfc44d4712e15f/bin/build-adapters.sh
+    title: "Adapter builder, at the release that added standards"
 ---
 
 # Source to installed
@@ -68,4 +68,4 @@ What is and is not overwritten is in [What install owns](ownership.md).
 [^builder]: Adapter builder, `bin/build-adapters.sh`.
 [^ops]: Operations reference, `docs/operations.md`.
 [^adr]: ADR-003, naming.
-[^standards]: Candidate deliverable standards, issue 200.
+[^standards]: Adapter builder at v0.16.0, `bin/build-adapters.sh`.

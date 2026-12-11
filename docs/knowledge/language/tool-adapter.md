@@ -3,7 +3,7 @@ type: Concept
 title: Tool adapter
 description: The generated instruction file in each account that carries the shared rules to one tool.
 tags: [language, install]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-10T22:30:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T08:00:00Z }
 status: draft
 sources:
   - id: builder
@@ -13,8 +13,8 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
     title: "README, Data flow"
   - id: standards
-    resource: https://github.com/jamesernet/agent-harness/issues/200
-    title: "Candidate deliverable standards"
+    resource: https://github.com/jamesernet/agent-harness/blob/45e1ddec4349afefd5a518b27bdfc44d4712e15f/standards/README.md
+    title: "Deliverable standards index"
 ---
 
 # Tool adapter
@@ -38,4 +38,4 @@ needs care is in [Source to installed](../install/data-flow.md).
 
 [^builder]: Adapter builder, `bin/build-adapters.sh`.
 [^readme]: README, Data flow, `README.md`.
-[^standards]: Candidate deliverable standards, issue 200.
+[^standards]: Deliverable standards index, `standards/README.md`.
