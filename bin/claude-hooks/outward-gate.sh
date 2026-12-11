@@ -10,7 +10,7 @@ set -euo pipefail
 #
 #   branch.<branch>.llmctxGrant   multi-valued, read from --local config only
 #
-#     push       push this branch to its own ref, never forced
+#     push       push the branch to its own ref, never forced
 #     pr:new     open a pull request from this branch
 #     pr:N       comment on, edit, review, mark ready or close pull request N
 #     issue:N    comment on, edit, label, close or reopen issue N
@@ -824,7 +824,7 @@ judge_push() { # <statement> <flag>
           refs=$((refs + 1))
           [[ "$w" == *:* ]] || alone=1
         else
-          WHY="$w is not this branch's own ref"
+          WHY="$w is not the own ref of $BRANCH"
           return 0
         fi
         ;;
@@ -837,7 +837,7 @@ judge_push() { # <statement> <flag>
     case "$rc:$value" in
       1:* | 0:simple | 0:current | 0:nothing) ;;
       0:*)
-        WHY="push.default=$value can push a ref other than this branch's own; name the branch"
+        WHY="push.default=$value can push a ref other than $BRANCH; name the branch"
         return 0
         ;;
       *)
@@ -866,7 +866,7 @@ judge_push() { # <statement> <flag>
   fi
   if ! has_grant push; then
     NEED="push"
-    WHY="it needs the grant \`push\`"
+    WHY="it needs the grant \`push\` on $BRANCH"
   fi
 }
 
@@ -1144,9 +1144,9 @@ parse_gh() { # <statement> <flag>
   if [[ "$2" == *u* ]]; then
     WHY="an unquoted expansion decides its arguments"
   elif sets_env 'GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE'; then
-    WHY="the command sets $ENV_HIT, so the gate cannot tie it to this branch's repository"
+    WHY="the command sets $ENV_HIT, so the gate cannot tell which repository it writes to"
   elif [[ "$GH_NAMED_REPO" -eq 1 ]]; then
-    WHY="it names a repository with -R or --repo, and a grant is for this branch's own; drop the flag if that is this repository"
+    WHY="it names a repository with -R or --repo, and a grant is for the repository its branch is in; drop the flag if that is the one meant"
   elif [[ "$GH_KEY" == "issue:create" ]]; then
     WHY="opening an issue has no number a grant could name, so it gets the policy"
   fi
@@ -1166,10 +1166,10 @@ cover_gh() {
       if [[ "${#ARG_POS[@]}" -gt 0 ]]; then
         WHY="the gate cannot read the argument ${ARG_POS[0]}"
       elif [[ "$ARG_HEAD_SET" -eq 1 && "$ARG_HEAD" != "$BRANCH" && "$ARG_HEAD" != *":$BRANCH" ]]; then
-        WHY="--head names $ARG_HEAD, and \`pr:new\` opens a pull request from this branch"
+        WHY="--head names $ARG_HEAD, and \`pr:new\` opens a pull request from $BRANCH"
       elif ! has_grant pr:new; then
         NEED="pr:new"
-        WHY="it needs the grant \`pr:new\`"
+        WHY="it needs the grant \`pr:new\` on $BRANCH"
       fi
       return 0
       ;;
@@ -1184,7 +1184,7 @@ cover_gh() {
           WHY="the gate reads an issue by its number only, and this names $number"
         elif ! has_grant "issue:$number"; then
           NEED="issue:$number"
-          WHY="it needs the grant \`issue:$number\`"
+          WHY="it needs the grant \`issue:$number\` on $BRANCH"
         fi
         [[ -z "$WHY" ]] || break
       done
@@ -1198,9 +1198,16 @@ cover_gh() {
       # `pr:N` on the branch covers that, and for a merge only a `merge:N`.
       if [[ "$kind" == "merge" ]]; then
         [[ "$nl$GRANTS" == *"${nl}merge:"* ]] ||
-          WHY="it needs the grant \`merge:<N>\` for this branch's pull request"
+          WHY="it needs the grant \`merge:<N>\` on $BRANCH, N being the number of its pull request"
       elif [[ "$nl$GRANTS" != *"${nl}pr:"* ]]; then
-        WHY="it needs the grant \`pr:new\`, or \`pr:<N>\` for this branch's pull request"
+        WHY="it needs the grant \`pr:new\` on $BRANCH, or \`pr:<N>\` for its pull request"
+      fi
+      # The command to grant it is offered here too, with the number left to fill in
+      # for a merge: which pull request is this branch's is not something the gate
+      # looks up.
+      if [[ -n "$WHY" ]]; then
+        NEED="pr:new"
+        [[ "$kind" != "merge" ]] || NEED="merge:<N>"
       fi
       ;;
     1)
@@ -1209,11 +1216,29 @@ cover_gh() {
         WHY="the gate reads a pull request by its number only, and this names $number"
       elif ! has_grant "$kind:$number"; then
         NEED="$kind:$number"
-        WHY="it needs the grant \`$kind:$number\`"
+        WHY="it needs the grant \`$kind:$number\` on $BRANCH"
       fi
       ;;
     *) WHY="it names more than one pull request" ;;
   esac
+}
+
+# The key a grant or policy write names and the value it gives it, for the
+# prompt. The statement itself is cut to a line's length, and a long path in
+# front of it would leave neither showing. Sets GRANT_WHAT.
+grant_what() { # <statement>
+  local words=() n i
+  GRANT_WHAT=""
+  read -r -a words <<<"$1"
+  n=${#words[@]}
+  for ((i = 0; i < n; i++)); do
+    [[ "${words[i]}" =~ $grant_key_re || "${words[i]}" =~ $policy_key_re ]] || continue
+    GRANT_WHAT="${words[i]}"
+    if [[ "${words[i]}" != *=* && -n "${words[i + 1]:-}" && "${words[i + 1]:-}" != -* ]]; then
+      GRANT_WHAT="$GRANT_WHAT = ${words[i + 1]}"
+    fi
+    return 0
+  done
 }
 
 # ---------------------------------------------------------------- main
@@ -1332,6 +1357,14 @@ note() { # <uncovered|write> <dir> <why>
 }
 grant_hint=""
 
+# What that reading saw, in the words it is written in.
+case "$unmatched" in
+  push) unmatched_words="git push" ;;
+  grant | policy) unmatched_words="git config" ;;
+  move) unmatched_words="git branch" ;;
+  "gh:?") unmatched_words="gh" ;;
+  *) unmatched_words="${unmatched//:/ }" ;;
+esac
 if [[ "$lost" -eq 1 || -n "$unmatched" ]]; then
   whole="$(llmctx_target_from_command "$cmd")"
   case "$whole" in "" | /*) ;; *) whole="$cwd/$whole" ;; esac
@@ -1339,7 +1372,7 @@ if [[ "$lost" -eq 1 || -n "$unmatched" ]]; then
   if [[ "$lost" -eq 1 ]]; then
     note uncovered "$whole" "the gate could not read this command to its end (an unclosed quote or bracket), and it may push or write to GitHub"
   else
-    note uncovered "$whole" "quoted text in this command reads as a command of its own (${unmatched}), and the gate cannot tell the two apart. Passing that text through a heredoc or a file avoids this"
+    note uncovered "$whole" "quoted text in this command reads as a command of its own ($unmatched_words), and the gate cannot tell the two apart. Passing that text through a heredoc or a file avoids this"
   fi
 fi
 
@@ -1352,8 +1385,11 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   # outward action must not ask because its directory is unknown.
   SKIP=0 ELSEWHERE=0 WHY="" NEED="" kind="uncovered"
   case "${b_sig[k]}" in grant | policy | move) kind="write" ;; esac
+  GRANT_WHAT=""
+  case "${b_sig[k]}" in grant | policy) grant_what "$text" ;; esac
   if [[ "$heredoc_read" -eq 1 && "${b_flag[k]}" == *h* ]]; then
-    WHY="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read. Run it on its own, or pass the text with --body-file"
+    WHY="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read of this one. Run \`$label\` as a command of its own"
+    [[ "${b_sig[k]}" != gh:* ]] || WHY="$WHY, or pass its text with --body-file"
   else
     case "${b_sig[k]}" in
       gh:*) parse_gh "$text" "${b_flag[k]}" ;;
@@ -1372,11 +1408,11 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   [[ "$kind" != "write" || "$ELSEWHERE" -eq 0 ]] || kind="elsewhere"
   dir_of "$k"
   if [[ -z "$DIR" ]]; then
-    note "$kind" "$cwd" "\`$label\`: ${WHY:-the gate cannot tell which directory it runs in}"
+    note "$kind" "$cwd" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: ${WHY:-the gate cannot tell which directory it runs in}"
     continue
   fi
   if [[ "$kind" == "elsewhere" ]]; then
-    note elsewhere "$DIR" "\`$label\`: $WHY"
+    note elsewhere "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $WHY"
     continue
   fi
   if [[ "$kind" == "write" ]]; then
@@ -1386,7 +1422,7 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
       git -C "$DIR" config --local --no-includes --get-regexp '^branch\..*\.llmctxgrant$' >/dev/null 2>&1 && rc=0 || rc=$?
       [[ "$rc" -ne 1 ]] || continue
     fi
-    note write "$DIR" "\`$label\`: $WHY"
+    note write "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $WHY"
     continue
   fi
   load_dir "$DIR"

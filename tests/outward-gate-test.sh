@@ -823,7 +823,7 @@ out="$(payload "$repo" "$P origin main" | "$GATE_BASH" "$HOOK")"
 printf '%s' "$out" | jq -e '.hookSpecificOutput.hookEventName == "PreToolUse"' >/dev/null ||
   fail "the hook event name is wrong"
 reason="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
-grep -q 'main is not this branch' <<<"$reason" || fail "the reason does not say why: $reason"
+grep -q 'main is not the own ref of' <<<"$reason" || fail "the reason does not say why: $reason"
 grep -q 'outwardPolicy = ask (source: built-in)' <<<"$reason" ||
   fail "the reason does not report the policy and its source: $reason"
 grep -q "$repo" <<<"$reason" || fail "the reason does not name the repository: $reason"
@@ -1121,6 +1121,111 @@ want ask "a grant written to global config, under off here" "$repo" "git config 
 want ask "the policy written to global config, under off here" "$repo" "git config --global $PK off"
 want allow "a grant written here, under off here" "$repo" "git config --add $K push"
 git -C "$repo" config --unset llmctx.outwardPolicy
+
+# ================= what a reviewer's mutations survived =================
+# Each of these was right already and nothing here would have noticed it
+# going wrong (#89, round 1).
+
+# A grant names a whole number, not a prefix of one.
+no_grants
+grant pr:12 issue:89 merge:120
+want ask "pr:12 does not cover pull request 1" "$repo" "$GH pr comment 1 --body x"
+want ask "pr:12 does not cover pull request 120" "$repo" "$GH pr comment 120 --body x"
+want ask "issue:89 does not cover issue 8" "$repo" "$GH issue close 8"
+want ask "issue:89 does not cover issue 890" "$repo" "$GH issue close 890"
+want ask "merge:120 does not cover a merge of 12" "$repo" "$GH pr merge 12 --squash"
+want ask "merge:120 does not cover a merge of 1200" "$repo" "$GH pr merge 1200 --squash"
+want allow "merge:120 covers a merge of 120" "$repo" "$GH pr merge 120 --squash"
+no_grants
+
+# The policy is the one of the repository the command runs in, not of the one
+# the session stands in.
+git -C "$other" config llmctx.outwardPolicy deny
+want deny "deny where the command runs, through -C" "$repo" "git -C $other push"
+want deny "deny where the command runs, through cd" "$repo" "cd $other && $GH pr create --fill"
+git -C "$other" config llmctx.outwardPolicy off
+want allow "off where the command runs is silent from anywhere" "$repo" "git -C $other push"
+git -C "$other" config --unset llmctx.outwardPolicy
+git -C "$repo" config llmctx.outwardPolicy deny
+want ask "the session's deny does not reach a command that runs elsewhere" "$repo" "git -C $other push"
+git -C "$repo" config llmctx.outwardPolicy off
+want ask "nor does the session's off" "$repo" "git -C $other push"
+git -C "$repo" config --unset llmctx.outwardPolicy
+
+# The remote is not judged, but it has to be a word the gate can read: a
+# variable there can hold a flag.
+grant push
+want ask "a quoted variable as the remote" "$repo" "$P \"\$REMOTE\" $B"
+want ask "an unquoted variable as the remote" "$repo" "$P \$REMOTE $B"
+no_grants
+
+# A linked worktree is one branch of the same repository, and its grant is its
+# branch's: it covers there and nowhere else.
+linked="$tmp/linked"
+git -C "$repo" worktree add -q "$linked" -b feature/linked
+git -C "$linked" config --add branch.feature/linked.llmctxGrant push
+want allow "a grant written in a linked worktree covers a push there" "$linked" "$P origin feature/linked"
+want allow "and a bare push there" "$linked" "$P"
+want ask "it does not cover the primary checkout's branch" "$repo" "$P origin $B"
+want ask "nor the worktree's branch pushed from the primary checkout" "$repo" "$P origin feature/linked"
+git -C "$linked" config --unset-all branch.feature/linked.llmctxGrant
+grant push
+want ask "the primary checkout's grant does not cover the linked worktree" "$linked" "$P"
+want allow "while it still covers the primary checkout" "$repo" "$P origin $B"
+git -C "$repo" worktree remove --force "$linked"
+no_grants
+
+# ======================= what the prompts say =======================
+# A prompt is what the owner approves, so it has to name what is approved.
+no_grants
+reason_of() { # <cwd> <command>
+  payload "$1" "$2" | "$GATE_BASH" "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason'
+}
+
+# A grant write names its key and its value even where the command is too long
+# to show whole: this is the command the gate itself suggests.
+long="$tmp/a-worktree-with-a-name-long-enough-that-the-command-does-not-fit-on-the-line-shown"
+git -C "$repo" worktree add -q "$long" -b feature/long-name
+reason="$(reason_of "$plain" "git -C \"$long\" config --add \"branch.feature/long-name.llmctx""Grant\" pr:new")"
+grep -q 'branch.feature/long-name.llmctxGrant = pr:new' <<<"$reason" ||
+  fail "a grant write behind a long path does not name its key and value: $reason"
+git -C "$repo" worktree remove --force "$long"
+reason="$(reason_of "$repo" "git config llmctx.outward""Policy off")"
+grep -q 'llmctx.outwardPolicy = off' <<<"$reason" || fail "a policy change does not name its key and value: $reason"
+
+# The branch is named, not called "this branch".
+reason="$(reason_of "$repo" "$P origin main")"
+grep -q "main is not the own ref of $B" <<<"$reason" || fail "the reason does not name the branch: $reason"
+if grep -q 'this branch' <<<"$reason"; then fail "the reason says 'this branch': $reason"; fi
+
+# A command with no number still gets the command that would grant it.
+reason="$(reason_of "$repo" "$GH pr comment --body x")"
+grep -q "branch.$B.llmctxGrant\" pr:new" <<<"$reason" || fail "an unnumbered comment is not told how to be granted: $reason"
+reason="$(reason_of "$repo" "$GH pr merge --squash")"
+grep -q "branch.$B.llmctxGrant\" merge:<N>" <<<"$reason" || fail "an unnumbered merge is not told how to be granted: $reason"
+
+# What the quote-blind reading saw is said in the command's own words.
+grant pr:12
+reason="$(reason_of "$repo" "$GH pr comment 12 --body 'then ($GH pr merge 12) later'")"
+grep -q '(gh pr merge)' <<<"$reason" || fail "the reason does not say what the quoted text reads as: $reason"
+if grep -q 'gh:pr' <<<"$reason"; then fail "the reason prints the gate's own name for a command: $reason"; fi
+no_grants
+
+# After a heredoc the gate reads as shell, the answer names the statement to
+# run on its own, and offers --body-file only to a command that has one.
+grant push pr:12
+reason="$(reason_of "$repo" "git commit -m \"\$(cat <<'EOF'
+The subject
+EOF
+)\" && $P origin $B")"
+grep -q "Run \`$P origin $B\` as a command of its own" <<<"$reason" || fail "the heredoc answer does not name the push: $reason"
+if grep -q 'body-file' <<<"$reason"; then fail "the heredoc answer offers --body-file to a push: $reason"; fi
+reason="$(reason_of "$repo" "$GH pr review 12 --body \"\$(cat <<'EOF'
+Looks right.
+EOF
+)\"")"
+grep -q 'body-file' <<<"$reason" || fail "the heredoc answer does not offer --body-file to gh: $reason"
+no_grants
 
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
