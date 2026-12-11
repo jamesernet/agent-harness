@@ -25,7 +25,8 @@ class Persona:
     sections: dict[str, int]
     draft_threshold: int | None
     body: str
-    knowledge: str = ""
+    # Each knowledge file's text, keyed by its path under the persona directory.
+    knowledge: dict[str, str] = field(default_factory=dict)
 
     def weight(self, section: str) -> int:
         return int(self.sections.get(section, 0))
@@ -94,10 +95,9 @@ def load_persona(directory: Path, sections: list[str]) -> Persona:
         raise ContractError(f"{file}: sections {unknown} are not in config.yml feed.sections")
     threshold = meta.get("draft_threshold")
     knowledge_dir = directory / "knowledge"
-    knowledge = ""
+    knowledge: dict[str, str] = {}
     if knowledge_dir.is_dir():
-        pieces = [p.read_text(encoding="utf-8") for p in sorted(knowledge_dir.glob("*.md"))]
-        knowledge = "\n\n".join(pieces)
+        knowledge = {p.relative_to(directory).as_posix(): p.read_text(encoding="utf-8") for p in sorted(knowledge_dir.glob("*.md"))}
     return Persona(
         name=name,
         display_name=str(meta.get("display_name", name)),
