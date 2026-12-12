@@ -471,6 +471,10 @@ docs/             detailed operating references, and the knowledge tree
 
 ## Development and releases
 
+Use `just check` to run all four checks below. It requires just and uv.
+The [command execution reference](docs/command-execution.md) explains shell,
+runtime and account boundaries for engineers and agents.
+
 ```sh
 bin/lint-skills.sh
 bin/vendor-check.sh

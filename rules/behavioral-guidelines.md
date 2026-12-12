@@ -84,6 +84,12 @@ force-delete a branch or delete a remote branch without explicit authorization.
 
 ## 6. Operating Safety
 
+**Command execution:** Prefer a repository's documented task commands. Select
+its declared interpreter explicitly when the tool supports it, preserve quoted
+argument boundaries, and activate project runtimes without relying on interactive
+shell hooks. Shell syntax errors and approval-parser decisions need separate
+fixes; a shell wrapper does not replace required approvals.
+
 **Secrets:** Never commit secrets or print credential/env values. If you spot a hardcoded secret or key, stop and flag it — don't "fix" it silently.
 
 **Irreversible actions:** Before `rm -rf`, dropping DBs/tables, running migrations against non-local environments, force-push, history rewrite, or deleting branches — stop and confirm. The only standing exception is deleting a clean local worktree and local branch after the merged-work cleanup checks above prove the branch is fully merged.
