@@ -38,3 +38,15 @@ Each kind of asset has exactly one master, and everything else is a copy of it.
 - **Watch global ignore rules.** A common global pattern for macOS folder icons, `Icon?`, also matches a folder named `icons` on a case-insensitive filesystem. Re-include it in the repo's `.gitignore`.
 - **Merge PDFs with a tool that keeps the text layer.** Some image-based merges turn the pages into pictures, so the text can't be searched or copied.
 - **Agents never move business records or credentials** into a materials repo, a public subset, or a review page.
+
+## The org profile is a public subset
+
+A GitHub organization's page is `profile/README.md` in its public `.github` repo. Treat it as one more public subset: its master is an `org-profile/` folder in the materials repo, and `.github` gets a published copy. `templates/org-profile/` has a starting schema and a README skeleton.
+
+- **There is no pointer option.** GitHub renders only a real file at that path. An include, a submodule or a cross-repo symlink shows nothing, so `.github` always holds a copy. Mark it with a first-line HTML comment naming the source, such as `<!-- generated from <org>/materials@<tag>/org-profile; edit there -->`. GitHub doesn't render the comment.
+- **Images must be public.** A private materials repo can't serve them. Publish them into `.github/profile/` with the README, or serve them from the site.
+- **Org settings come from the same source.** The org's description, website and email are a second copy of the profile, and they drift first. Keep them in `org-profile/org.toml` and apply them in the publish step, for example with `gh api -X PATCH orgs/<org>`.
+- **`.github` history is public.** Every draft commit, and its author, is readable. Write and review copy in the working tool, then publish once per release. Don't iterate in `.github`.
+- **A members-only page lives in `.github-private`.** Its `profile/README.md` is shown only to org members. Use it as the internal map: where each master lives, how to onboard, and which repos matter. That is the place for those details when the public page is kept quiet.
+- **`.github` also holds org-wide defaults.** These apply to every repo that lacks its own file: `SECURITY.md`, issue and pull request templates, and workflow templates. A LICENSE, CODEOWNERS or Dependabot config is not inherited.
+- **One master per org.** Don't share a master across organizations that are separate accounts or clients. Share the pattern; let each org keep its own instance.
