@@ -146,7 +146,7 @@ people who rely on the thing reviewed. It applies to defects only.
 
 | Severity | Consequence |
 |---|---|
-| Blocking | The thing cannot do its main job for its main audience, or causes harm that is hard to undo: data lost, a security or privacy exposure, money charged or paid wrongly on every transaction of a path or where it cannot be put right, a page removed from search, instructions that break the system, a deliverable materially wrong. Not ready until fixed. |
+| Blocking | The thing cannot do its main job for its main audience, or causes harm that is hard to undo: data lost, a security or privacy exposure, money charged or paid wrongly on every transaction of a path (one way of buying or paying, such as one payment method in one currency) or where it cannot be put right, a page removed from search, instructions that break the system, a deliverable materially wrong. Not ready until fixed. |
 | Major | The main job works, but a case that matters gets a wrong result that can be corrected, or needs a workaround people would not find unaided. |
 | Minor | The right outcome is still reached, with avoidable friction, a gap or a wrong detail. |
 | Polish | Cosmetic. No effect on any outcome. |
@@ -159,8 +159,9 @@ recoverable, such as a late delivery.
 
 - **Judge by consequence, not by how visible the defect is or how easy the fix
   is.** Effort goes in the worklist, not in the severity.
-- **Rate an unverified defect by its consequence if true,** and keep its
-  certainty beside it: "Major, unverified".
+- **Rate a defect that is not established by its consequence if true,** and
+  print its certainty beside the severity: "Major, probable", "Minor,
+  unverified".
 - **Likelihood times impact is a method, not a level.** Where a skill reaches a
   rating that way (threat modelling, diligence), keep its rating and state the
   likelihood with a number or a range (section 3). Give the impact if it occurs
@@ -223,7 +224,8 @@ not observed. From the working tier up, it is a record:
 A decision replaces criterion, effect, recommendation and verify with its
 question, options, recommendation and who decides. Its title is the
 recommendation, written as a claim: "Keep the EUR free-shipping threshold until
-January, then raise it". The question goes in the body. An observation needs its
+January, then raise it". The question goes in the body. Its basis and
+certainty describe the facts in its condition. An observation needs its
 title, condition, and basis and certainty.
 
 An invented example:

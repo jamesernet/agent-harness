@@ -286,7 +286,9 @@ still applies to each visual in the document.
 8. **Export.** Was the rendered output looked at?
 
 - A "no" on any item is a revision, not a lower mark. Never mark an item as
-  passed that was not checked.
+  passed that was not checked. After the fixes, the items that failed are
+  checked again before approval; until then, "Checked by" says the fixes are
+  not yet re-checked.
 - Revise at most three rounds. Then change the approach, or hand it over as
   "for review", not approved, with each failed item listed in the coverage
   section. Only the approver can approve it with exceptions, and the exceptions
