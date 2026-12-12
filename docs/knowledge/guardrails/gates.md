@@ -3,7 +3,7 @@ type: Concept
 title: Gates
 description: The four Claude hooks that run before a tool call and can refuse it, and what each one judges.
 tags: [guardrails, claude-hooks]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T12:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
 status: draft
 sources:
   - id: adr4
@@ -24,6 +24,9 @@ sources:
   - id: account
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/claude-hooks/account-gate.sh
     title: "Account gate"
+  - id: outward
+    resource: https://github.com/jamesernet/agent-harness/blob/69a052eaebca33f0fd70592fd2b6508dc55e3073/bin/claude-hooks/outward-gate.sh
+    title: "Outward gate, header"
 ---
 
 # Gates
@@ -54,8 +57,11 @@ reaches outside the repository. Its default is `ask` in every repository, and
 `remind` is treated as `ask`, because warning once and then allowing every
 destructive command protects nothing.[^readme]
 
-The outward gate judges what leaves the machine: `git push`, the `gh pr` and
-`gh issue` commands that write, and a `gh api` call that writes. It allows one
+The outward gate judges what leaves the machine: `git push`,
+`gh pr create|comment|edit|review|ready|close|merge`,
+`gh issue create|comment|edit|close|reopen`, and a `gh api` call that writes.
+Other `gh` writes, such as `gh issue delete` and `gh release create`, are not
+judged.[^outward] It allows a command it judges
 silently when the branch's local Git configuration holds a grant for it, under
 `branch.<branch>.llmctxGrant`: `push`, `pr:new`, `pr:N`, `issue:N` or
 `merge:N`. Where no grant covers the action it obeys `outwardPolicy`, `ask` by
@@ -88,3 +94,4 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^readme]: README, Provider accounts and Repository policy, `README.md`.
 [^retired]: Retired hook names, `bin/claude-hooks/retired.conf`.
 [^account]: Account gate, `bin/claude-hooks/account-gate.sh`.
+[^outward]: Outward gate, header, `bin/claude-hooks/outward-gate.sh`.

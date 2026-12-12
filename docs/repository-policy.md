@@ -47,7 +47,7 @@ git config --add branch.<branch>.llmctxGrant push
 
 - Merging is its own value, so `pr:N` never covers a merge.
 - A `gh pr` command that names no number acts on the branch's own pull request. `pr:new` or any `pr:N` on the branch covers it, and for a merge only a `merge:N`.
-- The gate reads `--local` config only. A grant in global or included config is ignored.
+- The outward gate reads `--local` config only. A grant in global or included config is ignored.
 - `git branch -d` removes the grants with the branch.
 - **No grant counts on a protected branch.** A grant goes only when its branch is deleted, and a protected branch never is, so a grant written there would cover every later session in that clone. On a branch named in `protectedBranches`, every action `outwardPolicy` governs gets the policy whatever the branch holds: it asks under `ask` and `remind`, and under `deny` nothing outward runs from that branch at all. The prompt says why and names no grant to write. Writing a grant for a protected branch still asks, and that prompt says the grant will not count. A detached HEAD is no branch and asks as before.
 - **Writing a grant always asks**, under every policy but `off`, `deny` included. An agent can run `git config`, so that prompt is what makes a grant the owner's decision. An Edit or Write to a repository's `.git/config` asks for the same reason, and so does `git branch -m` or `-c` where the repository holds a grant, because a branch's grants go with its name. Removing a grant is allowed.
