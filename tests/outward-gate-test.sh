@@ -1387,6 +1387,95 @@ reason="$(reason_of "$repo" "$GH pr merge --squash")"
 if grep -q 'merge:<' <<<"$reason"; then fail "the merge hint can be pasted as a redirection: $reason"; fi
 grep -q 'with the number' <<<"$reason" || fail "an unnumbered merge is not told to name the pull request: $reason"
 
+# ======================= a protected branch =======================
+# A grant is removed only with its branch, and a protected branch is never
+# deleted, so a grant written there would stand for good (#211). No grant
+# counts on one: every covered action there gets the policy, whatever the
+# branch holds. "Protected" is what it is to the branch gate, the names in
+# llmctx.protectedBranches.
+prot="$tmp/protected"
+git init --quiet "$prot"
+git -C "$prot" symbolic-ref HEAD refs/heads/main
+git -C "$prot" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+git -C "$prot" config --add branch.main.llmctxGrant push
+want ask "a granted push on a protected branch" "$prot" "$P origin main"
+
+# Each grant in the vocabulary, with the command it covers anywhere else.
+protected_cases() { # <expected> <branch> <description>
+  want "$1" "push, $3" "$prot" "$P origin $2"
+  want "$1" "a bare push, $3" "$prot" "$P"
+  want "$1" "pr:new, $3" "$prot" "$GH pr create --fill"
+  want "$1" "pr:N, $3" "$prot" "$GH pr comment 12 --body x"
+  want "$1" "pr:N with no number named, $3" "$prot" "$GH pr edit --title t"
+  want "$1" "issue:N, $3" "$prot" "$GH issue comment 89 --body x"
+  want "$1" "merge:N, $3" "$prot" "$GH pr merge 12 --squash"
+  want "$1" "merge:N with no number named, $3" "$prot" "$GH pr merge --squash"
+}
+for v in pr:new pr:12 issue:89 merge:12; do
+  git -C "$prot" config --add branch.main.llmctxGrant "$v"
+done
+protected_cases ask main "granted on a protected branch"
+# Under deny it is refused: that is the policy's answer, and no grant changes
+# it there. remind is ask, and off is silent, as everywhere.
+git -C "$prot" config llmctx.outwardPolicy deny
+protected_cases deny main "granted on a protected branch, under deny"
+git -C "$prot" config llmctx.outwardPolicy remind
+protected_cases ask main "granted on a protected branch, under remind"
+git -C "$prot" config llmctx.outwardPolicy off
+protected_cases allow main "granted on a protected branch, under off"
+git -C "$prot" config --unset llmctx.outwardPolicy
+
+# The same grants on a branch that is not protected cover what they covered
+# before, in the same repository and under either policy.
+git -C "$prot" checkout -q -b feature/z
+for v in push pr:new pr:12 issue:89 merge:12; do
+  git -C "$prot" config --add branch.feature/z.llmctxGrant "$v"
+done
+protected_cases allow feature/z "granted on a branch that is not protected"
+git -C "$prot" config llmctx.outwardPolicy deny
+protected_cases allow feature/z "granted on a branch that is not protected, under deny"
+git -C "$prot" config --unset llmctx.outwardPolicy
+# A detached HEAD is no branch at all, protected or not: it asks as it did,
+# and for the reason it gave.
+git -C "$prot" checkout -q --detach main
+want ask "a detached HEAD at a protected branch's commit" "$prot" "$P origin main"
+reason="$(reason_of "$prot" "$P origin HEAD")"
+grep -q 'no branch is checked out there' <<<"$reason" || fail "a detached HEAD is not told it has no branch: $reason"
+git -C "$prot" checkout -q main
+
+# The list is the repository's own. master is in the built-in one too.
+git -C "$prot" checkout -q -b master
+git -C "$prot" config --add branch.master.llmctxGrant push
+want ask "master is protected where nothing says otherwise" "$prot" "$P origin master"
+git -C "$prot" checkout -q -b trunk
+git -C "$prot" config --add branch.trunk.llmctxGrant push
+want allow "a branch the built-in list does not name" "$prot" "$P origin trunk"
+# Repo-local git config...
+git -C "$prot" config llmctx.protectedBranches "trunk release"
+want ask "a branch the repository's own list names" "$prot" "$P origin trunk"
+git -C "$prot" checkout -q main
+want allow "main, where the repository's own list leaves it out" "$prot" "$P origin main"
+git -C "$prot" config --unset llmctx.protectedBranches
+# ...the committed policy...
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": ["trunk", "release"]}' >"$prot/.llmctx.json"
+want allow "main, where the committed list leaves it out" "$prot" "$P origin main"
+git -C "$prot" checkout -q trunk
+want ask "a branch the committed list names" "$prot" "$P origin trunk"
+rm -f "$prot/.llmctx.json"
+# ...and global git config, in that order.
+git config --global llmctx.protectedBranches "trunk"
+want ask "a branch the global list names" "$prot" "$P origin trunk"
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": ["main"]}' >"$prot/.llmctx.json"
+want allow "the committed list outranks the global one" "$prot" "$P origin trunk"
+git -C "$prot" config llmctx.protectedBranches "trunk"
+want ask "repo-local outranks the committed list" "$prot" "$P origin trunk"
+git -C "$prot" config --unset llmctx.protectedBranches
+git config --global --unset llmctx.protectedBranches
+rm -f "$prot/.llmctx.json"
+want allow "the built-in list again" "$prot" "$P origin trunk"
+git -C "$prot" checkout -q main
+want ask "and main protected again" "$prot" "$P origin main"
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.

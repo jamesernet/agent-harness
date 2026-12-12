@@ -945,6 +945,19 @@ has_grant() { # <value>
   [[ "$nl$GRANTS$nl" == *"$nl$1$nl"* ]]
 }
 
+# Is this a branch no grant counts on (#211)? Protected is what it is to
+# branch-gate.sh: a name in llmctx.protectedBranches, as bin/lib/policy.sh
+# resolves it. Sets PROTECTED_WHY, which is empty when the branch is not one.
+protected_branch() { # <root> <branch>
+  local b
+  PROTECTED_WHY=""
+  [[ -n "$2" ]] || return 0
+  llmctx_policy_resolve "$1" >/dev/null 2>&1 || return 0
+  for b in $LLMCTX_PROTECTED_BRANCHES; do
+    [[ "$2" != "$b" ]] || PROTECTED_WHY="$2 is a protected branch, and no grant counts on one"
+  done
+}
+
 # ---------------------------------------------------------------- judging
 
 # Each judge sets WHY: empty when a grant covers the statement, else the
@@ -1644,6 +1657,10 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     continue
   fi
   load_dir "$DIR"
+  if [[ -z "$WHY" ]]; then
+    protected_branch "$ROOT" "$BRANCH"
+    WHY="$PROTECTED_WHY"
+  fi
   if [[ -z "$WHY" ]]; then
     case "${b_sig[k]}" in
       push) judge_push "$text" "${b_flag[k]}" ;;
