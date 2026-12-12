@@ -10,7 +10,7 @@ This repository is the source of truth for global behavior, communication style,
 |---|---|---|
 | Rules | the behaviour, communication and handoff rules every Claude Code and Codex session loads | [Source to installed](docs/knowledge/install/data-flow.md) |
 | Standards | how one kind of deliverable is made, read on demand; the first covers charts and diagrams | [Deliverable standards](standards/README.md) |
-| Guardrails | hooks that refuse or warn before work lands on a protected branch or on the wrong account, destroys something, or is pushed or written to GitHub without the owner's yes | [Guardrails](docs/knowledge/guardrails/index.md) |
+| Guardrails | hooks that refuse or warn before work lands on a protected branch or on the wrong account, destroys something, or leaves the machine by a push or a covered `gh` write without the owner's yes | [Guardrails](docs/knowledge/guardrails/index.md) |
 | Skills | procedures for design, intake, website audits, security and payments, installed per account in bundles | [Skills](docs/knowledge/skills/index.md) |
 | Agents | subagent definitions with a default model and budget, and copy-out templates and teams | [Agents](docs/knowledge/agents/index.md) |
 | Environment checks | a project declares what it needs by name, and a machine checks that it resolves | [Environments](docs/knowledge/environments/index.md) |

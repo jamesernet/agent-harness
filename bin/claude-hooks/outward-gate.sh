@@ -16,7 +16,7 @@ set -euo pipefail
 #     issue:N    comment on, edit, label, close or reopen issue N
 #     merge:N    merge pull request N; `pr:N` never covers a merge
 #
-# A TENANT ON THE LADDER. `outwardPolicy` resolves like `irreversiblePolicy`
+# THIRD TENANT ON THE LADDER. `outwardPolicy` resolves like `irreversiblePolicy`
 # (repo-local git config, committed .llmctx.json, global git config, built-in
 # `ask`), and `llmctx explain outwardPolicy` reports which tier answered. An
 # action a grant covers runs silently. One that no grant covers gets the
