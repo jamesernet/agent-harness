@@ -1,0 +1,96 @@
+# Org profile: the master for one GitHub organization's public page.
+#
+# THIS FILE IS THE PATTERN. A real one lives in the org's private materials
+# repo, at org-profile/org.toml, next to org-profile/README.md and
+# org-profile/assets/. See "The org profile is a public subset" in
+# rules/materials-flow.md for the flow.
+#
+# WHAT PROBLEM THIS SOLVES
+#
+# An org page is shown in three places: the profile README, the org
+# settings (description, website, email) and the website. Each is edited by
+# hand, so they drift. This file is the one place the settings and the facts
+# the README is built from are written down; the publish step copies them out.
+#
+# STATUS: schema only. The publish script belongs to the org's materials repo,
+# written against that real repo. A generator here would be guessing.
+
+# ---------------------------------------------------------------------------
+[org]
+# ---------------------------------------------------------------------------
+login = "acme-labs"             # github.com/<login>
+name = "Acme Labs"              # display name in org settings
+
+# Applied to org settings on publish (gh api -X PATCH orgs/<login>).
+# Keep the description to the thesis line; it shows in search and hovercards.
+description = "Scheduling infrastructure for field-service teams."
+blog = "https://acme.example"
+email = ""                      # empty = no public email
+
+# stealth | launched. Stealth means the README names a category, not a
+# product, and leaves out the items listed in [stealth].
+stage = "stealth"
+
+# ---------------------------------------------------------------------------
+[story]
+# ---------------------------------------------------------------------------
+# The facts the README is written from. The README itself is prose, written
+# in the working tool and approved like any material; these keys are what a
+# reviewer checks it against.
+
+# One line: the category you're building in, in the reader's words.
+thesis = "We build the scheduling layer field-service teams run on."
+
+# Who reads the org page, in the order their needs decide the copy.
+readers = ["engineering candidates", "technical partners", "diligence"]
+
+# What the reader would use or do instead of you. Each value prop answers
+# one of these.
+alternatives = [
+  "an all-in-one suite",
+  "spreadsheets and a dispatcher",
+  "an in-house build",
+]
+
+# Ordered: the first one is the entry ticket, and the last one is the outcome.
+# `instead_of` is the alternative's weakness this prop rejects.
+[[story.props]]
+claim = "The schedule is always true"
+instead_of = "a plan that is out of date by mid-morning"
+
+[[story.props]]
+claim = "Rules live in code"
+instead_of = "labor and contract rules someone hopes the dispatcher remembered"
+
+[[story.props]]
+claim = "One core, any trade"
+instead_of = "a suite built for one trade and bent to fit the rest"
+
+[[story.props]]
+claim = "Built for the technician"
+instead_of = "a day planned by someone who never sees the route"
+
+# ---------------------------------------------------------------------------
+[stealth]
+# ---------------------------------------------------------------------------
+# What the public page must not name while stage = "stealth". A reviewer
+# checks the README against this list before publishing.
+omit = [
+  "product and repo names",
+  "jurisdictions and licenses",
+  "customers and partners",
+  "team size and funding",
+  "timelines",
+  "stack specifics",
+]
+
+# ---------------------------------------------------------------------------
+[publish]
+# ---------------------------------------------------------------------------
+# Where the copy goes. All three paths are in the org's .github repos.
+readme = ".github/profile/README.md"
+assets = ".github/profile/"
+members = ".github-private/profile/README.md"   # from org-profile/members.md; omit if none
+
+# Org-wide defaults to publish alongside, from org-profile/defaults/.
+defaults = ["SECURITY.md"]

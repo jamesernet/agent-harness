@@ -448,6 +448,14 @@ to a person as a drafts directory and a GitHub Issue. It is model-agnostic
 never publishes. The pattern lives here; a real org's contract lives in its
 own repo. See `templates/teams/opinion-gallery/README.md`.
 
+## Org profiles
+
+`templates/org-profile/` is the master shape for a GitHub organization's public
+page: an `org.toml` holding the org settings and the facts the copy rests on,
+and a README skeleton for a profile in stealth mode. A real one lives in the
+org's materials repo, which publishes it to `.github`. See "The org profile is
+a public subset" in `rules/materials-flow.md`.
+
 ## Layout
 
 ```text
