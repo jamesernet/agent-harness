@@ -46,6 +46,11 @@ session per worktree.
    there is nothing to write. Never create a briefs directory a repo does not
    already use.
 
+   Under Claude Code the outward gate asks before a `gh` write, so it asks for
+   this note and for a ticket comment in step 5. Write no grant for either,
+   whichever tool is running this: step 6 writes grants, and only once the
+   owner asks to publish.
+
 5. **Implement**, honoring the brief's verification criteria as the
    definition of done. Use [tdd](../tdd/) where possible, at pre-agreed seams.
    Run typechecking regularly, single test files regularly, and the full test
@@ -78,8 +83,8 @@ session per worktree.
    **Then write the grants, in one command.** This step runs only once the
    owner has asked for the work to be published, whichever tool is running it:
    nothing is written when the worktree is opened. A grant is the owner's yes,
-   held in the branch's own git config. Under Claude Code the outward-action
-   gate (`<account>/hooks/outward-gate.sh`) asks before a push or a `gh` write
+   held in the branch's own git config. Under Claude Code the outward gate
+   (`<account>/hooks/outward-gate.sh`) asks before a push or a `gh` write
    that no grant on the branch covers, and it asks before a grant is written.
    That second prompt is the approval, so raise it once.
 

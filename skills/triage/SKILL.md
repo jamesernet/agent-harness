@@ -87,6 +87,8 @@ Show counts and a one-line summary per item. Let the maintainer pick.
      - **Rejected (enhancement)** — write to `.out-of-scope/`, link to it from a comment, then close ([OUT-OF-SCOPE.md](OUT-OF-SCOPE.md)).
    - `needs-triage` — apply the role. Optional comment if there's partial progress.
 
+   Under Claude Code the outward gate asks before each `gh` write here and in a quick state override: every comment, role change and close. Triage normally runs on `main`, and no grant ([grab](../grab/) step 6) counts on a protected branch, so write none, whichever tool is running this. Run each write as a command of its own, so each prompt names one action; if one is declined, or refused under `outwardPolicy = deny`, say so and stop.
+
 ## Quick state override
 
 If the maintainer says "move #42 to ready-for-agent", trust them and apply the role directly. Confirm what you're about to do (role changes, comment, close), then act. Skip the interview, and skip step 5 too — an explicit instruction from the maintainer is the case for, already made by the person the argument would be addressed to. If moving to `ready-for-agent` without an interview, ask whether they want to write an agent brief.

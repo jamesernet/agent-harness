@@ -100,6 +100,11 @@ Two rules on the hand-off:
   pushing a stranded branch, commenting on an issue: only after the pick, and
   every one of them named in that single question. Nothing in step 1 or 2 has
   written anything, and nothing in step 3 writes what the question did not say.
+  Under Claude Code the outward gate still asks before each push and `gh` write
+  no grant covers: the one yes is not a grant, and on `main`, where a session
+  normally opens, no grant counts ([grab](../grab/) step 6). Write none here,
+  whichever tool is running this, and run each outward command on its own, so
+  each prompt names one action.
 
 ## What this adds over asking cold
 
