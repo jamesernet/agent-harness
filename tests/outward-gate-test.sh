@@ -1523,7 +1523,7 @@ no_grant_offered() { # <description> <reason>
   grep -q 'main is a protected branch' <<<"$2" || fail "$1: the reason does not say the branch is protected: $2"
   grep -q 'no grant counts' <<<"$2" || fail "$1: the reason does not say that no grant counts there: $2"
   grep -q 'protectedBranches = main master, source: built-in' <<<"$2" || fail "$1: the reason does not name the list and its source: $2"
-  if grep -q -e 'config --add' -e 'it needs' -e 'grant to add' -e 'until a grant' <<<"$2"; then
+  if grep -q -e 'config --add' -e 'it needs' -e 'grant to add' -e 'until a grant' -e 'for a grant' <<<"$2"; then
     fail "$1: the reason offers a grant on a protected branch: $2"
   fi
 }
@@ -1551,6 +1551,32 @@ for c in "$P origin main" "$GH issue comment 89 --body x" "$GH pr merge 12 --squ
   grep -q 'from a branch that is not protected, or be done by the owner' <<<"$reason" || fail "a refusal on a protected branch does not say where the action can run: $reason  [cmd: $c]"
 done
 git -C "$prot" config --unset llmctx.outwardPolicy
+# A command no grant would have covered anywhere gets the same answer there.
+# What stands in its way on a protected branch is the branch, not its shape,
+# so neither the prompt nor the refusal sends the reader after a grant.
+shapes=("op run -- $P origin main" "$P --force origin main" "$P origin \$BRANCH"
+  "$GH pr comment 12 --no-such-flag x" "$GH pr merge 12 -R o/r" "$GH issue create --title t --body b"
+  "$GH api -X POST repos/o/r/issues" "git subtree push --prefix=dist origin main"
+  "git commit -m \"\$(cat <<'EOF'
+The subject
+EOF
+)\" && $P origin main")
+for c in "${shapes[@]}"; do
+  want ask "on a protected branch: $c" "$prot" "$c"
+  no_grant_offered "on a protected branch, $c" "$(reason_of "$prot" "$c")"
+done
+git -C "$prot" config llmctx.outwardPolicy deny
+for c in "${shapes[@]}"; do
+  want deny "on a protected branch, under deny: $c" "$prot" "$c"
+  reason="$(reason_of "$prot" "$c")"
+  no_grant_offered "on a protected branch, under deny, $c" "$reason"
+  grep -q 'Grants do not count on a protected branch' <<<"$reason" || fail "a refusal on a protected branch does not say that grants do not count there: $reason  [cmd: $c]"
+done
+git -C "$prot" config --unset llmctx.outwardPolicy
+# Off a protected branch each of those keeps the reason it had.
+reason="$(reason_of "$repo" "op run -- $P origin $B")"
+grep -q 'Run it directly for a grant to cover it' <<<"$reason" || fail "a wrapped push off a protected branch lost its reason: $reason"
+if grep -q 'protected' <<<"$reason"; then fail "a wrapped push off a protected branch is told about protected branches: $reason"; fi
 # Off a protected branch the refusal still says what would lift it.
 git -C "$repo" config llmctx.outwardPolicy deny
 reason="$(reason_of "$repo" "$P origin $B")"

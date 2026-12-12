@@ -29,7 +29,10 @@ set -euo pipefail
 # whatever the branch holds: it asks under `ask`, is refused under `deny`, and
 # is silent under `off`. The answer says why and names no grant to write, and
 # a refusal says the action has to run from a branch that is not protected or
-# be done by the owner. "Protected" is what it is to branch-gate.sh:
+# be done by the owner. That holds whatever shape the command has: a reason it
+# would have been given on another branch (a flag no grant covers, a wrapper,
+# a heredoc in front of it) is left out here, since each of those sends the
+# reader after a grant. "Protected" is what it is to branch-gate.sh:
 # bin/lib/policy.sh resolves the list for both, `main master` where nothing
 # sets it, and `llmctx explain protectedBranches` reports which tier answered.
 # A detached HEAD is no branch at all, and asks as it did before.
@@ -1709,12 +1712,14 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     continue
   fi
   load_dir "$DIR"
-  if [[ -z "$WHY" ]]; then
-    # Before any grant is looked at: the judges below would name a grant to
-    # write, and one written on this branch would not count either.
-    protected_branch "${ROOT:-$DIR}" "$BRANCH"
+  # Before any grant is looked at, and in place of any reason found above. On
+  # a protected branch the branch is what stands in the way, whatever shape
+  # the command has: the other reasons name a grant to write or a way to run
+  # the command so that one covers it, and none would count here.
+  protected_branch "${ROOT:-$DIR}" "$BRANCH"
+  if [[ -n "$PROTECTED_WHY" ]]; then
     WHY="$PROTECTED_WHY"
-    [[ -z "$WHY" ]] || refusal="$PROTECTED_REFUSAL"
+    refusal="$PROTECTED_REFUSAL"
   fi
   if [[ -z "$WHY" ]]; then
     case "${b_sig[k]}" in
