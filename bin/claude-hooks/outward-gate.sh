@@ -22,6 +22,18 @@ set -euo pipefail
 # action a grant covers runs silently. One that no grant covers gets the
 # policy: `ask`, `deny`, or nothing under `off`. `remind` is treated as `ask`.
 #
+# NO GRANT COUNTS ON A PROTECTED BRANCH (#211). A grant goes when its branch is
+# deleted and at no other time. A protected branch is never deleted, so a grant
+# written on one would cover every later session in that clone. On a branch
+# named in `llmctx.protectedBranches`, every covered action gets the policy
+# whatever the branch holds: it asks under `ask`, is refused under `deny`, and
+# is silent under `off`. The answer says why and names no grant to write, and
+# a refusal says the action has to run from a branch that is not protected or
+# be done by the owner. "Protected" is what it is to branch-gate.sh:
+# bin/lib/policy.sh resolves the list for both, `main master` where nothing
+# sets it, and `llmctx explain protectedBranches` reports which tier answered.
+# A detached HEAD is no branch at all, and asks as it did before.
+#
 # WHAT A GRANT COVERS, exactly, because everything else asks:
 #
 #   git push   with `push`: the refspecs name only this branch's own ref
@@ -71,6 +83,11 @@ set -euo pipefail
 #   * `git clone -c <key>=…`, which writes the key into the new repository.
 #   * an Edit or a Write whose path is a repository's `.git/config`, or a bare
 #     repository's `config`. The key can be written without `git config`.
+#
+# A grant written for a protected branch asks like any other, and the prompt
+# says the grant will not count. The branch is the one the key names, in the
+# repository the write runs in, which need not be the branch checked out. The
+# other four ways above ask as they did and do not say it.
 #
 # SO DOES CHANGING THE POLICY: a `git config` that sets or unsets
 # `llmctx.outwardPolicy`, or removes or renames the `llmctx` section. The key
@@ -129,6 +146,13 @@ set -euo pipefail
 # a grant value outside the vocabulary. Where it cannot resolve the policy
 # either -- an invalid value, jq or a library missing, an error of its own --
 # it asks. On every other command it prints nothing and costs one jq.
+#
+# A protected list it cannot resolve protects every branch, so no grant counts
+# anywhere in that repository until it resolves. The list is resolved with the
+# rest of the policy, as it is for the branch gate: an empty list does this,
+# and so does a `.llmctx.json` the library rejects for any key it validates,
+# `branchPolicy` included. The answer names the error. The branch gate allows
+# in the same state; this gate gives the policy's answer.
 #
 # HOW A COMMAND IS READ. Twice, and the two readings must agree:
 #
@@ -215,6 +239,10 @@ set -euo pipefail
 #     is a matcher problem, and this does not attempt it.
 #   * The policy changed some other way: an Edit or a Write to `.llmctx.json`,
 #     to `~/.gitconfig` or to another file git reads its global config from.
+#   * The protected list changed, by any means: a `git config` that sets
+#     `llmctx.protectedBranches`, an Edit or a Write to `.llmctx.json`. Neither
+#     asks, and a grant already on a branch counts again once the branch is
+#     off the list.
 #   * A push by a git command other than `push`, `subtree push` or `lfs push`:
 #     `git send-pack`, `git svn dcommit`. And what a push travels over:
 #     `GIT_SSH_COMMAND`, a remote's URL, `gh repo set-default`.
