@@ -74,6 +74,9 @@ RH="git"" reset --hard"
 # ============================ MUST FIRE ============================
 # Default policy is `ask`, from the built-in, with nothing configured.
 want ask "force push" "$repo" "$PF origin main"
+want ask "force push as an if condition" "$repo" "if $PF origin main; then echo ok; fi"
+want ask "force push behind op run" "$repo" "op run -- $PF origin main"
+want ask "force push with a continued flag" "$repo" "$(printf 'git push \\\n --force origin main')"
 want ask "short -f force push" "$repo" "git"" push -f origin main"
 want ask "force-with-lease" "$repo" "git"" push --force-with-lease origin main"
 want ask "hard reset" "$repo" "$RH HEAD~3"
@@ -89,6 +92,22 @@ want ask "rm -rf ~" "$repo" "rm -rf ~"
 # Behind a prefix, and as a later statement — the shared statement splitter.
 want ask "force push after &&" "$repo" "git"" fetch && $PF origin main"
 want ask "force push after ;" "$repo" "echo hi; $PF origin main"
+
+# The same command shapes must cover other destructive actions too (#209).
+for action in "$PF origin main" "$RH HEAD~3" "git branch -D feature/x" "rm -rf $tmp/outside"; do
+  want ask "negated if condition" "$repo" "if ! $action; then echo failed; fi"
+  want ask "while condition" "$repo" "while $action; do break; done"
+  want ask "until condition" "$repo" "until $action; do break; done"
+  want ask "op run wrapper" "$repo" "op run -- $action"
+done
+want ask "continued git verb" "$repo" "$(printf 'git \\\npush --force origin main')"
+want ask "an escaped backslash does not continue the line" "$repo" "$(printf '%s\n%s' 'echo \\' "$PF origin main")"
+want allow "op run dry-run push" "$repo" "op run -- $PF --dry-run origin main"
+want allow "wrapper named inside quoted text" "$repo" "printf '%s' 'op run -- $PF origin main'"
+want allow "a continued command inside a heredoc is data" "$repo" "cat <<'EOF'
+git push \\
+ --force origin main
+EOF"
 
 # ======================= MUST NOT FIRE =======================
 # Ordinary work. Each of these firing is what would get the hook removed.
@@ -391,6 +410,8 @@ got="$(jq -nc --arg d "$repo" '{tool_name: "Edit", cwd: $d, tool_input: {file_pa
 # ======================= THE LADDER =======================
 git config --global llmctx.irreversiblePolicy deny
 want deny "global deny applies" "$repo" "$PF origin main"
+want deny "deny applies to a negated condition" "$repo" "if ! $PF origin main; then echo failed; fi"
+want deny "deny applies behind op run" "$repo" "op run -- $PF origin main"
 git config --global llmctx.irreversiblePolicy off
 want allow "global off applies" "$repo" "$PF origin main"
 
@@ -414,6 +435,7 @@ cat >"$repo/.llmctx.json" <<'JSON'
 {"schemaVersion": 1, "profile": "personal", "irreversiblePolicy": "deny"}
 JSON
 want deny "committed policy is read" "$repo" "$PF origin main"
+want deny "committed policy is read from a subdirectory" "$repo/sub" "$PF origin main"
 
 # An INVALID irreversiblePolicy fails OPEN, like the other two hooks.
 cat >"$repo/.llmctx.json" <<'JSON'

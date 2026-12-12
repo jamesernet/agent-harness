@@ -309,8 +309,8 @@ llmctx_target_without_heredocs() {
     }'
 }
 
-# Statements for ACTION matching: the same separators, plus backticks, and
-# NOTHING removed. llmctx_target_statements strips `$( )` and backticks because
+# Statements for ACTION matching retain substitutions and backticks.
+# llmctx_target_statements strips `$( )` and backticks because
 # a `cd` inside a substitution cannot move the outer command — that is a fact
 # about shell STATE. A `git push --force` inside one still pushes — that is a
 # SIDE EFFECT, and the hook that judges actions must see it. The `(` in the
@@ -324,11 +324,19 @@ llmctx_target_without_heredocs() {
 # whole -- so only a LEADING brace is removed. BSD sed takes the label and the
 # branch as separate expressions.
 #
-# Heredoc bodies are data, not statements, and are dropped before splitting.
+# Heredoc bodies are data and are dropped first. Join escaped newlines before
+# splitting: an odd trailing backslash continues the command, an even run does not.
 llmctx_target_action_statements() {
   llmctx_target_without_heredocs "$1" |
+    awk '
+      {
+        n = length($0); slashes = 0
+        while (n > 0 && substr($0, n, 1) == "\\") { slashes++; n-- }
+        if (slashes % 2) printf "%s", substr($0, 1, length($0) - 1)
+        else print
+      }' |
     tr ';&|()`' '\n\n\n\n\n\n' |
-    sed -E -e ':a' -e 's/^[[:space:]]*([{}]|(then|do|else|elif|!)([[:space:]]+|$))//' -e 'ta'
+    sed -E -e ':a' -e 's/^[[:space:]]*([{}]|(then|do|else|elif|if|while|until|!)([[:space:]]+|$))//' -e 'ta'
 }
 
 # A plain variable assigned in the SAME command text. This is the dominant way
