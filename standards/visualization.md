@@ -90,8 +90,9 @@ These need nothing from the renderer except boxes, lines and text.
    share conventions and always travel together in one document can share one
    legend; any diagram that may be exported or passed on alone carries its own.
 9. **Add a provenance line** to anything at the working tier or above: the basis,
-   the as-of date, the status (draft, for review, final) and, where it could be
-   misread, what the visual is not.
+   the as-of date, the status (draft, for review, approved: the words of the
+   written deliverables standard) and, where it could be misread, what the
+   visual is not.
 10. **Keep a text equivalent.** Keep the editable source with the export, and
     write a prose description of what the visual shows (an SVG `<title>` and
     `<desc>`, alt text or a caption). A later reader may be an agent or a screen

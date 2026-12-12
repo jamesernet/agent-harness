@@ -74,6 +74,7 @@ SHARED=(
 STANDARDS=(
   "visualization.md|visualization standard|producing a chart, a diagram or other visual documentation"
   "findings-and-evidence.md|findings and evidence standard|recording a finding, a severity, or a claim about how something is known"
+  "written-deliverables.md|written deliverables standard|writing a report, an audit, a review, a proposal or another document someone else will read"
 )
 
 # Per-account destinations. Empty until use_account() points them at one config
