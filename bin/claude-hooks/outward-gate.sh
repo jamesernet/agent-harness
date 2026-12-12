@@ -948,13 +948,20 @@ has_grant() { # <value>
 # Is this a branch no grant counts on (#211)? Protected is what it is to
 # branch-gate.sh: a name in llmctx.protectedBranches, as bin/lib/policy.sh
 # resolves it. Sets PROTECTED_WHY, which is empty when the branch is not one.
+#
+# The list is resolved with the rest of the policy file, as it is for the
+# branch gate, and where that fails every branch counts as protected. The
+# branch gate allows there; this gate gives the policy's answer.
 protected_branch() { # <root> <branch>
   local b
   PROTECTED_WHY=""
   [[ -n "$2" ]] || return 0
-  llmctx_policy_resolve "$1" >/dev/null 2>&1 || return 0
+  if ! llmctx_policy_resolve "$1" >/dev/null 2>&1; then
+    PROTECTED_WHY="the protected branches of $1 could not be resolved (${LLMCTX_POLICY_ERROR:-unknown error}), and no grant counts on $2 until they can"
+    return 0
+  fi
   for b in $LLMCTX_PROTECTED_BRANCHES; do
-    [[ "$2" != "$b" ]] || PROTECTED_WHY="$2 is a protected branch, and no grant counts on one"
+    [[ "$2" != "$b" ]] || PROTECTED_WHY="$2 is a protected branch (protectedBranches = $LLMCTX_PROTECTED_BRANCHES, source: $LLMCTX_PROTECTED_BRANCHES_SOURCE), and no grant counts on one"
   done
 }
 
@@ -1658,7 +1665,9 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   fi
   load_dir "$DIR"
   if [[ -z "$WHY" ]]; then
-    protected_branch "$ROOT" "$BRANCH"
+    # Before any grant is looked at: the judges below would name a grant to
+    # write, and one written on this branch would not count either.
+    protected_branch "${ROOT:-$DIR}" "$BRANCH"
     WHY="$PROTECTED_WHY"
   fi
   if [[ -z "$WHY" ]]; then

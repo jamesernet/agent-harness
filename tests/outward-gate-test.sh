@@ -1476,6 +1476,40 @@ want allow "the built-in list again" "$prot" "$P origin trunk"
 git -C "$prot" checkout -q main
 want ask "and main protected again" "$prot" "$P origin main"
 
+# A list the gate cannot resolve protects every branch. That gets the policy,
+# and never allows: feature/z holds a grant for each of these.
+git -C "$prot" checkout -q feature/z
+unresolved() { # <description>
+  want ask "push, $1" "$prot" "$P origin feature/z"
+  want ask "issue:N, $1" "$prot" "$GH issue comment 89 --body x"
+  reason="$(reason_of "$prot" "$P origin feature/z")"
+  grep -q 'protected branches' <<<"$reason" || fail "$1: the reason does not name the protected branches: $reason"
+  grep -q 'could not be resolved' <<<"$reason" || fail "$1: the reason does not say the list could not be resolved: $reason"
+  if grep -q 'config --add' <<<"$reason"; then fail "$1: the reason offers a grant that would not count: $reason"; fi
+}
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": "main"}' >"$prot/.llmctx.json"
+unresolved "where the committed list is not a list"
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": []}' >"$prot/.llmctx.json"
+unresolved "where the committed list is empty"
+printf '%s\n' '{not json' >"$prot/.llmctx.json"
+unresolved "where the policy file is not JSON"
+# The list is resolved with the rest of the file, as it is for the branch gate,
+# so a value the library rejects in another key leaves it unresolved too.
+printf '%s\n' '{"schemaVersion": 1, "branchPolicy": "stirct"}' >"$prot/.llmctx.json"
+unresolved "where the policy file has a bad value in another key"
+grep -q 'invalid branchPolicy' <<<"$reason" || fail "the reason does not say what is wrong with the policy file: $reason"
+git -C "$prot" config llmctx.outwardPolicy deny
+want deny "a list that cannot be resolved, under deny" "$prot" "$P origin feature/z"
+git -C "$prot" config llmctx.outwardPolicy off
+want allow "a list that cannot be resolved, under off" "$prot" "$P origin feature/z"
+git -C "$prot" config --unset llmctx.outwardPolicy
+rm -f "$prot/.llmctx.json"
+git -C "$prot" config llmctx.protectedBranches ""
+unresolved "where the repository's own list is empty"
+git -C "$prot" config --unset llmctx.protectedBranches
+want allow "the list resolved again" "$prot" "$P origin feature/z"
+git -C "$prot" checkout -q main
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.
