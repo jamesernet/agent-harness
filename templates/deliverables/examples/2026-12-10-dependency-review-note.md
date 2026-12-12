@@ -2,7 +2,7 @@
 
 # ledger-api dependency review: upgrade httpwire before the next release
 
-**Status:** for review, revision 1 · **As of:** 2026-12-10 ·
+**Status:** for review, draft 1 · **As of:** 2026-12-10 ·
 **Baseline:** ledger-api main @ 4c1e9b2 (`pyproject.toml`, `requirements.lock`, `.updatebot.yml`, `src/`); egress proxy logs from 2026-11-10 to 2026-12-09 ·
 **Scope:** the Python packages ledger-api declares and locks ·
 **Author:** Claude Code (claude-opus-5-5) for the platform team lead
@@ -15,7 +15,7 @@ ledger-api locks httpwire 2.4.1, which sends the service's bearer token to a dif
 
 ## Question and scope
 
-The platform team lead asked whether ledger-api's dependencies are safe to ship in the release planned for 2026-12-17. In scope: the packages in `pyproject.toml` and `requirements.lock`, and the update bot's settings. Out of scope: operating system packages in the container image, licences, and the deployment repositories that hold ledger-api's settings files.
+The platform team lead asked whether ledger-api's dependencies are safe to ship in the release planned for 17 Dec 2026. In scope: the packages in `pyproject.toml` and `requirements.lock`, and the update bot's settings. Out of scope: operating system packages in the container image, licences, and the deployment repositories that hold ledger-api's settings files.
 
 ## Coverage and limits
 
@@ -70,7 +70,7 @@ The 3 defects, most severe first.
 
 **Kind:** defect · **Severity:** Minor · **State:** Open
 
-**Condition.** `.updatebot.yml`, line 9, sets `ignore-groups: [dev]`. `requirements.lock`, line 88, pins the test runner, testbench, at 7.2.0. The package index lists testbench 8.4.1 as its latest release on 2026-12-10.
+**Condition.** `.updatebot.yml`, line 9, sets `ignore-groups: [dev]`. `requirements.lock`, line 88, pins the test runner, testbench, at 7.2.0. The package index lists testbench 8.4.1 as its latest release on 10 Dec 2026.
 
 **Criterion.** The platform handbook's dependency policy, under "Update cadence", says every dependency group gets update proposals at least monthly.
 
@@ -90,7 +90,7 @@ One decision is open. It has no severity.
 
 **Kind:** decision · **State:** Open
 
-**Condition.** yamlette reads ledger-api's YAML (YAML Ain't Markup Language) settings file. Its last release on the package index is dated 2024-03-02, and its project page shows the repository archived on 2026-06-01. It is called from 11 places in `src/`.
+**Condition.** yamlette reads ledger-api's YAML (YAML Ain't Markup Language) settings file. Its last release on the package index is dated 2 Mar 2024, and its project page shows the repository archived on 1 Jun 2026. It is called from 11 places in `src/`.
 
 **Question.** Should ledger-api move off yamlette, or keep it and own any fixes?
 

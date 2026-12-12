@@ -96,7 +96,7 @@ it checked against, who made it, and can it be relied on yet.
 
 | Field | Holds | Tier |
 |---|---|---|
-| Status | Section 5, with the revision number | Working |
+| Status | Section 5, with the draft number or revision letter | Working |
 | As of | The date the content is true of, in ISO 8601. Add a time and an IANA time zone name when a capture time matters | Working |
 | Baseline | What it was checked against: a commit, a site and capture time, a document set, a build or engine version | Working |
 | Scope | One line on what was covered. The detail goes in the coverage section | Working |
@@ -109,7 +109,7 @@ it checked against, who made it, and can it be relied on yet.
 Written form, one line or a short list:
 
 ```markdown
-**Status:** for review, revision 2 · **As of:** 2026-12-12 ·
+**Status:** for review, draft 2 · **As of:** 2026-12-12 ·
 **Baseline:** main @ 69a052e, live site captured 2026-12-12 14:05 America/Los_Angeles ·
 **Scope:** checkout and account pages · **Author:** Claude Code (claude-opus-5-5) for the owner ·
 **Checked by:** not yet · **Approved by:** not yet
@@ -133,9 +133,13 @@ A document's status is one of:
 | Withdrawn | No longer to be relied on, and nothing replaces it. Say why |
 
 - **Do not use "final".** Every final document gets a revision.
-- **A new revision starts** when a changed document goes out again, or when an
-  approved document is changed. Changes among the authors before anything goes
-  out stay in the same revision.
+- **Drafts are numbered; approved releases are lettered.** Each time a changed
+  document goes out before its first approval, it is the next draft: "draft 1",
+  "draft 2". The first approved release is revision A, and each later approved
+  release takes the next letter, skipping I, O, Q, S, X and Z, which read as
+  digits. Work towards the next release is a draft of that letter: "revision
+  B, draft 1". Changes among the authors before anything goes out stay in the
+  same draft.
 - **At the deliverable tier the path is:** draft, then for review once someone
   other than the author has run the checklist, then approved. The approver is
   whoever owns the engagement, unless the project's differences name someone
@@ -182,8 +186,9 @@ invented data are in [`examples/`](../templates/deliverables/examples/).
   A document kept current over time, such as a runbook, has no date in its name.
 - **Inside version control, the name carries no revision.** The provenance
   block carries it, and history keeps the earlier ones.
-- **An export that leaves version control carries its date and revision:**
-  `2026-12-12-checkout-audit-r2.pdf`. It will be forwarded, renamed and
+- **An export that leaves version control carries its date and its draft or
+  revision:** `2026-12-12-checkout-audit-d2.pdf` for draft 2,
+  `2026-12-12-checkout-audit-rA.pdf` for revision A. It will be forwarded, renamed and
   attached, and the name is all that travels with it. Keep each delivered
   export; do not overwrite it.
 - **Never** "final", "new", "latest" or "v2-final" in a name.
@@ -209,10 +214,10 @@ These are a floor. A project may fix a house style on top (section 1).
 
 - ISO 8601 (`2026-12-12`) in provenance, file names, tables and anything a
   machine reads.
-- In running prose, either ISO or a date with the month in letters: "12 Dec
-  2026" or "Dec 12, 2026". Use one form for all the prose in a document; ISO in
-  tables and provenance does not count against it. Never an all-numeric date
-  other than ISO, because 03/04 reads two ways.
+- In running prose, the day, the month in three letters and the year: "12 Dec
+  2026", with no comma and no ordinal. It reads the same in every English-
+  speaking country. Never an all-numeric date other than ISO, because 03/04
+  reads two ways.
 - A time carries its zone: an IANA name such as `America/Los_Angeles`, or UTC.
   Never a bare abbreviation such as PST, which is ambiguous and often wrong half
   the year. Within one paragraph or one table column, naming the zone once is
@@ -328,7 +333,9 @@ still applies to each visual in the document.
 - **House choices:**
   - the three tiers (no source defines tiers by audience);
   - the provenance fields;
-  - numbered revisions rather than letters, and the revision suffix on exports;
+  - "12 Dec 2026" as the prose date form;
+  - numbered drafts and lettered releases, which follow engineering drawing
+    practice (ASME Y14.35), and the draft or revision suffix on exports;
   - the checklist items.
 - **Not yet tried on real work:** all of it, beyond worked examples on invented
   data. The first real deliverable written to this standard should be recorded

@@ -15,11 +15,11 @@ The client reads every document in one date style and requires a confidentiality
 
 ### Section 9, Dates, numbers and money: replaces one clause
 
-**Replaces:** "In running prose, either ISO or a date with the month in letters…"
+**Replaces:** "In running prose, the day, the month in three letters and the year…"
 
-In running prose, write a date as the month in three letters, the day, a comma and the year: "Dec 12, 2026". Use no other form in prose; ISO 8601 in tables and provenance does not count against it. Never write an all-numeric date other than ISO 8601.
+In running prose, the month in three letters, the day, a comma and the year: "Dec 12, 2026", with no ordinal. Never an all-numeric date other than ISO 8601, because 03/04 reads two ways.
 
-**Why:** The client's marketing team forwards these documents into its own reports, which use the "Dec 12, 2026" form. The client's account lead asked for it at the kickoff on 2026-11-16.
+**Why:** The client's marketing team forwards these documents into its own reports, which use the "Dec 12, 2026" form. The client's account lead asked for it at the kickoff on Nov 16, 2026.
 
 ## Additions
 

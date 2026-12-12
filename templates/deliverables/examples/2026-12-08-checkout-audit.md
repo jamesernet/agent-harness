@@ -2,12 +2,12 @@
 
 # Northwind Tea Co. checkout audit: euro wallet test orders were charged the sterling figure
 
-**Status:** for review, revision 2 · **As of:** 2026-12-11 ·
+**Status:** for review, draft 2 · **As of:** 2026-12-11 ·
 **Baseline:** live site shop.northwind-tea.example.com captured 2026-12-11 09:40 to 11:15 Europe/London; theme and shipping settings export of 2026-12-10; owner's pricing sheet of 2026-12-01 ·
 **Scope:** cart, checkout and order confirmation emails, in both store currencies ·
 **Author:** Claude Code (claude-opus-5-5) for the review lead ·
-**Checked by:** the review lead, on a draft of revision 2, 2026-12-11; fixes not yet re-checked · **Approved by:** not yet ·
-**Supersedes:** revision 1, delivered 2026-12-08
+**Checked by:** the review lead, on draft 2 before its fixes, 2026-12-11; fixes not yet re-checked · **Approved by:** not yet ·
+**Supersedes:** draft 1, sent 2026-12-08
 
 Changed during the work: 4 test orders (NW-10412 to NW-10415) were placed in live mode with a company card ending 4417, and refunded on 2026-12-11. They are not part of the shop's starting state.
 
@@ -17,13 +17,13 @@ Both test orders paid in euros (EUR) through the express wallet button were char
 
 The card payment step showed the listed price for each in-stock product checked, in both stores. Only one card order was paid, in the GBP store, so EUR card charges were not observed.
 
-Revision 2 records 5 defects: 1 Blocking, 2 Major, 1 Minor and 1 Polish. One Major finding, F5, is probable: it is inferred from configuration. The Minor finding, F4, rests on a single report and is unverified. There is 1 decision for the owner (F6: keep the EUR free-shipping threshold until January) and 1 observation (F8). Revision 1's F3, on euro exchange rates, is retracted (see Corrections).
+Draft 2 records 5 defects: 1 Blocking, 2 Major, 1 Minor and 1 Polish. One Major finding, F5, is probable: it is inferred from configuration. The Minor finding, F4, rests on a single report and is unverified. There is 1 decision for the owner (F6: keep the EUR free-shipping threshold until January) and 1 observation (F8). Draft 1's F3, on euro exchange rates, is retracted (see Corrections).
 
-Recommended next step: switch off the wallet button for the EUR store until F1 is fixed, then fix F2 before the last posting date of 2026-12-18.
+Recommended next step: switch off the wallet button for the EUR store until F1 is fixed, then fix F2 before the last posting date of 18 Dec 2026.
 
 ## Question and scope
 
-The owner of Northwind Tea Co. asked whether a shopper can buy, pay and get a correct confirmation in both store currencies before the last posting date for Christmas delivery, 2026-12-18.
+The owner of Northwind Tea Co. asked whether a shopper can buy, pay and get a correct confirmation in both store currencies before the last posting date for Christmas delivery, 18 Dec 2026.
 
 The areas in scope were these:
 
@@ -44,14 +44,14 @@ These were not checked, for the reasons given:
 - **Other wallets.** The wallet button was tested with one wallet on one phone. No second device was available.
 - **F7 on a real phone.** The only phone available is 430 px wide, so F7 was seen only in device emulation at 390 px.
 - **Saved addresses.** No test account had a saved address book, so F4 rests on a report alone.
-- **Summer dispatch cutoff.** F5 cannot be observed before 2027-03-28, when Europe/London moves to one hour ahead of Coordinated Universal Time (UTC).
+- **Summer dispatch cutoff.** F5 cannot be observed before 28 Mar 2027, when Europe/London moves to one hour ahead of Coordinated Universal Time (UTC).
 - **How many EUR wallet orders were undercharged.** Not measured: the order export does not record the payment method.
 - **Settlement.** The payment provider's settlement report was not available to us, so F1 rests on the amounts captured in the shop's admin.
 - **Accessibility of checkout.** Not asked for, and not checked.
 
-The review lead, who did not write this report, ran the written-deliverables checklist (section 11) on a draft of revision 2 on 2026-12-11. It failed items 1 (answer), 2 (accuracy), 3 (coverage), 4 (findings) and 7 (format). This revision fixes each of them, but the checklist has not been run again on the fixes. This revision is not rendered: the review lead needs to look at the PDF export before it is sent. The engagement owner has not approved it.
+The review lead, who did not write this report, ran the written-deliverables checklist (section 11) on draft 2, before the fixes, on 11 Dec 2026. It failed items 1 (answer), 2 (accuracy), 3 (coverage), 4 (findings) and 7 (format). Draft 2 now fixes each of them, but the checklist has not been run again on the fixes. Draft 2 is not rendered: the review lead needs to look at its PDF export, `2026-12-08-checkout-audit-d2.pdf`, before it is sent. The engagement owner has not approved it.
 
-EUR prices come from a fixed price list that the owner sets; they are not converted from GBP. The owner confirmed this by email on 2026-12-09, and the pricing sheet of 2026-12-01 shows it. It is a choice, not a finding, and the next reviewer need not raise it.
+EUR prices come from a fixed price list that the owner sets; they are not converted from GBP. The owner confirmed this by email on 9 Dec 2026, and the pricing sheet of 1 Dec 2026 shows it. It is a choice, not a finding, and the next reviewer need not raise it.
 
 ## Findings
 
@@ -61,7 +61,7 @@ Defects come first, most severe first, then the observation. The decision, F6, i
 
 **Kind:** defect · **Severity:** Blocking, Urgent · **State:** Open
 
-**Condition.** At 10:05 Europe/London on 2026-12-11, a cart in the EUR store holding one Assam 100 g tin showed EUR 16.90 at the card payment step. The wallet sheet for the same cart showed EUR 14.50, the GBP list price with a euro sign. Test order NW-10412 was captured at EUR 14.50 (admin, order page). Test order NW-10413 was captured at EUR 22.00 for an Earl Grey pouch listed at EUR 25.60. Evidence: `evidence/f1-card-eur.png`, `evidence/f1-wallet-eur.png`.
+**Condition.** At 10:05 Europe/London on 11 Dec 2026, a cart in the EUR store holding one Assam 100 g tin showed EUR 16.90 at the card payment step. The wallet sheet for the same cart showed EUR 14.50, the GBP list price with a euro sign. Test order NW-10412 was captured at EUR 14.50 (admin, order page). Test order NW-10413 was captured at EUR 22.00 for an Earl Grey pouch listed at EUR 25.60. Evidence: `evidence/f1-card-eur.png`, `evidence/f1-wallet-eur.png`.
 
 The table below compares listed prices with the amounts each page showed before paying. It is not a record of captured charges; those are in the paragraph above. All amounts are in major units.
 
@@ -72,7 +72,7 @@ The table below compares listed prices with the amounts each page showed before 
 | Matcha whisk set | GBP 18.00 | GBP 18.00 | EUR 21.00 | not measured: out of stock in the EUR store during capture | not measured: out of stock in the EUR store during capture |
 | Gift card | GBP 25.00 | GBP 25.00 | EUR 30.00 | EUR 30.00 | not applicable: the wallet button is not offered for gift cards |
 
-**Criterion.** A shopper is charged the listed price in the currency they shop in. The owner's pricing sheet of 2026-12-01 sets the EUR prices in the table.
+**Criterion.** A shopper is charged the listed price in the currency they shop in. The owner's pricing sheet of 1 Dec 2026 sets the EUR prices in the table.
 
 **Effect.** Each of the 2 EUR wallet orders was undercharged by 14%, rounded to the nearest percent. Every EUR wallet order is probably undercharged the same way: inferred from both products tested showing the GBP figure, on one wallet and one phone. Collecting the difference afterwards would mean charging customers again, so the harm is hard to undo.
 
@@ -90,7 +90,7 @@ The table below compares listed prices with the amounts each page showed before 
 
 **Kind:** defect · **Severity:** Major · **State:** Open
 
-**Condition.** At 10:40 Europe/London on 2026-12-11, code WELCOME10 brought an Earl Grey pouch from GBP 22.00 to GBP 19.80. A wrong expiry date forced a card decline. Checkout reloaded with no code applied and a total of GBP 22.00. The retry was captured at GBP 22.00 (test order NW-10414). Reproduced a second time at 10:52 Europe/London, up to the payment step. Evidence: `evidence/f2-before-decline.png`, `evidence/f2-after-decline.png`.
+**Condition.** At 10:40 Europe/London on 11 Dec 2026, code WELCOME10 brought an Earl Grey pouch from GBP 22.00 to GBP 19.80. A wrong expiry date forced a card decline. Checkout reloaded with no code applied and a total of GBP 22.00. The retry was captured at GBP 22.00 (test order NW-10414). Reproduced a second time at 10:52 Europe/London, up to the payment step. Evidence: `evidence/f2-before-decline.png`, `evidence/f2-after-decline.png`.
 
 **Criterion.** The welcome email promises 10% off the first order, and the checkout shows the code as applied until the shopper removes it.
 
@@ -106,21 +106,21 @@ The table below compares listed prices with the amounts each page showed before 
 
 **Wrong if.** The code stays applied after a decline in a second browser, which would make this specific to the browser used.
 
-### F5. The same-day dispatch cutoff is probably read as UTC, so it runs an hour late from 2027-03-28
+### F5. The same-day dispatch cutoff is probably read as UTC, so it runs an hour late from 28 Mar 2027
 
 **Kind:** defect · **Severity:** Major, probable · **State:** Open
 
-**Condition.** The shipping settings export (`shipping-settings.json`, line 14) stores the dispatch cutoff as 16:00 with no zone. The platform's admin help text says this field is read as UTC. Product pages say "Order by 16:00 for same-day dispatch", naming no zone. From 2027-03-28 to 2027-10-31, Europe/London runs one hour ahead of UTC, so 16:00 UTC is 17:00 Europe/London.
+**Condition.** The shipping settings export (`shipping-settings.json`, line 14) stores the dispatch cutoff as 16:00 with no zone. The platform's admin help text says this field is read as UTC. Product pages say "Order by 16:00 for same-day dispatch", naming no zone. From 28 Mar 2027 to 31 Oct 2027, Europe/London runs one hour ahead of UTC, so 16:00 UTC is 17:00 Europe/London.
 
 **Criterion.** The product pages promise same-day dispatch for orders placed by 16:00. The warehouse's last collection is at 16:00 Europe/London, per the owner's warehouse schedule.
 
-**Effect.** For about 7 months, from 2027-03-28 to 2027-10-31, orders placed between 16:00 and 17:00 Europe/London would be promised same-day dispatch the warehouse cannot meet. Those shoppers would not get the dispatch they were promised. Their parcels would arrive a day late: a broken promise, but a recoverable one.
+**Effect.** For about 7 months, from 28 Mar 2027 to 31 Oct 2027, orders placed between 16:00 and 17:00 Europe/London would be promised same-day dispatch the warehouse cannot meet. Those shoppers would not get the dispatch they were promised. Their parcels would arrive a day late: a broken promise, but a recoverable one.
 
-**Basis:** Inferred from the stored cutoff and the admin help text · **Certainty:** Probable. Observing a product page between 16:00 and 17:00 Europe/London on 2027-03-29, or a written answer from the platform's support, would settle it.
+**Basis:** Inferred from the stored cutoff and the admin help text · **Certainty:** Probable. Observing a product page between 16:00 and 17:00 Europe/London on 29 Mar 2027, or a written answer from the platform's support, would settle it.
 
-**Recommendation.** Before 2027-03-28, set the cutoff in a field that takes a time zone, if the platform has one. Otherwise schedule a change to 15:00 UTC for 2027-03-28, and back to 16:00 UTC for 2027-10-31 (web developer).
+**Recommendation.** Before 28 Mar 2027, set the cutoff in a field that takes a time zone, if the platform has one. Otherwise schedule a change to 15:00 UTC for 28 Mar 2027, and back to 16:00 UTC for 31 Oct 2027 (web developer).
 
-**Verify.** At 16:30 Europe/London on 2027-03-29, a product page shows next-day dispatch.
+**Verify.** At 16:30 Europe/London on 29 Mar 2027, a product page shows next-day dispatch.
 
 **Cause.** The cutoff was probably entered as a London time in winter, when Europe/London and UTC coincide. Basis: inferred, not confirmed with whoever set it; certainty: probable.
 
@@ -130,7 +130,7 @@ The table below compares listed prices with the amounts each page showed before 
 
 **Kind:** defect · **Severity:** Minor, unverified · **State:** Open
 
-**Condition.** The customer service lead reported on 2026-12-09 that 6 contact-form messages in November 2026 said the postcode field was locked for a saved address (message to the review lead, 2026-12-09). We could not reproduce it: no test account had a saved address.
+**Condition.** The customer service lead reported on 9 Dec 2026 that 6 contact-form messages in November 2026 said the postcode field was locked for a saved address (message to the review lead, 9 Dec 2026). We could not reproduce it: no test account had a saved address.
 
 **Criterion.** The account page promises "You can change any saved address at checkout" (theme export, `locales/en.json`, line 212).
 
@@ -170,7 +170,7 @@ The table below compares listed prices with the amounts each page showed before 
 
 **Kind:** observation
 
-**Condition.** The export covers 2026-11-01 to 2026-11-30 (`evidence/analytics-2026-11.csv`, row "mobile"). It counts only the sessions the analytics tool recorded, so the share among all shoppers is probable at most. It bears on F1, which was observed on a phone, and F7, which appears at phone width. No action is asked.
+**Condition.** The export covers 1 Nov 2026 to 30 Nov 2026 (`evidence/analytics-2026-11.csv`, row "mobile"). It counts only the sessions the analytics tool recorded, so the share among all shoppers is probable at most. It bears on F1, which was observed on a phone, and F7, which appears at phone width. No action is asked.
 
 **Basis:** Documented, in the owner's analytics export · **Certainty:** Established for what the export records
 
@@ -178,7 +178,7 @@ The table below compares listed prices with the amounts each page showed before 
 
 One decision is open. It has no severity, because either choice can be right.
 
-### F6. Keep the EUR free-shipping threshold at EUR 40.00 until 2027-01-04, then raise it to EUR 46.00
+### F6. Keep the EUR free-shipping threshold at EUR 40.00 until 4 Jan 2027, then raise it to EUR 46.00
 
 **Kind:** decision · **State:** Open
 
@@ -191,7 +191,7 @@ The options are these:
 - **Keep EUR 40.00.** For: no change to banners or the December parcel inserts during the busiest weeks. Against: the shop pays EUR 9.80 shipping on smaller EUR baskets.
 - **Raise to EUR 46.00.** GBP 40.00 at the price-list ratio is EUR 46.55 to EUR 46.62; rounded down to the whole euro, EUR 46.00. For: the same basket earns free shipping in both stores. Against: EUR shoppers may read it as a price rise just before Christmas.
 
-**Recommendation.** Keep EUR 40.00 until 2027-01-04, then raise it to EUR 46.00 with the January banner change. The recommendation assumes the price-list ratio and the carrier rates stay as they are in January. If the carrier raises the EUR store's parcel rate, the case for an earlier change grows.
+**Recommendation.** Keep EUR 40.00 until 4 Jan 2027, then raise it to EUR 46.00 with the January banner change. The recommendation assumes the price-list ratio and the carrier rates stay as they are in January. If the carrier raises the EUR store's parcel rate, the case for an earlier change grows.
 
 **Who decides.** The owner, before the January banner change.
 
@@ -212,28 +212,28 @@ The fixes, in the order to do them. The decision in F6 is not a fix and is not l
 
 ## Corrections
 
-Revision 2 retracts one finding of revision 1 and makes six other changes.
+Draft 2 retracts one finding of draft 1 and makes six other changes.
 
 ### F3. EUR prices are converted from GBP at an out-of-date exchange rate (retracted)
 
-**Kind:** defect · **Severity in revision 1:** Major · **State:** Retracted
+**Kind:** defect · **Severity in draft 1:** Major · **State:** Retracted
 
-**What revision 1 said.** EUR prices were converted from GBP at an out-of-date rate. Basis: inferred, from comparing EUR prices with a published reference rate; certainty: probable.
+**What draft 1 said.** EUR prices were converted from GBP at an out-of-date rate. Basis: inferred, from comparing EUR prices with a published reference rate; certainty: probable.
 
-**What was true.** EUR prices are not converted at all. They come from the owner's fixed EUR price list (pricing sheet of 2026-12-01), and every EUR price in the F1 table matches that list. The finding assumed a conversion without checking how EUR prices are set. F3 keeps its ID and is not reused.
+**What was true.** EUR prices are not converted at all. They come from the owner's fixed EUR price list (pricing sheet of 1 Dec 2026), and every EUR price in the F1 table matches that list. The finding assumed a conversion without checking how EUR prices are set. F3 keeps its ID and is not reused.
 
-The other changes from revision 1 are these:
+The other changes from draft 1 are these:
 
 - **F5 rose from Minor to Major.** Shoppers would not get the dispatch they were promised for about 7 months. Under the boundary question in findings-and-evidence section 5, a broken but recoverable promise is Major.
-- **F1's title now says what was observed,** in 2 test orders. Revision 1 stated it for every EUR wallet order; that wider claim is now marked probable, in F1's effect.
-- **F6's higher option changed from EUR 47.00 to EUR 46.00.** Revision 1 derived it from the same reference rate as F3. Revision 2 uses the owner's price-list ratio. F6 is now titled by its recommendation.
-- **F8 is new.** It comes from the analytics export the owner sent on 2026-12-09.
-- **The counts in the summary changed.** Revision 1 had 6 defects: 1 Blocking, 2 Major, 2 Minor, 1 Polish. Revision 2 has 5: 1 Blocking, 2 Major, 1 Minor, 1 Polish.
-- **F1, F2 and F7 were observed again** on the live site on 2026-12-11. F4 and F5 cannot be observed (see Coverage and limits). Their records were reread against the customer service lead's report and the settings export of 2026-12-10.
+- **F1's title now says what was observed,** in 2 test orders. Draft 1 stated it for every EUR wallet order; that wider claim is now marked probable, in F1's effect.
+- **F6's higher option changed from EUR 47.00 to EUR 46.00.** Draft 1 derived it from the same reference rate as F3. Draft 2 uses the owner's price-list ratio. F6 is now titled by its recommendation.
+- **F8 is new.** It comes from the analytics export the owner sent on 9 Dec 2026.
+- **The counts in the summary changed.** Draft 1 had 6 defects: 1 Blocking, 2 Major, 2 Minor, 1 Polish. Draft 2 has 5: 1 Blocking, 2 Major, 1 Minor, 1 Polish.
+- **F1, F2 and F7 were observed again** on the live site on 11 Dec 2026. F4 and F5 cannot be observed (see Coverage and limits). Their records were reread against the customer service lead's report and the settings export of 10 Dec 2026.
 
 ## Method
 
-The steps below were run on 2026-12-11 between 09:40 and 11:15 Europe/London.
+The steps below were run on 11 Dec 2026 between 09:40 and 11:15 Europe/London.
 
 1. In each store, add each product in the F1 table to the cart, and compare the cart and each checkout step with the pricing sheet.
 2. In each store, apply WELCOME10 alone. In the GBP store, apply it with the GBP gift card, up to the payment step.
@@ -258,7 +258,7 @@ Each fix can be checked where the shopper meets it, as follows.
 
 ## What works
 
-These were checked on 2026-12-11 and found sound, so they need not be examined again:
+These were checked on 11 Dec 2026 and found sound, so they need not be examined again:
 
 - the card payment step showed the listed price for each in-stock product in the F1 table, in both stores (`evidence/card-step-gbp.png`, `evidence/card-step-eur.png`);
 - the one paid card order, NW-10414, was captured at GBP 22.00, the listed price, apart from the lost code in F2;
@@ -270,10 +270,10 @@ These were checked on 2026-12-11 and found sound, so they need not be examined a
 
 ## Owner's response
 
-The owner replied to revision 1 by email on 2026-12-09. As reported by the owner, the points below summarize that reply:
+The owner replied to draft 1 by email on 9 Dec 2026. As reported by the owner, the points below summarize that reply:
 
 - EUR prices come from a fixed price list, not from conversion. This led to the retraction of F3.
-- The owner asked the payments app vendor for a fix to F1 on 2026-12-09. The wallet button was still on in the EUR store at capture on 2026-12-11.
+- The owner asked the payments app vendor for a fix to F1 on 9 Dec 2026. The wallet button was still on in the EUR store at capture on 11 Dec 2026.
 - The owner sent the November analytics export, recorded as F8.
 
 ## Appendix

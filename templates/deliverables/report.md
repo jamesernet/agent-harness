@@ -13,10 +13,10 @@ before handing it over. A placeholder left in is a hard failure.
 
 # <Title: what was reviewed, and the verdict if it fits in a few words>
 
-**Status:** <draft | for review | approved>, revision <N> · **As of:** <yyyy-mm-dd> ·
+**Status:** <draft | for review | approved>, <draft N | revision A> · **As of:** <yyyy-mm-dd> ·
 **Baseline:** <what it was checked against: commit, site and capture time, document set, version> ·
 **Scope:** <one line> · **Author:** <person, or agent and model> ·
-**Checked by:** <who ran the checklist; or "not yet"> · **Approved by:** <name, revision; or "not yet"> <· **Supersedes:** revision <N-1>>
+**Checked by:** <who ran the checklist; or "not yet"> · **Approved by:** <name, revision; or "not yet"> <· **Supersedes:** <the draft or revision this replaces>>
 
 <If the work itself changed anything, say so here: "Changed during the work: …".>
 

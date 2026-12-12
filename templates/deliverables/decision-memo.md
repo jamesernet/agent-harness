@@ -9,7 +9,7 @@ other comment and every <angle-bracket> placeholder before handing it over.
 
 # <Title: the recommendation, as a claim>
 
-**Status:** <draft | for review | approved>, revision <N> · **As of:** <yyyy-mm-dd> ·
+**Status:** <draft | for review | approved>, <draft N | revision A> · **As of:** <yyyy-mm-dd> ·
 **Baseline:** <what the analysis rests on: data, documents, a commit> · **Author:** <person, or agent and model> ·
 **Decides:** <who makes the call, and by when> · **Approved by:** <name, revision; or "not yet">
 
