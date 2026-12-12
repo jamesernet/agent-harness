@@ -215,7 +215,9 @@ These are a floor. A project may fix a house style on top (section 1).
   other than ISO, because 03/04 reads two ways.
 - A time carries its zone: an IANA name such as `America/Los_Angeles`, or UTC.
   Never a bare abbreviation such as PST, which is ambiguous and often wrong half
-  the year. Machine timestamps follow RFC 3339: `2026-12-12T22:05:00Z`.
+  the year. Within one paragraph or one table column, naming the zone once is
+  enough; a time in another zone names its own. Machine timestamps follow RFC
+  3339: `2026-12-12T22:05:00Z`.
 - Replace relative words, such as "yesterday" or "last quarter", with the date
   or period they mean.
 

@@ -105,10 +105,14 @@ Credible contrary evidence lowers any of these. Say what it is.
   "Intended", "as designed" and "proposed" say what a claim is about, not how
   sure it is. "The control is designed to hold the payment" can be established;
   "the control held the payment" needs its own basis.
-- **Likelihood is not certainty.** For a chance that something will happen, give
-  a number or a range ("about 1 in 10", "60 to 80 percent"). If a word is used,
-  print the number beside it. Readers spread a bare "likely" across most of the
-  scale. Where there is no basis for a number, write "likelihood not estimated".
+- **Likelihood is not certainty.** Certainty is for what is or was. For a chance
+  that something will happen, give a number or a range ("about 1 in 10", "60 to
+  80 percent"). If a word is used, print the number beside it. Readers spread a
+  bare "likely" or "few" across most of the scale. Where there is no basis for a
+  number, write "likelihood not estimated".
+- **"All" and "every" need evidence for all.** A test of one case establishes
+  that case. Saying it holds for every case is an inference, and is written as
+  one.
 - **Do not add a high, medium or low confidence label.** Writers move it in step
   with certainty, and the words collide with severity. Where a skill supplies
   one, do not convert it: set the certainty from the basis, as above.
@@ -118,8 +122,10 @@ Credible contrary evidence lowers any of these. Say what it is.
 Before a finding gets a severity, say what kind it is. Ask in this order:
 
 1. **Does it fail a stated criterion?** A specification, a standard, a contract,
-   the owner's stated goal. Then it is a **defect**, and it gets a severity
-   (section 5).
+   a promise made to users, the owner's stated goal. A general norm counts when
+   it is named precisely ("WCAG 2.2 success criterion 1.4.3", "RFC 9110 section
+   15.4"); "good practice" does not. Then it is a **defect**, and it gets a
+   severity (section 5).
 2. **If not, is the owner asked to choose,** where either choice can be right?
    Then it is a **decision**. It gets no severity. State the question, the
    options with their tradeoffs, a recommendation and who decides.
@@ -140,14 +146,16 @@ people who rely on the thing reviewed. It applies to defects only.
 
 | Severity | Consequence |
 |---|---|
-| Blocking | The thing cannot do its main job for its main audience, or causes harm that is hard to undo: data lost, a security or privacy exposure, money charged, promised or paid wrongly, a page removed from search, instructions that break the system, a deliverable materially wrong. Not ready until fixed. |
+| Blocking | The thing cannot do its main job for its main audience, or causes harm that is hard to undo: data lost, a security or privacy exposure, money charged or paid wrongly on every transaction of a path or where it cannot be put right, a page removed from search, instructions that break the system, a deliverable materially wrong. Not ready until fixed. |
 | Major | The main job works, but a case that matters gets a wrong result that can be corrected, or needs a workaround people would not find unaided. |
 | Minor | The right outcome is still reached, with avoidable friction, a gap or a wrong detail. |
 | Polish | Cosmetic. No effect on any outcome. |
 
 At a boundary, ask two questions. Does the main job fail, or is the harm hard
-to undo? Then it is Blocking. Is the outcome still right? Then it is Minor or
-Polish. Anything between is Major.
+to undo? Then it is Blocking. Do the people relying on it still get the outcome
+they were promised? Then it is Minor or Polish. Anything between is Major: a
+wrong amount in some cases that a refund puts right, or a promise broken but
+recoverable, such as a late delivery.
 
 - **Judge by consequence, not by how visible the defect is or how easy the fix
   is.** Effort goes in the worklist, not in the severity.
@@ -213,9 +221,9 @@ not observed. From the working tier up, it is a record:
 | Wrong if | What would show the finding is wrong | Deliverable |
 
 A decision replaces criterion, effect, recommendation and verify with its
-question, options, recommendation and who decides. Its title is still a claim,
-about the choice: "EU shipping needs a carrier decision before launch". The
-question goes in the body. An observation needs its
+question, options, recommendation and who decides. Its title is the
+recommendation, written as a claim: "Keep the EUR free-shipping threshold until
+January, then raise it". The question goes in the body. An observation needs its
 title, condition, and basis and certainty.
 
 An invented example:
@@ -277,8 +285,8 @@ else. Skip this section if none of these skills was used.
   - Its "Decisions" section holds both owner choices, which are decisions here,
     and checks that could not be run, which belong in coverage.
 - **`review-shopify-storefront`.**
-  - P1, "wrong": Blocking where money is charged, promised or paid wrongly;
-    otherwise Major.
+  - P1, "wrong": Blocking where money is charged, promised or paid wrongly on
+    every order of a path, or where it cannot be put right; otherwise Major.
   - P2, "missing": Minor, or a decision where the owner has to choose.
   - P3: Polish.
   - Its invariants carry their own tags. Judge the invariant's consequence:
