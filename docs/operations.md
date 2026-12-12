@@ -30,6 +30,16 @@ Run `bin/llmctx skills install --dev` to replace managed copies with links into 
 2. Run `pre-commit run --all-files`.
 3. Merge the reviewed change to `main`.
 4. Create a signed `vMAJOR.MINOR.PATCH` tag on that exact tested commit.
+   - Before creating it, fetch tags and run `git tag --contains <commit>`. With
+     several sessions at work another may already have released that commit,
+     and a second tag would release nothing new.
+   - Write the subject as `Agent Harness vX.Y.Z: <what changed, as a claim>`.
+     Nothing parses it, which is how one tag went out with a placeholder for a
+     subject and another with only its version.
+   - So far a new capability has been a minor version, and a fix or a
+     documentation change a patch.
+   - A pushed tag is never replaced. A machine that already fetched it refuses
+     the new object, so a wrong subject stays as it is.
 5. Push `main` and the explicit tag ref, then verify both remote refs.
 6. Let tag CI verify the tag and portable suite before workstation automation adopts it.
 7. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
