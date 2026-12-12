@@ -398,7 +398,8 @@ render_standards() {
     printf -- '- Before %s, read the [%s](<%s/%s>).\n' "$doing" "$label" "$STANDARDS_DIR" "$file"
   done
   echo
-  printf 'If one cannot be read, say so and do not describe the work as following it.\n\n'
+  printf 'If one cannot be read, say so and do not describe the work as following it.\n'
+  printf 'After reading one, read the project'"'"'s differences in `docs/standards/` under the same file name, if the project has one.\n\n'
 }
 
 render_claude() {

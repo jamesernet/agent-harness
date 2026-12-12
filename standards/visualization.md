@@ -1,6 +1,6 @@
 # Visualization standard
 
-**STATUS: proposed.** Version 1.1.
+**STATUS: proposed.** Version 1.2.
 
 How an agent makes a chart, a diagram, an architecture illustration or any other
 visual documentation, in any renderer and any output format. The aim is a visual
@@ -17,14 +17,24 @@ When sources disagree, the order is:
    notation prescribes. A skill that draws Mermaid so the diagram renders on an
    issue tracker, labels transitions with their triggers, or defines its own
    legend keeps all of that. So does UML or BPMN.
-3. This standard.
-4. The renderer's defaults.
+3. A clause the organization or client marks as binding.
+4. The project's stated differences.
+5. The organization's or client's stated differences.
+6. This standard.
+7. The renderer's defaults.
 
-Two things are never overridden: factual accuracy, and honest disclosure of what
-was not verified.
+After reading this standard, read `docs/standards/visualization.md` at the root
+of the project, if it exists, and any file it inherits from. A project theme
+(section 8) is one such difference.
+[Project and org differences](README.md#project-and-org-differences) says what
+such a file holds.
 
-A project that differs from this standard writes only its differences in its own
-documentation and cites the version it differs from.
+Four things are never overridden, at any level:
+
+- Factual accuracy.
+- Saying what was not verified.
+- Never stating a claim on a stronger basis than it has.
+- Keeping secrets and sensitive values out.
 
 ## 2. Tiers
 
@@ -483,5 +493,9 @@ Four conditions make the score mean something:
   tier, on 2026-12-11, led to the changes in 1.1 (edge label wording, evidence
   basis, placement before canvas, shared legends, who scored). It did not
   exercise dashed edges, arrowheads, print or more than five nodes.
+- 1.2 changed no drawing rule. It adds the project and org layers to section 1,
+  and takes its certainty and status words from the findings and evidence and
+  written deliverables standards, so that a diagram and the report around it
+  use the same words.
 - Not built: a token file, reference components, automated checks and example
   fixtures. This document is the whole of the standard for now.

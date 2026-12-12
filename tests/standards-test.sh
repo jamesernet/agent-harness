@@ -30,6 +30,7 @@ for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
     assert text.count('## Deliverable standards') == 1, f'{file.name}: section missing or repeated'
     section = text.split('## Deliverable standards', 1)[1].split('\n## ', 1)[0]
     assert 'cannot be read' in section, f'{file.name}: no instruction for an unreadable standard'
+    assert '`docs/standards/`' in section, f'{file.name}: no instruction to read the project differences'
     linked = set()
     for line in section.splitlines():
         match = re.search(r'\]\(<([^>]+)>\)', line)

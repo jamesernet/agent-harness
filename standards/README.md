@@ -33,15 +33,66 @@ the standard.
 
 ## When something else disagrees
 
-An explicit requirement from the person asking wins. Then whatever a skill or a
-formal notation prescribes: its format, its legend, its label convention.
-`threat-model` and `review-money-movement` draw Mermaid so the diagram renders
-on the tracker, and `improve-codebase-architecture` has its own legend; they
-keep all of it. The standard governs what the skill leaves open. Each standard
-states its own order in full.
+The order, highest first:
 
-A project that differs from a standard writes only its differences in its own
-documentation and cites the version it differs from.
+1. An explicit requirement from the person asking.
+2. Whatever a skill or a formal notation prescribes: its format, its legend,
+   its scale, its label convention. `threat-model` and `review-money-movement`
+   draw Mermaid so the diagram renders on the tracker, and
+   `improve-codebase-architecture` has its own legend; they keep all of it.
+3. A clause an organization or client marks as binding.
+4. The project's stated differences.
+5. The organization's or client's stated differences.
+6. The standard.
+7. A tool's defaults.
+
+The standard governs what everything above it leaves open. Each standard states
+its own order in full, because an agent reads one standard at a time and its
+instruction files do not resolve conflicts between layers for it.
+
+Four things are never overridden, at any level:
+
+- Factual accuracy.
+- Saying what was not verified.
+- Never stating a claim on a stronger basis than it has.
+- Keeping secrets and sensitive values out.
+
+A difference that would weaken one of these is not a difference. It is an error.
+
+## Project and org differences
+
+A project that differs from a standard writes only its differences, in one
+place, and cites the version it differs from. Nothing upstream is copied in.
+
+**Where.** `docs/standards/<file name of the standard>` at the project root: for
+example, `docs/standards/written-deliverables.md`. Each standard tells the agent
+to look there after reading it, and so does each tool adapter. A project with no
+differences has no file.
+
+**An organization or client** keeps its differences in the same shape, in the
+repository it shares across its projects. The project file links to it. A
+project with no differences of its own still has a file if it inherits from
+one, so that the agent can find the link.
+
+**Shape.** A template is in
+[`templates/deliverables/standards-differences.md`](../templates/deliverables/standards-differences.md):
+
+- **Frontmatter naming the standard and the version it differs from:**
+  `standard: written-deliverables`, `differs-from: 1.0`, and `inherits:` with a
+  link to the org or client file, or `none`.
+- **Changes,** one entry per section changed, headed by that section. A change
+  replaces the whole clause, never part of it, and gives the new text and a
+  "Why".
+- **Additions,** kept apart from changes: rules the standard does not have, each
+  with a "Why".
+- **In an org or client file only,** an entry may be marked **binding**. A
+  binding entry outranks the project (step 3 above). Use it for obligations the
+  client holds the work to, not for taste.
+
+**Drift.** When the installed standard's version is newer than the version a
+differences file cites, the agent says so when it hands the work over, and
+applies each difference only where the cited section still says what the
+difference assumed. Nothing checks this automatically yet.
 
 ## What does not belong here
 
