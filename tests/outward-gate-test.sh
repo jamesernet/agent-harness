@@ -1675,7 +1675,8 @@ moves=("git checkout main && git merge feature/z && $P" "git checkout main && $P
   "git checkout main & $P origin HEAD" "sudo git checkout main && $P origin HEAD"
   "op run -- git checkout main && $P origin HEAD" "git checkout -b feature/new && $P -u origin HEAD"
   "git switch -c feature/new && $GH pr create --fill" "$GH pr checkout 7 && $P origin HEAD"
-  "f() { $P origin HEAD; }; git checkout main; f" "for i in 1 2; do $P origin HEAD; git checkout main; done")
+  "f() { $P origin HEAD; }; git checkout main; f" "for i in 1 2; do $P origin HEAD; git checkout main; done"
+  "$GH co 7 && $P origin HEAD")
 for c in "${moves[@]}"; do
   want ask "a branch change in front: $c" "$prot" "$c"
   reason="$(reason_of "$prot" "$c")"
@@ -1764,6 +1765,19 @@ done
 git -C "$amb" checkout -q --detach
 reason="$(reason_of "$amb" "$P origin HEAD")"
 grep -q 'no branch is checked out there' <<<"$reason" || fail "a detached HEAD beside a tag is not told it has no branch: $reason"
+# A branch whose own name begins heads/ or refs/ holds no grant the gate
+# counts. git reads the destination `heads/main` as the remote's main, so the
+# "own ref" of such a branch would be the protected one.
+git -C "$amb" config llmctx.outwardPolicy deny
+git -C "$amb" checkout -q -b heads/main
+git -C "$amb" config --add branch.heads/main.llmctxGrant push
+want deny "a branch named heads/main, pushing to that name" "$amb" "$P origin HEAD:heads/main"
+want deny "a branch named heads/main, a bare push" "$amb" "$P origin HEAD"
+git -C "$amb" update-ref refs/heads/refs/heads/main HEAD
+git -C "$amb" symbolic-ref HEAD refs/heads/refs/heads/main
+git -C "$amb" config --add branch.refs/heads/main.llmctxGrant push
+want deny "a branch named refs/heads/main, pushing to that name" "$amb" "$P origin HEAD:refs/heads/main"
+git -C "$amb" config --unset llmctx.outwardPolicy
 
 # ============ found by review of #211: which list a statement gets ============
 # Inside a git directory there is no work tree to look for .llmctx.json in, and

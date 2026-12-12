@@ -32,7 +32,12 @@ set -euo pipefail
 # be done by the owner. That holds whatever shape the command has: a reason it
 # would have been given on another branch (a flag no grant covers, a wrapper,
 # a heredoc in front of it) is left out here, since each of those sends the
-# reader after a grant. "Protected" is what it is to branch-gate.sh:
+# reader after a grant. Three answers give their own reason and not this one,
+# because the gate cannot tell the branch or the directory at all: a branch
+# change in front, a directory change it does not follow, and quoted text that
+# reads as a command. None of the three names a grant either. A branch whose
+# own name begins `heads/` or `refs/` is treated as no branch, so it holds no
+# grant that counts. "Protected" is what it is to branch-gate.sh:
 # bin/lib/policy.sh resolves the list for both, `main master` where nothing
 # sets it, and `llmctx explain protectedBranches` reports which tier answered.
 # A detached HEAD is no branch at all, and asks as it did before.
@@ -90,7 +95,9 @@ set -euo pipefail
 # A grant written for a protected branch asks like any other, and the prompt
 # says the grant will not count. The branch is the one the key names, in the
 # repository the write runs in, which need not be the branch checked out. The
-# other four ways above ask as they did and do not say it.
+# other four ways above ask as they did and do not say it, and neither does a
+# write made from inside a git directory for a branch that only the committed
+# list protects.
 #
 # SO DOES CHANGING THE POLICY: a `git config` that sets or unsets
 # `llmctx.outwardPolicy`, or removes or renames the `llmctx` section. The key
@@ -177,8 +184,9 @@ set -euo pipefail
 # policy's answer.
 #
 # So does a command that runs inside a git directory (`cd .git`, `git -C
-# <repo>/.git`, a session standing there), unless the repository is bare. The
-# work tree's `.llmctx.json` is out of reach from in there, and the built-in
+# <repo>/.git`, a session standing there), unless the repository is bare or
+# the directory names its own work tree, as a submodule's does. The work
+# tree's `.llmctx.json` is out of reach from in there, and the built-in
 # list must not stand in for a committed one. The policy is out of reach the
 # same way: an `off` that does not come from repo-local config asks there.
 #
@@ -651,9 +659,10 @@ protected_key_re='[Pp][Rr][Oo][Tt][Ee][Cc][Tt][Ee][Dd][Bb][Rr][Aa][Nn][Cc][Hh][E
 policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)"
 llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
 # A statement that can change which branch is checked out: git or gh as a word
-# of it, and after that `checkout`, `switch`, or `symbolic-ref` with a ref to
-# point HEAD at. Loose on purpose, so that one behind a wrapper is seen too.
-branch_change_re='(^|[[:space:]/=])([Gg][Ii][Tt]|[Gg][Hh])[[:space:]](.*[[:space:]])?(checkout|switch|symbolic-ref[[:space:]](.*[[:space:]])?HEAD[[:space:]]+[^[:space:]]+)([[:space:]]|$)'
+# of it, and after that `checkout`, `switch`, `co` (gh's own short name for
+# `pr checkout`), or `symbolic-ref` with a ref to point HEAD at. Loose on
+# purpose, so that one behind a wrapper is seen too.
+branch_change_re='(^|[[:space:]/=])([Gg][Ii][Tt]|[Gg][Hh])[[:space:]](.*[[:space:]])?(checkout|switch|co|symbolic-ref[[:space:]](.*[[:space:]])?HEAD[[:space:]]+[^[:space:]]+)([[:space:]]|$)'
 # git takes any unambiguous start of a long option, so `--rename` and
 # `--rename-sec` are `--rename-section`.
 rename_op_re='(^|[[:space:]])(--ren[a-z-]*|rename-section)([[:space:]]|$)'
@@ -999,6 +1008,10 @@ load_dir() { # <dir>
   # that prints `heads/main`, which is on no list and names another key.
   BRANCH="$(git -C "$1" rev-parse --symbolic-full-name HEAD 2>/dev/null)" || BRANCH=""
   case "$BRANCH" in refs/heads/*) BRANCH="${BRANCH#refs/heads/}" ;; *) BRANCH="" ;; esac
+  # A branch whose own name begins heads/ or refs/ is no branch here: git reads
+  # the destination `heads/main` as the remote's main, so its "own ref" would
+  # be another branch's.
+  case "$BRANCH" in heads/* | refs/*) BRANCH="" ;; esac
   [[ -n "$BRANCH" ]] || return 0
   # --local, and no includes: a grant in global or included config is ignored.
   values="$(git -C "$1" config --local --no-includes --get-all "branch.$BRANCH.llmctxGrant" 2>/dev/null)" || return 0
