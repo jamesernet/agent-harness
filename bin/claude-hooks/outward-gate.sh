@@ -111,7 +111,9 @@ set -euo pipefail
 # last `cd` in front of it in the same shell; else the session's directory.
 # bin/lib/target.sh resolves each of those; it is asked per statement, so
 # another statement's `-C`, a later `cd` and a `cd` inside a subshell do not
-# lend their branch's grant.
+# lend their branch's grant. The branch is taken by its full ref name, so a
+# tag or a remote that shares its name (git then prints `heads/main`) changes
+# neither which branch it is nor which key holds its grants.
 #
 # The branch is read when the hook runs, which is before the command does. A
 # statement in front of the covered one that can change the branch leaves it
@@ -168,10 +170,17 @@ set -euo pipefail
 #
 # A protected list it cannot resolve protects every branch, so no grant counts
 # anywhere in that repository until it resolves. The list is resolved with the
-# rest of the policy, as it is for the branch gate: an empty list does this,
-# and so does a `.llmctx.json` the library rejects for any key it validates,
-# `branchPolicy` included. The answer names the error. The branch gate allows
-# in the same state; this gate gives the policy's answer.
+# rest of the policy, as it is for the branch gate: an empty list does this, a
+# list with no name in it (a space, a tab), and a `.llmctx.json` the library
+# rejects for any key it validates, `branchPolicy` included. The answer names
+# the error. The branch gate allows in the same state; this gate gives the
+# policy's answer.
+#
+# So does a command that runs inside a git directory (`cd .git`, `git -C
+# <repo>/.git`, a session standing there), unless the repository is bare. The
+# work tree's `.llmctx.json` is out of reach from in there, and the built-in
+# list must not stand in for a committed one. The policy is out of reach the
+# same way: an `off` that does not come from repo-local config asks there.
 #
 # HOW A COMMAND IS READ. Twice, and the two readings must agree:
 #
@@ -986,8 +995,10 @@ load_dir() { # <dir>
   local values v
   ROOT="" BRANCH="" GRANTS="" GRANT_NOTE=""
   ROOT="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  BRANCH="$(git -C "$1" rev-parse --abbrev-ref HEAD 2>/dev/null)" || BRANCH=""
-  [[ "$BRANCH" != "HEAD" ]] || BRANCH=""
+  # The full name, not --abbrev-ref: beside a tag or a remote named `main`
+  # that prints `heads/main`, which is on no list and names another key.
+  BRANCH="$(git -C "$1" rev-parse --symbolic-full-name HEAD 2>/dev/null)" || BRANCH=""
+  case "$BRANCH" in refs/heads/*) BRANCH="${BRANCH#refs/heads/}" ;; *) BRANCH="" ;; esac
   [[ -n "$BRANCH" ]] || return 0
   # --local, and no includes: a grant in global or included config is ignored.
   values="$(git -C "$1" config --local --no-includes --get-all "branch.$BRANCH.llmctxGrant" 2>/dev/null)" || return 0
@@ -1012,12 +1023,18 @@ has_grant() { # <value>
 # The list is resolved with the rest of the policy file, as it is for the
 # branch gate, and where that fails every branch counts as protected. The
 # branch gate allows there; this gate gives the policy's answer.
-protected_branch() { # <root> <branch>
-  local b
+protected_branch() { # <root, empty inside a git directory> <branch>
+  local b err="this runs inside a git directory, where the gate cannot find the work tree's policy file"
   PROTECTED_WHY=""
   [[ -n "$2" ]] || return 0
-  if ! llmctx_policy_resolve "$1" >/dev/null 2>&1; then
-    PROTECTED_WHY="the protected branches of $1 could not be resolved (${LLMCTX_POLICY_ERROR:-unknown error}), and no grant counts on $2 until they can"
+  if [[ -n "$1" ]]; then
+    err=""
+    llmctx_policy_resolve "$1" >/dev/null 2>&1 || err="${LLMCTX_POLICY_ERROR:-unknown error}"
+    # A list of nothing but spaces resolves, and protects nothing.
+    [[ -n "$err" || -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]] || err="the list holds no branch name"
+  fi
+  if [[ -n "$err" ]]; then
+    PROTECTED_WHY="the protected branches of ${1:-this repository} could not be resolved ($err), and no grant counts on $2 until they can"
     PROTECTED_REFUSAL="No grant counts until the protected branches resolve, so that has to be mended first, or this be done by the owner."
     return 0
   fi
@@ -1757,7 +1774,12 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   # a protected branch the branch is what stands in the way, whatever shape
   # the command has: the other reasons name a grant to write or a way to run
   # the command so that one covers it, and none would count here.
-  protected_branch "${ROOT:-$DIR}" "$BRANCH"
+  # With no work tree the list is the directory's own only in a bare
+  # repository. Anywhere else inside a git directory the committed list is out
+  # of reach, and the built-in one must not stand in for it.
+  list_root="$ROOT"
+  [[ -n "$ROOT" || "$(git -C "$DIR" rev-parse --is-bare-repository 2>/dev/null)" != "true" ]] || list_root="$DIR"
+  protected_branch "$list_root" "$BRANCH"
   if [[ -n "$PROTECTED_WHY" ]]; then
     WHY="$PROTECTED_WHY"
     refusal="$PROTECTED_REFUSAL"
@@ -1785,11 +1807,22 @@ done
 # refused it would leave no way to grant anything.
 decision="" uncovered="" writes="" policies=""
 for ((k = 0; k < ${#f_why[@]}; k++)); do
-  root="$(git -C "${f_dir[k]}" rev-parse --show-toplevel 2>/dev/null)" || root="${f_dir[k]}"
+  out_of_reach=0
+  if ! root="$(git -C "${f_dir[k]}" rev-parse --show-toplevel 2>/dev/null)"; then
+    root="${f_dir[k]}"
+    # Inside a git directory that is not a bare repository's, the committed
+    # policy cannot be read, so a tier below it does not speak for it.
+    [[ "$(git -C "$root" rev-parse --is-bare-repository 2>/dev/null)" != "false" ]] || out_of_reach=1
+  fi
   want="ask"
   if llmctx_policy_resolve_outward "$root" >/dev/null 2>&1; then
     line="outwardPolicy = $LLMCTX_OUTWARD_POLICY (source: $LLMCTX_OUTWARD_POLICY_SOURCE) in $root"
-    case "$LLMCTX_OUTWARD_POLICY:${f_kind[k]}" in
+    policy="$LLMCTX_OUTWARD_POLICY"
+    if [[ "$out_of_reach" -eq 1 && "$policy" == "off" && "$LLMCTX_OUTWARD_POLICY_SOURCE" != "git-local" ]]; then
+      policy="ask"
+      line="$line, but the committed policy cannot be read from inside a git directory, so this asks"
+    fi
+    case "$policy:${f_kind[k]}" in
       off:elsewhere | off:unplaced) ;;
       off:*) continue ;;
       deny:uncovered | deny:unplaced) want="deny" ;;

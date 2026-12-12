@@ -1705,6 +1705,147 @@ want ask "a path checkout in front" "$prot" "git checkout -- file.txt && $P orig
 want ask "a worktree added and entered in front" "$prot" "git worktree add $tmp/wt-new -b feature/wt && cd $tmp/wt-new && $P -u origin HEAD"
 git -C "$prot" checkout -q main
 
+# A tag or a remote that shares the branch's name makes git print the branch
+# as heads/<name>. It is the same branch, on the same list, and its grants are
+# the ones under its own name.
+amb="$tmp/ambiguous"
+git init --quiet "$amb"
+git -C "$amb" symbolic-ref HEAD refs/heads/main
+git -C "$amb" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+for v in push merge:5 issue:7; do
+  git -C "$amb" config --add branch.main.llmctxGrant "$v"
+  git -C "$amb" config --add branch.heads/main.llmctxGrant "$v"
+done
+same_name() { # <description>
+  local c
+  [[ "$(git -C "$amb" rev-parse --abbrev-ref HEAD)" == "heads/main" ]] || fail "the fixture is not ambiguous, $1"
+  for c in "$P origin main" "$P origin HEAD" "$P" "$GH pr merge 5 --squash" "$GH issue comment 7 --body x"; do
+    want ask "$1: $c" "$amb" "$c"
+    reason="$(reason_of "$amb" "$c")"
+    grep -q 'main is a protected branch' <<<"$reason" || fail "$1: the branch is not read as main: $reason  [cmd: $c]"
+  done
+  git -C "$amb" config llmctx.outwardPolicy deny
+  for c in "$P origin main" "$P origin HEAD" "$P" "$GH pr merge 5 --squash" "$GH issue comment 7 --body x"; do
+    want deny "$1, under deny: $c" "$amb" "$c"
+  done
+  git -C "$amb" config --unset llmctx.outwardPolicy
+}
+git -C "$amb" tag main
+same_name "a tag named as the protected branch"
+git -C "$amb" tag -d main >/dev/null
+git -C "$amb" remote add main https://example.invalid/r.git
+git -C "$amb" update-ref refs/remotes/main/main HEAD
+git -C "$amb" remote set-head main main
+same_name "a remote named as the protected branch"
+# A key spelled heads/main is a grant for a branch of that name, which is not
+# this one: the write asks as any grant write does, and says nothing more.
+reason="$(reason_of "$amb" "git config --add branch.heads/main.llmctx""Grant push")"
+grep -q 'branch.heads/main.llmctxGrant = push' <<<"$reason" || fail "a grant write under the other spelling does not name its key: $reason"
+if grep -q 'will not count' <<<"$reason"; then fail "a grant for a branch named heads/main is told about main: $reason"; fi
+# Off the list the same holds the other way: the branch's own grant counts
+# whatever shares its name, and one under the other spelling does not.
+git -C "$amb" checkout -q -b feature/amb
+git -C "$amb" tag feature/amb
+git -C "$amb" config --add branch.heads/feature/amb.llmctxGrant push
+want ask "a grant under the heads/ spelling only" "$amb" "$P origin HEAD"
+git -C "$amb" config --add branch.feature/amb.llmctxGrant push
+want allow "a branch off the list that shares a tag's name" "$amb" "$P origin HEAD"
+# An unborn branch is still no branch to the gate, protected name or not, and
+# a detached HEAD is none either.
+unborn="$tmp/unborn"
+git init --quiet "$unborn"
+for b in main feature/u; do
+  git -C "$unborn" symbolic-ref HEAD "refs/heads/$b"
+  git -C "$unborn" config --add "branch.$b.llmctxGrant" push
+  want ask "an unborn branch, $b" "$unborn" "$P origin HEAD"
+  reason="$(reason_of "$unborn" "$P origin HEAD")"
+  grep -q 'no branch is checked out there' <<<"$reason" || fail "an unborn $b is not told it has no branch: $reason"
+done
+git -C "$amb" checkout -q --detach
+reason="$(reason_of "$amb" "$P origin HEAD")"
+grep -q 'no branch is checked out there' <<<"$reason" || fail "a detached HEAD beside a tag is not told it has no branch: $reason"
+
+# ============ found by review of #211: which list a statement gets ============
+# Inside a git directory there is no work tree to look for .llmctx.json in, and
+# the list would fall back to the built-in one. develop is protected here by
+# the committed list alone, so from in there the list counts as unresolved and
+# no grant counts, on any branch.
+inside="$tmp/inside"
+git init --quiet "$inside"
+git -C "$inside" symbolic-ref HEAD refs/heads/main
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": ["main", "develop"]}' >"$inside/.llmctx.json"
+git -C "$inside" add .llmctx.json
+git -C "$inside" -c user.email=t@example.com -c user.name=T commit -q -m root
+git -C "$inside" checkout -q -b feature/in
+git -C "$inside" config --add branch.feature/in.llmctxGrant push
+git -C "$inside" checkout -q -b develop
+git -C "$inside" config --add branch.develop.llmctxGrant push
+git -C "$inside" config --add branch.develop.llmctxGrant issue:7
+want ask "the committed list, from the work tree" "$inside" "$P origin develop"
+git_dir_cases() { # <expected> <branch> <description>
+  want "$1" "$3: cd .git, then push" "$inside" "cd .git && $P origin HEAD"
+  want "$1" "$3: git -C <repo>/.git" "$plain" "git -C $inside/.git push origin $2"
+  want "$1" "$3: the session stands in .git" "$inside/.git" "$P origin $2"
+  want "$1" "$3: the session stands in .git/refs" "$inside/.git/refs" "$P origin $2"
+}
+git_dir_cases ask develop "inside the git directory"
+want ask "inside the git directory: gh" "$inside/.git" "$GH issue comment 7 --body x"
+want ask "--git-dir=<repo>/.git, from outside" "$plain" "git --git-dir=$inside/.git push origin develop"
+reason="$(reason_of "$inside/.git" "$P origin develop")"
+grep -q 'could not be resolved' <<<"$reason" || fail "inside the git directory the list is not said to be unresolved: $reason"
+grep -q 'git directory' <<<"$reason" || fail "inside the git directory the reason does not say where it runs: $reason"
+git -C "$inside" config llmctx.outwardPolicy deny
+git_dir_cases deny develop "inside the git directory, under deny"
+git -C "$inside" config --unset llmctx.outwardPolicy
+git -C "$inside" checkout -q feature/in
+want allow "a branch off the list, from the work tree" "$inside" "$P origin feature/in"
+want allow "--git-dir=<repo>/.git, a branch off the list" "$plain" "git --git-dir=$inside/.git push origin feature/in"
+git_dir_cases ask feature/in "inside the git directory, a branch off the list"
+git -C "$inside" checkout -q develop
+# The committed policy is out of reach from in there too. An `off` from global
+# config is then not known to be the repository's answer, so it asks. Repo-local
+# config outranks the committed policy and can be read, so its `off` stands.
+git config --global llmctx.outwardPolicy off
+printf '%s\n' '{"schemaVersion": 1, "outwardPolicy": "deny", "protectedBranches": ["main", "develop"]}' >"$inside/.llmctx.json"
+want deny "the committed policy, from the work tree" "$inside" "$P origin develop"
+git_dir_cases ask develop "inside the git directory, where only global config says off"
+want ask "a grant write inside the git directory, where only global config says off" "$inside/.git" "git config --add branch.feature/in.llmctx""Grant pr:new"
+reason="$(reason_of "$inside/.git" "$P origin develop")"
+grep -q 'committed policy cannot be read' <<<"$reason" || fail "inside the git directory the policy is not said to be out of reach: $reason"
+git -C "$inside" config llmctx.outwardPolicy off
+git_dir_cases allow develop "inside the git directory, where repo-local config says off"
+want allow "off, from the work tree" "$inside" "$P origin develop"
+git -C "$inside" config --unset llmctx.outwardPolicy
+want allow "global off outside any repository's git directory" "$other" "$P"
+git config --global --unset llmctx.outwardPolicy
+git -C "$inside" checkout -q -- .llmctx.json
+# A bare repository has no work tree and no policy file to miss: its list is
+# its own config, global config or the built-in one, as before.
+bareclone="$tmp/bareclone.git"
+git clone --quiet --bare "$inside" "$bareclone"
+git -C "$bareclone" config --add branch.develop.llmctxGrant push
+git -C "$bareclone" config --add branch.main.llmctxGrant push
+want allow "a bare repository, a branch its list does not name" "$plain" "git -C $bareclone push origin develop"
+git -C "$bareclone" symbolic-ref HEAD refs/heads/main
+want ask "a bare repository, a branch the built-in list names" "$plain" "git -C $bareclone push origin main"
+git -C "$bareclone" config llmctx.protectedBranches develop
+want allow "a bare repository, off its own list" "$plain" "git -C $bareclone push origin main"
+
+# A list with no name in it protects nothing, so it counts as one that does
+# not resolve: every branch is protected until it holds a name.
+git -C "$prot" checkout -q feature/z
+git -C "$prot" config llmctx.protectedBranches " "
+unresolved "where the repository's own list is a space"
+grep -q 'holds no branch name' <<<"$reason" || fail "a list of one space is not said to hold no name: $reason"
+git -C "$prot" config llmctx.protectedBranches "$(printf '\t')"
+unresolved "where the repository's own list is a tab"
+git -C "$prot" config --unset llmctx.protectedBranches
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": [" "]}' >"$prot/.llmctx.json"
+unresolved "where the committed list is a space"
+rm -f "$prot/.llmctx.json"
+want allow "the list holding names again" "$prot" "$P origin feature/z"
+git -C "$prot" checkout -q main
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.
