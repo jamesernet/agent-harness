@@ -55,7 +55,8 @@ a question git can answer at all — so it is still not the answer.
 **A stack merges parent-first, and the child does not follow on its own.** Where one
 branch is based on another and both have PRs, merging the parent leaves the child still
 based on a branch that is now in the trunk. Retarget it explicitly, between the two
-merges:
+merges. This example uses merge commits; a repository that requires squash merges
+uses its squash method instead, then reconciles the child as described below:
 
 ```
 gh pr merge <parent> --merge
@@ -67,6 +68,33 @@ Measured on 2026-09-24 against a real two-PR stack: the parent merged **without*
 `--delete-branch`, per the rule above, and the child's base was unchanged afterwards;
 `gh pr edit` moved it. Deleting the parent branch is said to retarget the child for you,
 but that is the thing the rule above forbids, so it is not the route.
+
+**A squash-merged parent needs its ancestry reconciled.** Retargeting alone can
+leave an add/add conflict when the parent added a file the child edits, even
+when the squash has exactly the parent's content ([#217](https://github.com/jamesernet/agent-harness/issues/217)).
+From a clean child worktree:
+
+1. Record the child's current tip with `git rev-parse HEAD`. Identify the exact
+   parent tip that was merged and the resulting squash commit from the merged PR.
+2. Require `git diff --exit-code <parent-tip> <squash-commit> --` to be empty.
+   If it differs, stop this recipe and resolve the actual content differences.
+3. Run `git merge --no-commit <squash-commit>`. For a conflict caused solely by a
+   parent-added file edited by the child, inspect the file, then use
+   `git checkout --ours -- <file>` and `git add -- <file>`. Do not select ours
+   for every conflict without checking it.
+4. Require `git diff --name-only --diff-filter=U` to be empty, then require
+   `git diff --cached --exit-code <child-tip> --` to be empty. Commit the merge
+   only after both checks pass: it records the squash ancestry while preserving
+   the child's tree.
+5. If trunk has advanced beyond that squash, merge the newer trunk normally and
+   preserve its real changes. Run the required checks before any authorized push;
+   push normally, with no force.
+
+Merge the verified squash commit first, rather than resolving all conflicts
+against the latest trunk as ours: later trunk changes may be real work. This
+procedure was checked in a scratch repository with both the add/add conflict
+and a later independent trunk change. See Git's [merge](https://git-scm.com/docs/git-merge)
+and [checkout](https://git-scm.com/docs/git-checkout) manuals for the commands.
 
 Say in the child's body that it is stacked, on what, and that its base retargets once the
 parent lands. **The child's diff shows only its own commits**, so nothing in it signals
