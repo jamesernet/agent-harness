@@ -82,7 +82,8 @@ to falsify, not evidence.
 One comment per verdict: the verdict, the head it judged, each finding with its
 evidence, and what the reviewer did not reach. Then resolve `mergePolicy` once
 (`bin/llmctx explain mergePolicy`, or the key in `.llmctx.json`, default
-`hold`) and act on it, exactly as [grab](../grab/) does:
+`hold`) and act on it as [grab](../grab/) does, except that no grant is
+written (below):
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
@@ -99,8 +100,9 @@ merge and follow-up issue, and before a push no grant covers. Write no grant
 for any of them, whichever tool is running this, not even the `merge:<N>` that
 [grab](../grab/) step 6 writes under `review-and-merge`: the queue is normally
 reviewed from `main`, no grant counts on a protected branch, and the merge's
-own prompt is the yes. Run each `gh` write, a branch update included, as a
-command of its own; if one is declined or refused, say so and stop.
+own prompt is the yes. Run each `gh` write as a command of its own; if one is
+declined or refused, say so and stop. The gate does not judge
+`gh pr update-branch`, so a branch update runs without a prompt.
 
 ### 5. Fix rounds, and where they stop
 
