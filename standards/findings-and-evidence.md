@@ -213,7 +213,9 @@ not observed. From the working tier up, it is a record:
 | Wrong if | What would show the finding is wrong | Deliverable |
 
 A decision replaces criterion, effect, recommendation and verify with its
-question, options, recommendation and who decides. An observation needs its
+question, options, recommendation and who decides. Its title is still a claim,
+about the choice: "EU shipping needs a carrier decision before launch". The
+question goes in the body. An observation needs its
 title, condition, and basis and certainty.
 
 An invented example:

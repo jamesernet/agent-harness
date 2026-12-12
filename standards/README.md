@@ -80,14 +80,16 @@ and a worked example in
 - **Frontmatter:** `standard: written-deliverables`, `differs-from: 1.0`,
   `inherits:` with a link to one org or client file pinned to a commit or tag,
   or `none`, and `owner:`, who decides changes to the file.
-- **Changes.** A clause is one numbered rule, one table row or one paragraph of
-  the standard. Each change names one clause by its section, quotes the clause's
+- **Changes.** A clause is one numbered rule, one bullet, one table row or one
+  paragraph of the standard. Each change names one clause by its section, quotes the clause's
   opening words, replaces the whole clause, never part of it, and gives a "Why".
 - **Additions,** kept apart from changes: rules the standard does not have, each
   with a "Why".
 - **In an org or client file only,** an entry may be marked **binding**. A
   binding entry outranks a skill's format and the project's differences (step 2
   above). Use it for obligations the client holds the work to, not for taste.
+  A project file may list the binding entries it inherits by their headings,
+  without their text, so a reader of the project file sees them.
 
 **Inheritance.** One parent at most. The agent reads the project file, then its
 parent, then that file's parent, and stops at a file it has already read. If a
