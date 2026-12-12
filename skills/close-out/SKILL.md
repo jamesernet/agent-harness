@@ -104,6 +104,13 @@ reassess the proposal; do not overwrite its work. Read the required Git workflow
 reference named in the tool adapter before Git state changes. Use normal pushes;
 report a rejection without force or a policy override.
 
+Under Claude Code, where the outward gate is installed, each approved push,
+handoff comment and follow-up issue asks again when it runs, unless a grant on
+the branch it runs on already covers it; on a protected branch none does. That
+is expected, and no grant is written for any of them, whichever tool is running
+this: step 3's approval is not a grant, and writing one asks too, so it saves
+nothing for a single write. Run each as a command of its own.
+
 After a handoff, stop implementation on that ticket. Finish only the remaining
 approved close-out actions and report. Keep credentials, account details, and
 private configuration out of public ticket comments.

@@ -46,6 +46,11 @@ session per worktree.
    there is nothing to write. Never create a briefs directory a repo does not
    already use.
 
+   Under Claude Code, where the outward gate is installed, the grabbed note
+   asks first. That is expected, and no grant is written for it, whichever tool
+   is running this: writing one asks too, so it saves nothing for a single
+   write. Step 6 writes grants, and only once the owner asks to publish.
+
 5. **Implement**, honoring the brief's verification criteria as the
    definition of done. Use [tdd](../tdd/) where possible, at pre-agreed seams.
    Run typechecking regularly, single test files regularly, and the full test
