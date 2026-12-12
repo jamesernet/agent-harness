@@ -364,11 +364,17 @@ bin/llmctx explain outwardPolicy
 The values are `push`, `pr:new`, `pr:N`, `issue:N` and `merge:N`. Merging is
 its own value, so approving a pull request never approves its merge. Writing a
 grant always asks, because that prompt is the approval, and `git branch -d`
-removes the grants with the branch. This gate fails the other way from the
-others: on a command it covers, what it cannot read counts as no grant. The
-hook is `<account>/hooks/outward-gate.sh`, and its header lists what it does
-not claim to catch. [Repository policy](docs/repository-policy.md) says what
-each value covers.
+removes the grants with the branch.
+
+No grant counts on a protected branch. A protected branch is never deleted, so
+a grant written there would never go, and every push or GitHub write from one
+gets the policy whatever the branch holds: it asks under `ask` and is refused
+under `deny`. The list is `protectedBranches`, the one the branch gate reads.
+
+This gate fails the other way from the others: on a command it covers, what it
+cannot read counts as no grant. The hook is `<account>/hooks/outward-gate.sh`,
+and its header lists what it does not claim to catch.
+[Repository policy](docs/repository-policy.md) says what each value covers.
 
 There is intentionally no repository-init command. `llmctx repo diff` reports missing conventions and exact remediation without modifying an external repository. See [repository policy](docs/repository-policy.md) for the schema, precedence, statuses, and adoption workflow.
 

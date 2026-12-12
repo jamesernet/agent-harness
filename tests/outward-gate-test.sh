@@ -1090,6 +1090,48 @@ if grep -q 'git config llmctx.outwardPolicy' <<<"$out"; then
   fail "the answer to an edit of .git/config prints the command that switches the gate off"
 fi
 
+# The protected list decides where a grant counts (#211): a grant already on a
+# branch counts again once the branch leaves the list. Changing the list with
+# `git config` asks the way changing the policy does.
+LK="llmctx.protected""Branches"
+list_writes=("git config $LK trunk" "git config --add $LK trunk" "git config --replace-all $LK trunk"
+  "git config --unset $LK" "git config --unset-all $LK" "git config set $LK trunk" "git config unset $LK"
+  "git config LLMCTX.PROTECTEDBRANCHES trunk" "git config \"llmctx.protected\"'Branches' trunk"
+  "git -C $repo config $LK trunk" "if ! git config $LK trunk; then echo no; fi")
+for c in "${list_writes[@]}"; do
+  want ask "the protected list changed: $c" "$plain" "cd $repo && $c"
+done
+want ask "the protected list changed globally" "$repo" "git config --global $LK trunk"
+want ask "the protected list unset globally" "$repo" "git config --global --unset $LK"
+want ask "a clone that is handed a protected list" "$repo" "git clone -c $LK=trunk https://example.invalid/r.git"
+git -C "$repo" config llmctx.outwardPolicy deny
+for c in "${list_writes[@]}"; do
+  want ask "the protected list changed, under deny: $c" "$plain" "cd $repo && $c"
+done
+git -C "$repo" config llmctx.outwardPolicy off
+for c in "${list_writes[@]}"; do
+  want allow "the protected list changed, under off: $c" "$plain" "cd $repo && $c"
+done
+# Global config is not this repository's to wave through, as for the policy.
+want ask "the protected list changed globally, under off here" "$repo" "git config --global $LK trunk"
+git -C "$repo" config --unset llmctx.outwardPolicy
+# Reading the list changes nothing, and neither does text that names the key.
+for c in "git config --get $LK" "git config $LK" "git config --get-all $LK" "git config get $LK" \
+  "git config --global --get $LK" "git config --show-origin --get $LK" "bin/llmctx explain protectedBranches" \
+  "grep -rn $LK docs" "echo 'set $LK in git config'" "git commit -m 'document $LK'" \
+  "git log --grep=$LK" "jq .protectedBranches .llmctx.json"; do
+  want allow "the protected list read or only named: $c" "$repo" "$c"
+done
+# The prompt names the key and its value, and says what the change does.
+reason="$(payload "$repo" "git config $LK trunk" | "$GATE_BASH" "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+grep -q 'llmctx.protectedBranches = trunk' <<<"$reason" || fail "a change to the protected list does not name its key and value: $reason"
+grep -q 'which branches are protected' <<<"$reason" || fail "a change to the protected list does not say what it changes: $reason"
+grep -q 'counts again once the branch leaves the list' <<<"$reason" || fail "a change to the protected list does not say a grant may count again: $reason"
+# A change to the policy key keeps the reason it had.
+reason="$(payload "$repo" "git config $PK off" | "$GATE_BASH" "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+grep -q 'it changes outwardPolicy' <<<"$reason" || fail "a change to the policy lost its reason: $reason"
+if grep -q 'which branches are protected' <<<"$reason"; then fail "a change to the policy is told about the protected list: $reason"; fi
+
 # A grant moves with its branch's section, so renaming or copying a branch
 # writes one wherever the repository holds any.
 grant push
@@ -1386,6 +1428,467 @@ no_grants
 reason="$(reason_of "$repo" "$GH pr merge --squash")"
 if grep -q 'merge:<' <<<"$reason"; then fail "the merge hint can be pasted as a redirection: $reason"; fi
 grep -q 'with the number' <<<"$reason" || fail "an unnumbered merge is not told to name the pull request: $reason"
+
+# ======================= a protected branch =======================
+# A grant is removed only with its branch, and a protected branch is never
+# deleted, so a grant written there would stand for good (#211). No grant
+# counts on one: every covered action there gets the policy, whatever the
+# branch holds. "Protected" is what it is to the branch gate, the names in
+# llmctx.protectedBranches.
+prot="$tmp/protected"
+git init --quiet "$prot"
+git -C "$prot" symbolic-ref HEAD refs/heads/main
+git -C "$prot" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+git -C "$prot" config --add branch.main.llmctxGrant push
+want ask "a granted push on a protected branch" "$prot" "$P origin main"
+
+# Each grant in the vocabulary, with the command it covers anywhere else.
+protected_cases() { # <expected> <branch> <description>
+  want "$1" "push, $3" "$prot" "$P origin $2"
+  want "$1" "a bare push, $3" "$prot" "$P"
+  want "$1" "pr:new, $3" "$prot" "$GH pr create --fill"
+  want "$1" "pr:N, $3" "$prot" "$GH pr comment 12 --body x"
+  want "$1" "pr:N with no number named, $3" "$prot" "$GH pr edit --title t"
+  want "$1" "issue:N, $3" "$prot" "$GH issue comment 89 --body x"
+  want "$1" "merge:N, $3" "$prot" "$GH pr merge 12 --squash"
+  want "$1" "merge:N with no number named, $3" "$prot" "$GH pr merge --squash"
+}
+for v in pr:new pr:12 issue:89 merge:12; do
+  git -C "$prot" config --add branch.main.llmctxGrant "$v"
+done
+protected_cases ask main "granted on a protected branch"
+# Under deny it is refused: that is the policy's answer, and no grant changes
+# it there. remind is ask, and off is silent, as everywhere.
+git -C "$prot" config llmctx.outwardPolicy deny
+protected_cases deny main "granted on a protected branch, under deny"
+git -C "$prot" config llmctx.outwardPolicy remind
+protected_cases ask main "granted on a protected branch, under remind"
+git -C "$prot" config llmctx.outwardPolicy off
+protected_cases allow main "granted on a protected branch, under off"
+git -C "$prot" config --unset llmctx.outwardPolicy
+
+# The same grants on a branch that is not protected cover what they covered
+# before, in the same repository and under either policy.
+git -C "$prot" checkout -q -b feature/z
+for v in push pr:new pr:12 issue:89 merge:12; do
+  git -C "$prot" config --add branch.feature/z.llmctxGrant "$v"
+done
+protected_cases allow feature/z "granted on a branch that is not protected"
+git -C "$prot" config llmctx.outwardPolicy deny
+protected_cases allow feature/z "granted on a branch that is not protected, under deny"
+git -C "$prot" config --unset llmctx.outwardPolicy
+# A detached HEAD is no branch at all, protected or not: it asks as it did,
+# and for the reason it gave.
+git -C "$prot" checkout -q --detach main
+want ask "a detached HEAD at a protected branch's commit" "$prot" "$P origin main"
+reason="$(reason_of "$prot" "$P origin HEAD")"
+grep -q 'no branch is checked out there' <<<"$reason" || fail "a detached HEAD is not told it has no branch: $reason"
+git -C "$prot" checkout -q main
+
+# The list is the repository's own. master is in the built-in one too.
+git -C "$prot" checkout -q -b master
+git -C "$prot" config --add branch.master.llmctxGrant push
+want ask "master is protected where nothing says otherwise" "$prot" "$P origin master"
+git -C "$prot" checkout -q -b trunk
+git -C "$prot" config --add branch.trunk.llmctxGrant push
+want allow "a branch the built-in list does not name" "$prot" "$P origin trunk"
+# Repo-local git config...
+git -C "$prot" config llmctx.protectedBranches "trunk release"
+want ask "a branch the repository's own list names" "$prot" "$P origin trunk"
+git -C "$prot" checkout -q main
+want allow "main, where the repository's own list leaves it out" "$prot" "$P origin main"
+git -C "$prot" config --unset llmctx.protectedBranches
+# ...the committed policy...
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": ["trunk", "release"]}' >"$prot/.llmctx.json"
+want allow "main, where the committed list leaves it out" "$prot" "$P origin main"
+git -C "$prot" checkout -q trunk
+want ask "a branch the committed list names" "$prot" "$P origin trunk"
+rm -f "$prot/.llmctx.json"
+# ...and global git config, in that order.
+git config --global llmctx.protectedBranches "trunk"
+want ask "a branch the global list names" "$prot" "$P origin trunk"
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": ["main"]}' >"$prot/.llmctx.json"
+want allow "the committed list outranks the global one" "$prot" "$P origin trunk"
+git -C "$prot" config llmctx.protectedBranches "trunk"
+want ask "repo-local outranks the committed list" "$prot" "$P origin trunk"
+git -C "$prot" config --unset llmctx.protectedBranches
+git config --global --unset llmctx.protectedBranches
+rm -f "$prot/.llmctx.json"
+want allow "the built-in list again" "$prot" "$P origin trunk"
+git -C "$prot" checkout -q main
+want ask "and main protected again" "$prot" "$P origin main"
+
+# A list the gate cannot resolve protects every branch. That gets the policy,
+# and never allows: feature/z holds a grant for each of these.
+git -C "$prot" checkout -q feature/z
+unresolved() { # <description>
+  want ask "push, $1" "$prot" "$P origin feature/z"
+  want ask "issue:N, $1" "$prot" "$GH issue comment 89 --body x"
+  reason="$(reason_of "$prot" "$P origin feature/z")"
+  grep -q 'protected branches' <<<"$reason" || fail "$1: the reason does not name the protected branches: $reason"
+  grep -q 'could not be resolved' <<<"$reason" || fail "$1: the reason does not say the list could not be resolved: $reason"
+  if grep -q 'config --add' <<<"$reason"; then fail "$1: the reason offers a grant that would not count: $reason"; fi
+}
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": "main"}' >"$prot/.llmctx.json"
+unresolved "where the committed list is not a list"
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": []}' >"$prot/.llmctx.json"
+unresolved "where the committed list is empty"
+printf '%s\n' '{not json' >"$prot/.llmctx.json"
+unresolved "where the policy file is not JSON"
+# The list is resolved with the rest of the file, as it is for the branch gate,
+# so a value the library rejects in another key leaves it unresolved too.
+printf '%s\n' '{"schemaVersion": 1, "branchPolicy": "stirct"}' >"$prot/.llmctx.json"
+unresolved "where the policy file has a bad value in another key"
+grep -q 'invalid branchPolicy' <<<"$reason" || fail "the reason does not say what is wrong with the policy file: $reason"
+git -C "$prot" config llmctx.outwardPolicy deny
+want deny "a list that cannot be resolved, under deny" "$prot" "$P origin feature/z"
+# No branch is unprotected there, so the refusal points at the list, not at a
+# grant and not at another branch.
+reason="$(reason_of "$prot" "$P origin feature/z")"
+grep -q 'No grant counts until the protected branches resolve' <<<"$reason" || fail "a refusal under a list that cannot be resolved does not say what has to be mended: $reason"
+if grep -q -e 'until a grant' -e 'from a branch that is not protected' <<<"$reason"; then
+  fail "a refusal under a list that cannot be resolved points at a grant or at another branch: $reason"
+fi
+git -C "$prot" config llmctx.outwardPolicy off
+want allow "a list that cannot be resolved, under off" "$prot" "$P origin feature/z"
+git -C "$prot" config --unset llmctx.outwardPolicy
+rm -f "$prot/.llmctx.json"
+git -C "$prot" config llmctx.protectedBranches ""
+unresolved "where the repository's own list is empty"
+git -C "$prot" config --unset llmctx.protectedBranches
+want allow "the list resolved again" "$prot" "$P origin feature/z"
+git -C "$prot" checkout -q main
+
+# The prompt says why it asks, and names the list and where it came from. It
+# does not offer a grant: one written there would not count either.
+no_grant_offered() { # <description> <reason>
+  grep -q 'main is a protected branch' <<<"$2" || fail "$1: the reason does not say the branch is protected: $2"
+  grep -q 'no grant counts' <<<"$2" || fail "$1: the reason does not say that no grant counts there: $2"
+  grep -q 'protectedBranches = main master, source: built-in' <<<"$2" || fail "$1: the reason does not name the list and its source: $2"
+  if grep -q -e 'config --add' -e 'it needs' -e 'grant to add' -e 'until a grant' -e 'for a grant' <<<"$2"; then
+    fail "$1: the reason offers a grant on a protected branch: $2"
+  fi
+}
+for c in "$P origin main" "$GH pr comment 12 --body x" "$GH issue close 89" "$GH pr merge 12 --squash" \
+  "$GH pr merge --squash" "$GH pr comment --body x" "$GH pr create --fill"; do
+  no_grant_offered "granted, $c" "$(reason_of "$prot" "$c")"
+done
+git -C "$prot" config --unset-all branch.main.llmctxGrant
+for c in "$P origin main" "$GH pr comment 12 --body x" "$GH issue close 89" "$GH pr merge 12 --squash" \
+  "$GH pr merge --squash" "$GH pr comment --body x" "$GH pr create --fill"; do
+  want ask "not granted, on a protected branch: $c" "$prot" "$c"
+  no_grant_offered "not granted, $c" "$(reason_of "$prot" "$c")"
+done
+# Under ask the prompt ends as any other does: approving it is the way through.
+reason="$(reason_of "$prot" "$P origin main")"
+grep -q 'If this is what you meant, approve it' <<<"$reason" || fail "the prompt on a protected branch does not say it can be approved: $reason"
+# Under deny no grant would lift the refusal, so it does not point at one. It
+# says where the action can run.
+git -C "$prot" config llmctx.outwardPolicy deny
+for c in "$P origin main" "$GH issue comment 89 --body x" "$GH pr merge 12 --squash"; do
+  reason="$(reason_of "$prot" "$c")"
+  no_grant_offered "under deny, $c" "$reason"
+  grep -q 'The policy here is deny, so this is refused' <<<"$reason" || fail "a refusal on a protected branch does not name the policy: $reason  [cmd: $c]"
+  grep -q 'Grants do not count on a protected branch' <<<"$reason" || fail "a refusal on a protected branch does not say that grants do not count there: $reason  [cmd: $c]"
+  grep -q 'from a branch that is not protected, or be done by the owner' <<<"$reason" || fail "a refusal on a protected branch does not say where the action can run: $reason  [cmd: $c]"
+done
+git -C "$prot" config --unset llmctx.outwardPolicy
+# A command no grant would have covered anywhere gets the same answer there.
+# What stands in its way on a protected branch is the branch, not its shape,
+# so neither the prompt nor the refusal sends the reader after a grant.
+shapes=("op run -- $P origin main" "$P --force origin main" "$P origin \$BRANCH"
+  "$GH pr comment 12 --no-such-flag x" "$GH pr merge 12 -R o/r" "$GH issue create --title t --body b"
+  "$GH api -X POST repos/o/r/issues" "git subtree push --prefix=dist origin main"
+  "git commit -m \"\$(cat <<'EOF'
+The subject
+EOF
+)\" && $P origin main")
+for c in "${shapes[@]}"; do
+  want ask "on a protected branch: $c" "$prot" "$c"
+  no_grant_offered "on a protected branch, $c" "$(reason_of "$prot" "$c")"
+done
+git -C "$prot" config llmctx.outwardPolicy deny
+for c in "${shapes[@]}"; do
+  want deny "on a protected branch, under deny: $c" "$prot" "$c"
+  reason="$(reason_of "$prot" "$c")"
+  no_grant_offered "on a protected branch, under deny, $c" "$reason"
+  grep -q 'Grants do not count on a protected branch' <<<"$reason" || fail "a refusal on a protected branch does not say that grants do not count there: $reason  [cmd: $c]"
+done
+git -C "$prot" config --unset llmctx.outwardPolicy
+# Off a protected branch each of those keeps the reason it had.
+reason="$(reason_of "$repo" "op run -- $P origin $B")"
+grep -q 'Run it directly for a grant to cover it' <<<"$reason" || fail "a wrapped push off a protected branch lost its reason: $reason"
+if grep -q 'protected' <<<"$reason"; then fail "a wrapped push off a protected branch is told about protected branches: $reason"; fi
+# Off a protected branch the refusal still says what would lift it.
+git -C "$repo" config llmctx.outwardPolicy deny
+reason="$(reason_of "$repo" "$P origin $B")"
+grep -q 'refused until a grant covers it' <<<"$reason" || fail "a refusal off a protected branch does not say a grant would lift it: $reason"
+grep -q "branch.$B.llmctxGrant\" push" <<<"$reason" || fail "a refusal off a protected branch does not say how to grant it: $reason"
+git -C "$repo" config --unset llmctx.outwardPolicy
+
+# Writing a grant for a protected branch still asks, under deny too, and the
+# prompt says the grant will not count.
+MK="branch.main.llmctx""Grant"
+want ask "a grant write for a protected branch" "$prot" "git config --add $MK push"
+reason="$(reason_of "$prot" "git config --add $MK push")"
+grep -q 'will not count' <<<"$reason" || fail "a grant write for a protected branch is not told the grant will not count: $reason"
+grep -q 'main is a protected branch' <<<"$reason" || fail "a grant write for a protected branch is not told why: $reason"
+git -C "$prot" config llmctx.outwardPolicy deny
+want ask "a grant write for a protected branch, under deny" "$prot" "git config --add $MK push"
+git -C "$prot" config --unset llmctx.outwardPolicy
+# Each write in the command is told so, in whatever case the key is written.
+reason="$(reason_of "$prot" "git config --add $MK push && git config --add \"Branch.main.LLMCTX""GRANT\" pr:new")"
+[[ "$(grep -c 'will not count' <<<"$reason")" -eq 2 ]] || fail "two grant writes for a protected branch are not each told: $reason"
+# The branch is the one the key names, not the one checked out.
+git -C "$prot" checkout -q feature/z
+reason="$(reason_of "$prot" "git config --add $MK push")"
+grep -q 'will not count' <<<"$reason" || fail "a grant written for a protected branch from another branch is not told: $reason"
+git -C "$prot" checkout -q main
+reason="$(reason_of "$prot" "git config --add branch.feature/z.llmctx""Grant push")"
+if grep -q 'will not count' <<<"$reason"; then fail "a grant for a branch that is not protected is told it will not count: $reason"; fi
+reason="$(reason_of "$repo" "git config --add $K push")"
+if grep -q 'will not count' <<<"$reason"; then fail "a grant for $B is told it will not count: $reason"; fi
+# It is the list of the repository the write runs in.
+git -C "$prot" config llmctx.protectedBranches trunk
+reason="$(reason_of "$plain" "git -C $prot config --add branch.trunk.llmctx""Grant push")"
+grep -q 'will not count' <<<"$reason" || fail "a grant for a branch on the repository's own list is not told: $reason"
+reason="$(reason_of "$prot" "git config --add $MK push")"
+if grep -q 'will not count' <<<"$reason"; then fail "a grant for main, off the repository's own list, is told it will not count: $reason"; fi
+git -C "$prot" config --unset llmctx.protectedBranches
+# And where the list cannot be resolved, no grant written there counts yet.
+printf '%s\n' '{not json' >"$prot/.llmctx.json"
+reason="$(reason_of "$prot" "git config --add branch.feature/z.llmctx""Grant push")"
+grep -q 'will not count' <<<"$reason" || fail "a grant write under a list that cannot be resolved is not told: $reason"
+grep -q 'could not be resolved' <<<"$reason" || fail "a grant write under a list that cannot be resolved is not told why: $reason"
+rm -f "$prot/.llmctx.json"
+
+# ============ found by review of #211: which branch a statement runs on ============
+# The gate reads the branch before the command runs, and the shell reads it
+# when the statement does. A statement in front that can change the branch
+# leaves it unknown: feature/z holds every grant these use, and each of them
+# would have run on main.
+git -C "$prot" checkout -q feature/z
+moves=("git checkout main && git merge feature/z && $P" "git checkout main && $P origin HEAD"
+  "git switch main && $P origin HEAD" "git checkout main; $P origin HEAD"
+  "git symbolic-ref HEAD refs/heads/main && $P origin HEAD" "git checkout main && $GH pr merge 12 --squash"
+  "git checkout -q main && $P" "git -C $prot checkout main && $P origin HEAD" "(git checkout main); $P origin HEAD"
+  "git checkout main & $P origin HEAD" "sudo git checkout main && $P origin HEAD"
+  "op run -- git checkout main && $P origin HEAD" "git checkout -b feature/new && $P -u origin HEAD"
+  "git switch -c feature/new && $GH pr create --fill" "$GH pr checkout 7 && $P origin HEAD"
+  "f() { $P origin HEAD; }; git checkout main; f" "for i in 1 2; do $P origin HEAD; git checkout main; done"
+  "$GH co 7 && $P origin HEAD")
+for c in "${moves[@]}"; do
+  want ask "a branch change in front: $c" "$prot" "$c"
+  reason="$(reason_of "$prot" "$c")"
+  grep -q 'can change the branch before this runs' <<<"$reason" || fail "a branch change in front is not named: $reason  [cmd: $c]"
+  grep -q 'on its own' <<<"$reason" || fail "a branch change in front is not told what to do: $reason  [cmd: $c]"
+done
+git -C "$prot" config llmctx.outwardPolicy deny
+for c in "${moves[@]}"; do
+  want deny "a branch change in front, under deny: $c" "$prot" "$c"
+done
+git -C "$prot" config llmctx.outwardPolicy off
+want allow "a branch change in front, under off" "$prot" "git checkout main && $P origin HEAD"
+git -C "$prot" config --unset llmctx.outwardPolicy
+# The same commands with nothing in front of them, and a checkout that comes
+# after, are covered as they were.
+for c in "$P origin HEAD" "$P" "$GH pr merge 12 --squash" "$P origin feature/z && git checkout main" \
+  "$P origin feature/z; git switch main" "git symbolic-ref --short HEAD && $P origin feature/z" \
+  "git symbolic-ref HEAD 2>/dev/null; $P origin feature/z" "git branch --show-current && $P origin feature/z" \
+  "git commit -m 'switch to the new reader' && $P origin feature/z" "git fetch && git rebase origin/main && $P origin feature/z"; do
+  want allow "no branch change in front: $c" "$prot" "$c"
+done
+# A checkout that only restores a file is not told from one that changes the
+# branch, so it asks too.
+want ask "a path checkout in front" "$prot" "git checkout -- file.txt && $P origin feature/z"
+# A worktree made and entered in the same command is not there when the gate
+# looks, so its directory is unknown and that asks, as it did.
+want ask "a worktree added and entered in front" "$prot" "git worktree add $tmp/wt-new -b feature/wt && cd $tmp/wt-new && $P -u origin HEAD"
+git -C "$prot" checkout -q main
+
+# A tag or a remote that shares the branch's name makes git print the branch
+# as heads/<name>. It is the same branch, on the same list, and its grants are
+# the ones under its own name.
+amb="$tmp/ambiguous"
+git init --quiet "$amb"
+git -C "$amb" symbolic-ref HEAD refs/heads/main
+git -C "$amb" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+for v in push merge:5 issue:7; do
+  git -C "$amb" config --add branch.main.llmctxGrant "$v"
+  git -C "$amb" config --add branch.heads/main.llmctxGrant "$v"
+done
+same_name() { # <description>
+  local c
+  [[ "$(git -C "$amb" rev-parse --abbrev-ref HEAD)" == "heads/main" ]] || fail "the fixture is not ambiguous, $1"
+  for c in "$P origin main" "$P origin HEAD" "$P" "$GH pr merge 5 --squash" "$GH issue comment 7 --body x"; do
+    want ask "$1: $c" "$amb" "$c"
+    reason="$(reason_of "$amb" "$c")"
+    grep -q 'main is a protected branch' <<<"$reason" || fail "$1: the branch is not read as main: $reason  [cmd: $c]"
+  done
+  git -C "$amb" config llmctx.outwardPolicy deny
+  for c in "$P origin main" "$P origin HEAD" "$P" "$GH pr merge 5 --squash" "$GH issue comment 7 --body x"; do
+    want deny "$1, under deny: $c" "$amb" "$c"
+  done
+  git -C "$amb" config --unset llmctx.outwardPolicy
+}
+git -C "$amb" tag main
+same_name "a tag named as the protected branch"
+git -C "$amb" tag -d main >/dev/null
+git -C "$amb" remote add main https://example.invalid/r.git
+git -C "$amb" update-ref refs/remotes/main/main HEAD
+git -C "$amb" remote set-head main main
+same_name "a remote named as the protected branch"
+# A key spelled heads/main is a grant for a branch of that name, which is not
+# this one: the write asks as any grant write does, and says nothing more.
+reason="$(reason_of "$amb" "git config --add branch.heads/main.llmctx""Grant push")"
+grep -q 'branch.heads/main.llmctxGrant = push' <<<"$reason" || fail "a grant write under the other spelling does not name its key: $reason"
+if grep -q 'will not count' <<<"$reason"; then fail "a grant for a branch named heads/main is told about main: $reason"; fi
+# Off the list the same holds the other way: the branch's own grant counts
+# whatever shares its name, and one under the other spelling does not.
+git -C "$amb" checkout -q -b feature/amb
+git -C "$amb" tag feature/amb
+git -C "$amb" config --add branch.heads/feature/amb.llmctxGrant push
+want ask "a grant under the heads/ spelling only" "$amb" "$P origin HEAD"
+git -C "$amb" config --add branch.feature/amb.llmctxGrant push
+want allow "a branch off the list that shares a tag's name" "$amb" "$P origin HEAD"
+# An unborn branch is still no branch to the gate, protected name or not, and
+# a detached HEAD is none either.
+unborn="$tmp/unborn"
+git init --quiet "$unborn"
+for b in main feature/u; do
+  git -C "$unborn" symbolic-ref HEAD "refs/heads/$b"
+  git -C "$unborn" config --add "branch.$b.llmctxGrant" push
+  want ask "an unborn branch, $b" "$unborn" "$P origin HEAD"
+  reason="$(reason_of "$unborn" "$P origin HEAD")"
+  grep -q 'no branch is checked out there' <<<"$reason" || fail "an unborn $b is not told it has no branch: $reason"
+done
+git -C "$amb" checkout -q --detach
+reason="$(reason_of "$amb" "$P origin HEAD")"
+grep -q 'no branch is checked out there' <<<"$reason" || fail "a detached HEAD beside a tag is not told it has no branch: $reason"
+# A branch whose own name begins heads/ or refs/ holds no grant the gate
+# counts. git reads the destination `heads/main` as the remote's main, so the
+# "own ref" of such a branch would be the protected one.
+git -C "$amb" config llmctx.outwardPolicy deny
+git -C "$amb" checkout -q -b heads/main
+git -C "$amb" config --add branch.heads/main.llmctxGrant push
+want deny "a branch named heads/main, pushing to that name" "$amb" "$P origin HEAD:heads/main"
+want deny "a branch named heads/main, a bare push" "$amb" "$P origin HEAD"
+git -C "$amb" update-ref refs/heads/refs/heads/main HEAD
+git -C "$amb" symbolic-ref HEAD refs/heads/refs/heads/main
+git -C "$amb" config --add branch.refs/heads/main.llmctxGrant push
+want deny "a branch named refs/heads/main, pushing to that name" "$amb" "$P origin HEAD:refs/heads/main"
+git -C "$amb" config --unset llmctx.outwardPolicy
+
+# ============ found by review of #211: which list a statement gets ============
+# Inside a git directory there is no work tree to look for .llmctx.json in, and
+# the list would fall back to the built-in one. develop is protected here by
+# the committed list alone, so from in there the list counts as unresolved and
+# no grant counts, on any branch.
+inside="$tmp/inside"
+git init --quiet "$inside"
+git -C "$inside" symbolic-ref HEAD refs/heads/main
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": ["main", "develop"]}' >"$inside/.llmctx.json"
+git -C "$inside" add .llmctx.json
+git -C "$inside" -c user.email=t@example.com -c user.name=T commit -q -m root
+git -C "$inside" checkout -q -b feature/in
+git -C "$inside" config --add branch.feature/in.llmctxGrant push
+git -C "$inside" checkout -q -b develop
+git -C "$inside" config --add branch.develop.llmctxGrant push
+git -C "$inside" config --add branch.develop.llmctxGrant issue:7
+want ask "the committed list, from the work tree" "$inside" "$P origin develop"
+git_dir_cases() { # <expected> <branch> <description>
+  want "$1" "$3: cd .git, then push" "$inside" "cd .git && $P origin HEAD"
+  want "$1" "$3: git -C <repo>/.git" "$plain" "git -C $inside/.git push origin $2"
+  want "$1" "$3: the session stands in .git" "$inside/.git" "$P origin $2"
+  want "$1" "$3: the session stands in .git/refs" "$inside/.git/refs" "$P origin $2"
+}
+git_dir_cases ask develop "inside the git directory"
+want ask "inside the git directory: gh" "$inside/.git" "$GH issue comment 7 --body x"
+want ask "--git-dir=<repo>/.git, from outside" "$plain" "git --git-dir=$inside/.git push origin develop"
+reason="$(reason_of "$inside/.git" "$P origin develop")"
+grep -q 'could not be resolved' <<<"$reason" || fail "inside the git directory the list is not said to be unresolved: $reason"
+grep -q 'git directory' <<<"$reason" || fail "inside the git directory the reason does not say where it runs: $reason"
+git -C "$inside" config llmctx.outwardPolicy deny
+git_dir_cases deny develop "inside the git directory, under deny"
+git -C "$inside" config --unset llmctx.outwardPolicy
+git -C "$inside" checkout -q feature/in
+want allow "a branch off the list, from the work tree" "$inside" "$P origin feature/in"
+want allow "--git-dir=<repo>/.git, a branch off the list" "$plain" "git --git-dir=$inside/.git push origin feature/in"
+git_dir_cases ask feature/in "inside the git directory, a branch off the list"
+git -C "$inside" checkout -q develop
+# The committed policy is out of reach from in there too. An `off` from global
+# config is then not known to be the repository's answer, so it asks. Repo-local
+# config outranks the committed policy and can be read, so its `off` stands.
+git config --global llmctx.outwardPolicy off
+printf '%s\n' '{"schemaVersion": 1, "outwardPolicy": "deny", "protectedBranches": ["main", "develop"]}' >"$inside/.llmctx.json"
+want deny "the committed policy, from the work tree" "$inside" "$P origin develop"
+git_dir_cases ask develop "inside the git directory, where only global config says off"
+want ask "a grant write inside the git directory, where only global config says off" "$inside/.git" "git config --add branch.feature/in.llmctx""Grant pr:new"
+reason="$(reason_of "$inside/.git" "$P origin develop")"
+grep -q 'committed policy cannot be read' <<<"$reason" || fail "inside the git directory the policy is not said to be out of reach: $reason"
+git -C "$inside" config llmctx.outwardPolicy off
+git_dir_cases allow develop "inside the git directory, where repo-local config says off"
+want allow "off, from the work tree" "$inside" "$P origin develop"
+git -C "$inside" config --unset llmctx.outwardPolicy
+want allow "global off outside any repository's git directory" "$other" "$P"
+git config --global --unset llmctx.outwardPolicy
+git -C "$inside" checkout -q -- .llmctx.json
+# A bare repository has no work tree and no policy file to miss: its list is
+# its own config, global config or the built-in one, as before.
+bareclone="$tmp/bareclone.git"
+git clone --quiet --bare "$inside" "$bareclone"
+git -C "$bareclone" config --add branch.develop.llmctxGrant push
+git -C "$bareclone" config --add branch.main.llmctxGrant push
+want allow "a bare repository, a branch its list does not name" "$plain" "git -C $bareclone push origin develop"
+git -C "$bareclone" symbolic-ref HEAD refs/heads/main
+want ask "a bare repository, a branch the built-in list names" "$plain" "git -C $bareclone push origin main"
+git -C "$bareclone" config llmctx.protectedBranches develop
+want allow "a bare repository, off its own list" "$plain" "git -C $bareclone push origin main"
+
+# A list with no name in it protects nothing, so it counts as one that does
+# not resolve: every branch is protected until it holds a name.
+git -C "$prot" checkout -q feature/z
+git -C "$prot" config llmctx.protectedBranches " "
+unresolved "where the repository's own list is a space"
+grep -q 'holds no branch name' <<<"$reason" || fail "a list of one space is not said to hold no name: $reason"
+git -C "$prot" config llmctx.protectedBranches "$(printf '\t')"
+unresolved "where the repository's own list is a tab"
+git -C "$prot" config --unset llmctx.protectedBranches
+printf '%s\n' '{"schemaVersion": 1, "protectedBranches": [" "]}' >"$prot/.llmctx.json"
+unresolved "where the committed list is a space"
+rm -f "$prot/.llmctx.json"
+want allow "the list holding names again" "$prot" "$P origin feature/z"
+git -C "$prot" checkout -q main
+
+# ============ found by review of #211: what a refusal offers ============
+# "Until a grant covers it" is said only where the answer names a grant to
+# write. A refusal with none to name ends at "refused", on a protected branch
+# and off one: quoted text that reads as a command, a directory the gate
+# cannot follow, a branch change in front, a command no grant covers.
+plain_refusal() { # <description> <cwd> <command>
+  want deny "$1" "$2" "$3"
+  reason="$(reason_of "$2" "$3")"
+  grep -q 'The policy here is deny, so this is refused\.$' <<<"$reason" || fail "$1: the refusal does not end at refused: $reason"
+  if grep -q -e 'until a grant' -e 'config --add' <<<"$reason"; then fail "$1: the refusal points at a grant: $reason"; fi
+}
+git -C "$prot" config llmctx.outwardPolicy deny
+plain_refusal "quoted text that reads as a push, on a protected branch" "$prot" "git commit -m \"see ($P origin main)\""
+plain_refusal "a cd the gate cannot follow, on a protected branch" "$prot" "cd \"\$SOMEWHERE\" && $P origin main"
+git -C "$prot" config --unset llmctx.outwardPolicy
+git -C "$repo" config llmctx.outwardPolicy deny
+grant push merge:5
+plain_refusal "quoted text that reads as a push" "$repo" "git commit -m \"see ($P origin main)\""
+plain_refusal "a cd the gate cannot follow" "$repo" "cd \"\$SOMEWHERE\" && $P origin $B"
+plain_refusal "a branch change in front" "$repo" "git checkout main && $P origin HEAD"
+plain_refusal "a command no grant covers" "$repo" "$GH issue create --title t --body b"
+plain_refusal "a wrapped push" "$repo" "op run -- $P origin $B"
+plain_refusal "an unnumbered merge with no merge grant to name" "$repo" "$GH pr merge --squash --admin"
+no_grants
+# With a grant to name, it still says what would lift it.
+reason="$(reason_of "$repo" "$GH pr comment 12 --body x")"
+grep -q 'refused until a grant covers it' <<<"$reason" || fail "a refusal with a grant to name does not say a grant would lift it: $reason"
+grep -q "branch.$B.llmctxGrant\" pr:12" <<<"$reason" || fail "a refusal with a grant to name does not name it: $reason"
+git -C "$repo" config --unset llmctx.outwardPolicy
 
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
