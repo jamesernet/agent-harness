@@ -1662,6 +1662,49 @@ grep -q 'will not count' <<<"$reason" || fail "a grant write under a list that c
 grep -q 'could not be resolved' <<<"$reason" || fail "a grant write under a list that cannot be resolved is not told why: $reason"
 rm -f "$prot/.llmctx.json"
 
+# ============ found by review of #211: which branch a statement runs on ============
+# The gate reads the branch before the command runs, and the shell reads it
+# when the statement does. A statement in front that can change the branch
+# leaves it unknown: feature/z holds every grant these use, and each of them
+# would have run on main.
+git -C "$prot" checkout -q feature/z
+moves=("git checkout main && git merge feature/z && $P" "git checkout main && $P origin HEAD"
+  "git switch main && $P origin HEAD" "git checkout main; $P origin HEAD"
+  "git symbolic-ref HEAD refs/heads/main && $P origin HEAD" "git checkout main && $GH pr merge 12 --squash"
+  "git checkout -q main && $P" "git -C $prot checkout main && $P origin HEAD" "(git checkout main); $P origin HEAD"
+  "git checkout main & $P origin HEAD" "sudo git checkout main && $P origin HEAD"
+  "op run -- git checkout main && $P origin HEAD" "git checkout -b feature/new && $P -u origin HEAD"
+  "git switch -c feature/new && $GH pr create --fill" "$GH pr checkout 7 && $P origin HEAD"
+  "f() { $P origin HEAD; }; git checkout main; f" "for i in 1 2; do $P origin HEAD; git checkout main; done")
+for c in "${moves[@]}"; do
+  want ask "a branch change in front: $c" "$prot" "$c"
+  reason="$(reason_of "$prot" "$c")"
+  grep -q 'can change the branch before this runs' <<<"$reason" || fail "a branch change in front is not named: $reason  [cmd: $c]"
+  grep -q 'on its own' <<<"$reason" || fail "a branch change in front is not told what to do: $reason  [cmd: $c]"
+done
+git -C "$prot" config llmctx.outwardPolicy deny
+for c in "${moves[@]}"; do
+  want deny "a branch change in front, under deny: $c" "$prot" "$c"
+done
+git -C "$prot" config llmctx.outwardPolicy off
+want allow "a branch change in front, under off" "$prot" "git checkout main && $P origin HEAD"
+git -C "$prot" config --unset llmctx.outwardPolicy
+# The same commands with nothing in front of them, and a checkout that comes
+# after, are covered as they were.
+for c in "$P origin HEAD" "$P" "$GH pr merge 12 --squash" "$P origin feature/z && git checkout main" \
+  "$P origin feature/z; git switch main" "git symbolic-ref --short HEAD && $P origin feature/z" \
+  "git symbolic-ref HEAD 2>/dev/null; $P origin feature/z" "git branch --show-current && $P origin feature/z" \
+  "git commit -m 'switch to the new reader' && $P origin feature/z" "git fetch && git rebase origin/main && $P origin feature/z"; do
+  want allow "no branch change in front: $c" "$prot" "$c"
+done
+# A checkout that only restores a file is not told from one that changes the
+# branch, so it asks too.
+want ask "a path checkout in front" "$prot" "git checkout -- file.txt && $P origin feature/z"
+# A worktree made and entered in the same command is not there when the gate
+# looks, so its directory is unknown and that asks, as it did.
+want ask "a worktree added and entered in front" "$prot" "git worktree add $tmp/wt-new -b feature/wt && cd $tmp/wt-new && $P -u origin HEAD"
+git -C "$prot" checkout -q main
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.

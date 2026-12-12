@@ -111,8 +111,20 @@ set -euo pipefail
 # last `cd` in front of it in the same shell; else the session's directory.
 # bin/lib/target.sh resolves each of those; it is asked per statement, so
 # another statement's `-C`, a later `cd` and a `cd` inside a subshell do not
-# lend their branch's grant. Where the directory is not certain the command
-# asks:
+# lend their branch's grant.
+#
+# The branch is read when the hook runs, which is before the command does. A
+# statement in front of the covered one that can change the branch leaves it
+# unknown, and the covered one asks, whatever is granted: a `git checkout`, a
+# `git switch`, a `git symbolic-ref HEAD <ref>` or a `gh pr checkout`, in any
+# shell of the command, in any directory, behind any wrapper. In a function
+# body or a loop, one anywhere in the command counts. `git checkout main &&
+# git push origin HEAD` pushes main, and on the branch it was read from it
+# would have been covered. A checkout that only restores a file is not told
+# from one that changes the branch, so `git checkout -- <file> && git push`
+# asks as well. One that comes after the covered statement changes nothing.
+#
+# Where the directory is not certain the command asks:
 #
 #   * two options that say where, or a relative one with a `cd` in the command;
 #   * a `cd` the shell may not perform or performs elsewhere: in a pipeline, in
@@ -248,6 +260,10 @@ set -euo pipefail
 #     Write to `.llmctx.json`, to `~/.gitconfig` or to another file git reads
 #     its global config from. For the list that means a grant already on a
 #     branch counts again, unasked, once the branch is off it.
+#   * The branch changed inside the command by something other than the four
+#     statements named above: `git rebase <upstream> <branch>`, `git bisect`,
+#     `git stash branch`, a script, an alias, a git hook, another process.
+#     The gate judges the branch it read before the command ran.
 #   * A push by a git command other than `push`, `subtree push` or `lfs push`:
 #     `git send-pack`, `git svn dcommit`. And what a push travels over:
 #     `GIT_SSH_COMMAND`, a remote's URL, `gh repo set-default`.
@@ -625,6 +641,10 @@ grant_branch_re="^[Bb][Rr][Aa][Nn][Cc][Hh]\\.(.+)\\.${grant_key_re}( |\$)"
 protected_key_re='[Pp][Rr][Oo][Tt][Ee][Cc][Tt][Ee][Dd][Bb][Rr][Aa][Nn][Cc][Hh][Ee][Ss]'
 policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)"
 llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
+# A statement that can change which branch is checked out: git or gh as a word
+# of it, and after that `checkout`, `switch`, or `symbolic-ref` with a ref to
+# point HEAD at. Loose on purpose, so that one behind a wrapper is seen too.
+branch_change_re='(^|[[:space:]/=])([Gg][Ii][Tt]|[Gg][Hh])[[:space:]](.*[[:space:]])?(checkout|switch|symbolic-ref[[:space:]](.*[[:space:]])?HEAD[[:space:]]+[^[:space:]]+)([[:space:]]|$)'
 # git takes any unambiguous start of a long option, so `--rename` and
 # `--rename-sec` are `--rename-section`.
 rename_op_re='(^|[[:space:]])(--ren[a-z-]*|rename-section)([[:space:]]|$)'
@@ -1716,6 +1736,20 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
       [[ -z "$PROTECTED_WHY" ]] || WHY="$WHY, and the grant will not count: $PROTECTED_WHY"
     fi
     note write "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $WHY"
+    continue
+  fi
+  # The branch is read here, before the command runs, and the shell reads it
+  # when the statement does. A statement in front that can change the branch
+  # leaves it unknown, in whichever shell or directory that statement runs. A
+  # function or a loop body runs after whatever else the command holds.
+  moved=""
+  for ((j = 0; j < ${#b_text[@]}; j++)); do
+    [[ "$j" -lt "$k" || "${b_flag[k]}" == *[fl]* ]] || continue
+    [[ ! "${b_text[j]}" =~ $branch_change_re ]] || moved="${b_text[j]}"
+  done
+  if [[ -n "$moved" ]]; then
+    [[ "${#moved}" -le 60 ]] || moved="${moved:0:60}..."
+    note uncovered "$DIR" "\`$label\`: \`$moved\` in this command can change the branch before this runs, and the gate reads the branch before either does. Run this command on its own"
     continue
   fi
   load_dir "$DIR"
