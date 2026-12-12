@@ -81,13 +81,15 @@ want ask irreversible-gate.sh "$(jq -nc --arg c "$repo" --arg cmd "$PF origin ma
 # The outward gate, through its registration. It fails the other way from the
 # gates above, so "it asked" alone would not show its libraries were found: a
 # gate that cannot find them asks about every push. The push the branch holds a
-# grant for is the case that needs them.
+# grant for is the case that needs them. It is on a branch of its own: no grant
+# counts on a protected one (#211).
 git -C "$repo" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+git -C "$repo" checkout -q -b feature/x
 P="git"" push"
-push_payload="$(jq -nc --arg c "$repo" --arg cmd "$P origin main" \
+push_payload="$(jq -nc --arg c "$repo" --arg cmd "$P origin feature/x" \
   '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
 want ask outward-gate.sh "$push_payload" "a push no grant covers"
-git -C "$repo" config --add branch.main.llmctxGrant push
+git -C "$repo" config --add branch.feature/x.llmctxGrant push
 want allow outward-gate.sh "$push_payload" "a push the branch holds a grant for"
 want ask outward-gate.sh "$(jq -nc --arg c "$repo" --arg f "$repo/.git/config" \
   '{tool_name:"Edit",session_id:"t",tool_input:{file_path:$f},cwd:$c}')" \

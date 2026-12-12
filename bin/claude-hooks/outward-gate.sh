@@ -22,6 +22,26 @@ set -euo pipefail
 # action a grant covers runs silently. One that no grant covers gets the
 # policy: `ask`, `deny`, or nothing under `off`. `remind` is treated as `ask`.
 #
+# NO GRANT COUNTS ON A PROTECTED BRANCH (#211). A grant goes when its branch is
+# deleted and at no other time. A protected branch is never deleted, so a grant
+# written on one would cover every later session in that clone. On a branch
+# named in `llmctx.protectedBranches`, every covered action gets the policy
+# whatever the branch holds: it asks under `ask`, is refused under `deny`, and
+# is silent under `off`. The answer says why and names no grant to write, and
+# a refusal says the action has to run from a branch that is not protected or
+# be done by the owner. That holds whatever shape the command has: a reason it
+# would have been given on another branch (a flag no grant covers, a wrapper,
+# a heredoc in front of it) is left out here, since each of those sends the
+# reader after a grant. Three answers give their own reason and not this one,
+# because the gate cannot tell the branch or the directory at all: a branch
+# change in front, a directory change it does not follow, and quoted text that
+# reads as a command. None of the three names a grant either. A branch whose
+# own name begins `heads/` or `refs/` is treated as no branch, so it holds no
+# grant that counts. "Protected" is what it is to branch-gate.sh:
+# bin/lib/policy.sh resolves the list for both, `main master` where nothing
+# sets it, and `llmctx explain protectedBranches` reports which tier answered.
+# A detached HEAD is no branch at all, and asks as it did before.
+#
 # WHAT A GRANT COVERS, exactly, because everything else asks:
 #
 #   git push   with `push`: the refspecs name only this branch's own ref
@@ -72,10 +92,21 @@ set -euo pipefail
 #   * an Edit or a Write whose path is a repository's `.git/config`, or a bare
 #     repository's `config`. The key can be written without `git config`.
 #
+# A grant written for a protected branch asks like any other, and the prompt
+# says the grant will not count. The branch is the one the key names, in the
+# repository the write runs in, which need not be the branch checked out. The
+# other four ways above ask as they did and do not say it, and neither does a
+# write made from inside a git directory for a branch that only the committed
+# list protects.
+#
 # SO DOES CHANGING THE POLICY: a `git config` that sets or unsets
 # `llmctx.outwardPolicy`, or removes or renames the `llmctx` section. The key
-# decides whether the gate asks at all, and the reasoning is the same. A write
-# that the command itself sends outside the repository it runs in --
+# decides whether the gate asks at all, and the reasoning is the same. A
+# `git config` that sets or unsets `llmctx.protectedBranches` is judged by the
+# same rule: that key decides where a grant counts, and a grant already on a
+# branch counts again once the branch leaves the list. The prompt says so.
+#
+# A write that the command itself sends outside the repository it runs in --
 # `--global`, `--system`, `--file`, a clone -- asks even where the policy of
 # the session's repository is `off`, and so does any covered command whose
 # directory the gate cannot tell (below): whose policy applies is then unknown
@@ -87,8 +118,22 @@ set -euo pipefail
 # last `cd` in front of it in the same shell; else the session's directory.
 # bin/lib/target.sh resolves each of those; it is asked per statement, so
 # another statement's `-C`, a later `cd` and a `cd` inside a subshell do not
-# lend their branch's grant. Where the directory is not certain the command
-# asks:
+# lend their branch's grant. The branch is taken by its full ref name, so a
+# tag or a remote that shares its name (git then prints `heads/main`) changes
+# neither which branch it is nor which key holds its grants.
+#
+# The branch is read when the hook runs, which is before the command does. A
+# statement in front of the covered one that can change the branch leaves it
+# unknown, and the covered one asks, whatever is granted: a `git checkout`, a
+# `git switch`, a `git symbolic-ref HEAD <ref>` or a `gh pr checkout`, in any
+# shell of the command, in any directory, behind any wrapper. In a function
+# body or a loop, one anywhere in the command counts. `git checkout main &&
+# git push origin HEAD` pushes main, and on the branch it was read from it
+# would have been covered. A checkout that only restores a file is not told
+# from one that changes the branch, so `git checkout -- <file> && git push`
+# asks as well. One that comes after the covered statement changes nothing.
+#
+# Where the directory is not certain the command asks:
 #
 #   * two options that say where, or a relative one with a `cd` in the command;
 #   * a `cd` the shell may not perform or performs elsewhere: in a pipeline, in
@@ -129,6 +174,21 @@ set -euo pipefail
 # a grant value outside the vocabulary. Where it cannot resolve the policy
 # either -- an invalid value, jq or a library missing, an error of its own --
 # it asks. On every other command it prints nothing and costs one jq.
+#
+# A protected list it cannot resolve protects every branch, so no grant counts
+# anywhere in that repository until it resolves. The list is resolved with the
+# rest of the policy, as it is for the branch gate: an empty list does this, a
+# list with no name in it (a space, a tab), and a `.llmctx.json` the library
+# rejects for any key it validates, `branchPolicy` included. The answer names
+# the error. The branch gate allows in the same state; this gate gives the
+# policy's answer.
+#
+# So does a command that runs inside a git directory (`cd .git`, `git -C
+# <repo>/.git`, a session standing there), unless the repository is bare or
+# the directory names its own work tree, as a submodule's does. The work
+# tree's `.llmctx.json` is out of reach from in there, and the built-in
+# list must not stand in for a committed one. The policy is out of reach the
+# same way: an `off` that does not come from repo-local config asks there.
 #
 # HOW A COMMAND IS READ. Twice, and the two readings must agree:
 #
@@ -213,8 +273,14 @@ set -euo pipefail
 #   * A write to `.git/config` from Bash that does not go through
 #     `git config`: `sed -i`, `echo >>`, the editor `git config -e` opens. That
 #     is a matcher problem, and this does not attempt it.
-#   * The policy changed some other way: an Edit or a Write to `.llmctx.json`,
-#     to `~/.gitconfig` or to another file git reads its global config from.
+#   * The policy or the protected list changed some other way: an Edit or a
+#     Write to `.llmctx.json`, to `~/.gitconfig` or to another file git reads
+#     its global config from. For the list that means a grant already on a
+#     branch counts again, unasked, once the branch is off it.
+#   * The branch changed inside the command by something other than the four
+#     statements named above: `git rebase <upstream> <branch>`, `git bisect`,
+#     `git stash branch`, a script, an alias, a git hook, another process.
+#     The gate judges the branch it read before the command ran.
 #   * A push by a git command other than `push`, `subtree push` or `lfs push`:
 #     `git send-pack`, `git svn dcommit`. And what a push travels over:
 #     `GIT_SSH_COMMAND`, a remote's URL, `gh repo set-default`.
@@ -584,9 +650,19 @@ config_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}config([[:space:]]+|\$)"
 # case-insensitively, so `Branch.x.LLMCTXGRANT` is the same key.
 grant_key_re='[Ll][Ll][Mm][Cc][Tt][Xx][Gg][Rr][Aa][Nn][Tt]'
 branch_section_re='(^|[[:space:]])[Bb][Rr][Aa][Nn][Cc][Hh]\.'
+# The branch a grant key names, from what grant_what prints.
+grant_branch_re="^[Bb][Rr][Aa][Nn][Cc][Hh]\\.(.+)\\.${grant_key_re}( |\$)"
 # The policy key, which decides whether the gate asks at all, and its section.
-policy_key_re='[Ll][Ll][Mm][Cc][Tt][Xx]\.[Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]'
+# The protected list is judged as the same kind of key: it decides where a
+# grant counts (#211).
+protected_key_re='[Pp][Rr][Oo][Tt][Ee][Cc][Tt][Ee][Dd][Bb][Rr][Aa][Nn][Cc][Hh][Ee][Ss]'
+policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)"
 llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
+# A statement that can change which branch is checked out: git or gh as a word
+# of it, and after that `checkout`, `switch`, `co` (gh's own short name for
+# `pr checkout`), or `symbolic-ref` with a ref to point HEAD at. Loose on
+# purpose, so that one behind a wrapper is seen too.
+branch_change_re='(^|[[:space:]/=])([Gg][Ii][Tt]|[Gg][Hh])[[:space:]](.*[[:space:]])?(checkout|switch|co|symbolic-ref[[:space:]](.*[[:space:]])?HEAD[[:space:]]+[^[:space:]]+)([[:space:]]|$)'
 # git takes any unambiguous start of a long option, so `--rename` and
 # `--rename-sec` are `--rename-section`.
 rename_op_re='(^|[[:space:]])(--ren[a-z-]*|rename-section)([[:space:]]|$)'
@@ -928,8 +1004,14 @@ load_dir() { # <dir>
   local values v
   ROOT="" BRANCH="" GRANTS="" GRANT_NOTE=""
   ROOT="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  BRANCH="$(git -C "$1" rev-parse --abbrev-ref HEAD 2>/dev/null)" || BRANCH=""
-  [[ "$BRANCH" != "HEAD" ]] || BRANCH=""
+  # The full name, not --abbrev-ref: beside a tag or a remote named `main`
+  # that prints `heads/main`, which is on no list and names another key.
+  BRANCH="$(git -C "$1" rev-parse --symbolic-full-name HEAD 2>/dev/null)" || BRANCH=""
+  case "$BRANCH" in refs/heads/*) BRANCH="${BRANCH#refs/heads/}" ;; *) BRANCH="" ;; esac
+  # A branch whose own name begins heads/ or refs/ is no branch here: git reads
+  # the destination `heads/main` as the remote's main, so its "own ref" would
+  # be another branch's.
+  case "$BRANCH" in heads/* | refs/*) BRANCH="" ;; esac
   [[ -n "$BRANCH" ]] || return 0
   # --local, and no includes: a grant in global or included config is ignored.
   values="$(git -C "$1" config --local --no-includes --get-all "branch.$BRANCH.llmctxGrant" 2>/dev/null)" || return 0
@@ -943,6 +1025,37 @@ load_dir() { # <dir>
 }
 has_grant() { # <value>
   [[ "$nl$GRANTS$nl" == *"$nl$1$nl"* ]]
+}
+
+# Is this a branch no grant counts on (#211)? Protected is what it is to
+# branch-gate.sh: a name in llmctx.protectedBranches, as bin/lib/policy.sh
+# resolves it. Sets PROTECTED_WHY, which is empty when the branch is not one,
+# and PROTECTED_REFUSAL, what a refusal there says in place of "until a grant
+# covers it": no grant would.
+#
+# The list is resolved with the rest of the policy file, as it is for the
+# branch gate, and where that fails every branch counts as protected. The
+# branch gate allows there; this gate gives the policy's answer.
+protected_branch() { # <root, empty inside a git directory> <branch>
+  local b err="this runs inside a git directory, where the gate cannot find the work tree's policy file"
+  PROTECTED_WHY=""
+  [[ -n "$2" ]] || return 0
+  if [[ -n "$1" ]]; then
+    err=""
+    llmctx_policy_resolve "$1" >/dev/null 2>&1 || err="${LLMCTX_POLICY_ERROR:-unknown error}"
+    # A list of nothing but spaces resolves, and protects nothing.
+    [[ -n "$err" || -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]] || err="the list holds no branch name"
+  fi
+  if [[ -n "$err" ]]; then
+    PROTECTED_WHY="the protected branches of ${1:-this repository} could not be resolved ($err), and no grant counts on $2 until they can"
+    PROTECTED_REFUSAL="No grant counts until the protected branches resolve, so that has to be mended first, or this be done by the owner."
+    return 0
+  fi
+  for b in $LLMCTX_PROTECTED_BRANCHES; do
+    [[ "$2" == "$b" ]] || continue
+    PROTECTED_WHY="$2 is a protected branch (protectedBranches = $LLMCTX_PROTECTED_BRANCHES, source: $LLMCTX_PROTECTED_BRANCHES_SOURCE), and no grant counts on one"
+    PROTECTED_REFUSAL="Grants do not count on a protected branch, so this has to run from a branch that is not protected, or be done by the owner."
+  done
 }
 
 # ---------------------------------------------------------------- judging
@@ -1080,6 +1193,8 @@ parse_grant() { # <statement> <flag> [loose] [policy]
   local words=() n i w positional=0 action=0
   SKIP=0 ELSEWHERE=0 WHY="it writes a grant"
   [[ "${4:-}" != "policy" ]] || WHY="it changes outwardPolicy, which decides whether a push or a GitHub write asks at all"
+  [[ "${4:-}" != "policy" ]] || ! [[ "$1" =~ $protected_key_re ]] ||
+    WHY="it changes which branches are protected, and a grant already on a branch counts again once the branch leaves the list"
   if ! [[ "$1" =~ $config_re ]]; then
     ELSEWHERE=1
     return 0
@@ -1565,6 +1680,7 @@ note() { # <uncovered|write> <dir> <why>
   f_why+=("$3")
 }
 grant_hint=""
+refusal=""
 
 # What that reading saw, in the words it is written in.
 case "$unmatched" in
@@ -1640,10 +1756,47 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
       git -C "$DIR" config --local --no-includes --get-regexp '^branch\..*\.llmctxgrant$' >/dev/null 2>&1 && rc=0 || rc=$?
       [[ "$rc" -ne 1 ]] || continue
     fi
+    # A grant for a branch no grant counts on (#211). The write still asks,
+    # and the prompt says what approving it would get. The branch is the one
+    # the key names, which need not be the one checked out.
+    if [[ "${b_sig[k]}" == "grant" && "$GRANT_WHAT" =~ $grant_branch_re ]]; then
+      granted="${BASH_REMATCH[1]}"
+      root="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null)" || root="$DIR"
+      protected_branch "$root" "$granted"
+      [[ -z "$PROTECTED_WHY" ]] || WHY="$WHY, and the grant will not count: $PROTECTED_WHY"
+    fi
     note write "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $WHY"
     continue
   fi
+  # The branch is read here, before the command runs, and the shell reads it
+  # when the statement does. A statement in front that can change the branch
+  # leaves it unknown, in whichever shell or directory that statement runs. A
+  # function or a loop body runs after whatever else the command holds.
+  moved=""
+  for ((j = 0; j < ${#b_text[@]}; j++)); do
+    [[ "$j" -lt "$k" || "${b_flag[k]}" == *[fl]* ]] || continue
+    [[ ! "${b_text[j]}" =~ $branch_change_re ]] || moved="${b_text[j]}"
+  done
+  if [[ -n "$moved" ]]; then
+    [[ "${#moved}" -le 60 ]] || moved="${moved:0:60}..."
+    note uncovered "$DIR" "\`$label\`: \`$moved\` in this command can change the branch before this runs, and the gate reads the branch before either does. Run this command on its own"
+    continue
+  fi
   load_dir "$DIR"
+  # Before any grant is looked at, and in place of any reason found above. On
+  # a protected branch the branch is what stands in the way, whatever shape
+  # the command has: the other reasons name a grant to write or a way to run
+  # the command so that one covers it, and none would count here.
+  # With no work tree the list is the directory's own only in a bare
+  # repository. Anywhere else inside a git directory the committed list is out
+  # of reach, and the built-in one must not stand in for it.
+  list_root="$ROOT"
+  [[ -n "$ROOT" || "$(git -C "$DIR" rev-parse --is-bare-repository 2>/dev/null)" != "true" ]] || list_root="$DIR"
+  protected_branch "$list_root" "$BRANCH"
+  if [[ -n "$PROTECTED_WHY" ]]; then
+    WHY="$PROTECTED_WHY"
+    refusal="$PROTECTED_REFUSAL"
+  fi
   if [[ -z "$WHY" ]]; then
     case "${b_sig[k]}" in
       push) judge_push "$text" "${b_flag[k]}" ;;
@@ -1667,11 +1820,22 @@ done
 # refused it would leave no way to grant anything.
 decision="" uncovered="" writes="" policies=""
 for ((k = 0; k < ${#f_why[@]}; k++)); do
-  root="$(git -C "${f_dir[k]}" rev-parse --show-toplevel 2>/dev/null)" || root="${f_dir[k]}"
+  out_of_reach=0
+  if ! root="$(git -C "${f_dir[k]}" rev-parse --show-toplevel 2>/dev/null)"; then
+    root="${f_dir[k]}"
+    # Inside a git directory that is not a bare repository's, the committed
+    # policy cannot be read, so a tier below it does not speak for it.
+    [[ "$(git -C "$root" rev-parse --is-bare-repository 2>/dev/null)" != "false" ]] || out_of_reach=1
+  fi
   want="ask"
   if llmctx_policy_resolve_outward "$root" >/dev/null 2>&1; then
     line="outwardPolicy = $LLMCTX_OUTWARD_POLICY (source: $LLMCTX_OUTWARD_POLICY_SOURCE) in $root"
-    case "$LLMCTX_OUTWARD_POLICY:${f_kind[k]}" in
+    policy="$LLMCTX_OUTWARD_POLICY"
+    if [[ "$out_of_reach" -eq 1 && "$policy" == "off" && "$LLMCTX_OUTWARD_POLICY_SOURCE" != "git-local" ]]; then
+      policy="ask"
+      line="$line, but the committed policy cannot be read from inside a git directory, so this asks"
+    fi
+    case "$policy:${f_kind[k]}" in
       off:elsewhere | off:unplaced) ;;
       off:*) continue ;;
       deny:uncovered | deny:unplaced) want="deny" ;;
@@ -1691,7 +1855,7 @@ done
 
 reason=""
 if [[ -n "$writes" ]]; then
-  reason="This changes what may be pushed or written to GitHub without asking: a grant lets its branch do that, and outwardPolicy decides whether the gate asks at all. A change to either always asks, and approving this prompt is the approval:
+  reason="This changes what may be pushed or written to GitHub without asking: a grant lets its branch do that, outwardPolicy decides whether the gate asks at all, and protectedBranches decides which branches no grant counts on. A change to any of them always asks, and approving this prompt is the approval:
 $writes
 "
 fi
@@ -1706,10 +1870,19 @@ if [[ -n "$grant_hint" ]]; then
 
 A grant is the owner's yes for one branch. Writing one asks, and that prompt is the approval:$grant_hint"
 fi
-if [[ "$decision" == "deny" ]]; then
+if [[ "$decision" == "deny" && -n "$refusal" ]]; then
+  reason="$reason
+
+The policy here is deny, so this is refused. $refusal"
+elif [[ "$decision" == "deny" && -n "$grant_hint" ]]; then
   reason="$reason
 
 The policy here is deny, so this is refused until a grant covers it."
+elif [[ "$decision" == "deny" ]]; then
+  # No grant was named above, so none is pointed at here.
+  reason="$reason
+
+The policy here is deny, so this is refused."
 else
   reason="$reason
 

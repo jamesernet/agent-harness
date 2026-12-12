@@ -9,6 +9,9 @@ sources:
   - id: adr4
     resource: https://github.com/jamesernet/agent-harness/issues/89
     title: "ADR-004, outward actions need a grant"
+  - id: grants
+    resource: https://github.com/jamesernet/agent-harness/issues/211
+    title: "A grant on a protected branch never expires, so the outward gate should not count one there"
   - id: settings
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/claude/settings.json
     title: "Managed Claude settings"
@@ -59,6 +62,11 @@ silently when the branch's local Git configuration holds a grant for it, under
 default. Writing a grant always asks, because that prompt is the owner's
 approval, and so does an edit or a write to a repository's `.git/config`.[^adr4]
 
+No grant counts on a protected branch. A grant is removed only with its branch,
+and a protected branch is never deleted, so every action the outward gate judges
+there obeys `outwardPolicy` whatever the branch holds. The protected branches
+are the ones the branch gate reads.[^grants]
+
 The first three gates fail open. When one cannot decide, because a tool it needs
 is missing, a library is missing or the policy does not resolve, it allows the
 call; the account gate says so in its header, and says the branch gate does the
@@ -76,6 +84,7 @@ What no gate looks at is in [What is not checked](not-checked.md).
 
 [^settings]: Managed Claude settings, `claude/settings.json`.
 [^adr4]: ADR-004, outward actions need a grant, issue 89.
+[^grants]: A grant on a protected branch never expires, issue 211.
 [^readme]: README, Provider accounts and Repository policy, `README.md`.
 [^retired]: Retired hook names, `bin/claude-hooks/retired.conf`.
 [^account]: Account gate, `bin/claude-hooks/account-gate.sh`.
