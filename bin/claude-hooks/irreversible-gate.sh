@@ -58,10 +58,9 @@ set -euo pipefail
 #   * `git rebase` and `git commit --amend`. Both rewrite history and both are
 #     the normal way to tidy a feature branch before review. The guidelines'
 #     concern is rewriting what has been published, which this cannot see.
-#   * A push or a pull request made without being asked. That is a §6 rule with
-#     no mechanism here: `gh pr create` is a different tool invocation, and the
-#     stage for a push rule is a pre-push hook, which this repository does not
-#     have.
+#   * A push or a pull request made without being asked. That §6 rule is
+#     outward-gate.sh's, which asks before a push or a `gh` write no grant on
+#     the branch covers. This hook judges a push only for being forced.
 #   * `rm -r` inside the repository. Deleting your own build output is ordinary
 #     work. The line is reaching outside the tree you are working in.
 #   * `git push --dry-run`, in any spelling. It never contacts the remote, and

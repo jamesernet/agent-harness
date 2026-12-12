@@ -21,6 +21,9 @@ fi
 # homes even when a test changes HOME. Keep the suite independent of caller Git
 # and XDG configuration; individual tests still create their own fixtures.
 unset GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_CONFIG_COUNT
+# The outward-gate test can be pointed at another copy of the hook and told to
+# carry on past a failure. Neither is the suite's business.
+unset OUTWARD_GATE_HOOK OUTWARD_GATE_KEEP_GOING
 unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
 export GIT_CONFIG_NOSYSTEM=1
 # Tests that run a skill's Python would otherwise leave __pycache__ under

@@ -435,7 +435,9 @@ render_claude() {
   echo
   echo "The same four values govern a second key, \`git config llmctx.irreversiblePolicy\`, behind \`$CLAUDE_CONFIG_DISPLAY/hooks/irreversible-gate.sh\`. It judges the ACTION rather than the branch: force push, hard reset, history rewrite, force branch deletion, remote branch deletion, and a recursive delete reaching outside the repository. Its default is \`ask\` everywhere — \"stop and confirm\" is not a strictness dial, so unlike \`branchPolicy\` it is not derived from the repository profile, and \`remind\` is treated as \`ask\` because warning once and then allowing every destructive command after it protects nothing."
   echo
-  echo "Database drops, migrations against a non-local environment, \`git rebase\`, \`commit --amend\`, and opening a PR unasked are NOT checked, deliberately: none is recognisable from a command string without guessing, and a guard that is wrong on ordinary work gets switched off."
+  echo "A third key, \`git config llmctx.outwardPolicy\`, sits behind \`$CLAUDE_CONFIG_DISPLAY/hooks/outward-gate.sh\`. It governs \`git push\` and the \`gh\` commands that write to a pull request or an issue, where no grant covers them. A grant is the owner's yes for one branch, held in that branch's local git config as \`branch.<branch>.llmctxGrant\`: \`push\`, \`pr:new\`, \`pr:N\`, \`issue:N\` or \`merge:N\`. Writing a grant always asks, and that prompt is the approval, so write the ones a publish needs in one command once publishing has been asked for, and only those. Then run the push and each \`gh\` write as a command of its own: a covered command chained behind a heredoc asks even when it is granted. Its default is \`ask\` everywhere and \`remind\` is treated as \`ask\`."
+  echo
+  echo "Database drops, migrations against a non-local environment, \`git rebase\` and \`commit --amend\` are NOT checked, deliberately: none is recognisable from a command string without guessing, and a guard that is wrong on ordinary work gets switched off."
 }
 
 render_codex() {

@@ -30,6 +30,16 @@
             "statusMessage": "Checking for an action that cannot be undone..."
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{CLAUDE_CONFIG_DIR}}/hooks/outward-gate.sh",
+            "statusMessage": "Checking for a push or a GitHub write no grant covers..."
+          }
+        ]
       }
     ],
     "SessionStart": [

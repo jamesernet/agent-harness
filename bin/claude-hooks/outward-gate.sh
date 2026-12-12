@@ -1,0 +1,1719 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Claude Code PreToolUse hook: an action that leaves the machine needs a grant.
+#
+# "Never push or open a PR without being asked" was a sentence in the
+# guidelines with nothing behind it. ADR-004 (#89) gives it a mechanism: the
+# owner's yes is written into the branch's own git config as a grant, and this
+# gate asks before any `git push` or `gh` write no grant covers.
+#
+#   branch.<branch>.llmctxGrant   multi-valued, read from --local config only
+#
+#     push       push the branch to its own ref, never forced
+#     pr:new     open a pull request from this branch
+#     pr:N       comment on, edit, review, mark ready or close pull request N
+#     issue:N    comment on, edit, label, close or reopen issue N
+#     merge:N    merge pull request N; `pr:N` never covers a merge
+#
+# THIRD TENANT ON THE LADDER. `outwardPolicy` resolves like `irreversiblePolicy`
+# (repo-local git config, committed .llmctx.json, global git config, built-in
+# `ask`), and `llmctx explain outwardPolicy` reports which tier answered. An
+# action a grant covers runs silently. One that no grant covers gets the
+# policy: `ask`, `deny`, or nothing under `off`. `remind` is treated as `ask`.
+#
+# WHAT A GRANT COVERS, exactly, because everything else asks:
+#
+#   git push   with `push`: the refspecs name only this branch's own ref
+#              (<branch>, HEAD, refs/heads/<branch>, or one of those onto
+#              <branch>), and the only flags are -u, -v, -q, -n and their long
+#              forms, --progress and --porcelain. With no refspec, git config
+#              decides where the push goes, so it is covered only where
+#              push.default is unset, `simple`, `current` or `nothing` and no
+#              remote carries a push refspec or `mirror`. A forced push is never
+#              covered; irreversible-gate.sh has its own opinion of that one.
+#   gh pr create                              with `pr:new`, and a `--head`
+#              that names this branch if it is given at all.
+#   gh pr comment|edit|review|ready|close N   with `pr:N`.
+#   gh pr merge N                             with `merge:N`.
+#              With no number gh acts on this branch's own pull request:
+#              `pr:new` or any `pr:N` on the branch covers that, and for a
+#              merge only a `merge:N` does. The number is read as a number
+#              only -- a URL or a branch name asks -- and found with the
+#              verb's own flag table, so a number inside `--body` is not it.
+#              A command that names its repository (`-R`, `--repo`, `GH_REPO`,
+#              `GH_HOST`, `GIT_DIR`) asks: a grant is for this branch's
+#              repository and the gate does not resolve which one that names.
+#              `--admin` and `--delete-branch` ask: they do more than merge or
+#              close pull request N. `gh pr new` is `gh pr create`.
+#   gh issue comment|edit|close|reopen N      with `issue:N`, for every number
+#              named; the repository rule above applies.
+#
+# AND WHAT NO GRANT COVERS, so these get the policy whatever is granted:
+#
+#   gh issue create   It has no number a grant could name.
+#   gh api            when it writes: a method other than GET, or a field or
+#              an `--input` with no method given, which gh sends as POST. The
+#              target is a URL, and the gate does not tie one to a pull
+#              request or an issue. A read is not covered at all.
+#
+# WRITING A GRANT ALWAYS ASKS, under every policy but `off`, `deny` included.
+# An agent can run `git config`, so a grant it could write silently would be a
+# boundary it can step over; that one prompt is the owner's yes. What counts:
+#
+#   * a `git config` that names the key, in any letter case, and is not
+#     plainly a read or an unset. Removing a grant reduces authority.
+#   * `git config --rename-section`, or any start of it git accepts, onto or
+#     off a `branch.` section, which moves whatever grants the section holds.
+#   * `git branch -m`, `-M`, `-c`, `-C`, `--move` or `--copy` in a repository
+#     that holds any grant: the branch's section, grants included, goes with
+#     the name.
+#   * `git clone -c <key>=…`, which writes the key into the new repository.
+#   * an Edit or a Write whose path is a repository's `.git/config`, or a bare
+#     repository's `config`. The key can be written without `git config`.
+#
+# SO DOES CHANGING THE POLICY: a `git config` that sets or unsets
+# `llmctx.outwardPolicy`, or removes or renames the `llmctx` section. The key
+# decides whether the gate asks at all, and the reasoning is the same. A write
+# that the command itself sends outside the repository it runs in --
+# `--global`, `--system`, `--file`, a clone -- asks even where the policy of
+# the session's repository is `off`, and so does any covered command whose
+# directory the gate cannot tell (below): whose policy applies is then unknown
+# too.
+#
+# The branch is the one checked out where the STATEMENT runs. That is the
+# statement's own `git -C` or `--git-dir`, when it gives exactly one of them
+# and the path is absolute or no `cd` is anywhere in the command; else the
+# last `cd` in front of it in the same shell; else the session's directory.
+# bin/lib/target.sh resolves each of those; it is asked per statement, so
+# another statement's `-C`, a later `cd` and a `cd` inside a subshell do not
+# lend their branch's grant. Where the directory is not certain the command
+# asks:
+#
+#   * two options that say where, or a relative one with a `cd` in the command;
+#   * a `cd` the shell may not perform or performs elsewhere: in a pipeline, in
+#     the background, after `||`, after `&&` in a chain that then breaks, in a
+#     function body, behind `if`, `builtin` or `command`, inside a compound
+#     command or a brace group;
+#   * `cd -`, `pushd`, `popd`, zsh's `chdir`, a relative `cd` after another;
+#   * `cd $VAR` unless the name is set exactly once before it by a plain
+#     `VAR=<path>` statement. `export`, `declare`, `read`, `printf -v`, `for`
+#     and `+=` all count as setting it. An array element (`D[0]=B`) and a
+#     nameref (`declare -n R=D; R=B`) do not, and are a limit;
+#   * a covered command in a function body or in a loop, condition or body,
+#     where a `cd`, `pushd` or `popd` is anywhere in the command: the body runs
+#     where the shell stands by then;
+#   * a wrapper flag that changes directory: `env --chdir=`, `sudo -D`,
+#     `sudo -i`;
+#   * a variable that moves git or gh, set anywhere in the command: `GIT_DIR`,
+#     `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_NAMESPACE`, `GIT_CONFIG_*`,
+#     `GIT_EXEC_PATH`, `GIT_PUSH_OPTION_*`, `HOME`, `XDG_CONFIG_HOME`,
+#     `CDPATH`, `GH_REPO`, `GH_HOST`. "Set" is a word that begins `NAME=` or
+#     `NAME+=` or holds `${NAME:=`, or the bare name in a statement whose
+#     first word is `export`, `declare`, `typeset`, `readonly`, `local`,
+#     `read`, `printf`, `for` or `select`. Only the first word: `IFS= read -r
+#     GIT_DIR`, `while read GIT_DIR`, `builtin read GIT_DIR`, `mapfile`,
+#     `getopts` and `GIT_DIR[0]=` are not seen. Those reach git only where the
+#     name is already exported or `set -a` is on.
+#
+# The last of those is looked for among the unquoted words of the whole
+# command, so the name inside a quoted title or body is text and does not
+# count. A quoted string that is nothing but `NAME=value` is one word and does
+# count: `git commit -m 'HOME=x' && git push` asks when it is granted. That
+# errs toward asking.
+#
+# FAILS SAFE, the opposite of the other gates. On a command that may be a
+# covered one, anything this cannot read is "not covered by a grant" and gets
+# the policy: an unparsed refspec, an argument held in a variable, a flag it
+# does not know, a directory it cannot resolve, a config file git cannot parse,
+# a grant value outside the vocabulary. Where it cannot resolve the policy
+# either -- an invalid value, jq or a library missing, an error of its own --
+# it asks. On every other command it prints nothing and costs one jq.
+#
+# HOW A COMMAND IS READ. Twice, and the two readings must agree:
+#
+#   * bin/lib/target.sh's statement splitter, the one irreversible-gate.sh
+#     uses. It knows nothing about quotes, so it cannot be talked out of seeing
+#     a statement by one.
+#   * a reader of this hook's own that does know quotes, so that
+#     `--body "a; b" 12` is one statement with its arguments in the right
+#     places. Quoted text becomes one opaque word, a line continuation is
+#     joined, a comment is dropped, and a command inside `$( )` or backticks
+#     is a statement of its own.
+#
+# A covered verb the first reading sees and the second does not means quoted
+# text reads as a command, or the second reader lost its place. Either way the
+# gate cannot tell, and that is "not covered". The cost is a false ask on text
+# such as `-m "see (git push origin main)"`; a heredoc body in one of the
+# shapes target.sh lists is dropped before either reading and does not ask.
+#
+# A heredoc in any other shape keeps its body, and both readings then read the
+# body as shell, which it may not be. Every covered command that ends after
+# that `<<` asks, granted or not: `git commit -m "$(cat <<'EOF' … )" && git
+# push` is the common one, and the push run on its own is covered.
+#
+# The verb is matched behind the prefixes a shell allows (`sudo`, `env K=V`,
+# `K=V`, `command`, `timeout 5`, a leading path), behind `if`/`while`/`until`
+# and a `!`, with git's global options before the subcommand, in any letter
+# case, with quotes or backslashes inside the word, with `$'…'` inside it where
+# that holds plain characters and no `\` escape, across a continued line, with
+# a redirection written anywhere, and as any statement of a list, a subshell,
+# a brace group or a substitution.
+#
+# A `git` statement whose subcommand is not written out -- an expansion, a
+# `$'\x70'` escape, a glob or a brace in the word, as in `git pus[h]` -- asks:
+# it may be any of the commands above. So does a `git config` whose key is not
+# written out, unless it is plainly a read. The subcommand is looked for
+# directly after `git` only: behind a global option (`git -C . $'\x70ush'`,
+# `git -c a=b $cmd`, `git --no-pager $cmd`) the word does not wake the gate
+# by itself. The key has limits of its own. Both are named below.
+#
+# A covered command that is among a statement's unquoted words but is not its
+# verb is "cannot tell", and asks whatever is granted: behind a wrapper the
+# prefix list does not know (`op run -- git push`, `direnv exec . gh pr
+# create`, `mise exec --`, `xargs gh pr merge`), behind a wrapper flag with a
+# value (`timeout -k 5 60`, `env -u X`), behind `builtin`, `coproc` or
+# `time !`. Run directly, the same command is read and a grant covers it. The
+# cost is that `echo git push origin main`, unquoted, asks.
+#
+# WHAT IT DOES NOT CLAIM TO CATCH:
+#
+#   * A command string handed to another interpreter (`eval`, `bash -c`,
+#     `sh -c`, a script, a sourced file, an alias, a shell function defined
+#     elsewhere, a `trap`), and the verb itself held in a variable or built by
+#     an expansion (`$g push`, `{gh,} pr merge 5`, `g{i,}t push`, zsh's `=git`
+#     behind a wrapper the prefix list does not know, as in `noglob =git
+#     push`). Judging those means evaluating shell, which this never does.
+#   * A `git` subcommand or a `git config` key that is not written out and is
+#     not where the paragraph above looks: a subcommand behind any global
+#     option (`git -C . $'\x70ush' origin main`), unless some other word in the
+#     command wakes the gate; a config command with no word in it that wakes
+#     the gate at all (`git config "$key" pr:new`); a config key written with
+#     an escape behind a flag that takes a value (`git config -f <file>
+#     llmctx.$'outwardP\x6flicy' off`, `--type <t>`), where the flag's value
+#     is read as the key. `gh` with its group or verb in a variable asks only
+#     when a covered word is also in the statement.
+#   * Text the quote-aware reader loses its place in: a `[[ ]]` nested in
+#     another through a substitution, a `]]` inside a regex
+#     (`[[ $x =~ a]](b|c)# ]] || …`), a `#` straight after an array assignment
+#     (`x=(a b)#c; …`). What follows on the line is then read as a comment. A
+#     covered command there is missed only when the other reading cannot see
+#     its verb either: split by a line continuation (`git \⏎push`) or behind
+#     a quoted prefix value.
+#   * A `sudo` flag cluster with `i` in it (`sudo -ni`, `sudo -Hi`). `-i` on
+#     its own asks.
+#   * A verb reached some other way: through a git alias
+#     (`git -c alias.x=push x`), or by plumbing that pushes without `git push`
+#     (`git send-pack`).
+#   * A grant or a policy that arrives without a `git config` write the gate
+#     reads: `git init --template=<dir>` or `git clone --template=<dir>`
+#     copying a config that holds one, a config value with a newline in it
+#     that reads as two values, a `git branch` whose move or copy flag is not
+#     written out (`git branch -{m,} old new`, `git branch $flag old new`).
+#   * A write to `.git/config` from Bash that does not go through
+#     `git config`: `sed -i`, `echo >>`, the editor `git config -e` opens. That
+#     is a matcher problem, and this does not attempt it.
+#   * The policy changed some other way: an Edit or a Write to `.llmctx.json`,
+#     to `~/.gitconfig` or to another file git reads its global config from.
+#   * A push by a git command other than `push`, `subtree push` or `lfs push`:
+#     `git send-pack`, `git svn dcommit`. And what a push travels over:
+#     `GIT_SSH_COMMAND`, a remote's URL, `gh repo set-default`.
+#   * Which remote a push goes to. `push` covers this branch's own ref on any
+#     remote, and nothing here gates `git remote add` or a `pushurl`.
+#   * Config that makes a push carry more than the branch, such as
+#     `push.followTags`.
+#   * A `gh` alias, an extension, and every `gh` command not listed above:
+#     `gh pr reopen`, `gh release`, `gh repo`, `gh workflow run` and the rest
+#     write to GitHub and are not judged. Nor is how often a grant is used:
+#     `pr:new` reads "open one pull request" and nothing counts them.
+#   * A repository named outside the command: a `GH_REPO` already exported in
+#     the session's environment.
+#   * A substitution inside an unquoted heredoc body that target.sh dropped as
+#     data. It runs, and nothing reads it; target.sh names the same limit.
+#   * A directory changed with no word `cd`, `pushd`, `popd` or `chdir` among
+#     the command's unquoted words: `c=cd; $c B`, `{cd,B}`, zsh's `autocd` (a
+#     bare directory name), a `trap 'cd B' …`, a sourced file, a function or
+#     an alias defined earlier in the session, `eval`.
+#   * A variable that moves git or gh, set in a way the list above does not
+#     name: `source ./envfile`, `v=GIT_DIR; export $v=…`, a brace form or an
+#     escape in the name. And one outside that list: `PATH`,
+#     `GIT_CEILING_DIRECTORIES`, `GH_CONFIG_DIR`, an `unset`.
+trap 'finish' EXIT
+
+# Set once the payload is known to mention something this gate may cover, and
+# cleared by nothing. From then on every way out of this script either records
+# a verdict or asks.
+candidate=0
+settled=0
+finish() {
+  if [[ "$candidate" -eq 1 && "$settled" -eq 0 ]]; then
+    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"outward-gate.sh could not judge a command that may push or write to GitHub (jq or one of its libraries is missing, or it hit an error of its own), so it asks. Approve it if this is what you meant."}}'
+  fi
+  exit 0
+}
+silent() {
+  settled=1
+  exit 0
+}
+# The same answer shape the other gates give Claude Code.
+emit() { # <ask|deny> <reason>
+  jq -nc --arg r "$2" --arg d "$1" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: $d, permissionDecisionReason: $r}}'
+  settled=1
+}
+
+# Could this text spell a covered command at all? Loose on purpose: it only
+# decides whether the rest of this script runs. Letters may be separated by the
+# quotes, backslashes and line continuations a shell would remove, and the verb
+# may be in any case. No pattern substitution: bash 3.2 takes minutes to run one
+# over a large command.
+nl=$'\n'
+# What may sit between two letters of a word and still leave the word: a
+# backslash, either quote, the `$` of `$'…'`, and a continued line's newline.
+j='[\"'"'\$$nl"']*'
+mention_re="p${j}u${j}s${j}h|(^|[^[:alnum:]_.-]|\\\\[ntr])${j}g${j}h${j}([^[:alnum:]_-]|\$)"
+# The grant key and the policy key both hold `llmctx`; a section is renamed
+# with `rename-section` or any `--ren…`; a branch carries its grants with it.
+mention_re="${mention_re}|l${j}l${j}m${j}c${j}t${j}x"
+mention_re="${mention_re}|r${j}e${j}n${j}a${j}m${j}e|-${j}-${j}r${j}e${j}n"
+mention_re="${mention_re}|b${j}r${j}a${j}n${j}c${j}h"
+# git with a first word that is not written out: an expansion, a glob, a brace.
+mention_re="${mention_re}|(^|[^[:alnum:]_.-])g${j}i${j}t${j}[[:space:]]+[^[:space:]]*[\$?*{[]"
+mentions() { # <text>
+  local hit=1
+  shopt -s nocasematch
+  if [[ "$1" =~ $mention_re ]]; then hit=0; fi
+  shopt -u nocasematch
+  return "$hit"
+}
+
+input="$(cat)"
+
+# Without jq the payload cannot be read at all, so the whole of it is searched
+# for anything this gate might cover.
+mentions_anything() { # <payload text>
+  mentions "$1" || [[ "$1" == *.[Gg][Ii][Tt]/[Cc][Oo][Nn][Ff][Ii][Gg]* ]]
+}
+
+if ! command -v jq >/dev/null 2>&1; then
+  if mentions_anything "$input"; then candidate=1; fi
+  exit 0
+fi
+
+# One jq for the whole payload: this runs before every Bash call.
+tool="" cwd="" cmd="" file=""
+if ! {
+  IFS= read -r -d '' tool && IFS= read -r -d '' cwd &&
+    IFS= read -r -d '' cmd && IFS= read -r -d '' file
+} < <(jq -j '[.tool_name, .cwd, .tool_input.command, .tool_input.file_path]
+    | map(if type == "string" then gsub("\u0000"; "") else "" end)
+    | join("\u0000") + "\u0000"' 2>/dev/null <<<"$input"); then
+  # Not a payload jq can read. It is not a tool call either, but if it names a
+  # covered command the safe answer is still to ask.
+  if mentions_anything "$input"; then candidate=1; fi
+  exit 0
+fi
+[[ -n "$cwd" ]] || cwd="."
+
+# The libraries the other gates use, from beside this file when installed and
+# from bin/lib in a checkout. Sourced only once a payload may be covered.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+load_libraries() {
+  POLICY_LIB="$SCRIPT_DIR/llmctx-policy.sh"
+  [[ -f "$POLICY_LIB" ]] || POLICY_LIB="$SCRIPT_DIR/../lib/policy.sh"
+  [[ -f "$POLICY_LIB" ]] || return 1
+  # shellcheck source=../lib/policy.sh
+  source "$POLICY_LIB"
+  TARGET_LIB="$SCRIPT_DIR/llmctx-target.sh"
+  [[ -f "$TARGET_LIB" ]] || TARGET_LIB="$SCRIPT_DIR/../lib/target.sh"
+  [[ -f "$TARGET_LIB" ]] || return 1
+  # shellcheck source=../lib/target.sh
+  source "$TARGET_LIB"
+}
+
+# The tool is re-checked here rather than trusted to the matcher in
+# claude/settings.json, as in the other gates.
+case "$tool" in
+  Bash) ;;
+  Edit | Write | MultiEdit)
+    # A repository's config file holds its grants, and an editor tool can
+    # write one without `git config`. An Edit or a Write to that file asks, as
+    # a grant write does: under every policy but `off`.
+    [[ "$file" == *[Cc][Oo][Nn][Ff][Ii][Gg]* ]] || exit 0
+    candidate=1
+    load_libraries || exit 0
+    [[ "$file" == /* ]] || file="$cwd/$file"
+    # `.` and `..` are taken out as text first, the way an editor tool resolves
+    # a path: `.git/nonexistent/../config` is `.git/config` to it, and to a
+    # lookup on disk it is a path that does not exist.
+    IFS=/ read -r -a parts <<<"$file"
+    kept=()
+    for part in ${parts[@]+"${parts[@]}"}; do
+      case "$part" in
+        "" | .) ;;
+        ..) [[ "${#kept[@]}" -eq 0 ]] || unset "kept[$((${#kept[@]} - 1))]" ;;
+        *) kept+=("$part") ;;
+      esac
+    done
+    file=""
+    for part in ${kept[@]+"${kept[@]}"}; do file="$file/$part"; done
+    # A symlink to the file is the file.
+    if [[ -L "$file" ]]; then
+      link="$(readlink "$file")"
+      [[ "$link" == /* ]] || link="${file%/*}/$link"
+      file="$link"
+    fi
+    file="$(llmctx_target_strip_slashes "$file")"
+    config_dir="$(llmctx_target_canonical "$(dirname "$file")")"
+    config_repo=""
+    # In any case: on a case-insensitive filesystem `.git/CONFIG` is the file.
+    shopt -s nocasematch
+    if [[ "${file##*/}" == "config" ]]; then
+      if [[ "${config_dir##*/}" == ".git" ]]; then
+        config_repo="${config_dir%/*}"
+        [[ -n "$config_repo" ]] || config_repo="/"
+      elif [[ -f "$config_dir/HEAD" && -d "$config_dir/objects" && -d "$config_dir/refs" ]]; then
+        config_repo="$config_dir" # a bare repository, or a separate git dir
+      fi
+    fi
+    shopt -u nocasematch
+    [[ -n "$config_repo" ]] || silent
+    if llmctx_policy_resolve_outward "$config_repo" >/dev/null 2>&1; then
+      [[ "$LLMCTX_OUTWARD_POLICY" != "off" ]] || silent
+      policy_line="outwardPolicy = $LLMCTX_OUTWARD_POLICY (source: $LLMCTX_OUTWARD_POLICY_SOURCE) in $config_repo"
+    else
+      policy_line="outwardPolicy could not be resolved in $config_repo, so this asks: $LLMCTX_POLICY_ERROR"
+    fi
+    emit ask "This changes $file, the git config file that holds this repository's grants (branch.<branch>.llmctxGrant). A grant lets its branch push or write to GitHub without asking again, so a change to this file always asks, as writing a grant through git config does.
+
+$policy_line
+
+If the change is what you meant, approve it."
+    exit 0
+    ;;
+  *) exit 0 ;;
+esac
+
+[[ -n "$cmd" ]] || exit 0
+mentions "$cmd" || exit 0
+candidate=1
+load_libraries || exit 0
+
+# ---------------------------------------------------------------- reading
+
+# The reader that knows quotes. One statement per line:
+# `<group>\t<flag>\t<end>\t<text>`.
+#
+#   group  which shell the statement runs in: `0` at the top, `0.3` inside the
+#          third `( )`, `$( )` or backtick pair opened. A `cd` moves a statement
+#          only when its group is the statement's own or one enclosing it.
+#   flag   `u` when the statement holds an unquoted `$` expansion or
+#          substitution, whose result the shell splits into words; `h` when it
+#          ends after a `<<` somewhere in the text; `f` when it ends after a
+#          function definition; `k` when it is inside a compound command or a
+#          brace group; `l` when it is a loop's condition or in its body; a
+#          closing `-` always.
+#   end    what ended it: `;` (or a newline), `&&`, `||`, `|`, `&`, `(`, `)`.
+#   text   the words, single-spaced, quotes removed. Inside quotes a character
+#          that is not plain ([A-Za-z0-9_./:=@+,%^~-] and `$`) becomes `?`, so a
+#          quoted string is one word and a `?` always means "quoted, opaque".
+#          An unquoted `?` is written `*`: both are globs. A redirection is
+#          left out, operator and target both, so `git push>log` and
+#          `>log git push` read as `git push`.
+#
+# `st` is the stack of what encloses the current character: s '…', e $'…',
+# d "…", v `${…}`, and three that hold statements of their own -- P `$( )` or
+# `<( )`, B backticks, G a plain `( )`. The last line is `.` when the text was
+# read to its end and `!` when it ended inside one of those. No last line at
+# all means awk died, and the caller treats both as unreadable. It runs under
+# LC_ALL=C: bytes, so text that is not ASCII cannot stop it.
+# shellcheck disable=SC2016  # an awk program, not a shell string
+READER='
+function top() { return st == "" ? "" : substr(st, length(st), 1) }
+function push(c) { st = st c; mark[length(st)] = length(buf[lvl]); quoted = 0 }
+function pop() { st = substr(st, 1, length(st) - 1) }
+# While a redirection target is being read its characters go nowhere.
+function add(c) { if (redir[lvl]) { if (c != " ") redir[lvl] = 2 } else buf[lvl] = buf[lvl] c }
+function last() { return buf[lvl] == "" ? " " : substr(buf[lvl], length(buf[lvl]), 1) }
+function plain(c) { return c ~ /[A-Za-z0-9_.\/:=@+,%^~$-]/ ? c : "?" }
+# A character inside ${ }: opaque inside double quotes, itself outside them.
+function inv(c, raw) { if (st ~ /d/) inq(c); else add(raw ? c : plain(c)) }
+# A redirection operator starts here: `>`, `2>>`, `<<-`, `>&`, `>|`, `&>`. The
+# file descriptor in front of it is not a word, the operator is not one either,
+# and the word after it is the target. `<(` and `>(` hold a command instead.
+function redirect(nofd,    w) {
+  w = buf[lvl]
+  if (!nofd && !redir[lvl] && match(w, /(^| )[0-9]+$/)) buf[lvl] = substr(w, 1, RSTART - (substr(w, RSTART, 1) == " " ? 0 : 1))
+  if (c == "<" && nx == "<" && substr(text, i + 2, 1) != "<") heredoc = 1
+  if (nx == "(") { add("$"); unq[lvl] = 1; push("P"); enter(); i++; return }
+  while (substr(text, i + 1, 1) ~ /[<>&|]/) i++
+  if (substr(text, i + 1, 1) == "-" && substr(text, i - 1, 2) == "<<") i++
+  redir[lvl] = 1
+}
+# A character inside quotes. Past 200 of them the rest of the quoted text is
+# one "?": no word the gate reads is that long, and appending a large body a
+# character at a time is quadratic.
+function inq(c) {
+  quoted++
+  if (quoted <= 200) add(plain(c)); else if (quoted == 201) add("?")
+}
+function enter() { lvl++; buf[lvl] = ""; unq[lvl] = 0; redir[lvl] = 0; grp[lvl] = grp[lvl - 1] "." (++groups) }
+# An empty quoted string is still a word when it stands alone. Inside a word it
+# is nothing: pu""sh is push.
+function unquote() {
+  if (length(buf[lvl]) == mark[length(st)] && last() == " " && (nx == "" || nx == sprintf("%c", 10) || index(" \t;|&)<>", nx))) add("?")
+  pop()
+}
+function flush(how,    s, inner, inloop) {
+  s = buf[lvl]; buf[lvl] = ""; redir[lvl] = 0
+  # Inside if, a loop, a case or a brace group a statement runs only sometimes,
+  # or in a subshell when the group is piped. The flag k marks one.
+  if (s ~ /^[ \t]*\}/ && compound > 0) compound--
+  inner = compound > 0 || s ~ /^[ \t]*[{}! \t]*(then|do|else|elif)([ \t]|$)/
+  if (s ~ /^[ \t]*\{/) { compound++; inner = 1 }
+  while (sub(/^[ \t]*([{}]|(then|do|else|elif|!)([ \t]+|$))/, "", s)) { }
+  gsub(/^[ \t]+|[ \t]+$/, "", s)
+  if (s ~ /^function([ \t]|$)/) funcdef = 1
+  if (s ~ /^(if|while|until|for|case|select)([ \t]|$)/) compound++
+  else if (s ~ /^(fi|done|esac)([ \t]|$)/ && compound > 0) compound--
+  # A loop runs its condition and its body again, after whatever the body did.
+  if (s ~ /^(while|until|for|select)([ \t]|$)/) loops++
+  inloop = loops > 0
+  if (s ~ /^done([ \t]|$)/ && loops > 0) loops--
+  if (s != "") print grp[lvl] "\t" (unq[lvl] ? "u" : "") (heredoc ? "h" : "") (funcdef ? "f" : "") (inner ? "k" : "") (inloop ? "l" : "") "-\t" how "\t" s
+  # `( … ) && cd x`: what the `&&` follows is in another group, so a `:` stands
+  # in for it here and the `cd` after it is still seen to be conditional.
+  else if (how ~ /^(&&|\|\||\||&)$/) print grp[lvl] "\t-\t" how "\t:"
+  unq[lvl] = 0
+}
+BEGIN { sq = "\047"; lvl = 0; grp[0] = "0"; buf[0] = ""; unq[0] = 0; redir[0] = 0 }
+{
+  text = $0 "\n"; n = length(text)
+  for (i = 1; i <= n; i++) {
+    c = substr(text, i, 1); nx = substr(text, i + 1, 1); x = top()
+    if (x == "s") { if (c == sq) unquote(); else inq(c); continue }
+    if (x == "e") {
+      if (c == "\\") { inq("?"); i++ } else if (c == sq) unquote(); else inq(c)
+      continue
+    }
+    if (x == "v") {
+      if (c == "}") { inv("}", 1); pop() }
+      else if (c == "\\") { inv("?"); i++ }
+      else if (c == "\"") push("d")
+      else if (c == sq && st !~ /d/) push("s")
+      else if (c == "$" && nx == "(") { inv("?"); push("P"); enter(); i++ }
+      else if (c == "`") { inv("?"); push("B"); enter() }
+      else if (c == "$" && nx == "{") { inv("$"); inv("{", 1); push("v"); i++ }
+      else inv(c)
+      continue
+    }
+    if (x == "d") {
+      if (c == "\\") { if (nx != "\n") inq("?"); i++ }
+      else if (c == "\"") unquote()
+      else if (c == "$" && nx == "(") { add("?"); push("P"); enter(); i++ }
+      else if (c == "$" && nx == "{") { inq("$"); inq("{"); push("v"); i++ }
+      else if (c == "`") { add("?"); push("B"); enter() }
+      else inq(c)
+      continue
+    }
+    if (c == "\\") { if (nx != "\n") add(plain(nx)); i++ }
+    else if (c == sq) push("s")
+    else if (c == "\"") push("d")
+    else if (c == "$" && nx == sq) { push("e"); i++ }
+    else if (c == "$" && nx == "(") { add("$"); unq[lvl] = 1; push("P"); enter(); i++ }
+    else if (c == "$" && nx == "{") { add("${"); unq[lvl] = 1; push("v"); i++ }
+    else if (c == "`") {
+      if (x == "B") { flush(")"); lvl--; pop() }
+      else { add("$"); unq[lvl] = 1; push("B"); enter() }
+    }
+    else if (c == "<" || c == ">") redirect()
+    else if (c == "(") {
+      # `name()` opens a function body: a `cd` in one runs when it is called.
+      # flush() sees the other spelling, `function name {`.
+      if (nx == ")" && buf[lvl] != "") funcdef = 1
+      flush("("); push("G"); enter()
+    }
+    else if (c == ")") { flush(")"); if (x == "P" || x == "G") { lvl--; pop() } }
+    else if (c == "\n" || c == ";") flush(";")
+    else if (c == "|") { if (nx == "|") { flush("||"); i++ } else { flush("|"); if (nx == "&") i++ } }
+    else if (c == "&") {
+      if (nx == ">") { i++; c = ">"; nx = substr(text, i + 1, 1); redirect(1) }
+      else if (nx == "&") { flush("&&"); i++ }
+      else flush("&")
+    }
+    else if (c == "[" && nx == "[" && last() == " ") { add("[["); cond = 1; i++ }
+    else if (c == "]" && nx == "]" && cond) { add("]]"); cond = 0; i++ }
+    else if (c == "#" && last() == " " && !redir[lvl] && !cond) i = n - 1
+    else if (c == " " || c == "\t") {
+      if (redir[lvl] == 2) redir[lvl] = 0
+      if (!redir[lvl] && last() != " ") add(" ")
+    }
+    else if (c == "$") { add("$"); unq[lvl] = 1 }
+    else if (c == "?") add("*")
+    else add(c)
+  }
+}
+# The last line is always one of these two, so a reader that died part of the
+# way through is told apart from one that read to the end.
+END {
+  lost = st != ""
+  while (lvl >= 0) { flush(";"); lvl-- }
+  print lost ? "!" : "."
+}'
+
+# What a shell allows in front of a verb, from the library the other gates use,
+# plus the three keywords whose condition is itself a command and the `!` that
+# may follow one. The verb is matched in any case: on a case-insensitive
+# filesystem `GIT` runs git. zsh's `=git` is git's path, and runs it.
+verb_re="^[[:space:]]*((if|while|until|!)[[:space:]]+)*${LLMCTX_CMD_PREFIX_RE}=?([^[:space:]]*/)?"
+git_re="${verb_re}[Gg][Ii][Tt][[:space:]]+"
+push_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}push([[:space:]]|\$)"
+# The global options a push may sit behind and still be read: the ones that say
+# where, and the pager. `-c <k>=<v>` is not one, because it can change what a
+# bare push pushes.
+push_strict_re="${git_re}(-C[[:space:]]+[^[:space:]]+[[:space:]]+|--(git-dir|work-tree)(=|[[:space:]]+)[^[:space:]]+[[:space:]]+|--no-pager[[:space:]]+|-[pP][[:space:]]+)*push([[:space:]]|\$)"
+gh_re="${verb_re}[Gg][Hh]([[:space:]]+|\$)"
+# `git subtree push` and `git lfs push` push too, by their own rules.
+other_push_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}(subtree|lfs)[[:space:]]+([^[:space:]]+[[:space:]]+)*push([[:space:]]|\$)"
+# A subcommand word with an expansion, a glob or a brace in it, behind only the
+# global options whose shape is certain: `git --no-pager log "$ref"` must not
+# read as one.
+opaque_re="${git_re}(-[Cc][[:space:]]+[^[:space:]]+[[:space:]]+|--(git-dir|work-tree)(=|[[:space:]]+)[^[:space:]]+[[:space:]]+|--no-pager[[:space:]]+|-[pP][[:space:]]+)*[^[:space:]]*[\$?*{[][^[:space:]]*([[:space:]]|\$)"
+config_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}config([[:space:]]+|\$)"
+# The grant key and the section it lives in, in any case: git matches both
+# case-insensitively, so `Branch.x.LLMCTXGRANT` is the same key.
+grant_key_re='[Ll][Ll][Mm][Cc][Tt][Xx][Gg][Rr][Aa][Nn][Tt]'
+branch_section_re='(^|[[:space:]])[Bb][Rr][Aa][Nn][Cc][Hh]\.'
+# The policy key, which decides whether the gate asks at all, and its section.
+policy_key_re='[Ll][Ll][Mm][Cc][Tt][Xx]\.[Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]'
+llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
+# git takes any unambiguous start of a long option, so `--rename` and
+# `--rename-sec` are `--rename-section`.
+rename_op_re='(^|[[:space:]])(--ren[a-z-]*|rename-section)([[:space:]]|$)'
+section_op_re='(^|[[:space:]])(--re[nm][a-z-]*|rename-section|remove-section)([[:space:]]|$)'
+branch_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}branch([[:space:]]+|\$)"
+clone_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}clone([[:space:]]+|\$)"
+# `git branch -m`, `-M`, `-c`, `-C`, in a cluster or not, and `--move`, `--copy`
+# or a start of either.
+move_flag_re='(^|[[:space:]])(-[A-Za-z]*[mMcC][A-Za-z]*|--(mo|mov|move|cop|copy))([[:space:]]|$)'
+
+# A word with nothing in it the gate has to guess at.
+is_literal() { [[ "$1" =~ ^[A-Za-z0-9_./:=@+,%^~-]+$ ]]; }
+
+# The gh commands the gate covers, and every word that names one of them.
+gh_pr_verbs=" create comment edit review ready close merge "
+gh_issue_verbs=" create comment edit close reopen "
+gh_words=" api create new comment edit review ready close merge reopen "
+
+# Which gh command the words after `gh` spell. Sets GH_KEY -- `pr:merge` and
+# the like, empty when it is not a covered command, `?` when the gate cannot
+# tell -- GH_VERB_END, how many of the words the verb took, and GH_NAMED_REPO.
+#
+# Only `-R <repo>` and `--repo <repo>` are read past in front of the verb. Any
+# other flag there may or may not take the next word as its value, so the verb
+# is no longer certain: `gh pr --body x merge 12` merges.
+gh_command() { # <words after gh>
+  local words=() n i=0 w group="" verb="" unsure=0
+  GH_KEY="" GH_VERB_END=0 GH_NAMED_REPO=0
+  read -r -a words <<<"$1"
+  n=${#words[@]}
+  while ((i < n)); do
+    w="${words[i]}"
+    i=$((i + 1))
+    case "$w" in
+      -R | --repo)
+        GH_NAMED_REPO=1
+        i=$((i + 1))
+        ;;
+      -R* | --repo=*) GH_NAMED_REPO=1 ;;
+      -*) unsure=1 ;;
+      *)
+        if [[ -z "$group" ]]; then
+          group="$w"
+          # `gh api` has no verb: its arguments start here.
+          [[ "$group" != "api" ]] || break
+        else
+          verb="$w"
+          break
+        fi
+        ;;
+    esac
+  done
+  GH_VERB_END="$i"
+  [[ "$verb" != "new" ]] || verb="create"
+  case "$group" in
+    api) GH_KEY="api" ;;
+    pr) [[ "$gh_pr_verbs" != *" $verb "* ]] || GH_KEY="pr:$verb" ;;
+    issue) [[ "$gh_issue_verbs" != *" $verb "* ]] || GH_KEY="issue:$verb" ;;
+  esac
+  [[ -z "$group" ]] || is_literal "$group" || unsure=1
+  case "$group" in
+    pr | issue)
+      if [[ -n "$verb" ]] && ! is_literal "$verb"; then
+        GH_KEY="?"
+        return 0
+      fi
+      ;;
+  esac
+  [[ "$unsure" -eq 1 ]] || return 0
+  GH_KEY=""
+  for ((i = 0; i < n; i++)); do
+    if [[ "$gh_words" == *" ${words[i]} "* ]]; then
+      GH_KEY="?"
+      return 0
+    fi
+  done
+}
+
+# Is the gh statement gh_command just read plainly a read or a call for help?
+# This is for the pairing of the two readings only, so it leaves out what the
+# real judgement in parse_gh adds (an unquoted expansion, a variable that moves
+# gh). A `gh api` whose words it cannot place counts as a read here: in the
+# quote-blind reading that is the usual state of a `--jq` filter, and the other
+# reading decides.
+gh_reads() { # <words after gh>
+  gh_arguments "$GH_KEY" "$1" "$GH_VERB_END"
+  if [[ -n "$ARG_BAD" ]]; then
+    [[ "$GH_KEY" == "api" ]]
+    return
+  fi
+  [[ "$ARG_HELP" -eq 0 ]] || return 0
+  [[ "$GH_KEY" == "api" ]] || return 1
+  if [[ "$ARG_METHOD_SET" -eq 1 ]]; then
+    [[ "$ARG_METHOD" =~ ^[Gg][Ee][Tt]$ ]]
+    return
+  fi
+  [[ "$ARG_FIELDS" -eq 0 ]]
+}
+
+# Is the key of a `git config` statement not written out: an expansion, an
+# escape, a glob or a brace in it? Then it may be the grant key or the policy
+# key. The key is the first word that is not a flag or a subcommand. A flag's
+# value in front of it (`-f <file>`, `--type <t>`) is taken for the key, so a
+# key written with an escape behind one is not seen: a limit the header names.
+config_key_opaque() { # <words after config>
+  local words=() w n=0
+  read -r -a words <<<"$1"
+  for w in ${words[@]+"${words[@]}"}; do
+    n=$((n + 1))
+    case "$n:$w" in
+      *:-* | 1:set | 1:get | 1:unset | 1:list | 1:edit | 1:rename-section | 1:remove-section) continue ;;
+    esac
+    [[ "$w" == *[\$?*\[\{]* ]]
+    return
+  done
+  return 1
+}
+
+# Which covered command a statement is, by its verb alone. Used on both
+# readings, so it must not depend on arguments being in the right places.
+# Sets SIG (empty: not covered).
+sig_of() { # <statement>
+  local rest
+  SIG=""
+  # Cheap, and most lines of a long script stop here.
+  [[ "$1" == *[Gg][Ii][Tt]* || "$1" == *[Gg][Hh]* ]] || return 0
+  if [[ "$1" =~ $push_re ]]; then
+    SIG="push"
+  elif [[ "$1" =~ $other_push_re ]]; then
+    SIG="otherpush"
+  elif [[ "$1" =~ $config_re ]]; then
+    rest="${1:${#BASH_REMATCH[0]}}"
+    # A `git config` that names the grant key, or that renames a section onto
+    # or off a branch, which moves whatever grants the section holds. Whether
+    # it writes is part of what it is: the two readings must agree on that
+    # too, or a read in one could stand in for a write in the other.
+    if config_key_opaque "$rest" || [[ "$1" =~ $grant_key_re ]] ||
+      { [[ "$1" =~ $rename_op_re ]] && [[ "$1" =~ $branch_section_re ]]; }; then
+      SIG="grant"
+      parse_grant "$1" "-" loose
+      [[ "$SKIP" -eq 0 ]] || SIG="grant:read"
+    elif [[ "$1" =~ $policy_key_re ]] ||
+      { [[ "$1" =~ $section_op_re ]] && [[ "$1" =~ $llmctx_section_re ]]; }; then
+      # The policy key, or its whole section removed or renamed.
+      SIG="policy"
+      parse_grant "$1" "-" loose policy
+      [[ "$SKIP" -eq 0 ]] || SIG="policy:read"
+    fi
+  elif [[ "$1" =~ $clone_re ]]; then
+    # `git clone -c <key>=<value>` writes the key into the new repository.
+    if [[ "$1" =~ $grant_key_re ]]; then
+      SIG="grant"
+    elif [[ "$1" =~ $policy_key_re ]]; then
+      SIG="policy"
+    fi
+  elif [[ "$1" =~ $branch_re ]]; then
+    # Renaming or copying a branch renames or copies its config section, and
+    # the grants in it.
+    if [[ "${1:${#BASH_REMATCH[0]}}" =~ $move_flag_re ]]; then SIG="move"; fi
+  elif [[ "$1" =~ $gh_re ]]; then
+    rest="${1:${#BASH_REMATCH[0]}}"
+    gh_command "$rest"
+    if [[ -n "$GH_KEY" ]]; then
+      SIG="gh:$GH_KEY"
+      # A read or a call for help is its own kind, so that a write the other
+      # reading sees cannot be paired with it.
+      [[ "$GH_KEY" == "?" ]] || ! gh_reads "$rest" || SIG="$SIG:read"
+    fi
+  elif [[ "$1" =~ $opaque_re ]]; then
+    # `git $'\x70ush'`, `git pus[h]`, `git {push,}`: the subcommand is not
+    # written out, so it may be any of the ones above.
+    SIG="opaque"
+  fi
+}
+
+# A covered command that is in a statement but is not its verb: behind a
+# wrapper the prefix list does not know (`op run --`, `direnv exec .`,
+# `xargs`), behind a wrapper flag that takes a value the list does not expect
+# (`timeout -k 5 60`), behind `builtin` or `coproc`. The gate cannot tell what
+# runs, and that is "not covered". Looked for among the unquoted words of the
+# quote-aware reading only, so text inside quotes never counts. Sets STRAY.
+stray_of() { # <statement>
+  local words=() n i
+  STRAY=""
+  [[ "$1" == *[Gg][Ii][Tt]* || "$1" == *[Gg][Hh]* ]] || return 0
+  read -r -a words <<<"$1"
+  n=${#words[@]}
+  for ((i = 1; i < n; i++)); do
+    [[ "${words[i]}" =~ (^|/)([Gg][Ii][Tt]|[Gg][Hh])$ ]] || continue
+    sig_of "${words[*]:i}"
+    case "$SIG" in
+      "" | *:read) ;;
+      *)
+        STRAY="${words[i]} ${words[i + 1]:-}"
+        SIG=""
+        return 0
+        ;;
+    esac
+  done
+}
+
+# `2>&1`, `>/dev/null`, `<<EOF`: sets REDIRECT_TARGET to what follows the
+# operator inside the same word, empty when the target is the next word.
+redirect_re='^(&>>?|[0-9]*(<<<|<<-|<<|>>|>&|<&|<>|>|<))(.*)$'
+is_redirect() { # <word>
+  [[ "$1" =~ $redirect_re ]] || return 1
+  REDIRECT_TARGET="${BASH_REMATCH[3]}"
+}
+
+# ---------------------------------------------------------------- where
+
+# The directory statement <n> of the quote-aware reading runs in. Sets DIR, or
+# leaves it empty when the gate cannot tell.
+#
+# lib/target.sh answers for one command text and takes the first `git -C`
+# anywhere in it, then the last `cd`. Asked about the whole command it would
+# let `git -C <granted repo> status && git push` push from the session's
+# directory on the other repository's grant. So it is asked about the statement
+# alone, and then about only the `cd`s and assignments that reach it.
+#
+# A `cd` is followed only where the shell certainly performs it before the
+# statement and in the statement's own shell: written plainly as the first
+# word, not in a pipeline or the background, not after `||`, after `&&` only
+# when `&&` then joins everything up to the statement, not inside a function
+# body, and with a variable only when that variable is assigned once. Any other
+# `cd`, `pushd` or `popd` that could reach the statement makes its directory
+# unknown, and an unknown directory asks.
+# `env --chdir=`, `sudo -D`, `sudo -i`: a wrapper flag that changes directory.
+wrapper_cd_re='[[:space:]](--chdir(=[^[:space:]]*)?|-D|-i|--login)[[:space:]]'
+dir_of() { # <n>
+  local n="$1" k j own reach="" first cds=0 unknown=0 d words=() w places=0 func=0 before text var rest
+  DIR="" DIR_WHY=""
+  # A variable that moves git or gh, set anywhere in the command: where this
+  # runs, and so whose policy applies, is not known.
+  if sets_env "$env_names"; then
+    DIR_WHY="the command sets $ENV_HIT, so the gate cannot tell which repository this acts on"
+    return 0
+  fi
+  # A wrapper flag that changes directory before the command runs:
+  # `env --chdir=`, `sudo -D`, `sudo -i`.
+  if [[ " ${b_text[n]} " =~ $wrapper_cd_re ]]; then
+    DIR_WHY="a flag in it can change the directory it runs in"
+    return 0
+  fi
+  DIR_WHY="a directory change in this command is one the gate does not follow, so it cannot tell where this runs. Run this command on its own, or give git the directory with -C"
+  # A function body runs where it is called and a loop body runs again after
+  # whatever it did, so a cd anywhere in the text can move either.
+  [[ "${b_flag[n]}" != *[fl]* || "$cmd_has_cd" -eq 0 ]] || return 0
+  # More than one option that says where: git obeys the last and target.sh
+  # reads the first.
+  read -r -a words <<<"${b_text[n]}"
+  for w in ${words[@]+"${words[@]}"}; do
+    case "$w" in -C | --git-dir | --git-dir=*) places=$((places + 1)) ;; esac
+  done
+  if [[ "$places" -gt 1 ]]; then
+    DIR_WHY="it names more than one directory for git, and the gate cannot tell which one git uses"
+    return 0
+  fi
+  own="$(llmctx_target_from_command "${b_text[n]}")"
+  if [[ -n "$own" ]]; then
+    d="$own"
+    # A relative one is relative to wherever a cd has gone.
+    [[ "$d" == /* || "$cmd_has_cd" -eq 0 ]] || return 0
+  else
+    for ((k = 0; k < n; k++)); do
+      case "${b_group[n]}" in "${b_group[k]}" | "${b_group[k]}".*) ;; *) continue ;; esac
+      text="${b_text[k]}"
+      [[ "$text" =~ ^[^\ ]+ ]] || continue
+      first="${BASH_REMATCH[0]}"
+      [[ "${b_flag[k]}" != *f* && "$first" != "function" ]] || func=1
+      case " $text " in
+        *" cd "* | *" pushd "* | *" popd "* | *" chdir "*)
+          if [[ "$first" != "cd" || "$text" == "cd" || "$func" -eq 1 || "${b_flag[k]}" == *k* ]]; then
+            unknown=1
+            continue
+          fi
+          # What ended the statement before it, in the same shell.
+          before=";"
+          for ((j = k - 1; j >= 0; j--)); do
+            if [[ "${b_group[j]}" == "${b_group[k]}" ]]; then
+              before="${b_end[j]}"
+              break
+            fi
+          done
+          case "$before:${b_end[k]}" in
+            "||":* | "|":* | *:"|" | *:"&") unknown=1 ;;
+            "&&":*)
+              for ((j = k; j < n; j++)); do
+                [[ "${b_group[j]}" == "${b_group[k]}" ]] || continue
+                case "${b_end[j]}" in "&&" | "(") ;; *) unknown=1 ;; esac
+              done
+              ;;
+          esac
+          # target.sh looks a variable up by its first plain assignment and the
+          # shell uses whatever set it last, so the name may be set only once,
+          # by anything: NAME=, export, declare, read, printf -v, for.
+          if [[ "$text" =~ ^cd\ \$\{?([A-Za-z_][A-Za-z0-9_]*) ]]; then
+            var="${BASH_REMATCH[1]}"
+            var="[ {]${var}[=+: }]"
+            rest=0
+            for ((j = 0; j < k; j++)); do
+              [[ ! " ${b_text[j]} " =~ $var ]] || rest=$((rest + 1))
+            done
+            [[ "$rest" -eq 1 ]] || unknown=1
+          fi
+          cds=$((cds + 1))
+          reach="$reach$text$nl"
+          ;;
+        *)
+          case "$first" in
+            *=*) [[ "$text" == *" "* ]] || reach="$reach$text$nl" ;;
+          esac
+          ;;
+      esac
+    done
+    d=""
+    if [[ "$cds" -gt 0 ]]; then
+      d="$(llmctx_target_from_command "$reach")"
+      [[ -n "$d" ]] || unknown=1
+      # A relative `cd` after another `cd` is relative to the first.
+      [[ "$cds" -eq 1 || "$d" == /* ]] || unknown=1
+    fi
+    [[ "$unknown" -eq 0 ]] || return 0
+    [[ -n "$d" ]] || d="$cwd"
+  fi
+  [[ "$d" == /* ]] || d="$cwd/$d"
+  if [[ ! -d "$d" ]]; then
+    DIR_WHY="the directory it names is not one the gate can find"
+    return 0
+  fi
+  DIR="$d"
+}
+
+# The repository, branch and grants for a directory. BRANCH is empty on a
+# detached HEAD, on an unborn branch and outside a repository; GRANTS is empty
+# unless every value read is one of the vocabulary's.
+grant_re='^(push|pr:new|(pr|issue|merge):[1-9][0-9]*)$'
+load_dir() { # <dir>
+  local values v
+  ROOT="" BRANCH="" GRANTS="" GRANT_NOTE=""
+  ROOT="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
+  BRANCH="$(git -C "$1" rev-parse --abbrev-ref HEAD 2>/dev/null)" || BRANCH=""
+  [[ "$BRANCH" != "HEAD" ]] || BRANCH=""
+  [[ -n "$BRANCH" ]] || return 0
+  # --local, and no includes: a grant in global or included config is ignored.
+  values="$(git -C "$1" config --local --no-includes --get-all "branch.$BRANCH.llmctxGrant" 2>/dev/null)" || return 0
+  while IFS= read -r v; do
+    if ! [[ "$v" =~ $grant_re ]]; then
+      GRANT_NOTE="branch.$BRANCH.llmctxGrant holds \"$v\", which is not a grant, so none of its values are trusted"
+      return 0
+    fi
+  done <<<"$values"
+  GRANTS="$values"
+}
+has_grant() { # <value>
+  [[ "$nl$GRANTS$nl" == *"$nl$1$nl"* ]]
+}
+
+# ---------------------------------------------------------------- judging
+
+# Each judge sets WHY: empty when a grant covers the statement, else the
+# reason it is not covered.
+
+# Is this refspec the branch's own ref and nothing else?
+own_ref() { # <refspec>
+  local src="$1" dst=""
+  case "$1" in
+    *:*)
+      src="${1%%:*}"
+      dst="${1#*:}"
+      case "$dst" in "$BRANCH" | "refs/heads/$BRANCH") ;; *) return 1 ;; esac
+      ;;
+  esac
+  case "$src" in "$BRANCH" | HEAD | "refs/heads/$BRANCH") ;; *) return 1 ;; esac
+}
+
+judge_push() { # <statement> <flag>
+  local st="$1" words=() n i=0 w remote="" refs=0 alone=0 value rc
+  WHY=""
+  if [[ "$2" == *u* ]]; then
+    WHY="an unquoted expansion decides its arguments"
+    return 0
+  fi
+  if ! [[ "$st" =~ $push_strict_re ]]; then
+    WHY="it has a git option in front of push that can change what is pushed"
+    return 0
+  fi
+  st="${st:${#BASH_REMATCH[0]}}" # what follows `push`
+  if sets_env 'GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_NAMESPACE|GIT_CONFIG[A-Z0-9_]*|GIT_EXEC_PATH|GIT_PUSH_OPTION[A-Z0-9_]*|HOME|XDG_CONFIG_HOME'; then
+    WHY="the command sets $ENV_HIT, which can change the repository, the config or the program a push uses"
+    return 0
+  fi
+  if [[ -z "$BRANCH" ]]; then
+    WHY="no branch is checked out there, so no grant can cover it"
+    return 0
+  fi
+  read -r -a words <<<"$st"
+  n=${#words[@]}
+  while ((i < n)); do
+    w="${words[i]}"
+    i=$((i + 1))
+    if is_redirect "$w"; then
+      [[ -n "$REDIRECT_TARGET" ]] || i=$((i + 1))
+      continue
+    fi
+    case "$w" in
+      --set-upstream | --verbose | --quiet | --progress | --no-progress | --porcelain | --dry-run) ;;
+      -[!-]*)
+        if ! [[ "$w" =~ ^-[uvqn]+$ ]]; then
+          WHY="the grant \`push\` does not cover the flag $w"
+          return 0
+        fi
+        ;;
+      -?*)
+        WHY="the grant \`push\` does not cover the flag $w"
+        return 0
+        ;;
+      *)
+        if ! is_literal "$w"; then
+          WHY="the gate cannot read the argument $w"
+          return 0
+        fi
+        if [[ -z "$remote" ]]; then
+          remote="$w"
+        elif own_ref "$w"; then
+          refs=$((refs + 1))
+          [[ "$w" == *:* ]] || alone=1
+        else
+          WHY="$w is not the own ref of $BRANCH"
+          return 0
+        fi
+        ;;
+    esac
+  done
+  if [[ "$refs" -eq 0 ]]; then
+    # No refspec: git config decides what is pushed. git config exits 1 when
+    # the key is not set and higher when it could not read the config at all.
+    value="$(git -C "$DIR" config --get push.default 2>/dev/null)" && rc=0 || rc=$?
+    case "$rc:$value" in
+      1:* | 0:simple | 0:current | 0:nothing) ;;
+      0:*)
+        WHY="push.default=$value can push a ref other than $BRANCH; name the branch"
+        return 0
+        ;;
+      *)
+        WHY="git config could not be read there"
+        return 0
+        ;;
+    esac
+  fi
+  if [[ "$refs" -eq 0 || "$alone" -eq 1 ]]; then
+    # A remote's own push refspec decides where a refspec with no destination
+    # lands, as it does where no refspec is given: with
+    # `remote.origin.push = refs/heads/x:refs/heads/main`, `git push origin x`
+    # updates main.
+    git -C "$DIR" config --get-regexp '^remote\..*\.(push|mirror)$' >/dev/null 2>&1 && rc=0 || rc=$?
+    case "$rc" in
+      1) ;;
+      0)
+        WHY="a remote there has a push refspec or mirror set, which can send this push to another ref; give the destination as well ($BRANCH:$BRANCH)"
+        return 0
+        ;;
+      *)
+        WHY="git config could not be read there"
+        return 0
+        ;;
+    esac
+  fi
+  if ! has_grant push; then
+    NEED="push"
+    WHY="it needs the grant \`push\` on $BRANCH"
+  fi
+}
+
+# Does a `git config` statement that names the grant key write it? Sets SKIP
+# for a read or an unset: removing a grant reduces authority.
+#
+# It is a read or an unset only when every flag is one of a short list that
+# takes no value, and either one of them is a read or an unset action, or the
+# first word is `get`, `list`, `unset` or `remove-section`, or the key is the
+# only word. Anything else is a write: `--comment --get <key> <value>` writes,
+# with a comment that reads "--get".
+#
+# With `policy` as the fourth argument the statement names the policy key, and
+# there an unset is a change like any other: it can take a `deny` away.
+#
+# Sets ELSEWHERE when the write goes to a file other than the config of the
+# repository the statement runs in: `--global`, `--system`, `--file`, and a
+# clone's new repository. This repository's policy has no say over that one.
+parse_grant() { # <statement> <flag> [loose] [policy]
+  local words=() n i w positional=0 action=0
+  SKIP=0 ELSEWHERE=0 WHY="it writes a grant"
+  [[ "${4:-}" != "policy" ]] || WHY="it changes outwardPolicy, which decides whether a push or a GitHub write asks at all"
+  if ! [[ "$1" =~ $config_re ]]; then
+    ELSEWHERE=1
+    return 0
+  fi
+  read -r -a words <<<"${1:${#BASH_REMATCH[0]}}"
+  n=${#words[@]}
+  for ((i = 0; i < n; i++)); do
+    case "${words[i]}" in --global | --system | -f | -f?* | --file | --file=* | --blob | --blob=*) ELSEWHERE=1 ;; esac
+  done
+  [[ "$2" != *u* ]] || return 0
+  for ((i = 0; i < n; i++)); do
+    w="${words[i]}"
+    if is_redirect "$w"; then
+      [[ -n "$REDIRECT_TARGET" ]] || i=$((i + 1))
+      continue
+    fi
+    # An unquoted glob or brace can become any words at all. In the quote-blind
+    # reading (`loose`) those characters were as likely quoted, and it is the
+    # other reading that decides.
+    case "${3:-}:$w" in
+      loose:*) ;;
+      *'*'* | *'['* | *'{'*) return 0 ;;
+    esac
+    case "$w" in
+      --local | --global | --system | --worktree | --show-origin | --show-scope | --null | -z | --name-only | --all) ;;
+      --get | --get-all | --get-regexp | -l | --list) action=1 ;;
+      --unset | --unset-all | --remove-section)
+        [[ "${4:-}" != "policy" ]] || return 0
+        action=1
+        ;;
+      -*) return 0 ;;
+      *) positional=$((positional + 1)) ;;
+    esac
+  done
+  case "${4:-}:${words[0]:-}" in
+    *:get | *:list | :unset | :remove-section) action=1 ;;
+    policy:unset | policy:remove-section) return 0 ;;
+  esac
+  [[ "$positional" -ne 1 ]] || action=1
+  [[ "$action" -eq 1 ]] || return 0
+  SKIP=1 WHY=""
+}
+
+# The flags a covered gh command takes: VALUE holds the ones that take a value,
+# SWITCH the ones that do not. Read from `gh <command> --help`, gh 2.106.
+#
+# This table is what finds the pull request number among the words, so a flag
+# in the wrong list would point the gate at the wrong one. A flag in neither
+# list is "cannot read", and two are left out on purpose: `--admin` merges past
+# the branch's protections, and `-d`/`--delete-branch` deletes the remote
+# branch, which is more than merging or closing pull request N.
+gh_flags() { # <key>
+  case "$1" in
+    pr:create)
+      VALUE=" -a --assignee --attach -B --base -b --body -F --body-file -H --head -l --label -m --milestone -p --project --recover -r --reviewer -T --template -t --title "
+      SWITCH=" -d --draft --dry-run -e --editor -f --fill --fill-first --fill-verbose --no-maintainer-edit -w --web "
+      ;;
+    pr:comment | issue:comment)
+      VALUE=" --attach -b --body -F --body-file "
+      SWITCH=" --create-if-none --delete-last --edit-last -e --editor -w --web --yes "
+      ;;
+    pr:edit)
+      VALUE=" --add-assignee --add-label --add-project --add-reviewer --attach -B --base -b --body -F --body-file -m --milestone --remove-assignee --remove-label --remove-project --remove-reviewer -t --title "
+      SWITCH=" --remove-milestone "
+      ;;
+    pr:review)
+      VALUE=" -b --body -F --body-file "
+      SWITCH=" -a --approve -c --comment -r --request-changes "
+      ;;
+    pr:ready)
+      VALUE=" "
+      SWITCH=" --undo "
+      ;;
+    pr:close)
+      VALUE=" -c --comment "
+      SWITCH=" "
+      ;;
+    pr:merge)
+      VALUE=" -A --author-email -b --body -F --body-file --match-head-commit -t --subject "
+      SWITCH=" --auto --disable-auto -m --merge -r --rebase -s --squash "
+      ;;
+    issue:create)
+      VALUE=" -a --assignee --attach --blocked-by --blocking -b --body -F --body-file -l --label -m --milestone --parent -p --project --recover -T --template -t --title --type "
+      SWITCH=" -e --editor -w --web "
+      ;;
+    issue:edit)
+      VALUE=" --add-assignee --add-blocked-by --add-blocking --add-label --add-project --add-sub-issue --attach -b --body -F --body-file -m --milestone --parent --remove-assignee --remove-blocked-by --remove-blocking --remove-label --remove-project --remove-sub-issue -t --title --type "
+      SWITCH=" --remove-milestone --remove-parent --remove-type "
+      ;;
+    issue:close)
+      VALUE=" -c --comment --duplicate-of -r --reason "
+      SWITCH=" "
+      ;;
+    issue:reopen)
+      VALUE=" -c --comment "
+      SWITCH=" "
+      ;;
+    api)
+      VALUE=" --cache -F --field -H --header --hostname --input -q --jq -X --method -p --preview -f --raw-field -t --template "
+      SWITCH=" --allow-escape-sequences -i --include --paginate --silent --slurp --verbose "
+      return 0
+      ;;
+    *)
+      VALUE=" "
+      SWITCH=" "
+      ;;
+  esac
+  # Every pr and issue command inherits these two.
+  VALUE="$VALUE-R --repo "
+}
+
+# The words after a gh verb, read with that verb's flags. Sets ARG_POS (the
+# words that are not a flag or a flag's value), ARG_HEAD, ARG_HELP, and ARG_BAD
+# when a word cannot be placed.
+flag_eq_re='^(--[A-Za-z][A-Za-z0-9-]*)='
+gh_arguments() { # <key> <words after gh> <how many of them the verb took>
+  local key="$1" words=() n i="$3" w flag value letters
+  ARG_POS=() ARG_HEAD="" ARG_HEAD_SET=0 ARG_HELP=0 ARG_BAD=""
+  ARG_METHOD="" ARG_METHOD_SET=0 ARG_FIELDS=0
+  gh_flags "$key"
+  read -r -a words <<<"$2"
+  n=${#words[@]}
+  while ((i < n)); do
+    w="${words[i]}"
+    i=$((i + 1))
+    if is_redirect "$w"; then
+      [[ -n "$REDIRECT_TARGET" ]] || i=$((i + 1))
+      continue
+    fi
+    # Unquoted, so the shell may turn it into several words or none.
+    case "$w" in
+      *'*'* | *'['* | *'{'*','*'}'* | *'{'*'..'*'}'*)
+        ARG_BAD="the gate cannot read the argument $w"
+        return 0
+        ;;
+    esac
+    flag="" value=""
+    if [[ "$w" == "--help" ]]; then
+      ARG_HELP=1
+      continue
+    elif [[ "$w" =~ $flag_eq_re ]]; then
+      flag="${BASH_REMATCH[1]}"
+      value="${w:${#flag}+1}"
+      [[ "$SWITCH" != *" $flag "* ]] || continue
+      if [[ "$VALUE" != *" $flag "* ]]; then
+        ARG_BAD="$flag is not a flag a grant covers"
+        return 0
+      fi
+    elif [[ "$w" == --?* ]]; then
+      flag="$w"
+      [[ "$SWITCH" != *" $flag "* ]] || continue
+      if [[ "$VALUE" != *" $flag "* || "$i" -ge "$n" ]]; then
+        ARG_BAD="$flag is not a flag a grant covers"
+        return 0
+      fi
+      value="${words[i]}"
+      i=$((i + 1))
+    elif [[ "$w" == -[!-]* ]]; then
+      # A cluster: switches, then at most one flag that takes the rest of the
+      # word, or the next word, as its value.
+      letters="${w:1}"
+      while [[ -n "$letters" ]]; do
+        flag="-${letters:0:1}"
+        letters="${letters:1}"
+        if [[ "$SWITCH" == *" $flag "* ]]; then
+          flag=""
+          continue
+        fi
+        if [[ "$VALUE" != *" $flag "* ]]; then
+          ARG_BAD="$flag is not a flag a grant covers"
+          return 0
+        fi
+        if [[ -n "$letters" ]]; then
+          value="$letters"
+          letters=""
+        elif ((i < n)); then
+          value="${words[i]}"
+          i=$((i + 1))
+        else
+          ARG_BAD="the flag $flag has no value"
+          return 0
+        fi
+      done
+      [[ -n "$flag" ]] || continue
+    elif [[ "$w" == "--" ]]; then
+      ARG_BAD="the gate does not read past --"
+      return 0
+    else
+      ARG_POS+=("$w")
+      continue
+    fi
+    case "$key:$flag" in
+      pr:create:-H | pr:create:--head)
+        ARG_HEAD="$value"
+        ARG_HEAD_SET=1
+        ;;
+      api:-X | api:--method)
+        ARG_METHOD="$value"
+        ARG_METHOD_SET=1
+        ;;
+      api:-f | api:--raw-field | api:-F | api:--field | api:--input) ARG_FIELDS=1 ;;
+      *:-R | *:--repo) GH_NAMED_REPO=1 ;;
+    esac
+  done
+}
+
+# What a gh statement is, before where it runs matters. Sets SKIP when it is
+# not an outward action after all, and WHY when no grant could cover it
+# wherever it runs.
+parse_gh() { # <statement> <flag>
+  local rest
+  SKIP=0 WHY=""
+  if ! [[ "$1" =~ $gh_re ]]; then
+    WHY="the gate cannot read it"
+    return 0
+  fi
+  rest="${1:${#BASH_REMATCH[0]}}"
+  gh_command "$rest"
+  if [[ "$GH_KEY" == "?" ]]; then
+    WHY="the gate cannot tell which gh command this is"
+    return 0
+  fi
+  gh_arguments "$GH_KEY" "$rest" "$GH_VERB_END"
+  if [[ -n "$ARG_BAD" ]]; then
+    WHY="$ARG_BAD"
+    return 0
+  fi
+  # --help prints and writes nothing.
+  if [[ "$ARG_HELP" -eq 1 ]]; then
+    SKIP=1
+    return 0
+  fi
+  if [[ "$GH_KEY" == "api" ]]; then
+    # gh sends GET unless told otherwise, and POST once a field or a body is
+    # given; `-X GET` turns the fields into a query string. A read is not this
+    # gate's business. An unquoted `$ARGS` could hold `-X POST`, so that is
+    # not a read the gate can vouch for.
+    # The same goes for a whole word that is an expansion, quoted or not:
+    # `"$(echo -XPOST)"` is one word and gh reads it as a flag.
+    if [[ "$2" == *u* ]]; then
+      WHY="an unquoted expansion decides its arguments; quote the argument and the gate can read it"
+    elif [[ " ${ARG_POS[*]+${ARG_POS[*]}}" == *" "[\$?]* ]]; then
+      WHY="one of its arguments is an expansion, which could be a method or a field"
+    elif [[ "$ARG_METHOD_SET" -eq 1 ]]; then
+      [[ ! "$ARG_METHOD" =~ ^[Gg][Ee][Tt]$ ]] || SKIP=1
+    elif [[ "$ARG_FIELDS" -eq 0 ]]; then
+      SKIP=1
+    fi
+    [[ "$SKIP" -eq 1 || -n "$WHY" ]] ||
+      WHY="a gh api write cannot be tied to a pull request or an issue, so no grant covers it"
+    return 0
+  fi
+  if [[ "$2" == *u* ]]; then
+    WHY="an unquoted expansion decides its arguments"
+  elif sets_env 'GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE'; then
+    WHY="the command sets $ENV_HIT, so the gate cannot tell which repository it writes to"
+  elif [[ "$GH_NAMED_REPO" -eq 1 ]]; then
+    WHY="it names a repository with -R or --repo, and a grant is for the repository its branch is in; drop the flag if that is the one meant"
+  elif [[ "$GH_KEY" == "issue:create" ]]; then
+    WHY="opening an issue has no number a grant could name, so it gets the policy"
+  fi
+}
+
+# Does a grant on this branch cover the gh statement parse_gh just read?
+number_re='^[1-9][0-9]*$'
+cover_gh() {
+  local kind number
+  WHY=""
+  if [[ -z "$BRANCH" ]]; then
+    WHY="no branch is checked out there, so no grant can cover it"
+    return 0
+  fi
+  case "$GH_KEY" in
+    pr:create)
+      if [[ "${#ARG_POS[@]}" -gt 0 ]]; then
+        WHY="the gate cannot read the argument ${ARG_POS[0]}"
+      elif [[ "$ARG_HEAD_SET" -eq 1 && "$ARG_HEAD" != "$BRANCH" && "$ARG_HEAD" != *":$BRANCH" ]]; then
+        WHY="--head names $ARG_HEAD, and \`pr:new\` opens a pull request from $BRANCH"
+      elif ! has_grant pr:new; then
+        NEED="pr:new"
+        WHY="it needs the grant \`pr:new\` on $BRANCH"
+      fi
+      return 0
+      ;;
+    pr:merge) kind="merge" ;;
+    issue:*)
+      # An issue is always named, and `gh issue edit` takes several.
+      if [[ "${#ARG_POS[@]}" -eq 0 ]]; then
+        WHY="it names no issue number"
+      fi
+      for number in ${ARG_POS[@]+"${ARG_POS[@]}"}; do
+        if ! [[ "$number" =~ $number_re ]]; then
+          WHY="the gate reads an issue by its number only, and this names $number"
+        elif ! has_grant "issue:$number"; then
+          NEED="issue:$number"
+          WHY="it needs the grant \`issue:$number\` on $BRANCH"
+        fi
+        [[ -z "$WHY" ]] || break
+      done
+      return 0
+      ;;
+    *) kind="pr" ;;
+  esac
+  case "${#ARG_POS[@]}" in
+    0)
+      # No number: gh acts on this branch's own pull request. `pr:new` or any
+      # `pr:N` on the branch covers that, and for a merge only a `merge:N`.
+      if [[ "$kind" == "merge" ]]; then
+        [[ "$nl$GRANTS" == *"${nl}merge:"* ]] ||
+          WHY="it needs a merge grant for the pull request of $BRANCH. Run the merge with the number of that pull request and the gate names the grant to add"
+      elif [[ "$nl$GRANTS" != *"${nl}pr:"* ]]; then
+        WHY="it needs the grant \`pr:new\` on $BRANCH, or \`pr:<N>\` for its pull request"
+      fi
+      # The command to grant it is offered here too, but not for a merge: the
+      # grant names the pull request's number, which the gate does not look up,
+      # and a placeholder in a command line gets pasted.
+      [[ -z "$WHY" || "$kind" == "merge" ]] || NEED="pr:new"
+      ;;
+    1)
+      number="${ARG_POS[0]}"
+      if ! [[ "$number" =~ $number_re ]]; then
+        WHY="the gate reads a pull request by its number only, and this names $number"
+      elif ! has_grant "$kind:$number"; then
+        NEED="$kind:$number"
+        WHY="it needs the grant \`$kind:$number\` on $BRANCH"
+      fi
+      ;;
+    *) WHY="it names more than one pull request" ;;
+  esac
+}
+
+# The key a grant or policy write names and the value it gives it, for the
+# prompt. The statement itself is cut to a line's length, and a long path in
+# front of it would leave neither showing. Sets GRANT_WHAT.
+grant_what() { # <statement>
+  local words=() n i
+  GRANT_WHAT=""
+  read -r -a words <<<"$1"
+  n=${#words[@]}
+  for ((i = 0; i < n; i++)); do
+    [[ "${words[i]}" =~ $grant_key_re || "${words[i]}" =~ $policy_key_re ]] || continue
+    GRANT_WHAT="${words[i]}"
+    if [[ "${words[i]}" != *=* && -n "${words[i + 1]:-}" && "${words[i + 1]:-}" != -* ]]; then
+      GRANT_WHAT="$GRANT_WHAT = ${words[i + 1]}"
+    fi
+    return 0
+  done
+}
+
+# ---------------------------------------------------------------- main
+
+# Both readings. A statement of the first has its quotes and backslashes
+# removed for matching, as irreversible-gate.sh does.
+#
+# Every awk here runs under LC_ALL=C. In a UTF-8 locale BSD awk stops with
+# "multibyte conversion failure" on some text that is not ASCII, and a reading
+# that stops early is a reading with statements missing.
+a_sigs=()
+while IFS= read -r line; do
+  sig_of "$line"
+  # An unwritten subcommand is the other reading's to see: with the quotes gone
+  # every quoted word looks like one.
+  case "$SIG" in "" | *:read | opaque) ;; *) a_sigs+=("$SIG") ;; esac
+done < <(LC_ALL=C llmctx_target_action_statements "$cmd" | LC_ALL=C tr -d '\\"'"'")
+
+plain="$(LC_ALL=C llmctx_target_without_heredocs "$cmd")"
+b_group=() b_flag=() b_end=() b_text=() b_sig=()
+lost=0 ended=0 covered=0
+while IFS=$'\t' read -r group flag end text; do
+  case "$group" in
+    "!")
+      lost=1 ended=1
+      continue
+      ;;
+    ".")
+      ended=1
+      continue
+      ;;
+  esac
+  sig_of "$text"
+  if [[ "$SIG" == "grant:read" ]]; then
+    parse_grant "$text" "$flag"
+    [[ "$SKIP" -eq 1 ]] || SIG="grant"
+  elif [[ "$SIG" == gh:*:read ]]; then
+    # Whether it is a read is settled below, with the statement's own flags.
+    SIG="${SIG%:read}"
+  elif [[ "$SIG" == "policy:read" ]]; then
+    parse_grant "$text" "$flag" "" policy
+    [[ "$SKIP" -eq 1 ]] || SIG="policy"
+  elif [[ -z "$SIG" ]]; then
+    stray_of "$text"
+    [[ -z "$STRAY" ]] || SIG="stray"
+  fi
+  case "$SIG" in "" | *:read) SIG="" ;; *) covered=$((covered + 1)) ;; esac
+  b_group+=("$group")
+  b_flag+=("$flag")
+  b_end+=("$end")
+  b_text+=("$text")
+  b_sig+=("$SIG")
+done < <(LC_ALL=C awk "$READER" <<<"$plain")
+
+# No last line from the reader: it died, and what it printed is not the whole
+# command. That asks whatever it did print.
+if [[ "$ended" -eq 0 ]]; then
+  emit ask "The outward gate could not read this command (its reader stopped part of the way through), and the command may push or write to GitHub, so it asks. Approve it if this is what you meant."
+  exit 0
+fi
+
+[[ "${#a_sigs[@]}" -gt 0 || "$covered" -gt 0 ]] || silent
+
+# The variables this command assigns or exports that move git or gh to another
+# repository or another config. An assignment is a word that begins `NAME=`, or
+# a bare NAME after `export` and its kin, among the unquoted words of the
+# quote-aware reading. The name inside a title, a body or a file name is text.
+env_names='GH_REPO|GH_HOST|GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_NAMESPACE|GIT_CONFIG[A-Z0-9_]*|GIT_EXEC_PATH|GIT_PUSH_OPTION[A-Z0-9_]*|HOME|XDG_CONFIG_HOME|CDPATH'
+env_assign_re="^($env_names)[+]?="
+env_default_re="[{]($env_names):?="
+env_set=" "
+if [[ "$cmd" == *GH_* || "$cmd" == *GIT_* || "$cmd" == *HOME* || "$cmd" == *CDPATH* || "$cmd" == *[\\\"\']* ]]; then
+  for ((k = 0; k < ${#b_text[@]}; k++)); do
+    read -r -a env_words <<<"${b_text[k]}"
+    declaring=0
+    case "${env_words[0]:-}" in export | declare | typeset | readonly | local | read | printf | for | select) declaring=1 ;; esac
+    for w in ${env_words[@]+"${env_words[@]}"}; do
+      if [[ "$w" =~ $env_assign_re ]] || [[ "$w" =~ $env_default_re ]] || { [[ "$declaring" -eq 1 ]] && [[ "$w" =~ ^($env_names)$ ]]; }; then
+        env_set="$env_set${BASH_REMATCH[1]} "
+      fi
+    done
+  done
+fi
+sets_env() { # <names, as a regex alternation>: sets ENV_HIT
+  local re=" ($1) "
+  [[ "$env_set" =~ $re ]] || return 1
+  ENV_HIT="${BASH_REMATCH[1]}"
+}
+
+# target.sh drops a heredoc body only when the whole command has one of the
+# shapes that just write text. Where it dropped nothing and the command does
+# hold a heredoc, the body lines above were read as shell, which they may not
+# be: an apostrophe in one is an open quote to the reader. From the `<<` on,
+# that reading is not one to allow anything on.
+heredoc_read=0
+heredoc_re='(^|[^<])<<[^<]'
+if [[ "$plain" == "$(printf '%s\n' "$cmd")" && "$cmd" =~ $heredoc_re ]]; then heredoc_read=1; fi
+
+# A gh statement that is a read or a call for help is not a write, and must
+# not stand in for one in the pairing below.
+for ((k = 0; k < ${#b_sig[@]}; k++)); do
+  case "${b_sig[k]}" in gh:*) ;; *) continue ;; esac
+  parse_gh "${b_text[k]}" "${b_flag[k]}"
+  [[ "$SKIP" -eq 0 ]] || b_sig[k]=""
+done
+
+# Does any statement change directory at all?
+cmd_has_cd=0
+for ((k = 0; k < ${#b_text[@]}; k++)); do
+  case " ${b_text[k]} " in *" cd "* | *" pushd "* | *" popd "* | *" chdir "*) cmd_has_cd=1 ;; esac
+done
+
+# Every covered verb the quote-blind reading saw must be one the quote-aware
+# reading saw too.
+unmatched=""
+pool=()
+for ((k = 0; k < ${#b_sig[@]}; k++)); do pool+=("${b_sig[k]}"); done
+for ((a = 0; a < ${#a_sigs[@]}; a++)); do
+  found=0
+  for ((k = 0; k < ${#pool[@]}; k++)); do
+    if [[ "${pool[k]}" == "${a_sigs[a]}" ]]; then
+      pool[k]=""
+      found=1
+      break
+    fi
+  done
+  [[ "$found" -eq 1 ]] || unmatched="${a_sigs[a]}"
+done
+
+# Findings: what is not covered, or what writes a grant, and where its policy
+# is read from.
+f_kind=() f_dir=() f_why=()
+note() { # <uncovered|write> <dir> <why>
+  f_kind+=("$1")
+  f_dir+=("$2")
+  f_why+=("$3")
+}
+grant_hint=""
+
+# What that reading saw, in the words it is written in.
+case "$unmatched" in
+  push) unmatched_words="git push" ;;
+  grant | policy) unmatched_words="git config" ;;
+  move) unmatched_words="git branch" ;;
+  "gh:?") unmatched_words="gh" ;;
+  *) unmatched_words="${unmatched//:/ }" ;;
+esac
+if [[ "$lost" -eq 1 || -n "$unmatched" ]]; then
+  whole="$(llmctx_target_from_command "$cmd")"
+  case "$whole" in "" | /*) ;; *) whole="$cwd/$whole" ;; esac
+  [[ -n "$whole" && -d "$whole" ]] || whole="$cwd"
+  if [[ "$lost" -eq 1 ]]; then
+    note uncovered "$whole" "the gate could not read this command to its end (an unclosed quote or bracket), and it may push or write to GitHub"
+  else
+    note uncovered "$whole" "quoted text in this command reads as a command of its own ($unmatched_words), and the gate cannot tell the two apart. Passing that text through a heredoc or a file avoids this"
+  fi
+fi
+
+for ((k = 0; k < ${#b_sig[@]}; k++)); do
+  [[ -n "${b_sig[k]}" ]] || continue
+  text="${b_text[k]}"
+  label="$text"
+  [[ "${#label}" -le 100 ]] || label="${label:0:100}..."
+  # What it is, before where it runs: a statement that turns out not to be an
+  # outward action must not ask because its directory is unknown.
+  SKIP=0 ELSEWHERE=0 WHY="" NEED="" kind="uncovered"
+  case "${b_sig[k]}" in grant | policy | move) kind="write" ;; esac
+  GRANT_WHAT=""
+  case "${b_sig[k]}" in grant | policy) grant_what "$text" ;; esac
+  if [[ "$heredoc_read" -eq 1 && "${b_flag[k]}" == *h* ]]; then
+    WHY="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read of this one. Run \`$label\` as a command of its own"
+    [[ "${b_sig[k]}" != gh:* ]] || WHY="$WHY, or pass its text with --body-file"
+  else
+    case "${b_sig[k]}" in
+      gh:*) parse_gh "$text" "${b_flag[k]}" ;;
+      grant)
+        parse_grant "$text" "${b_flag[k]}"
+        [[ "$SKIP" -eq 1 || "$text" =~ $grant_key_re || "$text" =~ $rename_op_re || "$text" =~ $clone_re ]] ||
+          WHY="its config key is not written out, so the gate cannot tell it from a grant or a policy write"
+        ;;
+      opaque) WHY="its git subcommand is not written out, so the gate cannot tell whether it pushes or writes a grant" ;;
+      policy) parse_grant "$text" "${b_flag[k]}" "" policy ;;
+      move) WHY="it renames or copies a branch, and the grants a branch holds go with its name" ;;
+      otherpush) WHY="it pushes through a git command the gate does not read the arguments of, so no grant covers it" ;;
+      stray)
+        stray_of "$text"
+        WHY="\`$STRAY\` is in it but is not the command it starts with, so the gate cannot tell what runs or with which arguments. Run it directly for a grant to cover it"
+        ;;
+    esac
+  fi
+  [[ "$SKIP" -eq 0 ]] || continue
+  # A write to another repository's config, or to the global one, is not this
+  # repository's to wave through: it asks whatever the policy is here.
+  [[ "$kind" != "write" || "$ELSEWHERE" -eq 0 ]] || kind="elsewhere"
+  dir_of "$k"
+  if [[ -z "$DIR" ]]; then
+    # Whose policy applies is not known either, so this asks even where the
+    # session's own repository says off.
+    if [[ "$kind" == "uncovered" ]]; then kind="unplaced"; else kind="elsewhere"; fi
+    note "$kind" "$cwd" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: ${WHY:-${DIR_WHY:-the gate cannot tell which directory it runs in}}"
+    continue
+  fi
+  if [[ "$kind" == "elsewhere" ]]; then
+    note elsewhere "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $WHY"
+    continue
+  fi
+  if [[ "$kind" == "write" ]]; then
+    if [[ "${b_sig[k]}" == "move" ]]; then
+      # Only where there is a grant to carry. git config exits 1 when no key
+      # matches and higher when it could not read the config at all.
+      git -C "$DIR" config --local --no-includes --get-regexp '^branch\..*\.llmctxgrant$' >/dev/null 2>&1 && rc=0 || rc=$?
+      [[ "$rc" -ne 1 ]] || continue
+    fi
+    note write "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $WHY"
+    continue
+  fi
+  load_dir "$DIR"
+  if [[ -z "$WHY" ]]; then
+    case "${b_sig[k]}" in
+      push) judge_push "$text" "${b_flag[k]}" ;;
+      gh:*) cover_gh ;;
+    esac
+  fi
+  [[ -n "$WHY" ]] || continue
+  [[ -z "$GRANT_NOTE" ]] || WHY="$WHY ($GRANT_NOTE)"
+  note uncovered "$DIR" "\`$label\`: $WHY"
+  if [[ -n "$NEED" && -n "$BRANCH" && -n "$ROOT" && -z "$GRANT_NOTE" ]]; then
+    grant_hint="$grant_hint
+  git -C \"$ROOT\" config --add \"branch.$BRANCH.llmctxGrant\" $NEED"
+  fi
+done
+
+[[ "${#f_why[@]}" -gt 0 ]] || silent
+
+# The policy, for each finding's own repository. An unreadable or invalid
+# policy asks, and only an explicit `off` is silent. A grant write asks even
+# under `deny`: that prompt is how the owner says yes, and a policy that
+# refused it would leave no way to grant anything.
+decision="" uncovered="" writes="" policies=""
+for ((k = 0; k < ${#f_why[@]}; k++)); do
+  root="$(git -C "${f_dir[k]}" rev-parse --show-toplevel 2>/dev/null)" || root="${f_dir[k]}"
+  want="ask"
+  if llmctx_policy_resolve_outward "$root" >/dev/null 2>&1; then
+    line="outwardPolicy = $LLMCTX_OUTWARD_POLICY (source: $LLMCTX_OUTWARD_POLICY_SOURCE) in $root"
+    case "$LLMCTX_OUTWARD_POLICY:${f_kind[k]}" in
+      off:elsewhere | off:unplaced) ;;
+      off:*) continue ;;
+      deny:uncovered | deny:unplaced) want="deny" ;;
+    esac
+  else
+    line="outwardPolicy could not be resolved in $root, so this asks: $LLMCTX_POLICY_ERROR"
+  fi
+  [[ "$decision" == "deny" ]] || decision="$want"
+  if [[ "${f_kind[k]}" == "write" || "${f_kind[k]}" == "elsewhere" ]]; then
+    writes="$writes$nl  ${f_why[k]}"
+  else
+    uncovered="$uncovered$nl  ${f_why[k]}"
+  fi
+  [[ "$nl$policies$nl" == *"$nl$line$nl"* ]] || policies="$policies$nl$line"
+done
+[[ -n "$decision" ]] || silent
+
+reason=""
+if [[ -n "$writes" ]]; then
+  reason="This changes what may be pushed or written to GitHub without asking: a grant lets its branch do that, and outwardPolicy decides whether the gate asks at all. A change to either always asks, and approving this prompt is the approval:
+$writes
+"
+fi
+if [[ -n "$uncovered" ]]; then
+  reason="${reason}${reason:+$nl}An outward action that no grant on the branch covers:
+$uncovered
+"
+fi
+reason="$reason$policies"
+if [[ -n "$grant_hint" ]]; then
+  reason="$reason
+
+A grant is the owner's yes for one branch. Writing one asks, and that prompt is the approval:$grant_hint"
+fi
+if [[ "$decision" == "deny" ]]; then
+  reason="$reason
+
+The policy here is deny, so this is refused until a grant covers it."
+else
+  reason="$reason
+
+If this is what you meant, approve it."
+fi
+
+emit "$decision" "$reason"

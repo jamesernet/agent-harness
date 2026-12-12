@@ -36,8 +36,8 @@ The keys `llmctx explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the
 repository or from the default.[^lib]
 
-Who reads a key differs. `branchPolicy` and `irreversiblePolicy` are read by
-hooks. `mergePolicy` is read by skills: it says what a session may do with a pull
+Who reads a key differs. `branchPolicy`, `irreversiblePolicy` and
+`outwardPolicy` are read by hooks. `mergePolicy` is read by skills: it says what a session may do with a pull
 request it has finished, and it does not change the rule that nothing is pushed
 or opened without being asked.[^policy]
 

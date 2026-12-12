@@ -21,7 +21,7 @@ llmctx_policy_file() {
 }
 
 llmctx_policy_validate() {
-  local root="$1" file schema profile branch_policy irreversible_policy merge_policy invalid_branch invalid_environment
+  local root="$1" file schema profile branch_policy irreversible_policy outward_policy merge_policy invalid_branch invalid_environment
   file="$(llmctx_policy_file "$root")"
   LLMCTX_POLICY_ERROR=""
   [[ -f "$file" ]] || return 0
@@ -64,6 +64,17 @@ llmctx_policy_validate() {
     "" | off | remind | ask | deny) ;;
     *)
       llmctx_policy_error "invalid irreversiblePolicy in $file: $irreversible_policy"
+      return 1
+      ;;
+  esac
+
+  # llmctx_policy_resolve skips this one check (see there): a bad outwardPolicy
+  # must not fail the resolve the branch gate depends on.
+  outward_policy="$(jq -r '.outwardPolicy // empty' "$file")"
+  case "${LLMCTX_POLICY_OUTWARD_LATER:-}:$outward_policy" in
+    1:* | : | :off | :remind | :ask | :deny) ;;
+    *)
+      llmctx_policy_error "invalid outwardPolicy in $file: $outward_policy"
       return 1
       ;;
   esac
@@ -209,6 +220,36 @@ llmctx_policy_resolve_irreversible() {
   esac
 }
 
+# outwardPolicy: the same ladder, a third tenant read by a hook. Governs
+# actions that leave the machine -- `git push` and `gh` writes -- which no grant
+# in the branch's git config covers (ADR-004, #89).
+#
+# Its built-in default is `ask` for both profiles, and it is resolved on its
+# own, for the reasons given above for irreversiblePolicy. One thing differs,
+# and it is the caller's: outward-gate.sh treats a failure here as `ask` on the
+# commands it covers, where irreversible-gate.sh treats one as allow.
+llmctx_policy_resolve_outward() {
+  local root="$1" file value
+  file="$(llmctx_policy_file "$root")"
+  if value="$(git -C "$root" config --local --get llmctx.outwardPolicy 2>/dev/null)"; then
+    LLMCTX_OUTWARD_POLICY="$value"
+    LLMCTX_OUTWARD_POLICY_SOURCE="git-local"
+  elif [[ -f "$file" ]] && value="$(jq -r '.outwardPolicy // empty' "$file" 2>/dev/null)" && [[ -n "$value" ]]; then
+    LLMCTX_OUTWARD_POLICY="$value"
+    LLMCTX_OUTWARD_POLICY_SOURCE="repo-policy"
+  elif value="$(git config --global --includes --get llmctx.outwardPolicy 2>/dev/null)"; then
+    LLMCTX_OUTWARD_POLICY="$value"
+    LLMCTX_OUTWARD_POLICY_SOURCE="git-global"
+  else
+    LLMCTX_OUTWARD_POLICY="ask"
+    LLMCTX_OUTWARD_POLICY_SOURCE="built-in"
+  fi
+  case "$LLMCTX_OUTWARD_POLICY" in
+    off | remind | ask | deny) ;;
+    *) llmctx_policy_error "invalid resolved outwardPolicy: $LLMCTX_OUTWARD_POLICY" || return 1 ;;
+  esac
+}
+
 # mergePolicy: what a session may do with a pull request it has finished.
 # The same four tiers, a fourth tenant -- and the first one no hook reads: this
 # is about what a session CHOOSES, not what it is stopped from doing, so the
@@ -249,7 +290,7 @@ llmctx_policy_resolve_merge() {
 
 llmctx_policy_resolve() {
   local root="$1" file value profile_default
-  llmctx_policy_validate "$root" || return 1
+  LLMCTX_POLICY_OUTWARD_LATER=1 llmctx_policy_validate "$root" || return 1
   file="$(llmctx_policy_file "$root")"
 
   if value="$(git -C "$root" config --local --get llmctx.profile 2>/dev/null)"; then
@@ -287,6 +328,17 @@ llmctx_policy_resolve() {
   esac
 
   llmctx_policy_resolve_irreversible "$root" || return 1
+  # An invalid outwardPolicy does not fail this function. branch-gate.sh and
+  # the pre-commit backstop fail OPEN when it fails, so one bad value for the
+  # outward gate's key would switch the branch rule off -- and the outward gate
+  # is the one caller that fails the other way and asks on a bad value, so
+  # nothing is lost by leaving the answer to it. The error is kept beside the
+  # value for `llmctx explain` and `repo diff` to report.
+  LLMCTX_OUTWARD_POLICY_ERROR=""
+  if ! llmctx_policy_resolve_outward "$root"; then
+    LLMCTX_OUTWARD_POLICY_ERROR="$LLMCTX_POLICY_ERROR"
+    LLMCTX_POLICY_ERROR=""
+  fi
   llmctx_policy_resolve_merge "$root" || return 1
 
   if value="$(git -C "$root" config --local --get llmctx.protectedBranches 2>/dev/null)"; then

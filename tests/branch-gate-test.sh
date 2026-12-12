@@ -25,6 +25,22 @@ printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
 output="$(run_hook)"
 [[ "$output" == *'"permissionDecision": "deny"'* ]] || fail "client policy did not deny"
 
+# A bad value for another gate's key must not switch this one off (#89). The
+# outward gate asks on its own bad value; this gate goes on denying, from every
+# tier the value can sit in.
+git -C "$repo" config --local llmctx.outwardPolicy sometimes
+[[ "$(run_hook)" == *'"permissionDecision": "deny"'* ]] ||
+  fail "an invalid repo-local outwardPolicy switched the branch gate off"
+git -C "$repo" config --local --unset llmctx.outwardPolicy
+git config --global llmctx.outwardPolicy sometimes
+[[ "$(run_hook)" == *'"permissionDecision": "deny"'* ]] ||
+  fail "an invalid global outwardPolicy switched the branch gate off"
+git config --global --unset llmctx.outwardPolicy
+printf '%s\n' '{"schemaVersion":1,"profile":"client","outwardPolicy":"sometimes"}' >"$repo/.llmctx.json"
+[[ "$(run_hook)" == *'"permissionDecision": "deny"'* ]] ||
+  fail "an invalid committed outwardPolicy switched the branch gate off"
+printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
+
 git -C "$repo" config --local llmctx.branchPolicy off
 [[ -z "$(run_hook)" ]] || fail "local off override did not allow"
 git -C "$repo" config --local --unset llmctx.branchPolicy
