@@ -65,8 +65,9 @@ judged.[^outward] It allows a command it judges
 silently when the branch's local Git configuration holds a grant for it, under
 `branch.<branch>.llmctxGrant`: `push`, `pr:new`, `pr:N`, `issue:N` or
 `merge:N`. Where no grant covers the action it obeys `outwardPolicy`, `ask` by
-default. Writing a grant always asks, because that prompt is the owner's
-approval, and so does an edit or a write to a repository's `.git/config`.[^adr4]
+default. Writing a grant asks under every policy but `off`, because that prompt
+is the owner's approval, and so does an edit or a write to a repository's
+`.git/config`.[^adr4][^outward]
 
 No grant counts on a protected branch. A grant is removed only with its branch,
 and a protected branch is never deleted, so every action the outward gate judges
@@ -77,7 +78,8 @@ The first three gates fail open. When one cannot decide, because a tool it needs
 is missing, a library is missing or the policy does not resolve, it allows the
 call; the account gate says so in its header, and says the branch gate does the
 same.[^account] The outward gate fails the other way on the commands it covers:
-what it cannot read counts as no grant, and it asks.[^adr4] The account gate
+what it cannot read counts as no grant, so the command obeys `outwardPolicy`: it
+asks under `ask` and is refused under `deny`.[^adr4][^outward] The account gate
 can also be suspended on purpose with a marker file in the account
 directory.[^readme] A gate is a strong default, not a guarantee.
 

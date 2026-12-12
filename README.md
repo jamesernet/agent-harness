@@ -366,12 +366,12 @@ bin/llmctx explain outwardPolicy
 
 The values are `push`, `pr:new`, `pr:N`, `issue:N` and `merge:N`. Merging is
 its own value, so approving a pull request never approves its merge. Writing a
-grant always asks, because that prompt is the approval, and `git branch -d`
-removes the grants with the branch.
+grant asks under every policy but `off`, because that prompt is the approval,
+and `git branch -d` removes the grants with the branch.
 
 No grant counts on a protected branch. A protected branch is never deleted, so
-a grant written there would never go, and every push or GitHub write from one
-gets the policy whatever the branch holds: it asks under `ask` and is refused
+a grant written there would never go, and every action the gate covers gets the
+policy there whatever the branch holds: it asks under `ask` and is refused
 under `deny`. The list is `protectedBranches`, the one the branch gate reads.
 
 This gate fails the other way from the others: on a command it covers, what it
