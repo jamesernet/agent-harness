@@ -94,6 +94,14 @@ evidence, and what the reviewer did not reach. Then resolve `mergePolicy` once
 
 A `DO-NOT-MERGE` verdict is never merged under any policy.
 
+Under Claude Code, where the outward gate is installed, each verdict comment
+and each merge asks first, and so does a retarget from step 1 or a follow-up
+issue from step 5; the queue is normally reviewed from `main`, and on a
+protected branch no grant covers one ([grab](../grab/) step 6 says what a grant
+is). So write no grant here, whichever tool is running this, and do not work
+around a prompt; run every `gh` write, a branch update included, as a command
+of its own, so each prompt names one action.
+
 ### 5. Fix rounds, and where they stop
 
 "Every fix is re-reviewed" has no end of its own. On 2026-11-14 two branches
