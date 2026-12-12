@@ -1090,6 +1090,48 @@ if grep -q 'git config llmctx.outwardPolicy' <<<"$out"; then
   fail "the answer to an edit of .git/config prints the command that switches the gate off"
 fi
 
+# The protected list decides where a grant counts (#211): a grant already on a
+# branch counts again once the branch leaves the list. Changing the list with
+# `git config` asks the way changing the policy does.
+LK="llmctx.protected""Branches"
+list_writes=("git config $LK trunk" "git config --add $LK trunk" "git config --replace-all $LK trunk"
+  "git config --unset $LK" "git config --unset-all $LK" "git config set $LK trunk" "git config unset $LK"
+  "git config LLMCTX.PROTECTEDBRANCHES trunk" "git config \"llmctx.protected\"'Branches' trunk"
+  "git -C $repo config $LK trunk" "if ! git config $LK trunk; then echo no; fi")
+for c in "${list_writes[@]}"; do
+  want ask "the protected list changed: $c" "$plain" "cd $repo && $c"
+done
+want ask "the protected list changed globally" "$repo" "git config --global $LK trunk"
+want ask "the protected list unset globally" "$repo" "git config --global --unset $LK"
+want ask "a clone that is handed a protected list" "$repo" "git clone -c $LK=trunk https://example.invalid/r.git"
+git -C "$repo" config llmctx.outwardPolicy deny
+for c in "${list_writes[@]}"; do
+  want ask "the protected list changed, under deny: $c" "$plain" "cd $repo && $c"
+done
+git -C "$repo" config llmctx.outwardPolicy off
+for c in "${list_writes[@]}"; do
+  want allow "the protected list changed, under off: $c" "$plain" "cd $repo && $c"
+done
+# Global config is not this repository's to wave through, as for the policy.
+want ask "the protected list changed globally, under off here" "$repo" "git config --global $LK trunk"
+git -C "$repo" config --unset llmctx.outwardPolicy
+# Reading the list changes nothing, and neither does text that names the key.
+for c in "git config --get $LK" "git config $LK" "git config --get-all $LK" "git config get $LK" \
+  "git config --global --get $LK" "git config --show-origin --get $LK" "bin/llmctx explain protectedBranches" \
+  "grep -rn $LK docs" "echo 'set $LK in git config'" "git commit -m 'document $LK'" \
+  "git log --grep=$LK" "jq .protectedBranches .llmctx.json"; do
+  want allow "the protected list read or only named: $c" "$repo" "$c"
+done
+# The prompt names the key and its value, and says what the change does.
+reason="$(payload "$repo" "git config $LK trunk" | "$GATE_BASH" "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+grep -q 'llmctx.protectedBranches = trunk' <<<"$reason" || fail "a change to the protected list does not name its key and value: $reason"
+grep -q 'which branches are protected' <<<"$reason" || fail "a change to the protected list does not say what it changes: $reason"
+grep -q 'counts again once the branch leaves the list' <<<"$reason" || fail "a change to the protected list does not say a grant may count again: $reason"
+# A change to the policy key keeps the reason it had.
+reason="$(payload "$repo" "git config $PK off" | "$GATE_BASH" "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+grep -q 'it changes outwardPolicy' <<<"$reason" || fail "a change to the policy lost its reason: $reason"
+if grep -q 'which branches are protected' <<<"$reason"; then fail "a change to the policy is told about the protected list: $reason"; fi
+
 # A grant moves with its branch's section, so renaming or copying a branch
 # writes one wherever the repository holds any.
 grant push

@@ -94,8 +94,12 @@ set -euo pipefail
 #
 # SO DOES CHANGING THE POLICY: a `git config` that sets or unsets
 # `llmctx.outwardPolicy`, or removes or renames the `llmctx` section. The key
-# decides whether the gate asks at all, and the reasoning is the same. A write
-# that the command itself sends outside the repository it runs in --
+# decides whether the gate asks at all, and the reasoning is the same. A
+# `git config` that sets or unsets `llmctx.protectedBranches` is judged by the
+# same rule: that key decides where a grant counts, and a grant already on a
+# branch counts again once the branch leaves the list. The prompt says so.
+#
+# A write that the command itself sends outside the repository it runs in --
 # `--global`, `--system`, `--file`, a clone -- asks even where the policy of
 # the session's repository is `off`, and so does any covered command whose
 # directory the gate cannot tell (below): whose policy applies is then unknown
@@ -240,12 +244,10 @@ set -euo pipefail
 #   * A write to `.git/config` from Bash that does not go through
 #     `git config`: `sed -i`, `echo >>`, the editor `git config -e` opens. That
 #     is a matcher problem, and this does not attempt it.
-#   * The policy changed some other way: an Edit or a Write to `.llmctx.json`,
-#     to `~/.gitconfig` or to another file git reads its global config from.
-#   * The protected list changed, by any means: a `git config` that sets
-#     `llmctx.protectedBranches`, an Edit or a Write to `.llmctx.json`. Neither
-#     asks, and a grant already on a branch counts again once the branch is
-#     off the list.
+#   * The policy or the protected list changed some other way: an Edit or a
+#     Write to `.llmctx.json`, to `~/.gitconfig` or to another file git reads
+#     its global config from. For the list that means a grant already on a
+#     branch counts again, unasked, once the branch is off it.
 #   * A push by a git command other than `push`, `subtree push` or `lfs push`:
 #     `git send-pack`, `git svn dcommit`. And what a push travels over:
 #     `GIT_SSH_COMMAND`, a remote's URL, `gh repo set-default`.
@@ -618,7 +620,10 @@ branch_section_re='(^|[[:space:]])[Bb][Rr][Aa][Nn][Cc][Hh]\.'
 # The branch a grant key names, from what grant_what prints.
 grant_branch_re="^[Bb][Rr][Aa][Nn][Cc][Hh]\\.(.+)\\.${grant_key_re}( |\$)"
 # The policy key, which decides whether the gate asks at all, and its section.
-policy_key_re='[Ll][Ll][Mm][Cc][Tt][Xx]\.[Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]'
+# The protected list is judged as the same kind of key: it decides where a
+# grant counts (#211).
+protected_key_re='[Pp][Rr][Oo][Tt][Ee][Cc][Tt][Ee][Dd][Bb][Rr][Aa][Nn][Cc][Hh][Ee][Ss]'
+policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)"
 llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
 # git takes any unambiguous start of a long option, so `--rename` and
 # `--rename-sec` are `--rename-section`.
@@ -1138,6 +1143,8 @@ parse_grant() { # <statement> <flag> [loose] [policy]
   local words=() n i w positional=0 action=0
   SKIP=0 ELSEWHERE=0 WHY="it writes a grant"
   [[ "${4:-}" != "policy" ]] || WHY="it changes outwardPolicy, which decides whether a push or a GitHub write asks at all"
+  [[ "${4:-}" != "policy" ]] || ! [[ "$1" =~ $protected_key_re ]] ||
+    WHY="it changes which branches are protected, and a grant already on a branch counts again once the branch leaves the list"
   if ! [[ "$1" =~ $config_re ]]; then
     ELSEWHERE=1
     return 0
@@ -1768,7 +1775,7 @@ done
 
 reason=""
 if [[ -n "$writes" ]]; then
-  reason="This changes what may be pushed or written to GitHub without asking: a grant lets its branch do that, and outwardPolicy decides whether the gate asks at all. A change to either always asks, and approving this prompt is the approval:
+  reason="This changes what may be pushed or written to GitHub without asking: a grant lets its branch do that, outwardPolicy decides whether the gate asks at all, and protectedBranches decides which branches no grant counts on. A change to any of them always asks, and approving this prompt is the approval:
 $writes
 "
 fi
