@@ -22,6 +22,13 @@ The reasons it is shaped this way are in [Agentic Operating Principles](docs/age
 of it, written to be read by a person or an agent starting from a question. It
 points at the code and the references below; it does not replace them.
 
+## References and prompt starters
+
+The [public reference map](docs/references.md) connects guides, formats and upstream
+sources to the harness, with Git and connectivity reference stubs and a small
+tooling watchlist. [Prompt starters](templates/prompts/README.md) provide copyable
+Markdown for research, discussion and coding tasks in a chat or agent session.
+
 ## What this solves
 
 - The same core rules reach Claude Code and Codex without maintaining two independent copies.
@@ -470,7 +477,7 @@ targets/          hosting-target descriptions for environment declarations
 skills/           owned skills
 agents/           managed subagent definitions (model, effort, turn budget)
 vendor/           pinned third-party skills
-templates/        copy-into-project starters: agents, work contexts, teams
+templates/        copyable starters: prompts, agents, work contexts, teams
 brand/            intentionally public personal-brand text
 bin/              stable CLI, installers, checks, hooks, and libraries
 tests/            deterministic shell tests and portable runner
