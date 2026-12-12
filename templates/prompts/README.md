@@ -1,7 +1,8 @@
 # Prompt starters
 
 Copyable Markdown for framing a task in a chat or coding-agent session. These
-are initial starters, awaiting use on real tasks. They use ideas from the
+are initial starters with [worked examples](worked-examples.md) from public harness
+tasks; they have not been benchmarked. They use ideas from the
 [DAIR.AI prompt elements guide](https://www.promptingguide.ai/introduction/elements);
 the [reference map](../../docs/references.md) explains that relationship.
 
