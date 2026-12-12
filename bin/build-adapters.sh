@@ -73,6 +73,7 @@ SHARED=(
 # empty array is an unbound variable under `set -u` in bash 3.2.
 STANDARDS=(
   "visualization.md|visualization standard|producing a chart, a diagram or other visual documentation"
+  "findings-and-evidence.md|findings and evidence standard|recording a finding, a severity, or a claim about how something is known"
 )
 
 # Per-account destinations. Empty until use_account() points them at one config

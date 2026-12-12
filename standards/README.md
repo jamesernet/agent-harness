@@ -14,7 +14,8 @@ It is not a rule, a skill or a template:
 
 | Standard | Status | Read before |
 |---|---|---|
-| [Visualization](visualization.md) | proposed, 1.1 | producing a chart, a diagram or other visual documentation |
+| [Visualization](visualization.md) | proposed, 1.2 | producing a chart, a diagram or other visual documentation |
+| [Findings and evidence](findings-and-evidence.md) | proposed, 1.0 | recording a finding, a severity, or a claim about how something is known |
 
 ## How an agent reaches a standard
 
@@ -107,8 +108,6 @@ Each of these may never be written. The question that decides is in
 
 | Candidate | What it would settle |
 |---|---|
-| Evidence and claim labels | One vocabulary for how sure a statement is, across audits, diagrams and reports |
-| Findings and severity | One severity scale, or a mapping between the three in use |
 | Written deliverables | Structure, provenance line, revision naming and export |
 | Numbers, units, money and dates | Precision, labels and formats in prose and tables |
 

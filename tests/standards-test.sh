@@ -42,6 +42,8 @@ for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
         linked.add(target.resolve())
         if target.name == 'visualization.md':
             assert 'chart' in line and 'diagram' in line, f'{file.name}: link does not say when to read it'
+        if target.name == 'findings-and-evidence.md':
+            assert 'finding' in line and 'severity' in line, f'{file.name}: link does not say when to read it'
     assert linked == on_disk, f'{file.name}: linked {sorted(linked)} but standards/ holds {sorted(on_disk)}'
     imports = [line[1:] for line in text.splitlines() if line.startswith('@')]
     assert not any('/standards/' in path for path in imports), f'{file.name}: a standard is imported'

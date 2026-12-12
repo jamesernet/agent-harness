@@ -68,7 +68,11 @@ These need nothing from the renderer except boxes, lines and text.
    contract", "Parent company"). A verb on a standing relationship implies
    something happened; say no more than the source supports.
 4. **Say how sure each claim is, in words.** Anything not established carries
-   "intended", "proposed", "unverified" or "alleged" in its label. Line style can
+   "probable" or "unverified" in its label, and anything about a design rather
+   than what happened carries "intended", "as designed" or "proposed". These
+   are the words of the findings and evidence standard, so a diagram and the
+   report around it read the same way. "Alleged" always names who alleges, and
+   is never the author's own doubt. Line style can
    repeat this; it cannot replace it. Where the whole visual has one standing,
    say it once in the caption instead: "Shows the process as designed, not as
    observed." Where it matters what a claim rests on, say that too (section 5).
@@ -153,7 +157,7 @@ An edge says two separate things, on two separate channels.
 |---|---|---|
 | Established or observed | Solid | None needed |
 | Intended, designed or proposed | Dashed | "intended", "as designed", "proposed" |
-| Not established | Dotted | "unverified", "alleged", "as recalled", "reported" |
+| Not established | Dotted | "probable", "unverified", "recalled by…", "reported by…", "alleged by…" |
 
 Line style says how settled a claim is. It does not say what the claim rests
 on, and three styles are enough; where the basis matters, put it in the label
