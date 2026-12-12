@@ -65,7 +65,7 @@ For each approved slice, publish a new issue to the issue tracker. Use the issue
 
 Publish issues in dependency order (blockers first) so you can reference real issue identifiers in the "Blocked by" field.
 
-Under Claude Code, where the outward gate is installed, each `gh issue create` asks first, once per issue and for the parent PRD in step 1 too: a new issue has no number a grant could name, so nothing granted covers it. That is expected, and so is the prompt for the one edit to or comment on a parent that this step allows below; write no grant for that either, whichever tool is running this, because writing one asks too and saves nothing for a single write. Create each issue in a command of its own, so each prompt names one issue, and do not work around a prompt.
+Under Claude Code the outward gate asks before every `gh issue create`, the parent PRD in step 1 included: a new issue has no number, so no grant can cover it. Create each issue in a command of its own, so each prompt names one issue. The one edit to or comment on a parent allowed below asks too; write no grant for it, whichever tool is running this.
 
 <issue-template>
 ## Parent

@@ -87,7 +87,7 @@ Show counts and a one-line summary per item. Let the maintainer pick.
      - **Rejected (enhancement)** — write to `.out-of-scope/`, link to it from a comment, then close ([OUT-OF-SCOPE.md](OUT-OF-SCOPE.md)).
    - `needs-triage` — apply the role. Optional comment if there's partial progress.
 
-   Under Claude Code, where the outward gate is installed, each comment, role change and close asks first, here and in a quick state override; triage normally runs on `main`, and on a protected branch no grant covers one ([grab](../grab/) step 6 says what a grant is). So write no grant here, whichever tool is running this, and do not work around a prompt; run each write as a command of its own, so each prompt names one action.
+   Under Claude Code the outward gate asks before each `gh` write here and in a quick state override: every comment, role change and close. Triage normally runs on `main`, and no grant ([grab](../grab/) step 6) counts on a protected branch, so write none, whichever tool is running this. Run each write as a command of its own, so each prompt names one action; if one is declined, or refused under `outwardPolicy = deny`, say so and stop.
 
 ## Quick state override
 
