@@ -584,6 +584,8 @@ config_re="${git_re}${LLMCTX_GIT_GLOBAL_OPTS_RE}config([[:space:]]+|\$)"
 # case-insensitively, so `Branch.x.LLMCTXGRANT` is the same key.
 grant_key_re='[Ll][Ll][Mm][Cc][Tt][Xx][Gg][Rr][Aa][Nn][Tt]'
 branch_section_re='(^|[[:space:]])[Bb][Rr][Aa][Nn][Cc][Hh]\.'
+# The branch a grant key names, from what grant_what prints.
+grant_branch_re="^[Bb][Rr][Aa][Nn][Cc][Hh]\\.(.+)\\.${grant_key_re}( |\$)"
 # The policy key, which decides whether the gate asks at all, and its section.
 policy_key_re='[Ll][Ll][Mm][Cc][Tt][Xx]\.[Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]'
 llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
@@ -1585,6 +1587,7 @@ note() { # <uncovered|write> <dir> <why>
   f_why+=("$3")
 }
 grant_hint=""
+no_grant_counts=0
 
 # What that reading saw, in the words it is written in.
 case "$unmatched" in
@@ -1660,6 +1663,15 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
       git -C "$DIR" config --local --no-includes --get-regexp '^branch\..*\.llmctxgrant$' >/dev/null 2>&1 && rc=0 || rc=$?
       [[ "$rc" -ne 1 ]] || continue
     fi
+    # A grant for a branch no grant counts on (#211). The write still asks,
+    # and the prompt says what approving it would get. The branch is the one
+    # the key names, which need not be the one checked out.
+    if [[ "${b_sig[k]}" == "grant" && "$GRANT_WHAT" =~ $grant_branch_re ]]; then
+      granted="${BASH_REMATCH[1]}"
+      root="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null)" || root="$DIR"
+      protected_branch "$root" "$granted"
+      [[ -z "$PROTECTED_WHY" ]] || WHY="$WHY, and the grant will not count: $PROTECTED_WHY"
+    fi
     note write "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $WHY"
     continue
   fi
@@ -1669,6 +1681,7 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     # write, and one written on this branch would not count either.
     protected_branch "${ROOT:-$DIR}" "$BRANCH"
     WHY="$PROTECTED_WHY"
+    [[ -z "$WHY" ]] || no_grant_counts=1
   fi
   if [[ -z "$WHY" ]]; then
     case "${b_sig[k]}" in
@@ -1732,7 +1745,11 @@ if [[ -n "$grant_hint" ]]; then
 
 A grant is the owner's yes for one branch. Writing one asks, and that prompt is the approval:$grant_hint"
 fi
-if [[ "$decision" == "deny" ]]; then
+if [[ "$decision" == "deny" && "$no_grant_counts" -eq 1 ]]; then
+  reason="$reason
+
+The policy here is deny, so this is refused, and a grant would not change that."
+elif [[ "$decision" == "deny" ]]; then
   reason="$reason
 
 The policy here is deny, so this is refused until a grant covers it."

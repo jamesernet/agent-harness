@@ -1510,6 +1510,78 @@ git -C "$prot" config --unset llmctx.protectedBranches
 want allow "the list resolved again" "$prot" "$P origin feature/z"
 git -C "$prot" checkout -q main
 
+# The prompt says why it asks, and names the list and where it came from. It
+# does not offer a grant: one written there would not count either.
+no_grant_offered() { # <description> <reason>
+  grep -q 'main is a protected branch' <<<"$2" || fail "$1: the reason does not say the branch is protected: $2"
+  grep -q 'no grant counts' <<<"$2" || fail "$1: the reason does not say that no grant counts there: $2"
+  grep -q 'protectedBranches = main master, source: built-in' <<<"$2" || fail "$1: the reason does not name the list and its source: $2"
+  if grep -q -e 'config --add' -e 'it needs' -e 'grant to add' <<<"$2"; then
+    fail "$1: the reason offers a grant on a protected branch: $2"
+  fi
+}
+for c in "$P origin main" "$GH pr comment 12 --body x" "$GH issue close 89" "$GH pr merge 12 --squash" \
+  "$GH pr merge --squash" "$GH pr comment --body x" "$GH pr create --fill"; do
+  no_grant_offered "granted, $c" "$(reason_of "$prot" "$c")"
+done
+git -C "$prot" config --unset-all branch.main.llmctxGrant
+for c in "$P origin main" "$GH pr comment 12 --body x" "$GH issue close 89" "$GH pr merge 12 --squash" \
+  "$GH pr merge --squash" "$GH pr comment --body x" "$GH pr create --fill"; do
+  want ask "not granted, on a protected branch: $c" "$prot" "$c"
+  no_grant_offered "not granted, $c" "$(reason_of "$prot" "$c")"
+done
+# Under deny it does not say a grant would lift the refusal.
+git -C "$prot" config llmctx.outwardPolicy deny
+reason="$(reason_of "$prot" "$P origin main")"
+no_grant_offered "under deny" "$reason"
+grep -q 'The policy here is deny' <<<"$reason" || fail "a refusal on a protected branch does not name the policy: $reason"
+if grep -q 'until a grant covers it' <<<"$reason"; then
+  fail "a refusal on a protected branch says a grant would lift it: $reason"
+fi
+git -C "$prot" config --unset llmctx.outwardPolicy
+# Off a protected branch the refusal still says what would lift it.
+git -C "$repo" config llmctx.outwardPolicy deny
+reason="$(reason_of "$repo" "$P origin $B")"
+grep -q 'refused until a grant covers it' <<<"$reason" || fail "a refusal off a protected branch does not say a grant would lift it: $reason"
+grep -q "branch.$B.llmctxGrant\" push" <<<"$reason" || fail "a refusal off a protected branch does not say how to grant it: $reason"
+git -C "$repo" config --unset llmctx.outwardPolicy
+
+# Writing a grant for a protected branch still asks, under deny too, and the
+# prompt says the grant will not count.
+MK="branch.main.llmctx""Grant"
+want ask "a grant write for a protected branch" "$prot" "git config --add $MK push"
+reason="$(reason_of "$prot" "git config --add $MK push")"
+grep -q 'will not count' <<<"$reason" || fail "a grant write for a protected branch is not told the grant will not count: $reason"
+grep -q 'main is a protected branch' <<<"$reason" || fail "a grant write for a protected branch is not told why: $reason"
+git -C "$prot" config llmctx.outwardPolicy deny
+want ask "a grant write for a protected branch, under deny" "$prot" "git config --add $MK push"
+git -C "$prot" config --unset llmctx.outwardPolicy
+# Each write in the command is told so, in whatever case the key is written.
+reason="$(reason_of "$prot" "git config --add $MK push && git config --add \"Branch.main.LLMCTX""GRANT\" pr:new")"
+[[ "$(grep -c 'will not count' <<<"$reason")" -eq 2 ]] || fail "two grant writes for a protected branch are not each told: $reason"
+# The branch is the one the key names, not the one checked out.
+git -C "$prot" checkout -q feature/z
+reason="$(reason_of "$prot" "git config --add $MK push")"
+grep -q 'will not count' <<<"$reason" || fail "a grant written for a protected branch from another branch is not told: $reason"
+git -C "$prot" checkout -q main
+reason="$(reason_of "$prot" "git config --add branch.feature/z.llmctx""Grant push")"
+if grep -q 'will not count' <<<"$reason"; then fail "a grant for a branch that is not protected is told it will not count: $reason"; fi
+reason="$(reason_of "$repo" "git config --add $K push")"
+if grep -q 'will not count' <<<"$reason"; then fail "a grant for $B is told it will not count: $reason"; fi
+# It is the list of the repository the write runs in.
+git -C "$prot" config llmctx.protectedBranches trunk
+reason="$(reason_of "$plain" "git -C $prot config --add branch.trunk.llmctx""Grant push")"
+grep -q 'will not count' <<<"$reason" || fail "a grant for a branch on the repository's own list is not told: $reason"
+reason="$(reason_of "$prot" "git config --add $MK push")"
+if grep -q 'will not count' <<<"$reason"; then fail "a grant for main, off the repository's own list, is told it will not count: $reason"; fi
+git -C "$prot" config --unset llmctx.protectedBranches
+# And where the list cannot be resolved, no grant written there counts yet.
+printf '%s\n' '{not json' >"$prot/.llmctx.json"
+reason="$(reason_of "$prot" "git config --add branch.feature/z.llmctx""Grant push")"
+grep -q 'will not count' <<<"$reason" || fail "a grant write under a list that cannot be resolved is not told: $reason"
+grep -q 'could not be resolved' <<<"$reason" || fail "a grant write under a list that cannot be resolved is not told why: $reason"
+rm -f "$prot/.llmctx.json"
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.
