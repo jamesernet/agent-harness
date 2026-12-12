@@ -220,7 +220,7 @@ llmctx_policy_resolve_irreversible() {
   esac
 }
 
-# outwardPolicy: the same ladder, a third tenant read by a hook. Governs
+# outwardPolicy: the same ladder, another tenant read by a hook. Governs
 # actions that leave the machine -- `git push` and `gh` writes -- which no grant
 # in the branch's git config covers (ADR-004, #89).
 #
@@ -251,7 +251,7 @@ llmctx_policy_resolve_outward() {
 }
 
 # mergePolicy: what a session may do with a pull request it has finished.
-# The same four tiers, a fourth tenant -- and the first one no hook reads: this
+# The same four tiers, another tenant -- and the first one no hook reads: this
 # is about what a session CHOOSES, not what it is stopped from doing, so the
 # readers are skills (grab, start-a-session, the merge-queue pass).
 #

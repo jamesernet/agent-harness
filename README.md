@@ -311,7 +311,7 @@ git config llmctx.branchPolicy off
 bin/llmctx explain branchPolicy
 ```
 
-### A second tenant on the same ladder
+### Other tenants on the same ladder
 
 `mergePolicy` (`hold` by default, or `review-and-merge`, `queue`) says what a
 session may do with a pull request it has finished. It is read by skills rather

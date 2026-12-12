@@ -8,7 +8,7 @@ set -euo pipefail
 # guard already parsed the Bash command string in detail and looked only for
 # `git commit` and `git push`, judging the BRANCH; this judges the ACTION.
 #
-# SECOND TENANT ON THE SAME LADDER. It reuses llmctx_policy_resolve, so
+# ANOTHER TENANT ON THE SAME LADDER. It reuses llmctx_policy_resolve, so
 # `irreversiblePolicy` resolves through the identical four tiers as
 # `branchPolicy` — repo-local git config, committed .llmctx.json, global git
 # config, built-in — and `llmctx explain irreversiblePolicy` reports which one
