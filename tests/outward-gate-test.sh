@@ -1500,6 +1500,13 @@ unresolved "where the policy file has a bad value in another key"
 grep -q 'invalid branchPolicy' <<<"$reason" || fail "the reason does not say what is wrong with the policy file: $reason"
 git -C "$prot" config llmctx.outwardPolicy deny
 want deny "a list that cannot be resolved, under deny" "$prot" "$P origin feature/z"
+# No branch is unprotected there, so the refusal points at the list, not at a
+# grant and not at another branch.
+reason="$(reason_of "$prot" "$P origin feature/z")"
+grep -q 'No grant counts until the protected branches resolve' <<<"$reason" || fail "a refusal under a list that cannot be resolved does not say what has to be mended: $reason"
+if grep -q -e 'until a grant' -e 'from a branch that is not protected' <<<"$reason"; then
+  fail "a refusal under a list that cannot be resolved points at a grant or at another branch: $reason"
+fi
 git -C "$prot" config llmctx.outwardPolicy off
 want allow "a list that cannot be resolved, under off" "$prot" "$P origin feature/z"
 git -C "$prot" config --unset llmctx.outwardPolicy
@@ -1516,7 +1523,7 @@ no_grant_offered() { # <description> <reason>
   grep -q 'main is a protected branch' <<<"$2" || fail "$1: the reason does not say the branch is protected: $2"
   grep -q 'no grant counts' <<<"$2" || fail "$1: the reason does not say that no grant counts there: $2"
   grep -q 'protectedBranches = main master, source: built-in' <<<"$2" || fail "$1: the reason does not name the list and its source: $2"
-  if grep -q -e 'config --add' -e 'it needs' -e 'grant to add' <<<"$2"; then
+  if grep -q -e 'config --add' -e 'it needs' -e 'grant to add' -e 'until a grant' <<<"$2"; then
     fail "$1: the reason offers a grant on a protected branch: $2"
   fi
 }
@@ -1530,14 +1537,19 @@ for c in "$P origin main" "$GH pr comment 12 --body x" "$GH issue close 89" "$GH
   want ask "not granted, on a protected branch: $c" "$prot" "$c"
   no_grant_offered "not granted, $c" "$(reason_of "$prot" "$c")"
 done
-# Under deny it does not say a grant would lift the refusal.
-git -C "$prot" config llmctx.outwardPolicy deny
+# Under ask the prompt ends as any other does: approving it is the way through.
 reason="$(reason_of "$prot" "$P origin main")"
-no_grant_offered "under deny" "$reason"
-grep -q 'The policy here is deny' <<<"$reason" || fail "a refusal on a protected branch does not name the policy: $reason"
-if grep -q 'until a grant covers it' <<<"$reason"; then
-  fail "a refusal on a protected branch says a grant would lift it: $reason"
-fi
+grep -q 'If this is what you meant, approve it' <<<"$reason" || fail "the prompt on a protected branch does not say it can be approved: $reason"
+# Under deny no grant would lift the refusal, so it does not point at one. It
+# says where the action can run.
+git -C "$prot" config llmctx.outwardPolicy deny
+for c in "$P origin main" "$GH issue comment 89 --body x" "$GH pr merge 12 --squash"; do
+  reason="$(reason_of "$prot" "$c")"
+  no_grant_offered "under deny, $c" "$reason"
+  grep -q 'The policy here is deny, so this is refused' <<<"$reason" || fail "a refusal on a protected branch does not name the policy: $reason  [cmd: $c]"
+  grep -q 'Grants do not count on a protected branch' <<<"$reason" || fail "a refusal on a protected branch does not say that grants do not count there: $reason  [cmd: $c]"
+  grep -q 'from a branch that is not protected, or be done by the owner' <<<"$reason" || fail "a refusal on a protected branch does not say where the action can run: $reason  [cmd: $c]"
+done
 git -C "$prot" config --unset llmctx.outwardPolicy
 # Off a protected branch the refusal still says what would lift it.
 git -C "$repo" config llmctx.outwardPolicy deny

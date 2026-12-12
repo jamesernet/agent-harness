@@ -949,7 +949,9 @@ has_grant() { # <value>
 
 # Is this a branch no grant counts on (#211)? Protected is what it is to
 # branch-gate.sh: a name in llmctx.protectedBranches, as bin/lib/policy.sh
-# resolves it. Sets PROTECTED_WHY, which is empty when the branch is not one.
+# resolves it. Sets PROTECTED_WHY, which is empty when the branch is not one,
+# and PROTECTED_REFUSAL, what a refusal there says in place of "until a grant
+# covers it": no grant would.
 #
 # The list is resolved with the rest of the policy file, as it is for the
 # branch gate, and where that fails every branch counts as protected. The
@@ -960,10 +962,13 @@ protected_branch() { # <root> <branch>
   [[ -n "$2" ]] || return 0
   if ! llmctx_policy_resolve "$1" >/dev/null 2>&1; then
     PROTECTED_WHY="the protected branches of $1 could not be resolved (${LLMCTX_POLICY_ERROR:-unknown error}), and no grant counts on $2 until they can"
+    PROTECTED_REFUSAL="No grant counts until the protected branches resolve, so that has to be mended first, or this be done by the owner."
     return 0
   fi
   for b in $LLMCTX_PROTECTED_BRANCHES; do
-    [[ "$2" != "$b" ]] || PROTECTED_WHY="$2 is a protected branch (protectedBranches = $LLMCTX_PROTECTED_BRANCHES, source: $LLMCTX_PROTECTED_BRANCHES_SOURCE), and no grant counts on one"
+    [[ "$2" == "$b" ]] || continue
+    PROTECTED_WHY="$2 is a protected branch (protectedBranches = $LLMCTX_PROTECTED_BRANCHES, source: $LLMCTX_PROTECTED_BRANCHES_SOURCE), and no grant counts on one"
+    PROTECTED_REFUSAL="Grants do not count on a protected branch, so this has to run from a branch that is not protected, or be done by the owner."
   done
 }
 
@@ -1587,7 +1592,7 @@ note() { # <uncovered|write> <dir> <why>
   f_why+=("$3")
 }
 grant_hint=""
-no_grant_counts=0
+refusal=""
 
 # What that reading saw, in the words it is written in.
 case "$unmatched" in
@@ -1681,7 +1686,7 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     # write, and one written on this branch would not count either.
     protected_branch "${ROOT:-$DIR}" "$BRANCH"
     WHY="$PROTECTED_WHY"
-    [[ -z "$WHY" ]] || no_grant_counts=1
+    [[ -z "$WHY" ]] || refusal="$PROTECTED_REFUSAL"
   fi
   if [[ -z "$WHY" ]]; then
     case "${b_sig[k]}" in
@@ -1745,10 +1750,10 @@ if [[ -n "$grant_hint" ]]; then
 
 A grant is the owner's yes for one branch. Writing one asks, and that prompt is the approval:$grant_hint"
 fi
-if [[ "$decision" == "deny" && "$no_grant_counts" -eq 1 ]]; then
+if [[ "$decision" == "deny" && -n "$refusal" ]]; then
   reason="$reason
 
-The policy here is deny, so this is refused, and a grant would not change that."
+The policy here is deny, so this is refused. $refusal"
 elif [[ "$decision" == "deny" ]]; then
   reason="$reason
 
