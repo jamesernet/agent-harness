@@ -38,11 +38,12 @@ the standard.
 The order, highest first:
 
 1. An explicit requirement from the person asking.
-2. Whatever a skill or a formal notation prescribes: its format, its legend,
+2. A clause an organization or client marks as binding: an obligation the work
+   is held to, such as a contract term.
+3. Whatever a skill or a formal notation prescribes: its format, its legend,
    its scale, its label convention. `threat-model` and `review-money-movement`
    draw Mermaid so the diagram renders on the tracker, and
    `improve-codebase-architecture` has its own legend; they keep all of it.
-3. A clause an organization or client marks as binding.
 4. The project's stated differences.
 5. The organization's or client's stated differences.
 6. The standard.
@@ -52,14 +53,10 @@ The standard governs what everything above it leaves open. Each standard states
 its own order in full, because an agent reads one standard at a time and its
 instruction files do not resolve conflicts between layers for it.
 
-Four things are never overridden, at any level:
-
-- Factual accuracy.
-- Saying what was not verified.
-- Never stating a claim on a stronger basis than it has.
-- Keeping secrets and sensitive values out.
-
-A difference that would weaken one of these is not a difference. It is an error.
+Never overridden, at any level: factual accuracy, saying what was not verified,
+never giving a claim a basis or certainty it does not have, and keeping secrets
+and sensitive values out. A difference that would weaken one of these is not a
+difference. It is an error.
 
 ## Project and org differences
 
@@ -73,28 +70,35 @@ differences has no file.
 
 **An organization or client** keeps its differences in the same shape, in the
 repository it shares across its projects. The project file links to it. A
-project with no differences of its own still has a file if it inherits from
-one, so that the agent can find the link.
+project that only inherits still gets a short file holding the link.
 
 **Shape.** A template is in
-[`templates/deliverables/standards-differences.md`](../templates/deliverables/standards-differences.md):
+[`templates/deliverables/standards-differences.md`](../templates/deliverables/standards-differences.md),
+and a worked example in
+[`templates/deliverables/examples/`](../templates/deliverables/examples/):
 
-- **Frontmatter naming the standard and the version it differs from:**
-  `standard: written-deliverables`, `differs-from: 1.0`, and `inherits:` with a
-  link to the org or client file, or `none`.
-- **Changes,** one entry per section changed, headed by that section. A change
-  replaces the whole clause, never part of it, and gives the new text and a
-  "Why".
+- **Frontmatter:** `standard: written-deliverables`, `differs-from: 1.0`,
+  `inherits:` with a link to one org or client file pinned to a commit or tag,
+  or `none`, and `owner:`, who decides changes to the file.
+- **Changes.** A clause is one numbered rule, one table row or one paragraph of
+  the standard. Each change names one clause by its section, quotes the clause's
+  opening words, replaces the whole clause, never part of it, and gives a "Why".
 - **Additions,** kept apart from changes: rules the standard does not have, each
   with a "Why".
 - **In an org or client file only,** an entry may be marked **binding**. A
-  binding entry outranks the project (step 3 above). Use it for obligations the
-  client holds the work to, not for taste.
+  binding entry outranks a skill's format and the project's differences (step 2
+  above). Use it for obligations the client holds the work to, not for taste.
 
-**Drift.** When the installed standard's version is newer than the version a
-differences file cites, the agent says so when it hands the work over, and
-applies each difference only where the cited section still says what the
-difference assumed. Nothing checks this automatically yet.
+**Inheritance.** One parent at most. The agent reads the project file, then its
+parent, then that file's parent, and stops at a file it has already read. If a
+parent cannot be read, the agent says so when it hands the work over and applies
+the files it could read.
+
+**Drift.** When the installed standard's version is newer than `differs-from`,
+the agent checks each change: if the quoted opening words are no longer in that
+section of the installed standard, the change is unresolved. The agent follows
+the standard there, and says so when it hands the work over. Nothing checks this
+automatically yet.
 
 ## What does not belong here
 
@@ -109,7 +113,7 @@ Each of these may never be written. The question that decides is in
 
 | Candidate | What it would settle |
 |---|---|
-| Numbers, units, money and dates | Precision, labels and formats in prose and tables |
+| Numbers, units, money and dates | More than the floor in section 9 of written deliverables: precision by domain, house formats, units in charts and tables |
 
 What the visualization standard leaves for later (tokens, renderer evaluation,
 automated checks, examples, diagram patterns for payment flows) is in

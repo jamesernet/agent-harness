@@ -13,28 +13,25 @@ Section 2 says which sections a visual owes.
 When sources disagree, the order is:
 
 1. An explicit requirement from the person asking.
-2. A format, notation, legend or label convention that a skill or a formal
+2. A clause the organization or client marks as binding.
+3. A format, notation, legend or label convention that a skill or a formal
    notation prescribes. A skill that draws Mermaid so the diagram renders on an
    issue tracker, labels transitions with their triggers, or defines its own
    legend keeps all of that. So does UML or BPMN.
-3. A clause the organization or client marks as binding.
 4. The project's stated differences.
 5. The organization's or client's stated differences.
 6. This standard.
 7. The renderer's defaults.
 
 After reading this standard, read `docs/standards/visualization.md` at the root
-of the project, if it exists, and any file it inherits from. A project theme
+of the project, if it exists, and the file it inherits from. A project theme
 (section 8) is one such difference.
 [Project and org differences](README.md#project-and-org-differences) says what
 such a file holds.
 
-Four things are never overridden, at any level:
-
-- Factual accuracy.
-- Saying what was not verified.
-- Never stating a claim on a stronger basis than it has.
-- Keeping secrets and sensitive values out.
+Never overridden, at any level: factual accuracy, saying what was not verified,
+never giving a claim a basis or certainty it does not have, and keeping secrets
+and sensitive values out.
 
 ## 2. Tiers
 
@@ -152,18 +149,24 @@ standard.
 
 An edge says two separate things, on two separate channels.
 
-**How sure the claim is: line style.**
+**The edge's standing: line style.**
 
-| Certainty | Line | Word in the label |
+| Standing | Line | Word in the label |
 |---|---|---|
-| Established or observed | Solid | None needed |
-| Intended, designed or proposed | Dashed | "intended", "as designed", "proposed" |
-| Not established | Dotted | "probable", "unverified", "recalled by…", "reported by…", "alleged by…" |
+| What happened or what is, established | Solid | None needed |
+| A design or a proposal | Dashed | "intended", "as designed", "proposed" |
+| What happened or what is, not established | Dotted | "probable" or "unverified" |
 
-Line style says how settled a claim is. It does not say what the claim rests
-on, and three styles are enough; where the basis matters, put it in the label
-or the caption: "per signed agreement", "per invoice", "as recalled by a
-participant", "alleged by the counterparty". Three distinctions to keep:
+Each edge takes exactly one row. An edge about a design or a proposal is dashed,
+however sure the design is. Any other edge is solid when its certainty is
+established and dotted when it is probable or unverified, in the words of the
+findings and evidence standard.
+
+Line style does not say what the claim rests on, and three styles are enough;
+where the basis matters, put it in the label or the caption: "per signed
+agreement", "per invoice", "recalled by a participant", "alleged by the
+counterparty". A report that a second source confirms is established and solid,
+with its basis in the label. Three distinctions to keep:
 
 - A firsthand recollection is not an allegation. Name it as a recollection.
 - A document that records a statement shows the statement was made, not that it
@@ -498,9 +501,11 @@ Four conditions make the score mean something:
   tier, on 2026-12-11, led to the changes in 1.1 (edge label wording, evidence
   basis, placement before canvas, shared legends, who scored). It did not
   exercise dashed edges, arrowheads, print or more than five nodes.
-- 1.2 changed no drawing rule. It adds the project and org layers to section 1,
-  and takes its certainty and status words from the findings and evidence and
-  written deliverables standards, so that a diagram and the report around it
-  use the same words.
+- 1.2 adds the project and org layers to section 1, and takes its certainty
+  and status words from the findings and evidence and written deliverables
+  standards, so that a diagram and the report around it use the same words.
+  The three line styles are unchanged; the table now gives each edge exactly
+  one, and words such as "reported by" moved from the dotted row to the basis,
+  where they belong.
 - Not built: a token file, reference components, automated checks and example
   fixtures. This document is the whole of the standard for now.

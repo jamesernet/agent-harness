@@ -10,10 +10,10 @@ other comment and every <angle-bracket> placeholder before handing it over.
 # <Title: the recommendation, as a claim>
 
 **Status:** <draft | for review | approved>, revision <N> · **As of:** <yyyy-mm-dd> ·
-**Basis:** <what the analysis rests on> · **Author:** <person, or agent and model> ·
+**Baseline:** <what the analysis rests on: data, documents, a commit> · **Author:** <person, or agent and model> ·
 **Decides:** <who makes the call, and by when> · **Approved by:** <name, revision; or "not yet">
 
-## Recommendation
+## <The recommendation, as a claim>
 
 <The recommended option and the one or two reasons that decide it, in a few
 sentences. A reader who stops here knows what is proposed and why.>
@@ -21,6 +21,10 @@ sentences. A reader who stops here knows what is proposed and why.>
 ## The question
 
 <What has to be decided, why now, and what happens if nothing is decided.>
+
+## Coverage and limits
+
+<What was looked at to reach the recommendation, and what was not, and why.>
 
 ## Options
 

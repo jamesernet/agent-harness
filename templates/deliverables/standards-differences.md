@@ -1,7 +1,7 @@
 ---
 standard: <file name of the standard, without .md, for example written-deliverables>
 differs-from: <the version this file was written against, for example 1.0>
-inherits: <link to the organization's or client's differences file, or none>
+inherits: <link to one organization or client differences file, pinned to a commit or tag, or none>
 owner: <who decides changes to this file>
 ---
 
@@ -9,15 +9,12 @@ owner: <who decides changes to this file>
 Template: a project's or an organization's differences from one deliverable
 standard. Copy it to docs/standards/<file name of the standard> at the project
 root, for example docs/standards/written-deliverables.md. Write only what
-differs. Never copy the standard's own text in. Delete this comment and every
-<angle-bracket> placeholder before committing.
+differs. Never copy the standard's own text in, beyond the opening words each
+change quotes. Delete this comment and every <angle-bracket> placeholder before
+committing.
 
-A difference may not weaken factual accuracy, the duty to say what was not
-verified, the rule that no claim is stated on a stronger basis than it has, or
-the rule that secrets and sensitive values stay out. An entry that would is an
-error, not a difference.
-
-The convention is in standards/README.md, "Project and org differences".
+The convention, including what a clause is and what happens on drift, is in
+standards/README.md, "Project and org differences".
 -->
 
 # <Standard name>: differences for <project or organization>
@@ -26,7 +23,9 @@ The convention is in standards/README.md, "Project and org differences".
 
 ## Changes
 
-### Section <N>, <section title>: replaces <the clause it replaces>
+### Section <N>, <section title>: replaces one clause
+
+**Replaces:** "<the opening words of the clause, quoted exactly>…"
 
 <The whole clause that applies here instead, written as a rule.>
 
@@ -42,7 +41,8 @@ The convention is in standards/README.md, "Project and org differences".
 
 <!--
 In an organization's or client's file only, an entry the client holds the work
-to may be marked binding, which puts it above the project's own differences:
+to may be marked binding. It then outranks a skill's format and the project's
+own differences:
 
-### Section <N>, <section title>: replaces <clause> (binding)
+### Section <N>, <section title>: replaces one clause (binding)
 -->

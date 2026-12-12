@@ -1,9 +1,9 @@
 <!--
 Template: an audit, review or diligence report, per
 standards/written-deliverables.md. Copy it to the project, named
-yyyy-mm-dd-<slug>.md. Sections marked (deliverable) may be left out at the
-working tier. Leave out any section that would be empty, except Coverage and
-limits, which is never left out.
+yyyy-mm-dd-<slug>.md with the date it first goes out. Sections marked
+(deliverable) may be left out at the working tier. Leave out any section that
+would be empty, except Coverage and limits, which is never left out.
 
 Each finding follows templates/deliverables/finding.md.
 
@@ -14,16 +14,16 @@ before handing it over. A placeholder left in is a hard failure.
 # <Title: what was reviewed, and the verdict if it fits in a few words>
 
 **Status:** <draft | for review | approved>, revision <N> · **As of:** <yyyy-mm-dd> ·
-**Basis:** <what it was checked against: commit, site and capture time, document set, version> ·
+**Baseline:** <what it was checked against: commit, site and capture time, document set, version> ·
 **Scope:** <one line> · **Author:** <person, or agent and model> ·
-**Approved by:** <name, revision; or "not yet"> <· **Supersedes:** revision <N-1>>
+**Checked by:** <who ran the checklist; or "not yet"> · **Approved by:** <name, revision; or "not yet"> <· **Supersedes:** revision <N-1>>
 
 <If the work itself changed anything, say so here: "Changed during the work: …".>
 
 ## <The answer, written as a claim>
 
 <!-- At the deliverable tier this section is the executive summary: it stands
-alone for a reader who reads nothing else. -->
+alone for a reader who reads nothing else. Keep the claim as its heading. -->
 
 <Two to five sentences. The verdict, the one or two things that matter most,
 and what the reader should do. Counts by severity if there are findings.>
@@ -37,19 +37,21 @@ deliberately left out.>
 
 <What was checked, how, and against what. Then, as a list, what was not
 checked and why: no access, out of scope, not enough time, a tool that could not
-run. If any finding rests on an assumption, name the assumption here.>
+run. Name any assumption a finding rests on. Say who ran the checklist, and mark
+anything handed over "not rendered".>
 
 ## Findings
 
-<!-- Most severe first. Each one per templates/deliverables/finding.md. Only
-defects go here; decisions go in the next section. If findings come from skills
-with different scales, include the mapping from
-standards/findings-and-evidence.md, section 5, or link to it. -->
+<!-- Defects, most severe first, then observations. Each one per
+templates/deliverables/finding.md. Decisions go in the next section, in the same
+ID series. If findings come from a skill with its own scale, follow
+standards/findings-and-evidence.md, section 9, and print the skill's label in
+brackets: "Major (P1)". -->
 
 ## Decisions for the owner
 
 <!-- Each: the question, the options with their tradeoffs, our recommendation,
-and who decides. No severity. -->
+and who decides. No severity. State: open or decided. -->
 
 ## Worklist
 
@@ -62,7 +64,8 @@ and who decides. No severity. -->
 ## Corrections
 
 <!-- Only when this revision changes an earlier one. What changed, and why.
-Retracted findings stay listed here, with what was actually true. -->
+Retracted findings are listed here with their IDs and what was actually true.
+A merged duplicate is noted here too. -->
 
 ## Method (deliverable)
 
