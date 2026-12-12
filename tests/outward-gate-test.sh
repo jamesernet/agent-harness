@@ -1846,6 +1846,36 @@ rm -f "$prot/.llmctx.json"
 want allow "the list holding names again" "$prot" "$P origin feature/z"
 git -C "$prot" checkout -q main
 
+# ============ found by review of #211: what a refusal offers ============
+# "Until a grant covers it" is said only where the answer names a grant to
+# write. A refusal with none to name ends at "refused", on a protected branch
+# and off one: quoted text that reads as a command, a directory the gate
+# cannot follow, a branch change in front, a command no grant covers.
+plain_refusal() { # <description> <cwd> <command>
+  want deny "$1" "$2" "$3"
+  reason="$(reason_of "$2" "$3")"
+  grep -q 'The policy here is deny, so this is refused\.$' <<<"$reason" || fail "$1: the refusal does not end at refused: $reason"
+  if grep -q -e 'until a grant' -e 'config --add' <<<"$reason"; then fail "$1: the refusal points at a grant: $reason"; fi
+}
+git -C "$prot" config llmctx.outwardPolicy deny
+plain_refusal "quoted text that reads as a push, on a protected branch" "$prot" "git commit -m \"see ($P origin main)\""
+plain_refusal "a cd the gate cannot follow, on a protected branch" "$prot" "cd \"\$SOMEWHERE\" && $P origin main"
+git -C "$prot" config --unset llmctx.outwardPolicy
+git -C "$repo" config llmctx.outwardPolicy deny
+grant push merge:5
+plain_refusal "quoted text that reads as a push" "$repo" "git commit -m \"see ($P origin main)\""
+plain_refusal "a cd the gate cannot follow" "$repo" "cd \"\$SOMEWHERE\" && $P origin $B"
+plain_refusal "a branch change in front" "$repo" "git checkout main && $P origin HEAD"
+plain_refusal "a command no grant covers" "$repo" "$GH issue create --title t --body b"
+plain_refusal "a wrapped push" "$repo" "op run -- $P origin $B"
+plain_refusal "an unnumbered merge with no merge grant to name" "$repo" "$GH pr merge --squash --admin"
+no_grants
+# With a grant to name, it still says what would lift it.
+reason="$(reason_of "$repo" "$GH pr comment 12 --body x")"
+grep -q 'refused until a grant covers it' <<<"$reason" || fail "a refusal with a grant to name does not say a grant would lift it: $reason"
+grep -q "branch.$B.llmctxGrant\" pr:12" <<<"$reason" || fail "a refusal with a grant to name does not name it: $reason"
+git -C "$repo" config --unset llmctx.outwardPolicy
+
 # ======================= MUST STAY SILENT =======================
 # Not covered, whatever is or is not granted. Each of these asking is what
 # would get the gate switched off.

@@ -1861,10 +1861,15 @@ if [[ "$decision" == "deny" && -n "$refusal" ]]; then
   reason="$reason
 
 The policy here is deny, so this is refused. $refusal"
-elif [[ "$decision" == "deny" ]]; then
+elif [[ "$decision" == "deny" && -n "$grant_hint" ]]; then
   reason="$reason
 
 The policy here is deny, so this is refused until a grant covers it."
+elif [[ "$decision" == "deny" ]]; then
+  # No grant was named above, so none is pointed at here.
+  reason="$reason
+
+The policy here is deny, so this is refused."
 else
   reason="$reason
 
