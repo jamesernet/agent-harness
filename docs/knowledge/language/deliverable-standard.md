@@ -15,6 +15,9 @@ sources:
   - id: candidates
     resource: https://github.com/jamesernet/agent-harness/issues/200
     title: "Candidate deliverable standards"
+  - id: differences
+    resource: https://github.com/jamesernet/agent-harness/blob/40231b2/standards/README.md
+    title: "Deliverable standards index, with project and org differences"
 ---
 
 # Deliverable standard
@@ -27,8 +30,14 @@ authority for which standards exist and what each status asks.[^index] Each
 [tool adapter](tool-adapter.md) links every standard by path and says when to
 read it.[^index]
 
-The first is the visualization standard, `standards/visualization.md`. Others
-are candidates only, and may never be written.[^candidates]
+Three are written: visualization, findings and evidence, and written
+deliverables. The visualization standard was the first. Other candidates may
+never be written.[^differences][^candidates]
+
+A project or client never copies a standard. It states only where it differs,
+in `docs/standards/` under the standard's file name, citing the version it
+differs from; each standard and each tool adapter tells the agent to look
+there.[^differences]
 
 It differs from its neighbours by what it governs. A rule under `rules/` shapes
 behavior in every session. A skill is a procedure for a task, and a skill that
@@ -44,3 +53,4 @@ stays as written. See [Words that are always qualified](qualified-words.md).
 [^adr]: ADR-003, naming.
 [^index]: Deliverable standards index, `standards/README.md`.
 [^candidates]: Candidate deliverable standards, issue 200.
+[^differences]: Deliverable standards index, with project and org differences, `standards/README.md`.
