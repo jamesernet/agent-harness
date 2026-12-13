@@ -2,7 +2,7 @@
 
 ## Install and verify
 
-Run `./install.sh` from a checked-out release, then `bin/llmctx doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, and unmarked skill directories are preserved.
+Run `./install.sh` from a checked-out release, then `bin/llmctx doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, and unmarked skill directories are preserved.
 
 `doctor --json` is the stable machine-readable health interface. `doctor --quiet` emits nothing and communicates health only through its exit code.
 
@@ -14,7 +14,7 @@ The `claude-imports` check, named per account the same way, reads the `@import` 
 
 ## Update
 
-Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
+Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Then run `bin/install-git-hooks.sh` with no arguments, on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 7 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
 
 ## Develop skills
 
@@ -40,7 +40,10 @@ Run `bin/llmctx skills install --dev` to replace managed copies with links into 
      documentation change a patch.
    - A pushed tag is never replaced. A machine that already fetched it refuses
      the new object, so a wrong subject stays as it is.
-5. Push `main` and the explicit tag ref, then verify both remote refs.
+5. Push `main` and the explicit tag ref, then verify both remote refs. In a
+   Claude Code session both pushes get the policy whatever is granted (they
+   ask, or are refused under `deny`): `main` is protected, and `push` never
+   covers a tag.
 6. Let tag CI verify the tag and portable suite before workstation automation adopts it.
 7. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
    with no arguments walks the built-in repositories and every `llmctx.repo`

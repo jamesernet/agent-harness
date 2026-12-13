@@ -10,7 +10,7 @@ This repository is the source of truth for global behavior, communication style,
 |---|---|---|
 | Rules | the behaviour, communication and handoff rules every Claude Code and Codex session loads | [Source to installed](docs/knowledge/install/data-flow.md) |
 | Standards | how one kind of deliverable is made, read on demand: charts and diagrams, findings and evidence, written reports; a project states only its differences | [Deliverable standards](standards/README.md) |
-| Guardrails | hooks that refuse or warn before work lands on a protected branch, on the wrong account, or destroys something | [Guardrails](docs/knowledge/guardrails/index.md) |
+| Guardrails | hooks that refuse or warn before work lands on a protected branch or on the wrong account, destroys something, or leaves the machine by a push or a covered `gh` write without the owner's yes | [Guardrails](docs/knowledge/guardrails/index.md) |
 | Skills | procedures for design, intake, website audits, security and payments, installed per account in bundles | [Skills](docs/knowledge/skills/index.md) |
 | Agents | subagent definitions with a default model and budget, and copy-out templates and teams | [Agents](docs/knowledge/agents/index.md) |
 | Environment checks | a project declares what it needs by name, and a machine checks that it resolves | [Environments](docs/knowledge/environments/index.md) |
@@ -314,7 +314,7 @@ git config llmctx.branchPolicy off
 bin/llmctx explain branchPolicy
 ```
 
-### A second tenant on the same ladder
+### Other tenants on the same ladder
 
 `mergePolicy` (`hold` by default, or `review-and-merge`, `queue`) says what a
 session may do with a pull request it has finished. It is read by skills rather
@@ -355,9 +355,12 @@ protects nothing.
 
 `outwardPolicy` is the third key a hook reads, with the same values, the same
 tiers and the same `ask` default. It governs what leaves the machine: `git
-push`, the `gh pr` and `gh issue` commands that write, and a `gh api` call that
-writes. The gate applies it only where no grant covers the action. A grant is
-the owner's yes for one branch, held in that branch's local git config:
+push`, `gh pr create|comment|edit|review|ready|close|merge`,
+`gh issue create|comment|edit|close|reopen`, and a `gh api` call that writes.
+Other `gh` writes, such as `gh issue delete` and `gh release create`, are not
+judged. The outward gate applies the policy only where no grant covers the
+action. A grant is the owner's yes for one branch, held in that branch's local
+git config:
 
 ```sh
 git config --add branch.<branch>.llmctxGrant push
@@ -366,12 +369,12 @@ bin/llmctx explain outwardPolicy
 
 The values are `push`, `pr:new`, `pr:N`, `issue:N` and `merge:N`. Merging is
 its own value, so approving a pull request never approves its merge. Writing a
-grant always asks, because that prompt is the approval, and `git branch -d`
-removes the grants with the branch.
+grant asks under every policy but `off`, because that prompt is the approval,
+and `git branch -d` removes the grants with the branch.
 
 No grant counts on a protected branch. A protected branch is never deleted, so
-a grant written there would never go, and every push or GitHub write from one
-gets the policy whatever the branch holds: it asks under `ask` and is refused
+a grant written there would never go, and every action the gate covers gets the
+policy there whatever the branch holds: it asks under `ask` and is refused
 under `deny`. The list is `protectedBranches`, the one the branch gate reads.
 
 This gate fails the other way from the others: on a command it covers, what it
