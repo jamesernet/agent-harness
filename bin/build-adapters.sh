@@ -73,6 +73,8 @@ SHARED=(
 # empty array is an unbound variable under `set -u` in bash 3.2.
 STANDARDS=(
   "visualization.md|visualization standard|producing a chart, a diagram or other visual documentation"
+  "findings-and-evidence.md|findings and evidence standard|recording a finding, a severity, or a claim about how something is known"
+  "written-deliverables.md|written deliverables standard|writing a report, an audit, a review, a proposal or another document someone else will read"
 )
 
 # Per-account destinations. Empty until use_account() points them at one config
@@ -398,7 +400,8 @@ render_standards() {
     printf -- '- Before %s, read the [%s](<%s/%s>).\n' "$doing" "$label" "$STANDARDS_DIR" "$file"
   done
   echo
-  printf 'If one cannot be read, say so and do not describe the work as following it.\n\n'
+  printf 'If one cannot be read, say so and do not describe the work as following it.\n'
+  printf 'After reading one, read the project'"'"'s differences in `docs/standards/` under the same file name, if the project has one.\n\n'
 }
 
 render_claude() {

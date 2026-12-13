@@ -9,7 +9,7 @@ This repository is the source of truth for global behavior, communication style,
 | Part | What it is | Read more |
 |---|---|---|
 | Rules | the behaviour, communication and handoff rules every Claude Code and Codex session loads | [Source to installed](docs/knowledge/install/data-flow.md) |
-| Standards | how one kind of deliverable is made, read on demand; the first covers charts and diagrams | [Deliverable standards](standards/README.md) |
+| Standards | how one kind of deliverable is made, read on demand: charts and diagrams, findings and evidence, written reports; a project states only its differences | [Deliverable standards](standards/README.md) |
 | Guardrails | hooks that refuse or warn before work lands on a protected branch or on the wrong account, destroys something, or leaves the machine by a push or a covered `gh` write without the owner's yes | [Guardrails](docs/knowledge/guardrails/index.md) |
 | Skills | procedures for design, intake, website audits, security and payments, installed per account in bundles | [Skills](docs/knowledge/skills/index.md) |
 | Agents | subagent definitions with a default model and budget, and copy-out templates and teams | [Agents](docs/knowledge/agents/index.md) |
@@ -202,9 +202,12 @@ installed over a user-owned destination.
 
 Deliverable standards under [standards/](standards/README.md) reach an agent
 the same way. Each adapter names the file by path and says when to read it:
-the visualization standard before producing a chart or a diagram. Nothing is
-imported or concatenated, and installation and drift checks refuse a missing,
-empty, or unreadable standard.
+the visualization standard before producing a chart or a diagram, the findings
+and evidence standard before recording a finding or a severity, and the written
+deliverables standard before writing a report or a proposal. It then tells the
+agent to read the project's own differences in `docs/standards/`, if there are
+any. Nothing is imported or concatenated, and installation and drift checks
+refuse a missing, empty, or unreadable standard.
 
 Those `@import` lines are paths, not content, and Claude Code says nothing when one does not resolve — the session simply runs without those rules. `llmctx doctor` checks that every direct import exists and names the one that does not.
 
