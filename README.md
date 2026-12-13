@@ -4,6 +4,8 @@ Portable, versioned defaults for how my coding agents work across machines and r
 
 This repository is the source of truth for global behavior, communication style, deliverable standards, portable Claude safety settings, shared skills, third-party skill pins, Git safety hooks, and intentionally public brand text. Project-specific instructions remain in each project. Personal permissions, machine-specific identities, credentials, and application setup remain in the workstation repository.
 
+The reasons it is shaped this way are in [Agent Operating Principles](docs/operating-principles.md): the principles, the operating rules with how far each is enforced, and the roadmap.
+
 ## What this gives you
 
 | Part | What it is | Read more |
