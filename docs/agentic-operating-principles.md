@@ -1,4 +1,4 @@
-# Agent Operating Principles
+# Agentic Operating Principles
 
 Version 1.0 · last revised 2026-12-12
 
