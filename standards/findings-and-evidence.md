@@ -70,10 +70,21 @@ a stronger one.
   doubt; that is "unverified".
 - **How it was observed is detail, not a basis.** Browser-observed,
   code-inspected and screenshot-only are all "observed"; the method goes in the
-  sentence. Reading the code shows what the code says. What it does at run time
-  is observed only if it was run, and inferred otherwise.
-- **A claim another agent, a subagent or a tool reported,** and that you did not
-  check, is "reported", with the reporter named.
+  sentence. Reading code, a manifest, a lockfile, a configuration file or a
+  registry entry directly is observed, for what it says. What it does at run
+  time is observed only if it was run, and inferred otherwise.
+- **A tool you ran is observation; a tool's output you did not see run is a
+  report.** The output of a command you ran, in a run you can point to, is
+  observed. A result another agent, a subagent or a tool reported, and that you
+  did not check, is "reported", with the reporter named.
+- **A report with no named source** is "reported, source not recorded", and is
+  unverified.
+- **A person's statement of their own decision or policy** establishes the
+  decision, once it is written down. It does not establish that anything
+  follows it: what was published or done needs its own basis.
+- **Observing can mean calling an outside service.** Ask before a call that
+  would send anything internal outside: a package name, a private URL, a
+  customer identifier.
 - **State an assumption the argument depends on,** with what changes if it is
   wrong.
 
@@ -112,7 +123,14 @@ Credible contrary evidence lowers any of these. Say what it is.
   number, write "likelihood not estimated".
 - **"All" and "every" need evidence for all.** A test of one case establishes
   that case. Saying it holds for every case is an inference, and is written as
-  one.
+  one. An inference from a sample is probable only when the sample covers every
+  kind of case the claim is about (each template, each flow, each channel);
+  otherwise it is unverified, and the coverage section names what was not
+  sampled.
+- **One sentence, one certainty.** Where a sentence carries claims on different
+  bases, split it, or print the weakest certainty among them.
+- **A likelihood claim** gets the basis of its estimate and a number, or
+  "likelihood not estimated". It gets no certainty word.
 - **Do not add a high, medium or low confidence label.** Writers move it in step
   with certainty, and the words collide with severity. Where a skill supplies
   one, do not convert it: set the certainty from the basis, as above.
@@ -124,10 +142,14 @@ Before a finding gets a severity, say what kind it is. Ask in this order:
 1. **Does it fail a stated criterion?** A specification, a standard, a contract,
    a promise made to users, the owner's stated goal. A general norm counts when
    it is named precisely ("WCAG 2.2 success criterion 1.4.3", "RFC 9110 section
-   15.4"); "good practice" does not. Then it is a **defect**, and it gets a
-   severity (section 5).
-2. **If not, is the owner asked to choose,** where either choice can be right?
-   Then it is a **decision**. It gets no severity. State the question, the
+   15.4"); "good practice" does not. A thing also states criteria about itself:
+   documentation says it matches what it describes, a link says it resolves, a
+   form says its errors can be corrected, a label says it renders as written.
+   Then it is a **defect**, and it gets a severity (section 5).
+2. **If not, is the owner asked to choose?** Then it is a **decision**. This
+   holds even where one option is clearly better: with no criterion written
+   down, recommend that option. Once the owner states the criterion, the finding
+   becomes a defect. It gets no severity. State the question, the
    options with their tradeoffs, a recommendation and who decides.
 3. **Otherwise it is an observation:** worth knowing, with no action asked. It
    gets no severity.
@@ -136,7 +158,12 @@ Before a finding gets a severity, say what kind it is. Ask in this order:
 - A choice the owner has confirmed that breaks a criterion is still a defect,
   in state "accepted" (section 6). A confirmed choice that breaks nothing is not
   a finding: say once in the coverage section that it was seen and confirmed, so
-  the next reviewer does not raise it again.
+  the next reviewer does not raise it again. A confirmation counts only for the
+  facts as they were when it was given; if they have changed since, ask again or
+  record a decision.
+- A risk whose control is built and checked where it runs is not a defect: say
+  in coverage that it was checked. A control built but not checked where it runs
+  is a defect in state "fixed", rated by the impact if it fails.
 - "The owner" is whoever owns the thing reviewed.
 
 ## 5. Severity
@@ -157,8 +184,15 @@ they were promised? Then it is Minor or Polish. Anything between is Major: a
 wrong amount in some cases that a refund puts right, or a promise broken but
 recoverable, such as a late delivery.
 
+- **"The thing" is what the scope names:** the product, the page or the flow
+  reviewed.
 - **Judge by consequence, not by how visible the defect is or how easy the fix
   is.** Effort goes in the worklist, not in the severity.
+- **Rate the condition as it stands.** A worse outcome that needs something else
+  to happen first (an attacker, a third party's action, a later change) goes in
+  the effect with its likelihood. Where that outcome is the point of the
+  finding, treat it as a risk: the impact if it occurs is the severity, with the
+  likelihood beside it.
 - **Rate a defect that is not established by its consequence if true,** and
   print its certainty beside the severity: "Major, probable", "Minor,
   unverified".
@@ -167,8 +201,10 @@ recoverable, such as a late delivery.
   likelihood with a number or a range (section 3). Give the impact if it occurs
   as the severity. A low likelihood never quietly lowers a Blocking impact: the
   owner accepts the risk or not (section 6).
-- **Urgency is a flag, not a fifth level.** Add "Urgent" where waiting causes
-  harm: an exposed credential, a live payment error, an active exploit.
+- **Urgency is a flag, not a fifth level.** Add "Urgent" where harm is
+  happening now or will before the next planned fix: an exposed credential, a
+  live payment error, an active exploit, a published claim the owner is bound
+  not to make.
 - **A technical score is not a severity.** A CVSS score or a performance band
   (a "poor" Largest Contentful Paint) is evidence, cited by its own name: "CVSS-B
   9.1". The severity is still the consequence.
@@ -270,6 +306,19 @@ the skill's own label in brackets. Some levels carry over directly. Others have
 to be judged again by consequence, because the skill's level mixes in something
 else. Skip this section if none of these skills was used.
 
+- A mapping applies only after section 4 has made the item a defect. Where a
+  mapping and the section 5 boundary questions disagree, the boundary questions
+  win; say so in the finding.
+- A scale not listed here, a rank order, or a label that says how sure a finding
+  is (such as "SUSPECT") is not a severity: judge the severity by section 5, and
+  read a sureness label as a certainty, usually unverified. A tool whose level
+  depends on a count judges the consequence of what was found, not the count.
+- Where a report files a finding under one level and tags it with another, use
+  the tag on the finding itself and note the conflict.
+- Where a skill groups findings its own way, keep its grouping, put the most
+  severe first within each group, and give every defect a severity even where
+  the skill files it outside its levels.
+
 - **`audit-metadata`.**
   - P0, "blocks indexing or retrieval outright": Blocking.
   - P1, "present but wrong": Major, or Blocking where it misstates a price or
@@ -281,11 +330,17 @@ else. Skip this section if none of these skills was used.
   error, so judge each by consequence.
   - P0, "following this today does the wrong thing": Blocking where the wrong
     action breaks something or cannot be undone; otherwise Major.
-  - P1: Major or Minor.
-  - P2: Minor.
-  - P3: Polish.
+  - P1: Major where a reader would act wrongly before noticing; Minor where
+    they would still reach the right outcome. The reader is whoever the document
+    is written for; for an instruction file, an agent that follows it.
+  - P2: Minor, once section 4 has made it a defect. A gap with no criterion,
+    such as a missing pointer, is a decision.
+  - P3: Polish where it changes no outcome; otherwise Minor.
   - Its "Decisions" section holds both owner choices, which are decisions here,
     and checks that could not be run, which belong in coverage.
+  - Its record fields map onto the finding record: "claims" is the condition,
+    "actual" is the criterion's evidence, "fix" is the recommendation. Its
+    BROKEN, MOVED and similar labels are kinds of condition, not states.
 - **`review-shopify-storefront`.**
   - P1, "wrong": Blocking where money is charged, promised or paid wrongly on
     every order of a path, or where it cannot be put right; otherwise Major.
@@ -341,13 +396,24 @@ else. Skip this section if none of these skills was used.
   - Numbers beside likelihood words follow reader studies of the directive's
     terms (Wintle and others, 2019).
   - Four consequence levels follow Nielsen's severity ratings.
-- **House choices, not yet tried on real work:**
+- **Measured once, on 2026-12-12** (issue #224). Two independent agent raters
+  applied sections 2 to 5 and 9 to 20 real past findings and 15 real claims,
+  drawn from six scales and kept private:
+  - kind agreed on 17 of 20, and severity on 10 of the 11 both called defects
+    (kind and severity together: 16 of 20, Cohen's kappa about 0.74);
+  - basis agreed on 15 of 15, and certainty on 12 of 15;
+  - every disagreement fell on a gap both raters had named. The gaps were
+    closed in this version, and two fresh raters then agreed on 6 of the 7
+    disputed items. Seven items chosen for disagreement is a small sample, and
+    agreement between agents is not agreement between people.
+- **House choices, tried only as above:**
   - the three certainty words and the table that derives them from the basis;
   - dropping a separate confidence label;
   - the four severity names and the boundary questions;
   - "Urgent" as a flag;
-  - the rules in section 9, which were checked against each skill's own
-    definitions but not against real findings.
+  - the rules in section 9, checked against each skill's own definitions and
+    on the findings above, but not yet against a scale's full range: no real
+    report used the report engine's "critical" or "info" levels.
 
   The research found no study comparing named with numbered severity levels.
   The case for names rests on the collisions in section 5.

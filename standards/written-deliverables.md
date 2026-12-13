@@ -23,7 +23,10 @@ When sources disagree, the order is:
 2. A clause the organization or client marks as binding.
 3. A structure or format a skill or a formal method prescribes. A skill with its
    own report template or folder shape, such as `website-audit-package`, keeps
-   all of it; this standard governs what the template leaves open.
+   all of it; this standard governs what the template leaves open. The rules in
+   section 3 still hold inside the skill's format: where a skill fixes a heading,
+   keep its word and add the claim after it ("Verdict: the install line points
+   at a private package").
 4. The project's stated differences.
 5. The organization's or client's stated differences.
 6. This standard.
@@ -114,6 +117,9 @@ Written form, one line or a short list:
 **Scope:** checkout and account pages · **Author:** Claude Code (claude-opus-5-5) for the owner ·
 **Checked by:** not yet · **Approved by:** not yet
 ```
+
+Where a skill prescribes its own header line, the provenance block takes its
+place: keep the skill's fields and add the ones it lacks.
 
 Where the document has YAML frontmatter, or a generator produces it from data,
 use the same fields as keys: `status`, `revision`, `as_of`, `baseline`, `scope`,
