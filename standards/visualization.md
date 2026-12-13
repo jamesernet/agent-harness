@@ -1,6 +1,6 @@
 # Visualization standard
 
-**STATUS: proposed.** Version 1.1.
+**STATUS: proposed.** Version 1.2.
 
 How an agent makes a chart, a diagram, an architecture illustration or any other
 visual documentation, in any renderer and any output format. The aim is a visual
@@ -13,18 +13,25 @@ Section 2 says which sections a visual owes.
 When sources disagree, the order is:
 
 1. An explicit requirement from the person asking.
-2. A format, notation, legend or label convention that a skill or a formal
+2. A clause the organization or client marks as binding.
+3. A format, notation, legend or label convention that a skill or a formal
    notation prescribes. A skill that draws Mermaid so the diagram renders on an
    issue tracker, labels transitions with their triggers, or defines its own
    legend keeps all of that. So does UML or BPMN.
-3. This standard.
-4. The renderer's defaults.
+4. The project's stated differences.
+5. The organization's or client's stated differences.
+6. This standard.
+7. The renderer's defaults.
 
-Two things are never overridden: factual accuracy, and honest disclosure of what
-was not verified.
+After reading this standard, read `docs/standards/visualization.md` at the root
+of the project, if it exists, and the file it inherits from. A project theme
+(section 8) is one such difference.
+[Project and org differences](README.md#project-and-org-differences) says what
+such a file holds.
 
-A project that differs from this standard writes only its differences in its own
-documentation and cites the version it differs from.
+Never overridden, at any level: factual accuracy, saying what was not verified,
+never giving a claim a basis or certainty it does not have, and keeping secrets
+and sensitive values out.
 
 ## 2. Tiers
 
@@ -58,7 +65,11 @@ These need nothing from the renderer except boxes, lines and text.
    contract", "Parent company"). A verb on a standing relationship implies
    something happened; say no more than the source supports.
 4. **Say how sure each claim is, in words.** Anything not established carries
-   "intended", "proposed", "unverified" or "alleged" in its label. Line style can
+   "probable" or "unverified" in its label, and anything about a design rather
+   than what happened carries "intended", "as designed" or "proposed". These
+   are the words of the findings and evidence standard, so a diagram and the
+   report around it read the same way. "Alleged" always names who alleges, and
+   is never the author's own doubt. Line style can
    repeat this; it cannot replace it. Where the whole visual has one standing,
    say it once in the caption instead: "Shows the process as designed, not as
    observed." Where it matters what a claim rests on, say that too (section 5).
@@ -76,8 +87,9 @@ These need nothing from the renderer except boxes, lines and text.
    share conventions and always travel together in one document can share one
    legend; any diagram that may be exported or passed on alone carries its own.
 9. **Add a provenance line** to anything at the working tier or above: the basis,
-   the as-of date, the status (draft, for review, final) and, where it could be
-   misread, what the visual is not.
+   the as-of date, the status (draft, for review, approved: the words of the
+   written deliverables standard) and, where it could be misread, what the
+   visual is not.
 10. **Keep a text equivalent.** Keep the editable source with the export, and
     write a prose description of what the visual shows (an SVG `<title>` and
     `<desc>`, alt text or a caption). A later reader may be an agent or a screen
@@ -137,18 +149,24 @@ standard.
 
 An edge says two separate things, on two separate channels.
 
-**How sure the claim is: line style.**
+**The edge's standing: line style.**
 
-| Certainty | Line | Word in the label |
+| Standing | Line | Word in the label |
 |---|---|---|
-| Established or observed | Solid | None needed |
-| Intended, designed or proposed | Dashed | "intended", "as designed", "proposed" |
-| Not established | Dotted | "unverified", "alleged", "as recalled", "reported" |
+| What happened or what is, established | Solid | None needed |
+| A design or a proposal | Dashed | "intended", "as designed", "proposed" |
+| What happened or what is, not established | Dotted | "probable" or "unverified" |
 
-Line style says how settled a claim is. It does not say what the claim rests
-on, and three styles are enough; where the basis matters, put it in the label
-or the caption: "per signed agreement", "per invoice", "as recalled by a
-participant", "alleged by the counterparty". Three distinctions to keep:
+Each edge takes exactly one row. An edge about a design or a proposal is dashed,
+however sure the design is. Any other edge is solid when its certainty is
+established and dotted when it is probable or unverified, in the words of the
+findings and evidence standard.
+
+Line style does not say what the claim rests on, and three styles are enough;
+where the basis matters, put it in the label or the caption: "per signed
+agreement", "per invoice", "recalled by a participant", "alleged by the
+counterparty". A report that a second source confirms is established and solid,
+with its basis in the label. Three distinctions to keep:
 
 - A firsthand recollection is not an allegation. Name it as a recollection.
 - A document that records a statement shows the statement was made, not that it
@@ -483,5 +501,11 @@ Four conditions make the score mean something:
   tier, on 2026-12-11, led to the changes in 1.1 (edge label wording, evidence
   basis, placement before canvas, shared legends, who scored). It did not
   exercise dashed edges, arrowheads, print or more than five nodes.
+- 1.2 adds the project and org layers to section 1, and takes its certainty
+  and status words from the findings and evidence and written deliverables
+  standards, so that a diagram and the report around it use the same words.
+  The three line styles are unchanged; the table now gives each edge exactly
+  one, and words such as "reported by" moved from the dotted row to the basis,
+  where they belong.
 - Not built: a token file, reference components, automated checks and example
   fixtures. This document is the whole of the standard for now.
