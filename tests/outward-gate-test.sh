@@ -878,7 +878,9 @@ got="$(payload "$repo" "ls -la" | "$GATE_BASH" "$alone/outward-gate.sh" 2>/dev/n
 [[ -z "$got" ]] || fail "without its libraries, an uncovered command: expected silence, got $got"
 
 # ============================ grab step 6 ============================
-# The grab skill writes the grants at publish time, in one command, so the
+# The grab skill writes the grants in one command, at publish or at step 4
+# when the request asked outright for the pull request (step 4 reuses this
+# command rather than carrying its own), so the
 # owner sees one prompt naming all of them. The command is read out of the
 # skill itself, so the skill and the gate cannot drift apart unnoticed.
 SKILL="$SRC/skills/grab/SKILL.md"

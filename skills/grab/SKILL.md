@@ -48,8 +48,17 @@ session per worktree.
 
    Under Claude Code the outward gate asks before a `gh` write, so it asks for
    this note and for a ticket comment in step 5. Write no grant for either,
-   whichever tool is running this: step 6 writes grants, and only once the
-   owner asks to publish.
+   whichever tool is running this, unless the request that started this grab
+   asked outright for its pull request, as in "grab 233 and open a PR". Only
+   that counts. A request to finish, ship or implement does not, and a
+   conditional ask ("open a PR if review is clean") counts only at step 6,
+   once its condition is known. When unsure, write nothing here. A request
+   that counts is the owner's ask to publish, so write step 6's grants before
+   the tracker note above, with `issue:<N>` chained for this ticket where
+   there is one. That grant lets the lane edit, comment on and close the
+   ticket without asking for as long as the branch exists; a stale claim found
+   in the ticket's body is corrected there, in place and dated. Otherwise
+   step 6 writes grants, and only once the owner asks to publish.
 
 5. **Implement**, honoring the brief's verification criteria as the
    definition of done. Use [tdd](../tdd/) where possible, at pre-agreed seams.
@@ -82,7 +91,9 @@ session per worktree.
 
    **Then write the grants, in one command.** This step runs only once the
    owner has asked for the work to be published, whichever tool is running it:
-   nothing is written when the worktree is opened. A grant is the owner's yes,
+   nothing is written when the worktree is opened, unless that ask came with
+   the request that started the grab (step 4). Grants written there are not
+   written again. A grant is the owner's yes,
    held in the branch's own git config. Under Claude Code the outward gate
    (`<account>/hooks/outward-gate.sh`) asks before a push or a `gh` write
    that no grant on the branch covers, and it asks before a grant is written.
@@ -92,7 +103,8 @@ session per worktree.
 
    Write only what was asked for. "Push it" is `push` alone; "push and open the
    PR" is `push` and `pr:new`; add `issue:<N>` only for an issue the publish
-   will comment on, label or close. Skip a value the branch already holds
+   will comment on, label or close, or for this grab's own ticket when step 4
+   writes the grants. Skip a value the branch already holds
    (`git config --get-all branch.<branch>.llmctxGrant`). For a push and a pull
    request the command is:
 
@@ -103,7 +115,9 @@ session per worktree.
    Chain `&& git config --add branch.<branch>.llmctxGrant issue:<N>` for each
    issue. `pr:new` also covers a comment on or an edit to the branch's own pull
    request when the command names no number, and `git branch -d` removes the
-   grants with the branch.
+   grants with the branch. Once the pull request exists, add `pr:<N>`, in a
+   command of its own, only if a later command will name the pull request by
+   number.
 
    Then run the push and each `gh` write as a command of its own. A covered
    command chained behind a heredoc, as in `git commit -m "$(cat <<'EOF' …)"
