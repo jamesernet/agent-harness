@@ -10,7 +10,7 @@ repo_path="${2:-.}"
 case "$setting" in
   profile | branchPolicy | irreversiblePolicy | outwardPolicy | mergePolicy | protectedBranches) ;;
   *)
-    echo "usage: llmctx explain <profile|branchPolicy|irreversiblePolicy|outwardPolicy|mergePolicy|protectedBranches> [repo]" >&2
+    echo "usage: agent-harness explain <profile|branchPolicy|irreversiblePolicy|outwardPolicy|mergePolicy|protectedBranches> [repo]" >&2
     exit 2
     ;;
 esac

@@ -11,8 +11,8 @@
 # It never sources .envrc. Sourcing would run arbitrary code from the repo
 # during a check, which is the one thing a check must not do.
 #
-#   llmctx env check [repo]      findings, non-zero if any require attention
-#   llmctx env explain [repo]    the declaration, its target, and what is manual
+#   agent-harness env check [repo]      findings, non-zero if any require attention
+#   agent-harness env explain [repo]    the declaration, its target, and what is manual
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

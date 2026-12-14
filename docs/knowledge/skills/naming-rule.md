@@ -43,7 +43,7 @@ skill. See [Frozen names](../language/frozen-names.md) for the two directories
 kept that way.
 
 A new script in `bin/` follows a related rule, stated in `CONTRIBUTING.md`: it is
-named for the `llmctx` subcommand it backs, or verb-noun when it has none. A few
+named for the `agent-harness` subcommand it backs, or verb-noun when it has none. A few
 older scripts keep their names, and that file lists them.[^contributing]
 
 [^catalogue]: Skill catalogue, `skills/README.md`.

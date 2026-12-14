@@ -32,7 +32,7 @@ anything.[^readme] Two are registered.[^settings]
   [work context](../language/work-context.md) declares, and notices ambient
   credentials that could override it. Only variable names are reported.[^readme]
 
-For Codex, a shell, or any caller without hooks, `llmctx env session` runs the
+For Codex, a shell, or any caller without hooks, `agent-harness env session` runs the
 same checks and returns non-zero on a finding; `bin/env-session.sh` is the
 authority for what it checks.[^session]
 
