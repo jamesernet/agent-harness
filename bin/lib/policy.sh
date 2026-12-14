@@ -60,8 +60,10 @@ llmctx_policy_validate() {
   esac
 
   irreversible_policy="$(jq -r '.irreversiblePolicy // empty' "$file")"
-  case "$irreversible_policy" in
-    "" | off | remind | ask | deny) ;;
+  # Composite resolution defers this key, like outwardPolicy, so invalid
+  # irreversible settings cannot disable an independently valid branch rule.
+  case "${LLMCTX_POLICY_IRREVERSIBLE_LATER:-}:$irreversible_policy" in
+    1:* | : | :off | :remind | :ask | :deny) ;;
     *)
       llmctx_policy_error "invalid irreversiblePolicy in $file: $irreversible_policy"
       return 1
@@ -292,7 +294,7 @@ llmctx_policy_resolve_merge() {
 
 llmctx_policy_resolve() {
   local root="$1" file value profile_default
-  LLMCTX_POLICY_OUTWARD_LATER=1 llmctx_policy_validate "$root" || return 1
+  LLMCTX_POLICY_IRREVERSIBLE_LATER=1 LLMCTX_POLICY_OUTWARD_LATER=1 llmctx_policy_validate "$root" || return 1
   file="$(llmctx_policy_file "$root")"
 
   if value="$(git -C "$root" config --local --get llmctx.profile 2>/dev/null)"; then
@@ -329,7 +331,18 @@ llmctx_policy_resolve() {
     *) llmctx_policy_error "invalid resolved branchPolicy: $LLMCTX_BRANCH_POLICY" || return 1 ;;
   esac
 
-  llmctx_policy_resolve_irreversible "$root" || return 1
+  # Keep the invalid irreversible value for inspection, without failing the
+  # branch gate or commit backstop that use this composite resolver.
+  LLMCTX_IRREVERSIBLE_POLICY_ERROR=""
+  if ! llmctx_policy_resolve_irreversible "$root"; then
+    case "$LLMCTX_POLICY_ERROR" in
+      "invalid resolved irreversiblePolicy: "*)
+        LLMCTX_IRREVERSIBLE_POLICY_ERROR="$LLMCTX_POLICY_ERROR"
+        LLMCTX_POLICY_ERROR=""
+        ;;
+      *) return 1 ;;
+    esac
+  fi
   # An invalid outwardPolicy does not fail this function. branch-gate.sh and
   # the pre-commit backstop fail OPEN when it fails, so one bad value for the
   # outward gate's key would switch the branch rule off -- and the outward gate

@@ -34,6 +34,10 @@ case "$setting" in
     source_name="$LLMCTX_BRANCH_POLICY_SOURCE"
     ;;
   irreversiblePolicy)
+    [[ -z "$LLMCTX_IRREVERSIBLE_POLICY_ERROR" ]] || {
+      echo "$LLMCTX_IRREVERSIBLE_POLICY_ERROR" >&2
+      exit 1
+    }
     value="$LLMCTX_IRREVERSIBLE_POLICY"
     source_name="$LLMCTX_IRREVERSIBLE_POLICY_SOURCE"
     ;;

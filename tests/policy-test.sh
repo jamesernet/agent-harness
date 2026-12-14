@@ -285,14 +285,46 @@ assert_eq "$LLMCTX_IRREVERSIBLE_POLICY_SOURCE" "git-local"
 git -C "$irepo" config --local --unset llmctx.irreversiblePolicy
 git config --global --unset llmctx.irreversiblePolicy
 
-# An invalid value is rejected by validation, so every consumer fails open
-# rather than acting on a value nobody meant.
+# Validation reports an invalid irreversible value; unrelated branch guards
+# must still resolve and enforce their own policy.
 printf '%s\n' '{"schemaVersion":1,"irreversiblePolicy":"sometimes"}' >"$irepo/.llmctx.json"
 if llmctx_policy_validate "$irepo"; then
   fail "an invalid irreversiblePolicy was accepted"
 fi
 [[ "$LLMCTX_POLICY_ERROR" == *irreversiblePolicy* ]] ||
   fail "the error does not name the field: $LLMCTX_POLICY_ERROR"
+
+# A bad irreversible key must not disable protected edits or the commit
+# backstop. Inspection must retain the error that enforcement skips (#255).
+git -C "$irepo" symbolic-ref HEAD refs/heads/main
+for encoded in false '""' '"sometimes"'; do
+  printf '{"schemaVersion":1,"profile":"client","irreversiblePolicy":%s}\n' "$encoded" >"$irepo/.llmctx.json"
+  edit="$(jq -nc --arg r "$irepo" --arg f "$irepo/note.md" \
+    '{tool_name:"Edit",cwd:$r,tool_input:{file_path:$f}}')"
+  result="$(printf '%s' "$edit" | "$BASH" "$SRC/bin/claude-hooks/branch-gate.sh")"
+  [[ "$result" == *'"permissionDecision": "deny"'* ]] ||
+    fail "committed $encoded irreversiblePolicy disabled protected edits"
+  status=0
+  result="$(cd "$irepo" && "$BASH" "$SRC/bin/git-hooks/pre-commit" 2>&1)" || status=$?
+  [[ "$status" == 1 && "$result" == *'blocked: on protected branch "main"'* ]] ||
+    fail "committed $encoded irreversiblePolicy disabled the commit backstop: $result"
+  llmctx_policy_resolve "$irepo" || fail "invalid irreversible key disabled branch resolution"
+  assert_eq "$LLMCTX_BRANCH_POLICY" deny
+  [[ "$LLMCTX_IRREVERSIBLE_POLICY_ERROR" == *irreversiblePolicy* ]] ||
+    fail "composite resolution lost the irreversible error"
+  status=0
+  result="$("$BASH" "$SRC/bin/explain.sh" irreversiblePolicy "$irepo" 2>&1)" || status=$?
+  [[ "$status" == 1 && "$result" == *irreversiblePolicy* ]] ||
+    fail "inspection accepted invalid irreversiblePolicy $encoded"
+  status=0
+  result="$("$BASH" "$SRC/bin/repo-diff.sh" --json "$irepo")" || status=$?
+  [[ "$status" == 1 ]] || fail "repo diff accepted invalid irreversiblePolicy $encoded"
+  jq -e '.findings[] | select(.id == "irreversible-policy" and .status == "CONFLICT")' \
+    <<<"$result" >/dev/null || fail "repo diff lost the irreversible configuration finding"
+done
+printf '%s\n' '{"schemaVersion":1,"profile":"client","irreversiblePolicy":"ask"}' >"$irepo/.llmctx.json"
+llmctx_policy_resolve "$irepo"
+[[ -z "$LLMCTX_IRREVERSIBLE_POLICY_ERROR" ]] || fail "irreversible error outlived the bad value"
 
 # --- outwardPolicy: the same tiers again, for push and gh writes ------------
 #
