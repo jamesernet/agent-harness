@@ -583,6 +583,91 @@ want ask "issue create" "$repo" "$GH issue create --title t --body b"
 want ask "issue new" "$repo" "$GH issue new --title t --body b"
 no_grants
 
+# ================= the rest of the gh pr and gh issue writes =================
+# #210: twelve more writes. Each asks with no grant.
+no_grants
+for c in "pr reopen 12" "pr lock 12" "pr unlock 12" "pr update-branch 12" "pr update-branch" "pr revert 12"; do
+  want ask "$c, no grant" "$repo" "$GH $c"
+done
+
+# pr:N covers reopening, locking, unlocking and updating the branch of N.
+grant pr:12
+for verb in reopen lock unlock update-branch; do
+  want allow "pr $verb 12" "$repo" "$GH pr $verb 12"
+  want ask "pr $verb of another pull request" "$repo" "$GH pr $verb 13"
+  want ask "pr $verb 12 with -R" "$repo" "$GH pr $verb 12 -R o/r"
+  want ask "pr $verb 12 with a flag the gate does not know" "$repo" "$GH pr $verb 12 --frobnicate"
+done
+want allow "reopen with a comment" "$repo" "$GH pr reopen 12 --comment 'not done yet'"
+want allow "reopen -c" "$repo" "$GH pr reopen 12 -c again"
+want allow "lock with a reason" "$repo" "$GH pr lock 12 --reason too_heated"
+want allow "lock -r" "$repo" "$GH pr lock 12 -r spam"
+want allow "update-branch --rebase" "$repo" "$GH pr update-branch 12 --rebase"
+want allow "update-branch with no number: this branch's pull request" "$repo" "$GH pr update-branch"
+want ask "a reopen comment naming the granted number" "$repo" "$GH pr reopen 13 -c 12"
+want ask "unlock takes no reason" "$repo" "$GH pr unlock 12 --reason spam"
+want ask "update-branch -r is not a flag there" "$repo" "$GH pr update-branch 12 -r"
+want ask "reopen by URL" "$repo" "$GH pr reopen https://github.com/o/r/pull/12"
+want ask "update-branch by branch name" "$repo" "$GH pr update-branch $B"
+want ask "pr:12 does not cover locking issue 12" "$repo" "$GH issue lock 12"
+want ask "lock with a flag in front of the verb" "$repo" "$GH pr --frobnicate x lock 13"
+no_grants
+
+# issue:N covers locking, unlocking, pinning and unpinning issue N.
+for verb in lock unlock pin unpin; do
+  want ask "issue $verb 89, no grant" "$repo" "$GH issue $verb 89"
+done
+grant issue:89
+for verb in lock unlock pin unpin; do
+  want allow "issue $verb 89" "$repo" "$GH issue $verb 89"
+  want ask "issue $verb of another issue" "$repo" "$GH issue $verb 90"
+  want ask "issue $verb 89 with --repo" "$repo" "$GH issue $verb 89 --repo o/r"
+  want ask "issue $verb 89 with a flag the gate does not know" "$repo" "$GH issue $verb 89 --frobnicate"
+done
+want ask "issue:89 does not cover pr lock 89" "$repo" "$GH pr lock 89"
+want ask "issue:89 does not cover pr unlock 89" "$repo" "$GH pr unlock 89"
+want allow "issue lock with a reason" "$repo" "$GH issue lock 89 --reason off_topic"
+want allow "issue lock -r" "$repo" "$GH issue lock 89 -r resolved"
+want ask "pin takes no reason" "$repo" "$GH issue pin 89 -r spam"
+want ask "lock takes no comment" "$repo" "$GH issue lock 89 --comment x"
+want ask "issue lock by URL" "$repo" "$GH issue lock https://github.com/o/r/issues/89"
+want ask "issue pin with no number" "$repo" "$GH issue pin"
+want ask "pin with a flag in front of the verb" "$repo" "$GH issue --frobnicate x pin 90"
+no_grants
+
+# Four get the policy whatever is granted. A delete cannot be undone, a
+# transfer moves the issue to another repository and gives it a new number, a
+# revert opens a new pull request, and develop creates a branch on the remote.
+for c in "issue delete 89" "issue transfer 89 o/elsewhere" "issue develop 89"; do
+  want ask "$c, no grant" "$repo" "$GH $c"
+done
+grant push pr:new pr:12 merge:12 issue:89
+for c in "issue delete 89" "issue delete 89 --yes" "issue transfer 89 o/elsewhere" "issue develop 89" \
+  "issue develop 89 --name x --checkout" "issue develop 89 --list" "pr revert 12" "pr revert" \
+  "pr revert 12 --title t --body b --draft"; do
+  want ask "$c, every grant held" "$repo" "$GH $c"
+done
+want ask "delete behind if !" "$repo" "if ! $GH issue delete 89 --yes; then echo no; fi"
+want ask "delete on a continued line" "$repo" "$GH issue \\
+  delete 89 --yes"
+want ask "delete behind op run --" "$repo" "op run -- $GH issue delete 89 --yes"
+want ask "delete with a flag in front of the verb" "$repo" "$GH issue --frobnicate x delete 89"
+want ask "delete named in quoted text" "$repo" "$GH issue comment 89 --body 'next ($GH issue delete 89)'"
+for c in "issue delete --help" "issue transfer --help" "issue develop --help" "pr revert --help"; do
+  want allow "$c" "$repo" "$GH $c"
+done
+reason="$(payload "$repo" "$GH issue delete 89 --yes" | "$GATE_BASH" "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+grep -q 'cannot be undone' <<<"$reason" || fail "a delete does not say it cannot be undone: $reason"
+if grep -q 'llmctxGrant' <<<"$reason"; then fail "a delete names a grant to write: $reason"; fi
+git -C "$repo" config llmctx.outwardPolicy deny
+for c in "issue delete 89 --yes" "issue transfer 89 o/elsewhere" "issue develop 89" "pr revert 12"; do
+  want deny "$c under deny, every grant held" "$repo" "$GH $c"
+done
+want allow "a granted pr reopen under deny" "$repo" "$GH pr reopen 12"
+want allow "a granted issue lock under deny" "$repo" "$GH issue lock 89"
+git -C "$repo" config --unset llmctx.outwardPolicy
+no_grants
+
 # ============================ gh api ============================
 # A write cannot be tied to a pull request or an issue, so no grant covers it.
 grant push pr:new pr:12 merge:12 issue:89

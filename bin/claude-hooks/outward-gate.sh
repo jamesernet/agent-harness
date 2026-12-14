@@ -12,8 +12,10 @@ set -euo pipefail
 #
 #     push       push the branch to its own ref, never forced
 #     pr:new     open a pull request from this branch
-#     pr:N       comment on, edit, review, mark ready or close pull request N
-#     issue:N    comment on, edit, label, close or reopen issue N
+#     pr:N       comment on, edit, review, mark ready, close, reopen, lock,
+#                unlock or update the branch of pull request N
+#     issue:N    comment on, edit, label, close, reopen, lock, unlock, pin or
+#                unpin issue N
 #     merge:N    merge pull request N; `pr:N` never covers a merge
 #
 # THIRD TENANT ON THE LADDER. `outwardPolicy` resolves like `irreversiblePolicy`
@@ -55,6 +57,7 @@ set -euo pipefail
 #   gh pr create                              with `pr:new`, and a `--head`
 #              that names this branch if it is given at all.
 #   gh pr comment|edit|review|ready|close N   with `pr:N`.
+#   gh pr reopen|lock|unlock|update-branch N  with `pr:N`.
 #   gh pr merge N                             with `merge:N`.
 #              With no number gh acts on this branch's own pull request:
 #              `pr:new` or any `pr:N` on the branch covers that, and for a
@@ -67,11 +70,18 @@ set -euo pipefail
 #              `--admin` and `--delete-branch` ask: they do more than merge or
 #              close pull request N. `gh pr new` is `gh pr create`.
 #   gh issue comment|edit|close|reopen N      with `issue:N`, for every number
-#              named; the repository rule above applies.
+#   gh issue lock|unlock|pin|unpin N          named; the repository rule above
+#              applies.
 #
 # AND WHAT NO GRANT COVERS, so these get the policy whatever is granted:
 #
 #   gh issue create   It has no number a grant could name.
+#   gh issue delete   It cannot be undone.
+#   gh issue transfer It moves the issue to another repository and gives it a
+#              new number.
+#   gh pr revert      It opens a new pull request, which no grant names.
+#   gh issue develop  It creates a branch on the remote, which no grant names.
+#              `--list` only reads, and asks all the same.
 #   gh api            when it writes: a method other than GET, or a field or
 #              an `--input` with no method given, which gh sends as POST. The
 #              target is a URL, and the gate does not tie one to a pull
@@ -289,8 +299,8 @@ set -euo pipefail
 #   * Config that makes a push carry more than the branch, such as
 #     `push.followTags`.
 #   * A `gh` alias, an extension, and every `gh` command not listed above:
-#     `gh pr reopen`, `gh release`, `gh repo`, `gh workflow run` and the rest
-#     write to GitHub and are not judged. Nor is how often a grant is used:
+#     `gh release`, `gh repo`, `gh workflow run` and the rest write to GitHub
+#     and are not judged. Nor is how often a grant is used:
 #     `pr:new` reads "open one pull request" and nothing counts them.
 #   * A repository named outside the command: a `GH_REPO` already exported in
 #     the session's environment.
@@ -677,9 +687,9 @@ move_flag_re='(^|[[:space:]])(-[A-Za-z]*[mMcC][A-Za-z]*|--(mo|mov|move|cop|copy)
 is_literal() { [[ "$1" =~ ^[A-Za-z0-9_./:=@+,%^~-]+$ ]]; }
 
 # The gh commands the gate covers, and every word that names one of them.
-gh_pr_verbs=" create comment edit review ready close merge "
-gh_issue_verbs=" create comment edit close reopen "
-gh_words=" api create new comment edit review ready close merge reopen "
+gh_pr_verbs=" create comment edit review ready close merge reopen lock unlock update-branch revert "
+gh_issue_verbs=" create comment edit close reopen lock unlock pin unpin delete transfer develop "
+gh_words=" api create new comment edit review ready close merge reopen lock unlock update-branch revert pin unpin delete transfer develop "
 
 # Which gh command the words after `gh` spell. Sets GH_KEY -- `pr:merge` and
 # the like, empty when it is not a covered command, `?` when the gate cannot
@@ -1268,9 +1278,21 @@ gh_flags() { # <key>
       VALUE=" "
       SWITCH=" --undo "
       ;;
-    pr:close)
+    pr:close | pr:reopen)
       VALUE=" -c --comment "
       SWITCH=" "
+      ;;
+    pr:lock | issue:lock)
+      VALUE=" -r --reason "
+      SWITCH=" "
+      ;;
+    pr:update-branch)
+      VALUE=" "
+      SWITCH=" --rebase "
+      ;;
+    pr:revert)
+      VALUE=" -b --body -F --body-file -t --title "
+      SWITCH=" -d --draft "
       ;;
     pr:merge)
       VALUE=" -A --author-email -b --body -F --body-file --match-head-commit -t --subject "
@@ -1291,6 +1313,14 @@ gh_flags() { # <key>
     issue:reopen)
       VALUE=" -c --comment "
       SWITCH=" "
+      ;;
+    issue:delete)
+      VALUE=" "
+      SWITCH=" --yes "
+      ;;
+    issue:develop)
+      VALUE=" -b --base --branch-repo -n --name --worktree "
+      SWITCH=" -c --checkout -l --list "
       ;;
     api)
       VALUE=" --cache -F --field -H --header --hostname --input -q --jq -X --method -p --preview -f --raw-field -t --template "
@@ -1427,6 +1457,25 @@ parse_gh() { # <statement> <flag>
     SKIP=1
     return 0
   fi
+  # Four that no grant covers, whatever the command's shape (#210).
+  case "$GH_KEY" in
+    issue:delete)
+      WHY="deleting an issue cannot be undone, so no grant covers it"
+      return 0
+      ;;
+    issue:transfer)
+      WHY="a transfer moves the issue to another repository and gives it a new number, so no grant covers it"
+      return 0
+      ;;
+    pr:revert)
+      WHY="a revert opens a new pull request, which no grant names, so no grant covers it"
+      return 0
+      ;;
+    issue:develop)
+      WHY="it creates a branch on the remote, which no grant names, so no grant covers it"
+      return 0
+      ;;
+  esac
   if [[ "$GH_KEY" == "api" ]]; then
     # gh sends GET unless told otherwise, and POST once a field or a body is
     # given; `-X GET` turns the fields into a query string. A read is not this
