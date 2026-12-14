@@ -34,7 +34,7 @@ while [[ "$#" -gt 0 ]]; do
       shift
       ;;
     *)
-      echo "usage: llmctx skills install [--dev] [--bundle <name>] [--account <name>]" >&2
+      echo "usage: agent-harness skills install [--dev] [--bundle <name>] [--account <name>]" >&2
       exit 2
       ;;
   esac
@@ -42,13 +42,13 @@ done
 
 # The chosen bundle is machine state, not repository state, so it lives in
 # global git config alongside the other llmctx.* keys rather than in a file this
-# repository would then have to gitignore. Without it, `llmctx install` would
+# repository would then have to gitignore. Without it, `agent-harness install` would
 # silently widen the set back to `all` on the next run — which is exactly the
 # failure that makes people stop trusting a narrowing tool.
 #
 # Resolution is per account, because one machine runs accounts with genuinely
 # different needs — a fintech backend and a marketing site share almost nothing.
-# A single global key would let a plain `llmctx install` re-apply one account's
+# A single global key would let a plain `agent-harness install` re-apply one account's
 # choice to every other account, which is the same silent widening one level up.
 bundle_for_account() {
   local acct="$1" value=""
@@ -266,7 +266,7 @@ duplicate_names="$(LC_ALL=C sort "$available" | uniq -d)"
 }
 
 # One skills directory per registered provider account, because the alternative
-# is a machine where `llmctx skills install` reports success and one login has
+# is a machine where `agent-harness skills install` reports success and one login has
 # no skills at all — which is the state this replaced.
 accounts="$(llmctx_accounts_selected "$account")" || exit 1
 targets=()

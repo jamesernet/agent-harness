@@ -96,6 +96,74 @@ no_grants() {
 P="git"" push"
 GH="g""h"
 
+# Additional GitHub writes (#210), using the same item-grant contract.
+want ask "a repository brace value can turn list off" "$repo" "$GH issue develop --list --repo {cli/cli,--list=false} 12"
+want ask "a global repository brace value can turn list off" "$repo" "$GH --repo {cli/cli,--list=false} issue develop --list 12"
+want ask "a repository glob value can add flags" "$repo" "$GH issue develop --list --repo * 12"
+want ask "a global repository glob value can add flags" "$repo" "$GH -R * issue develop --list 12"
+want allow "quoted repository brace text cannot add flags" "$repo" "$GH issue develop --list --repo '{cli/cli,--list=false}' 12"
+want allow "quoted repository glob text cannot add flags" "$repo" "$GH issue develop --list --repo '*' 12"
+want ask "a braced repository value can override list" "$repo" "$GH issue develop --list --repo \${ARGS} 12"
+want ask "an equals repository value can override list" "$repo" "$GH issue develop --list --repo=\$ARGS 12"
+want allow "a quoted repository value cannot add flags" "$repo" "$GH issue develop --list --repo \"\$ARGS\" 12"
+want ask "a list cannot hide a later develop write" "$repo" "$GH issue develop 12 --list && $GH issue develop 12 --list=false"
+want ask "an unquoted repository value can override list" "$repo" "$GH issue develop --list --repo \$ARGS 12"
+for command in "pr reopen" "pr lock" "pr unlock" "pr update-branch" "issue lock" "issue unlock" "issue pin" "issue unpin"; do
+  kind="${command%% *}"
+  no_grants
+  want ask "new item write without a grant" "$repo" "$GH $command 12"
+  grant "$kind:12"
+  want allow "new item write with its grant" "$repo" "$GH $command 12"
+  want ask "new item write for another number" "$repo" "$GH $command 13"
+  want ask "unknown flag is not covered" "$repo" "$GH $command --future-flag 12"
+  want ask "another repository is not covered" "$repo" "$GH $command 12 -R elsewhere/repo"
+  want allow "new item help is read-only" "$repo" "$GH $command 12 --help"
+  no_grants
+  grant "$kind:13"
+  want ask "another item's grant does not cover the write" "$repo" "$GH $command 12"
+  git -C "$repo" config llmctx.outwardPolicy deny
+  want deny "deny applies without the matching grant" "$repo" "$GH $command 12"
+  grant "$kind:12"
+  want allow "the matching grant still covers an ordinary item write" "$repo" "$GH $command 12"
+  git -C "$repo" config --unset llmctx.outwardPolicy
+done
+no_grants
+grant pr:12 issue:12
+want allow "PR reopen comment value" "$repo" "$GH pr reopen -c 34 12"
+want ask "a comment is not the PR number" "$repo" "$GH pr reopen -c 12 34"
+want allow "PR lock reason value" "$repo" "$GH pr lock --reason resolved 12"
+want ask "a reason is not the issue number" "$repo" "$GH issue lock --reason 12 34"
+want allow "PR update by rebase" "$repo" "$GH pr update-branch --rebase 12"
+
+# These effects exceed the item named by any grant.
+for command in "pr revert 12" "issue delete 12" "issue transfer 12 destination" "issue develop 12"; do
+  no_grants
+  want ask "write beyond an item without a grant" "$repo" "$GH $command"
+  grant push pr:new pr:12 issue:12 merge:12
+  want ask "item grants do not cover the extra effects" "$repo" "$GH $command"
+  want allow "help for an ungrantable command is read-only" "$repo" "$GH $command --help"
+  git -C "$repo" config llmctx.outwardPolicy deny
+  want deny "deny refuses the extra effects despite item grants" "$repo" "$GH $command"
+  git -C "$repo" config llmctx.outwardPolicy off
+  want allow "off remains an explicit override" "$repo" "$GH $command"
+  git -C "$repo" config --unset llmctx.outwardPolicy
+done
+no_grants
+want allow "listing an issue's linked branches is read-only" "$repo" "$GH issue develop 12 --list"
+want allow "short list flag before the issue" "$repo" "$GH issue develop -l 12"
+want allow "documented repository-selected list form" "$repo" "$GH issue develop --list --repo cli/cli 12"
+want allow "listing by issue URL" "$repo" "$GH issue develop https://github.com/cli/cli/issues/12 --list"
+want allow "explicit true list flag" "$repo" "$GH issue develop 12 --list=true"
+grant issue:12
+want ask "false list flag still creates a branch" "$repo" "$GH issue develop 12 --list=false"
+want ask "a false list value after true still creates a branch" "$repo" "$GH issue develop 12 --list --list=false"
+want allow "a final true list value is read-only" "$repo" "$GH issue develop 12 --list=false --list=true"
+want ask "a selector expansion could replace the list flag" "$repo" "$GH issue develop --list \$ARGS"
+want ask "a quoted selector expansion could be a flag" "$repo" "$GH issue develop --list \"\$ARGS\""
+want ask "list text used as a name is not a read" "$repo" "$GH issue develop 12 --name --list"
+want ask "unknown flags with list are not guessed at" "$repo" "$GH issue develop 12 --list --future-flag"
+no_grants
+
 # ============================ git push ============================
 # The default policy is `ask`, from the built-in, with nothing configured.
 no_grants
@@ -1078,7 +1146,7 @@ want ask "the policy changed under deny" "$repo" "git config $PK off"
 git -C "$repo" config --unset llmctx.outwardPolicy
 want allow "the policy read" "$repo" "git config --get $PK"
 want allow "the policy read, bare" "$repo" "git config $PK"
-want allow "the policy explained" "$repo" "bin/llmctx explain outwardPolicy"
+want allow "the policy explained" "$repo" "bin/agent-harness explain outwardPolicy"
 want allow "another llmctx key" "$repo" "git config llmctx.branchPolicy off"
 # ...and no answer of the gate's tells the reader how to switch it off.
 for c in "$P origin main" "git config --add $K push"; do
@@ -1119,7 +1187,7 @@ want ask "the protected list changed globally, under off here" "$repo" "git conf
 git -C "$repo" config --unset llmctx.outwardPolicy
 # Reading the list changes nothing, and neither does text that names the key.
 for c in "git config --get $LK" "git config $LK" "git config --get-all $LK" "git config get $LK" \
-  "git config --global --get $LK" "git config --show-origin --get $LK" "bin/llmctx explain protectedBranches" \
+  "git config --global --get $LK" "git config --show-origin --get $LK" "bin/agent-harness explain protectedBranches" \
   "grep -rn $LK docs" "echo 'set $LK in git config'" "git commit -m 'document $LK'" \
   "git log --grep=$LK" "jq .protectedBranches .llmctx.json"; do
   want allow "the protected list read or only named: $c" "$repo" "$c"

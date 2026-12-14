@@ -28,7 +28,7 @@ Then describe the work in a session, or type `/review-money-movement`.
 
 To install the set as versioned copies that survive moving this checkout, with
 per-account selection and a drift check, use the harness: `./install.sh`, then
-`bin/llmctx doctor`. [`bundles.conf`](bundles.conf) decides which skills a
+`bin/agent-harness doctor`. [`bundles.conf`](bundles.conf) decides which skills a
 class of project gets; see the bundles section below.
 
 ## Start here

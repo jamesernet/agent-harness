@@ -227,6 +227,51 @@ want "a wrapper in front of echo is still echo" \
 want "timeout in front of echo is still echo" \
   "" "timeout 10 echo git --git-dir=$tmp/a/.git"
 
+# Scope must recognize the same literal Git targets behind the action forms
+# added in #209, without treating a continued echo as a Git invocation.
+for prefix in 'if !' while until 'op run --' 'sudo -u root op run --' 'op run -- sudo -n'; do
+  want "Git directory behind $prefix" "$tmp/a" "$prefix git --git-dir=$tmp/a/.git status"
+done
+want "a conditional GIT_DIR assignment" "$tmp/a" "if GIT_DIR=$tmp/a/.git git status; then echo ok; fi"
+want "GIT_DIR through the op environment" "$tmp/a" "op run -- env GIT_DIR=$tmp/a/.git git status"
+want "a continued Git directory option" "$tmp/a" "$(printf 'git \\\n --git-dir=%s/.git status' "$tmp/a")"
+want "a continued -C option" "$tmp/a" "$(printf 'git \\\n -C %s status' "$tmp/a")"
+want "a continued environment assignment" "$tmp/a" "$(printf 'GIT_DIR=%s/.git \\\n git status' "$tmp/a")"
+want "a continued echo is still data" "" "$(printf 'echo \\\n git --git-dir=%s/.git status' "$tmp/a")"
+want "a quoted wrapper is still data" "" "printf '%s' 'op run -- git --git-dir=$tmp/a/.git status'"
+
+# Decoding syntax must preserve literal path data, not expand quoted tildes.
+want "a quoted whole option retains a literal tilde" './~/r' "git '--git-dir=~/r/.git' status"
+
+want 'an unresolved variable cannot become HOME after quote removal' "" 'git --git-dir=$H"OME"/r/.git status'
+
+for verb in '"git"' "'git'" '\git' 'g"i"t'; do
+  want "quoted or escaped Git option scope: $verb" "$tmp/a" "if $verb \"--git-dir=$tmp/a/.git\" status; then echo ok; fi"
+  want "quoted or escaped Git environment scope: $verb" "$tmp/a" "GIT_DIR=$tmp/a/.git op run -- $verb status"
+done
+want "quoted wrapper and option words" "$tmp/a" "\"op\" \"run\" \"--\" \"git\" \"--git-dir\" \"$tmp/a/.git\" status"
+want "quoted environment assignment words" "$tmp/a" "op run -- \"env\" \"GIT_DIR=$tmp/a/.git\" \"git\" status"
+want "quoted -C invocation" "$tmp/a" "op run -- \"git\" \"-C\" \"$tmp/a\" status"
+want "apostrophe path data is preserved" "$tmp/a'quoted" "\"git\" --git-dir=\"$tmp/a'quoted/.git\" status"
+# Dollar quoting is syntax only outside double quotes. Inside them, a dollar
+# before an apostrophe or the closing quote is literal path data.
+for literal_path in "$tmp/a\$'quoted" "$tmp/trailing\$"; do
+  want "double-quoted dollar option path" "$literal_path" "git --git-dir=\"$literal_path\"/.git status"
+  want "double-quoted dollar environment path" "$literal_path" "GIT_DIR=\"$literal_path\"/.git git status"
+done
+want "ANSI dollar quoting remains unknown" "" "git --git-dir=\$'$tmp/a/.git' status"
+want "locale dollar quoting remains unknown" "" "git --git-dir=\$\"$tmp/a/.git\" status"
+want "backslash path data is preserved" "$tmp/a\quoted" "git '--git-dir=$tmp/a\quoted/.git' status"
+want "quoted dollar path data is not expanded" './$HOME/r' "git '--git-dir=\$HOME/r/.git' status"
+want "escaped dollar path data is not expanded" './$HOME/r' 'git --git-dir=\$HOME/r/.git status'
+want "double-quoted HOME remains an expansion" "$HOME/r" 'git "--git-dir=$HOME/r/.git" status'
+want "quoted tilde segment remains literal" './~/r' 'git --git-dir=~"/r/.git" status'
+want "unselected variable options do not hide a literal target" "$tmp/a" "git \"--work-tree=\$NOT_READ\" --git-dir=$tmp/a/.git status"
+want "legacy -C inside a substitution remains selected" "$tmp/a" "echo \"\$(git -C $tmp/a status)\""
+want "legacy first -C line remains selected" "$tmp/a" "$(printf 'git -C %s status\ngit -C %s status' "$tmp/a" "$tmp/b")"
+want "an empty later environment assignment retains legacy selection" "$tmp/a" "GIT_DIR=$tmp/a/.git git status; GIT_DIR= git status"
+want "quoted Git text cannot choose a -C scope" "" "printf '%s' '\"git\" \"-C\" $tmp/a status'"
+
 # --- `/.` is the same directory, and must not read as the git dir --------
 #
 # Also found by review: `/r/.git/./` answered `/r/.git/.` -- the git dir

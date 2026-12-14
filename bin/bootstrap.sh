@@ -16,7 +16,7 @@ set -euo pipefail
 #    and installs the versioned <account>/settings.json
 #
 # Default homes are always included; additional homes come from the provider
-# registries. See bin/lib/accounts.sh and `llmctx account list --provider ...`.
+# registries. See bin/lib/accounts.sh and `agent-harness account list --provider ...`.
 #
 # ADAPTERS GO LAST, AND A FAILURE THERE DOES NOT ABORT THE REST. They used to run
 # first, under `set -e`, so build-adapters.sh refusing to install from a linked
@@ -110,7 +110,7 @@ failed=0
 if ((skills_status != 0)); then
   failed=$((failed + 1))
   echo "bootstrap: skills-install.sh exited $skills_status; the skills named 'conflict:' above were NOT installed." >&2
-  echo "  each is a directory agent-harness does not own; decide per skill (see issue #36), then re-run bin/llmctx skills install." >&2
+  echo "  each is a directory agent-harness does not own; decide per skill (see issue #36), then re-run bin/agent-harness skills install." >&2
 fi
 if ((hooks_status != 0)); then
   failed=$((failed + 1))

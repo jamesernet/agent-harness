@@ -20,12 +20,12 @@ conventions. It
 holds no machine paths, identities or credentials.[^policy]
 
 `docs/repository-policy.md` is the authority for the schema and for what each
-key does.[^policy] `llmctx explain <key>` prints the effective value and which
-tier supplied it; `llmctx repo diff` compares a repository with its resolved policy and
+key does.[^policy] `agent-harness explain <key>` prints the effective value and which
+tier supplied it; `agent-harness repo diff` compares a repository with its resolved policy and
 conventions, and changes nothing.[^policy]
 
 "Policy" on its own means this. Two other things used to borrow the word: the
-model limits that `llmctx context apply` writes into an account, and the rules a
+model limits that `agent-harness context apply` writes into an account, and the rules a
 [work context](work-context.md) carries. They are called model limits and
 work-context rules.
 

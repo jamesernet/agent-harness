@@ -21,15 +21,15 @@
 
 All fields except `schemaVersion` are optional. Repository profiles are `personal` or `client`. Branch policies are `off`, `remind`, `ask`, or `deny`. `protectedBranches` must be a non-empty array of non-empty strings.
 
-`mergePolicy` resolves through the same four tiers as `branchPolicy`, and `llmctx explain mergePolicy` reports which one answered. Its value is shape-validated, unlike `briefs` and `claudeImport`, because a misspelling should be heard from `repo diff` rather than silently ignored by the skill meant to obey it.
+`mergePolicy` resolves through the same four tiers as `branchPolicy`, and `agent-harness explain mergePolicy` reports which one answered. Its value is shape-validated, unlike `briefs` and `claudeImport`, because a misspelling should be heard from `repo diff` rather than silently ignored by the skill meant to obey it.
 
-`hooks` is `managed` (default), `repo-owned`, or `unmanaged`. It is not in the example above because the default needs no saying and an explicit `managed` is a checked claim, not a no-op (see `core.hooksPath` below). It is read only from `.llmctx.json`, by `repo diff` and the hook installer; it has no git-config tier and `llmctx explain` does not know it. Ownership metadata does not change `branchPolicy` or disable an existing guard.
+`hooks` is `managed` (default), `repo-owned`, or `unmanaged`. It is not in the example above because the default needs no saying and an explicit `managed` is a checked claim, not a no-op (see `core.hooksPath` below). It is read only from `.llmctx.json`, by `repo diff` and the hook installer; it has no git-config tier and `agent-harness explain` does not know it. Ownership metadata does not change `branchPolicy` or disable an existing guard.
 
 `irreversiblePolicy` takes the same four values and governs actions that cannot be undone rather than the branch they happen on: force push, hard reset, history rewrite, force branch deletion, remote branch deletion, and a recursive delete whose target resolves outside the repository. Two things differ from `branchPolicy` on purpose. Its built-in default is `ask` for **both** repository profiles, because "stop and confirm before destroying something" is the same answer in a personal repository and a client engagement, where branch strictness genuinely is a dial. And `remind` is treated as `ask`, because reminding once that a destructive command is destructive and then allowing every one that follows protects nothing.
 
 What it does not check is as deliberate: database drops, migrations against a non-local environment, `git rebase` and `git commit --amend`. The first two are not recognisable from a command string without guessing which connection string points where; the other two are the ordinary way to tidy a branch before review.
 
-`outwardPolicy` takes the same four values and governs actions that leave the machine: `git push`, `gh pr create|comment|edit|review|ready|close|merge`, `gh issue create|comment|edit|close|reopen`, and a `gh api` call that writes. Like `irreversiblePolicy`, its built-in default is `ask` for both repository profiles and `remind` is treated as `ask`. It applies to an action only where no grant covers it, and no grant covers anything on a protected branch.
+`outwardPolicy` takes the same four values and governs actions that leave the machine: `git push`, `gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert`, `gh issue create|comment|edit|close|reopen|lock|unlock|pin|unpin|delete|transfer|develop`, and a `gh api` call that writes. Like `irreversiblePolicy`, its built-in default is `ask` for both repository profiles and `remind` is treated as `ask`. It applies to an action only where no grant covers it, and no grant covers anything on a protected branch.
 
 A grant is the owner's yes for one branch. It lives in that branch's local git config as `branch.<branch>.llmctxGrant`, which is multi-valued:
 
@@ -37,8 +37,8 @@ A grant is the owner's yes for one branch. It lives in that branch's local git c
 |---|---|
 | `push` | pushing this branch to its own ref, never forced |
 | `pr:new` | opening a pull request from this branch |
-| `pr:N` | commenting on, editing, reviewing, marking ready or closing pull request N |
-| `issue:N` | commenting on, editing, labelling, closing or reopening issue N |
+| `pr:N` | commenting on, editing, reviewing, marking ready, closing, reopening, locking, unlocking or updating the branch of pull request N |
+| `issue:N` | commenting on, editing, labelling, closing, reopening, locking, unlocking, pinning or unpinning issue N |
 | `merge:N` | merging pull request N |
 
 ```sh
@@ -52,11 +52,11 @@ git config --add branch.<branch>.llmctxGrant push
 - **No grant counts on a protected branch.** A grant goes only when its branch is deleted, and a protected branch never is, so a grant written there would cover every later session in that clone. On a branch named in `protectedBranches`, every action `outwardPolicy` governs gets the policy whatever the branch holds: it asks under `ask` and `remind`, and under `deny` each of them is refused there. The prompt says why and names no grant to write. Writing a grant for a protected branch still asks, and that prompt says the grant will not count. A detached HEAD is no branch and asks as before.
 - **Writing a grant always asks**, under every policy but `off`, `deny` included. An agent can run `git config`, so that prompt is what makes a grant the owner's decision. It is raised only where the hook runs: a tool without it, such as Codex, writes a grant unprompted, and the gate honours that grant in a later Claude Code session. An Edit or Write to a repository's `.git/config` asks for the same reason, and so does `git branch -m` or `-c` where the repository holds a grant, because a branch's grants go with its name. Removing a grant is allowed.
 - **Changing `outwardPolicy` with `git config` asks** in the same way, since the key decides whether the gate asks at all. So does changing `protectedBranches` with `git config`: the list decides where a grant counts, and a grant already on a branch counts again once the branch leaves the list. An Edit to `.llmctx.json` or to the global git config file is not caught, for either key.
-- No grant covers `gh issue create` or a `gh api` write, because neither names a number. They get the policy.
+- No grant covers `gh issue create` or a `gh api` write, because neither names a number. They get the policy. No grant covers `gh pr revert` or `gh issue delete|transfer|develop` either: they create a new pull request or remote branch, delete an issue, or change its repository and number. Known literal `gh issue develop N --list` forms (also `-l`), including a repository selector or issue URL, only read linked branches and are allowed. Unknown flags, unquoted argument expansion or an additional write option still get the policy.
 - A `gh` command that names its repository with `-R`, `--repo`, `GH_REPO`, `GH_HOST` or `GIT_DIR` gets the policy: a grant is for the branch's own repository.
-- Some forms of a covered command get the policy whatever is granted. `gh pr merge N --delete-branch` and `gh pr merge N --admin` do with `merge:N` held, and `gh pr close N --delete-branch` with `pr:N`, because each does more than merge or close pull request N. So does a command that names a pull request or an issue by its URL, because the gate reads a number only. So does a push of anything but the branch's own ref: `git push origin v1.0.0` pushes a tag, which `push` does not cover.
+- Some forms of a covered command get the policy whatever is granted. `gh pr merge N --delete-branch` and `gh pr merge N --admin` do with `merge:N` held, and `gh pr close N --delete-branch` with `pr:N`, because each does more than merge or close pull request N. So does a write that names a pull request or an issue by its URL, because the gate reads a number only. So does a push of anything but the branch's own ref: `git push origin v1.0.0` pushes a tag, which `push` does not cover.
 
-This gate fails the other way from the other three. On a command it covers, anything it cannot read counts as no grant: an argument held in a variable, a flag it does not know, a directory it cannot resolve, a covered command behind a wrapper such as `op run --` or `xargs`, a covered command that follows a `git checkout`, `git switch`, `git symbolic-ref HEAD <ref>`, `gh pr checkout` or `gh co` in the same command, even a checkout that only restores a file (the gate reads the branch before the command runs), a config file git cannot parse, a grant value outside the table, a branch whose own name begins `heads/` or `refs/` (it is treated as no branch). A `protectedBranches` list that does not resolve protects every branch: the list is resolved with the rest of the policy, so an empty list, a list with no name in it or a `.llmctx.json` with an invalid value in any validated key means no grant counts in that repository until it is mended, and the prompt names the error. The same goes for a command that runs inside the repository's `.git` directory, where the committed file cannot be read, and there an `off` that does not come from repo-local config asks. An invalid `outwardPolicy` makes this gate ask. It does not switch this gate off, and it leaves the branch gate and the pre-commit backstop as they were: `llmctx explain outwardPolicy` and `llmctx repo diff` report the bad value. The hook is `<account>/hooks/outward-gate.sh`, and its header lists what it does not claim to catch, which includes every `gh` command not named above and a command handed to another shell.
+This gate fails the other way from the other three. On a command it covers, anything it cannot read counts as no grant: an argument held in a variable, a flag it does not know, a directory it cannot resolve, a covered command behind a wrapper such as `op run --` or `xargs`, a covered command that follows a `git checkout`, `git switch`, `git symbolic-ref HEAD <ref>`, `gh pr checkout` or `gh co` in the same command, even a checkout that only restores a file (the gate reads the branch before the command runs), a config file git cannot parse, a grant value outside the table, a branch whose own name begins `heads/` or `refs/` (it is treated as no branch). A `protectedBranches` list that does not resolve protects every branch: the list is resolved with the rest of the policy, so an empty list, a list with no name in it or a `.llmctx.json` with an invalid value in any validated key means no grant counts in that repository until it is mended, and the prompt names the error. The same goes for a command that runs inside the repository's `.git` directory, where the committed file cannot be read, and there an `off` that does not come from repo-local config asks. An invalid `outwardPolicy` makes this gate ask. It does not switch this gate off, and it leaves the branch gate and the pre-commit backstop as they were: `agent-harness explain outwardPolicy` and `agent-harness repo diff` report the bad value. The hook is `<account>/hooks/outward-gate.sh`, and its header lists what it does not claim to catch, which includes every `gh` command not named above and a command handed to another shell.
 
 ## Declarable conventions
 
@@ -70,8 +70,8 @@ never a vault reference. The validator constrains every field, not only
 `secrets`: cloud keys and values must be plain identifiers, tools and MCP names
 plain slugs, and any string carrying a scheme, a host or a known credential shape is
 rejected wherever it appears in the block. `target` must
-name a file in `targets/`. `llmctx env check` reports whether the declaration
-resolves on this machine; `llmctx env explain` prints it with the steps that
+name a file in `targets/`. `agent-harness env check` reports whether the declaration
+resolves on this machine; `agent-harness env explain` prints it with the steps that
 remain manual.
 
 `claudeImport` is `true` (default) or `false`. `true` expects a `CLAUDE.md` whose body is `@AGENTS.md`. `false` says the repository is deliberately tool-neutral and keeps `AGENTS.md` alone.
@@ -104,9 +104,9 @@ The built-in repository profile is `personal`. Its branch policy is `remind`. A 
 Inspect the effective value and its source with:
 
 ```sh
-bin/llmctx explain profile
-bin/llmctx explain branchPolicy
-bin/llmctx explain protectedBranches
+bin/agent-harness explain profile
+bin/agent-harness explain branchPolicy
+bin/agent-harness explain protectedBranches
 ```
 
 ## Where a repository may live
@@ -127,7 +127,7 @@ and `briefs`: a checker a mature repository must learn to ignore is a checker no
 
 ## Adoption
 
-Run `bin/llmctx repo diff /path/to/repo`. It checks policy resolution, canonical `AGENTS.md`, the Claude import, the briefs convention, Git-hook state, and whether the repository sits under a file-sync root. It does not create or edit anything.
+Run `bin/agent-harness repo diff /path/to/repo`. It checks policy resolution, canonical `AGENTS.md`, the Claude import, the briefs convention, Git-hook state, and whether the repository sits under a file-sync root. It does not create or edit anything.
 
 Statuses are:
 

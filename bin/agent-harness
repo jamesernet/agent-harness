@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+usage() {
+  cat <<'EOF'
+usage:
+  agent-harness install [--account <name>]
+  agent-harness version [--json]
+  agent-harness doctor [--json|--quiet] [--account <name>]
+  agent-harness explain <profile|branchPolicy|irreversiblePolicy|outwardPolicy|mergePolicy|protectedBranches> [repo]
+  agent-harness account list [--provider claude|codex] [--json]
+  agent-harness account add [--provider claude|codex] <name> <dir>
+  agent-harness account remove [--provider claude|codex] <name>
+  agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
+  agent-harness agents install [--dev] [--account <name>]
+  agent-harness client apply <work-context.toml> [--check]
+  agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
+  agent-harness vendor check
+  agent-harness repo diff [repo] [--json]
+  agent-harness env check [repo]
+  agent-harness env explain [repo]
+  agent-harness env session [directory]
+  agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
+
+`profile` is the REPOSITORY profile (personal|client). A work `context` is an
+identity and security boundary. A provider `account` is one Claude or Codex
+login directory. Different axes, deliberately different words.
+EOF
+}
+
+command_name="${1:-}"
+case "$command_name" in
+  install)
+    shift
+    exec "$SCRIPT_DIR/bootstrap.sh" "$@"
+    ;;
+  version)
+    shift
+    exec "$SCRIPT_DIR/version.sh" "$@"
+    ;;
+  doctor)
+    shift
+    exec "$SCRIPT_DIR/doctor.sh" "$@"
+    ;;
+  explain)
+    shift
+    exec "$SCRIPT_DIR/explain.sh" "$@"
+    ;;
+  account)
+    shift
+    exec "$SCRIPT_DIR/account.sh" "$@"
+    ;;
+  skills)
+    [[ "${2:-}" == "install" ]] || {
+      usage >&2
+      exit 2
+    }
+    shift 2
+    exec "$SCRIPT_DIR/skills-install.sh" "$@"
+    ;;
+  agents)
+    [[ "${2:-}" == "install" ]] || {
+      usage >&2
+      exit 2
+    }
+    shift 2
+    exec "$SCRIPT_DIR/agents-install.sh" "$@"
+    ;;
+  client)
+    [[ "${2:-}" == "apply" ]] || {
+      usage >&2
+      exit 2
+    }
+    shift 2
+    exec "$SCRIPT_DIR/context-apply.sh" "$@"
+    ;;
+  context)
+    [[ "${2:-}" == "apply" ]] || {
+      usage >&2
+      exit 2
+    }
+    shift 2
+    exec "$SCRIPT_DIR/context-apply.sh" "$@"
+    ;;
+  vendor)
+    [[ "${2:-}" == "check" ]] || {
+      usage >&2
+      exit 2
+    }
+    shift 2
+    [[ "$#" -eq 0 ]] || {
+      usage >&2
+      exit 2
+    }
+    exec "$SCRIPT_DIR/vendor-check.sh" "$@"
+    ;;
+  env)
+    case "${2:-}" in
+      check | explain | session) ;;
+      *)
+        usage >&2
+        exit 2
+        ;;
+    esac
+    sub="$2"
+    shift 2
+    if [[ "$sub" == session ]]; then exec "$SCRIPT_DIR/env-session.sh" "$@"; fi
+    exec "$SCRIPT_DIR/env-check.sh" "$sub" "$@"
+    ;;
+  repo)
+    [[ "${2:-}" == "diff" ]] || {
+      usage >&2
+      exit 2
+    }
+    shift 2
+    exec "$SCRIPT_DIR/repo-diff.sh" "$@"
+    ;;
+  publish)
+    [[ "${2:-}" == "sync" ]] || {
+      usage >&2
+      exit 2
+    }
+    shift 2
+    exec "$SCRIPT_DIR/publish-sync.sh" "$@"
+    ;;
+  -h | --help | help)
+    usage
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

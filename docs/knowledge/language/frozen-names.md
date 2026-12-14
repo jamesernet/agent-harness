@@ -8,7 +8,7 @@ status: draft
 sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Why the CLI is still called llmctx"
+    title: "README at fd55406, why the acronym stays"
   - id: adr1
     resource: https://github.com/jamesernet/agent-harness/issues/21
     title: "ADR-001, repository rename"
@@ -18,6 +18,9 @@ sources:
   - id: adr3
     resource: https://github.com/jamesernet/agent-harness/issues/159
     title: "ADR-003, naming"
+  - id: adr5
+    resource: https://github.com/jamesernet/agent-harness/issues/232
+    title: "ADR-005, command rename"
 ---
 
 # Frozen names
@@ -29,6 +32,11 @@ inside installed Git hooks and in other repositories' version pins. Tooling
 already installed elsewhere compares those strings for equality, so changing one
 would be a migration with a window in which every consumer reads as
 unmanaged.[^readme][^adr1]
+
+The command is not one of these. Nothing compares its name, and callers run it
+by path, so it was renamed to `bin/agent-harness`. `bin/llmctx` stays as a
+forwarder for scripts and runtime pins that still call it. The command and the
+configuration it reads now carry different names on purpose.[^adr5]
 
 The same reasoning keeps the owner string written into each installed skill's
 marker at its original value; `bin/lib/skills.sh` says so at the line.[^skillslib]
@@ -48,7 +56,8 @@ renamed: a project's `.gemini-motion/` run log and `evidence/metadata-audit/`
 inside an audit package. Both are state that already exists outside this
 repository. See [Naming a skill](../skills/naming-rule.md).
 
-[^readme]: README, Why the CLI is still called llmctx, `README.md`.
+[^readme]: README at fd55406, why the acronym stays, `README.md`.
 [^adr1]: ADR-001, repository rename.
 [^skillslib]: Skill ownership marker, `bin/lib/skills.sh`.
 [^adr3]: ADR-003, naming.
+[^adr5]: ADR-005, command rename.

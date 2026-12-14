@@ -3,10 +3,10 @@ set -euo pipefail
 
 # Render a work context's Claude model limits into its registered account.
 #
-#   llmctx context apply <work-context.toml>            write
-#   llmctx context apply <work-context.toml> --check    report drift, change nothing
-#   llmctx context apply <definition.toml> --binding <binding.toml> [--check]
-#   llmctx client apply ...                             compatibility alias
+#   agent-harness context apply <work-context.toml>            write
+#   agent-harness context apply <work-context.toml> --check    report drift, change nothing
+#   agent-harness context apply <definition.toml> --binding <binding.toml> [--check]
+#   agent-harness client apply ...                             compatibility alias
 #
 # A work context is either one combined file, or a definition (the client's
 # policy and model limits) plus a binding (one person's account), the split the
@@ -35,7 +35,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/accounts.sh"
 
 usage() {
-  echo "usage: llmctx context apply <work-context.toml> [--binding <binding.toml>] [--check]" >&2
+  echo "usage: agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]" >&2
   exit 2
 }
 
@@ -203,7 +203,7 @@ while IFS=$'\t' read -r name dir; do
   [[ "$name" == "$account" ]] && account_dir="$dir" && break
 done < <(llmctx_accounts)
 [[ -n "$account_dir" ]] || {
-  echo "error: Claude account \"$account\" is not registered on this machine (llmctx account list)" >&2
+  echo "error: Claude account \"$account\" is not registered on this machine (agent-harness account list)" >&2
   exit 1
 }
 settings="$account_dir/settings.json"

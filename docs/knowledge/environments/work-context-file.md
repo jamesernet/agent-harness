@@ -39,7 +39,7 @@ which fields count and for the older spellings still accepted.[^lib] A missing
 file, contradictory fields, or an MCP entry under a context that forbids agents
 is a finding.[^readme]
 
-**`llmctx context apply`** renders one narrow part, the model limits for a
+**`agent-harness context apply`** renders one narrow part, the model limits for a
 Claude account, into that account's settings: which models are available and
 the highest effort. It writes those keys and preserves every other. `client
 apply` is the same command under an older name.[^apply]

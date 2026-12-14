@@ -8,20 +8,20 @@ source "$SCRIPT_DIR/lib/accounts.sh"
 usage() {
   cat <<'USAGE'
 usage:
-  llmctx account list [--provider claude|codex] [--json]
-  llmctx account add [--provider claude|codex] <name> <dir>
-  llmctx account remove [--provider claude|codex] <name>
+  agent-harness account list [--provider claude|codex] [--json]
+  agent-harness account add [--provider claude|codex] <name> <dir>
+  agent-harness account remove [--provider claude|codex] <name>
 
 A provider account is one Claude or Codex login directory — a separate login,
-keyed by CLAUDE_CONFIG_DIR or CODEX_HOME. Registering one makes `llmctx install`
-and `llmctx doctor` cover it. Claude is the default provider so existing
+keyed by CLAUDE_CONFIG_DIR or CODEX_HOME. Registering one makes `agent-harness install`
+and `agent-harness doctor` cover it. Claude is the default provider so existing
 commands keep their meaning. $HOME/.claude and $HOME/.codex are always covered
 as `default` for their provider.
 
 Route a repository to an account with direnv, in the directory above it:
   echo 'export CLAUDE_CONFIG_DIR="$HOME/.claude-acme"' > .envrc && direnv allow
 A repository with its own .envrc needs `source_up_if_exists` as its first line,
-or it shadows the parent silently and the routing does not apply; `llmctx doctor`
+or it shadows the parent silently and the routing does not apply; `agent-harness doctor`
 names one under a routed tree that never runs it.
 USAGE
 }
@@ -116,7 +116,7 @@ cmd_add() {
     exit 1
   }
   echo "registered: $provider/$name -> $dir"
-  echo "run 'llmctx install' to populate it."
+  echo "run 'agent-harness install' to populate it."
 }
 
 cmd_remove() {
