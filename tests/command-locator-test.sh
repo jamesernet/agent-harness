@@ -85,7 +85,11 @@ PY
 done
 
 # A command that cannot run is refused before anything is written, the way an
-# unusable Git workflow reference is.
+# unusable Git workflow reference is. A sentinel stands in for each adapter: a
+# rebuild from the same tree would write identical bytes, so comparing against
+# the real adapter could not show a write.
+echo 'sentinel: written before the refused build' >"$HOME/.claude/CLAUDE.md"
+echo 'sentinel: written before the refused build' >"$HOME/.codex/AGENTS.md"
 cp "$HOME/.claude/CLAUDE.md" "$tmp/claude-before"
 cp "$HOME/.codex/AGENTS.md" "$tmp/codex-before"
 chmod -x "$fixture/bin/agent-harness"
@@ -100,12 +104,27 @@ chmod +x "$fixture/bin/agent-harness"
 cmp -s "$HOME/.claude/CLAUDE.md" "$tmp/claude-before" || fail "a refused build changed CLAUDE.md"
 cmp -s "$HOME/.codex/AGENTS.md" "$tmp/codex-before" || fail "a refused build changed AGENTS.md"
 
-# No rule or skill tells an agent to run a relative or bare command again.
-# skills/README.md documents this repository, where bin/ is right.
-# grep, not git grep: a tree with no .git (an archive) must not pass by default.
-if hits="$(cd "$SRC" && grep -rnE '`bin/agent-harness|`agent-harness ' rules skills | grep -v '^skills/README\.md:')"; then
+# No rule or skill tells an agent to run a relative or bare command again, in
+# any phrasing: the command or its llmctx forwarder followed by a subcommand, or
+# any bin/ path to either. "The agent-harness `repo diff` command" names the
+# command without telling anyone to run a path, so it does not match.
+# skills/README.md and skills/bundles.conf document this repository, where bin/
+# is right. grep, not git grep: a tree with no .git must not pass by default.
+subcommands='install|version|doctor|explain|account|skills|agents|client|context|vendor|repo|env|publish'
+pattern="(^|[^-./A-Za-z0-9_])(bin/)?(agent-harness|llmctx) ($subcommands)([^A-Za-z]|\$)|bin/(agent-harness|llmctx)([^-A-Za-z]|\$)"
+if hits="$(cd "$SRC" && grep -rnE "$pattern" rules skills | grep -vE '^skills/(README\.md|bundles\.conf):')"; then
   fail "these lines name a command path that does not exist outside agent-harness; refer to the agent-harness command named in your tool adapter instead:
 $hits"
 fi
+
+for bad in 'Run agent-harness repo diff .' '    agent-harness env session' \
+  '`bin/llmctx explain mergePolicy`' '`llmctx repo diff .`' '`./bin/agent-harness doctor`' \
+  '`~/.local/share/agent-harness/runtime/bin/agent-harness repo diff .`'; do
+  grep -qE "$pattern" <<<"$bad" || fail "the guard misses a bare or relative command: $bad"
+done
+for good in 'with the agent-harness command named in your tool adapter' \
+  'the agent-harness `repo diff` command' 'the agent-harness repository'; do
+  if grep -qE "$pattern" <<<"$good"; then fail "the guard flags wording that names no path: $good"; fi
+done
 
 echo "command locator: adapters name a runnable command, a stale one is drift, rules and skills use it: passed"
