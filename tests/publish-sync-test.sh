@@ -10,11 +10,16 @@ set -euo pipefail
 # stale marker would never fail anything either. It would just rot.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=/dev/null
-source "$SCRIPT_DIR/../bin/publish-sync.sh"
-
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+
+# The map's consumer roots are under HOME. Point HOME at a temp directory
+# before the script is even sourced, so no path in this file, and no sourcing
+# guard that fails to stop a run, can reach a real website checkout.
+export HOME="$tmp/test-home"
+mkdir -p "$HOME"
+# shellcheck source=/dev/null
+source "$SCRIPT_DIR/../bin/publish-sync.sh"
 
 fail() {
   echo "publish-sync tests: FAILED — $1" >&2
@@ -95,7 +100,6 @@ mkdir -p "$harness/bin"
 cp "$SCRIPT_DIR/../bin/publish-sync.sh" "$harness/bin/"
 fixture_git -C "$harness" add bin
 fixture_git -C "$harness" commit -q -m "script only"
-fixture_git -C "$harness" tag before-sources
 for entry in "${SYNC_MAP[@]}"; do
   source_rel="${entry%%|*}"
   mkdir -p "$harness/$(dirname "$source_rel")"
@@ -211,17 +215,51 @@ out="$(run_sync --check --consumer "$consumer" --root "$from_ref" 2>&1)" || stat
   fail "--check without --ref did not see the working-tree edit: $out"
 fixture_git -C "$harness" checkout -q -- "$edited_source"
 
-# 4g. A ref that does not resolve is a usage error; a source missing at a ref
-#     that does resolve is an error naming the source.
+# 4g. A ref that does not resolve is a usage error. At a ref that does, one
+#     source that is missing, or is not a regular file, fails the whole run
+#     before anything is written: a partial sync would leave the root matching
+#     no release.
 expect_usage_error "a ref that does not resolve" \
   --ref no-such-ref --consumer "$consumer" --root "$from_ref" >/dev/null
-missing="$(new_site site-missing)"
-status=0
-out="$(run_sync --ref before-sources --consumer "$consumer" --root "$missing" 2>&1)" || status=$?
-[[ "$status" == 1 ]] || fail "a source missing at --ref exited $status: $out"
-grep -qF "$edited_source" <<<"$out" || fail "a source missing at --ref was not named: $out"
-[[ -z "$(find "$missing" -mindepth 1 -not -path "$missing/.git*")" ]] ||
-  fail "a source missing at --ref still wrote into the root"
+
+other_source=""
+for entry in "${SYNC_MAP[@]}"; do
+  if [[ "$(consumer_of "$entry")" == "$consumer" && "${entry%%|*}" != "$edited_source" ]]; then
+    other_source="${entry%%|*}"
+  fi
+done
+[[ -n "$other_source" ]] || fail "the fixture needs a consumer with two sources"
+
+fixture_branch="$(fixture_git -C "$harness" symbolic-ref --short HEAD)"
+fixture_git -C "$harness" checkout -q --detach
+fixture_git -C "$harness" rm -q "$edited_source"
+fixture_git -C "$harness" commit -q -m "one source missing"
+fixture_git -C "$harness" tag one-missing
+fixture_git -C "$harness" checkout -q --detach "$fixture_branch"
+rm "$harness/$edited_source"
+ln -s "a-link-target" "$harness/$edited_source"
+fixture_git -C "$harness" add "$edited_source"
+fixture_git -C "$harness" commit -q -m "one source is a symlink"
+fixture_git -C "$harness" tag symlink-source
+fixture_git -C "$harness" checkout -q "$fixture_branch"
+
+expect_nothing_written() {
+  local what="$1" ref="$2" site status=0 out
+  site="$(new_site "site-$ref")"
+  out="$(run_sync --ref "$ref" --consumer "$consumer" --root "$site" 2>&1)" || status=$?
+  [[ "$status" == 1 ]] || fail "$what exited $status, not 1: $out"
+  printf '%s\n' "$out"
+  [[ -z "$(find "$site" -mindepth 1 -not -path "$site/.git*")" ]] ||
+    fail "$what still wrote into the root: $(find "$site" -mindepth 1 -not -path "$site/.git*")"
+}
+out="$(expect_nothing_written "one source missing at --ref" one-missing)"
+grep -qF "missing source at one-missing: $edited_source" <<<"$out" ||
+  fail "a source missing at --ref was not named: $out"
+grep -qF "$other_source" <<<"$out" &&
+  fail "a source present at --ref was reported: $out"
+out="$(expect_nothing_written "a symlink source at --ref" symlink-source)"
+grep -qF "not a regular file at symlink-source: $edited_source" <<<"$out" ||
+  fail "a symlink source at --ref was not named: $out"
 
 # 4h. --ref leaves no temporary files behind, in TMPDIR or in the root.
 [[ -z "$(find "$fixture_tmp" -mindepth 1)" ]] ||

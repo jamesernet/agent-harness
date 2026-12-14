@@ -155,14 +155,45 @@ if [[ -n "$REF" ]]; then
   trap 'rm -rf "$ref_dir"' EXIT
 fi
 
+selected() {
+  [[ -z "$CONSUMER" || "$(consumer_name "$1")" == "$CONSUMER" ]]
+}
+
+# With --ref, every selected source is read before anything is written. A
+# source missing at the ref fails the whole run: syncing the rest would leave
+# the consumer matching no release. So does a source that is not a regular
+# file, because git show prints a symlink's target, not the file it names.
+src_root="$SRC"
+if [[ -n "$REF" ]]; then
+  src_root="$ref_dir"
+  ref_failed=0
+  for entry in "${SYNC_MAP[@]}"; do
+    selected "$entry" || continue
+    source_rel="${entry%%|*}"
+    mode="$(git -C "$SRC" ls-tree "$REF" -- "$source_rel" | awk '{print $1}')"
+    if [[ -n "$mode" && "$mode" != 100644 ]]; then
+      echo "not a regular file at $REF: $source_rel (mode $mode)" >&2
+      ref_failed=1
+      continue
+    fi
+    mkdir -p "$ref_dir/$(dirname "$source_rel")"
+    if [[ -z "$mode" ]] || ! git -C "$SRC" show "$REF:$source_rel" >"$ref_dir/$source_rel" 2>/dev/null; then
+      echo "missing source at $REF: $source_rel" >&2
+      ref_failed=1
+    fi
+  done
+  if [[ "$ref_failed" != 0 ]]; then
+    echo "nothing was synced or checked from $REF." >&2
+    exit 1
+  fi
+fi
+
 result=0
 for entry in "${SYNC_MAP[@]}"; do
+  selected "$entry" || continue
   IFS='|' read -r source_rel repo_root target_rel <<<"$entry"
-  if [[ -n "$CONSUMER" ]]; then
-    [[ "$(consumer_name "$entry")" == "$CONSUMER" ]] || continue
-    repo_root="${ROOT:-$repo_root}"
-  fi
-  src="$SRC/$source_rel"
+  repo_root="${ROOT:-$repo_root}"
+  src="$src_root/$source_rel"
   dest="$repo_root/$target_rel"
 
   if ! git -C "$repo_root" rev-parse --show-toplevel >/dev/null 2>&1; then
@@ -173,16 +204,6 @@ for entry in "${SYNC_MAP[@]}"; do
       echo "skipped: $repo_root (not cloned)"
     fi
     continue
-  fi
-
-  if [[ -n "$REF" ]]; then
-    src="$ref_dir/$source_rel"
-    mkdir -p "$(dirname "$src")"
-    if ! git -C "$SRC" show "$REF:$source_rel" >"$src" 2>/dev/null; then
-      echo "missing source at $REF: $source_rel" >&2
-      result=1
-      continue
-    fi
   fi
 
   if [[ "$MODE" == "--check" ]]; then
