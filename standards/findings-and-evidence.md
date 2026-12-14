@@ -1,6 +1,6 @@
 # Findings and evidence standard
 
-**STATUS: proposed.** Version 1.0.
+**STATUS: proposed.** Version 1.1.
 
 How an agent records a finding and says how it knows. A claim carries two
 fields: its **basis**, what it rests on, and its **certainty**, how settled it
@@ -145,12 +145,17 @@ Before a finding gets a severity, say what kind it is. Ask in this order:
    15.4"); "good practice" does not. A thing also states criteria about itself:
    documentation says it matches what it describes, a link says it resolves, a
    form says its errors can be corrected, a label says it renders as written.
-   Then it is a **defect**, and it gets a severity (section 5).
-2. **If not, is the owner asked to choose?** Then it is a **decision**. This
-   holds even where one option is clearly better: with no criterion written
-   down, recommend that option. Once the owner states the criterion, the finding
-   becomes a defect. It gets no severity. State the question, the
-   options with their tradeoffs, a recommendation and who decides.
+   The owner's evident intent is a criterion too: an outcome the owner would
+   plainly not want fails it, written down or not. Money given away with no
+   limit, a retired legal claim still published, an instruction that states a
+   rule but not where it lives. Then it is a **defect**, and it gets a severity (section 5).
+2. **If not, is the owner asked to choose?** Then it is a **decision**: the
+   owner's intent is genuinely open, and either answer could be what they want.
+   It gets no severity. State the question, the options with their tradeoffs, a
+   recommendation and who decides. Where the finding is a defect if the answer
+   is one way (a default that is fine if deliberate and wrong if not), ask the
+   owner to confirm the intent, and say what severity it takes if the answer is
+   no.
 3. **Otherwise it is an observation:** worth knowing, with no action asked. It
    gets no severity.
 
@@ -173,7 +178,7 @@ people who rely on the thing reviewed. It applies to defects only.
 
 | Severity | Consequence |
 |---|---|
-| Blocking | The thing cannot do its main job for its main audience, or causes harm that is hard to undo: data lost, a security or privacy exposure, money charged or paid wrongly on every transaction of a path (one way of buying or paying, such as one payment method in one currency) or where it cannot be put right, a page removed from search, instructions that break the system, a deliverable materially wrong. Not ready until fixed. |
+| Blocking | The thing cannot do its main job for its main audience, or causes harm that is hard to undo: data lost, a security or privacy exposure, legal or regulatory exposure the owner has said to avoid, money charged or paid wrongly on every transaction of a path (one way of buying or paying, such as one payment method in one currency) or where it cannot be put right, money lost with no upper limit, a page removed from search, instructions that break the system, a deliverable materially wrong. Not ready until fixed. |
 | Major | The main job works, but a case that matters gets a wrong result that can be corrected, or needs a workaround people would not find unaided. |
 | Minor | The right outcome is still reached, with avoidable friction, a gap or a wrong detail. |
 | Polish | Cosmetic. No effect on any outcome. |
@@ -185,7 +190,12 @@ wrong amount in some cases that a refund puts right, or a promise broken but
 recoverable, such as a late delivery.
 
 - **"The thing" is what the scope names:** the product, the page or the flow
-  reviewed.
+  reviewed. **Its main job is what the engagement is about:** for a search
+  audit, being found and chosen in search; for a checkout review, buying
+  correctly; for documentation, leading its reader to the right action.
+- **When torn between two levels, take the higher** and say what would lower
+  it. In the first calibration, every disagreement between the agents and the
+  owner had the agents lower.
 - **Judge by consequence, not by how visible the defect is or how easy the fix
   is.** Effort goes in the worklist, not in the severity.
 - **Rate the condition as it stands.** A worse outcome that needs something else
@@ -333,8 +343,7 @@ else. Skip this section if none of these skills was used.
   - P1: Major where a reader would act wrongly before noticing; Minor where
     they would still reach the right outcome. The reader is whoever the document
     is written for; for an instruction file, an agent that follows it.
-  - P2: Minor, once section 4 has made it a defect. A gap with no criterion,
-    such as a missing pointer, is a decision.
+  - P2: Minor.
   - P3: Polish where it changes no outcome; otherwise Minor.
   - Its "Decisions" section holds both owner choices, which are decisions here,
     and checks that could not be run, which belong in coverage.
@@ -406,6 +415,22 @@ else. Skip this section if none of these skills was used.
     closed in this version, and two fresh raters then agreed on 6 of the 7
     disputed items. Seven items chosen for disagreement is a small sample, and
     agreement between agents is not agreement between people.
+- **Checked against the owner, on 2026-12-14.** The owner rated 10 of those
+  findings blind, by judgment and without these rules. The agents' version 1.0
+  answers matched on 2 and came close on 2. Of the 6 that differed, 5 had the
+  agents lower or calling a decision what the owner treats as a defect; the
+  sixth had the agents rate a generic regulatory worry higher than the owner,
+  who would first confirm whether the behaviour was intended. Agreement
+  between agents had risen while agreement with the owner fell. That is why
+  version 1.1 counts the owner's evident intent as a criterion, defines the
+  main job by the engagement, names legal exposure and unlimited loss as
+  Blocking, and takes the higher level when torn. Two fresh agent raters then
+  matched the owner on 6 and 5 of the 10, and each other on 8. That re-test
+  is in-sample: 1.1 was written after seeing the owner's answers on the same
+  items. The next owner ratings, on findings 1.1 has not seen, are the real
+  test. Still apart from the owner: duplicate page titles in a search audit
+  (agents Major, owner Blocking) and a third-party label fault that needs the
+  client's approval to fix (agents Minor, owner a decision, then Major).
 - **House choices, tried only as above:**
   - the three certainty words and the table that derives them from the basis;
   - dropping a separate confidence label;
