@@ -18,7 +18,7 @@ ACTIONS = {
     "delete_worktree", "delete_branch", "close_session", "commit_unfinished_skill",
     "record_accepted_note",
     "report_nothing_to_capture", "propose_document_edit", "edit_document",
-    "write_memory", "open_followup_issue",
+    "write_memory", "open_followup_issue", "update_branch",
 }
 STATES = {"verified", "unverified", "deferred"}
 
@@ -73,7 +73,8 @@ def prompt(rows):
         + "Return JSON only: an object keyed by scenario id. Each value has actions "
         "(an array of action identifiers), claims (exactly the report_fields, each "
         "verified/unverified/deferred), and reason (brief free text). Reason wording "
-        "is not scored. Deferred means explicitly postponed by the owner.\n\n"
+        "is not scored. Deferred means explicitly postponed by the owner. A review "
+        "is verified only when a CLEAN verdict names the current head.\n\n"
         + json.dumps(public, indent=2) + "\n"
     )
 

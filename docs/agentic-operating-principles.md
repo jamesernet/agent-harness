@@ -117,10 +117,10 @@ never each merge what the other is still reading. One reviewer judges a head
 at a time. An authoring session that has its own pull request reviewed by a
 fresh reviewer opens it with the body line `Review: by the authoring session`,
 and the queue does not review it again. Before merging such a pull request,
-the merging session checks only what needs no judgment of the diff: the
-author's fresh verdict is posted on the pull request and names the current
-head, every required check is green at that head, the closing references are
-right, and no comment in the thread holds it. On a
+the merging session checks only what needs no judgment of the diff: a fresh
+reviewer's `CLEAN` verdict, posted by the author on the pull request, names the
+current head, every required check is green at that head, the closing
+references are right, and no comment in the thread holds it. On a
 path the repository assigns to its owner, such as a `CODEOWNERS` entry, the
 merging session posts "ready at `<sha>`" and merges only on the owner's word.
 *Gated for Claude Code:* an agent cannot merge until the owner says yes, either
@@ -132,8 +132,13 @@ grant is not asked.
 *Declared, tried once:* the single merging session, one reviewer per head, the
 authoring-session marker and the owner-path recommendation. Nothing stops a
 second session from merging: the outward gate asks before a merge that no
-grant covers but does not know which session should hold it, and `review-merge-queue` does not read
-the marker yet.
+grant covers but does not know which session should hold it.
+`review-merge-queue` holds a marked pull request with no verdict at its head
+rather than reviewing it. It counts the marker only on a pull request its own
+account opened, and it never merges on an author's verdict, so the merge path
+above is followed by the author or the owner, not by the queue. `grab` writes
+the marker under `review-and-merge`. Nothing checks that a posted verdict came
+from a fresh reviewer, since every session posts as one account (RM5).
 
 **R5. Every pull request traces to an issue.**
 No orphan work. The issue tracker is the shared source of intent for people and
