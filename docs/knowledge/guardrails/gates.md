@@ -24,6 +24,9 @@ sources:
   - id: account
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/claude-hooks/account-gate.sh
     title: "Account gate"
+  - id: expanded
+    resource: https://github.com/jamesernet/agent-harness/issues/210
+    title: "Additional GitHub writes after the pinned hook revision"
   - id: outward
     resource: https://github.com/jamesernet/agent-harness/blob/69a052eaebca33f0fd70592fd2b6508dc55e3073/bin/claude-hooks/outward-gate.sh
     title: "Outward gate, header"
@@ -58,10 +61,10 @@ reaches outside the repository. Its default is `ask` in every repository, and
 destructive command protects nothing.[^readme]
 
 The outward gate judges what leaves the machine: `git push`,
-`gh pr create|comment|edit|review|ready|close|merge`,
-`gh issue create|comment|edit|close|reopen`, and a `gh api` call that writes.
-Other `gh` writes, such as `gh issue delete` and `gh release create`, are not
-judged.[^outward] It allows a command it judges
+`gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert`,
+`gh issue create|comment|edit|close|reopen|lock|unlock|pin|unpin|delete|transfer|develop`, and a `gh api` call that writes.
+Other `gh` writes, such as `gh release create` and `gh repo delete`, are not
+judged.[^outward][^expanded] It allows a command it judges
 silently when the branch's local Git configuration holds a grant for it, under
 `branch.<branch>.llmctxGrant`: `push`, `pr:new`, `pr:N`, `issue:N` or
 `merge:N`. Where no grant covers the action it obeys `outwardPolicy`, `ask` by
@@ -97,3 +100,5 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^retired]: Retired hook names, `bin/claude-hooks/retired.conf`.
 [^account]: Account gate, `bin/claude-hooks/account-gate.sh`.
 [^outward]: Outward gate, header, `bin/claude-hooks/outward-gate.sh`.
+
+[^expanded]: Additional GitHub writes, issue 210.

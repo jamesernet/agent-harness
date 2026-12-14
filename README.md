@@ -364,9 +364,9 @@ protects nothing.
 
 `outwardPolicy` is the third key a hook reads, with the same values, the same
 tiers and the same `ask` default. It governs what leaves the machine: `git
-push`, `gh pr create|comment|edit|review|ready|close|merge`,
-`gh issue create|comment|edit|close|reopen`, and a `gh api` call that writes.
-Other `gh` writes, such as `gh issue delete` and `gh release create`, are not
+push`, `gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert`,
+`gh issue create|comment|edit|close|reopen|lock|unlock|pin|unpin|delete|transfer|develop`, and a `gh api` call that writes.
+Other `gh` writes, such as `gh release create` and `gh repo delete`, are not
 judged. The outward gate applies the policy only where no grant covers the
 action. A grant is the owner's yes for one branch, held in that branch's local
 git config:
