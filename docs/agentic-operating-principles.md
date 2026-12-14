@@ -176,9 +176,11 @@ request that names no number. A merge is covered only by a `merge:N` grant,
 and otherwise gets the outward policy, `ask` by default.
 *Gated for Claude Code:* `bin/claude-hooks/irreversible-gate.sh` and the
 outward gate, with grants held in `branch.<branch>.llmctxGrant`. Both ask
-under their default policy, `ask`. Under `deny` they refuse instead. Under
-`off` the irreversible gate does not check, and the outward gate asks only
-where it cannot tell whose policy applies. *Declared* for other agent tools, which rely on the
+under their default policy, `ask`. Under `deny` they refuse instead, except
+that the outward gate still asks before a grant is written or its policy
+changed, since that prompt is the owner's yes. Under `off` the irreversible
+gate does not check, and the outward gate asks only where it cannot tell
+which policy applies. *Declared* for other agent tools, which rely on the
 rule text. The lane's grant timing is
 *declared, tried once*, and written into the `grab` skill's steps 4 and 6.
 
