@@ -29,7 +29,7 @@ All fields except `schemaVersion` are optional. Repository profiles are `persona
 
 What it does not check is as deliberate: database drops, migrations against a non-local environment, `git rebase` and `git commit --amend`. The first two are not recognisable from a command string without guessing which connection string points where; the other two are the ordinary way to tidy a branch before review.
 
-`outwardPolicy` takes the same four values and governs actions that leave the machine: `git push`, `gh pr create|comment|edit|review|ready|close|merge`, `gh issue create|comment|edit|close|reopen`, and a `gh api` call that writes. Like `irreversiblePolicy`, its built-in default is `ask` for both repository profiles and `remind` is treated as `ask`. It applies to an action only where no grant covers it, and no grant covers anything on a protected branch.
+`outwardPolicy` takes the same four values and governs actions that leave the machine: `git push`, `gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert`, `gh issue create|comment|edit|close|reopen|lock|unlock|pin|unpin|delete|transfer|develop`, and a `gh api` call that writes. Like `irreversiblePolicy`, its built-in default is `ask` for both repository profiles and `remind` is treated as `ask`. It applies to an action only where no grant covers it, and no grant covers anything on a protected branch.
 
 A grant is the owner's yes for one branch. It lives in that branch's local git config as `branch.<branch>.llmctxGrant`, which is multi-valued:
 
@@ -37,8 +37,8 @@ A grant is the owner's yes for one branch. It lives in that branch's local git c
 |---|---|
 | `push` | pushing this branch to its own ref, never forced |
 | `pr:new` | opening a pull request from this branch |
-| `pr:N` | commenting on, editing, reviewing, marking ready or closing pull request N |
-| `issue:N` | commenting on, editing, labelling, closing or reopening issue N |
+| `pr:N` | commenting on, editing, reviewing, marking ready, closing, reopening, locking, unlocking or updating the branch of pull request N |
+| `issue:N` | commenting on, editing, labelling, closing, reopening, locking, unlocking, pinning or unpinning issue N |
 | `merge:N` | merging pull request N |
 
 ```sh
@@ -53,6 +53,7 @@ git config --add branch.<branch>.llmctxGrant push
 - **Writing a grant always asks**, under every policy but `off`, `deny` included. An agent can run `git config`, so that prompt is what makes a grant the owner's decision. It is raised only where the hook runs: a tool without it, such as Codex, writes a grant unprompted, and the gate honours that grant in a later Claude Code session. An Edit or Write to a repository's `.git/config` asks for the same reason, and so does `git branch -m` or `-c` where the repository holds a grant, because a branch's grants go with its name. Removing a grant is allowed.
 - **Changing `outwardPolicy` with `git config` asks** in the same way, since the key decides whether the gate asks at all. So does changing `protectedBranches` with `git config`: the list decides where a grant counts, and a grant already on a branch counts again once the branch leaves the list. An Edit to `.llmctx.json` or to the global git config file is not caught, for either key.
 - No grant covers `gh issue create` or a `gh api` write, because neither names a number. They get the policy.
+- No grant covers `gh issue delete`, `gh issue transfer`, `gh pr revert` or `gh issue develop` either, so each gets the policy with `issue:N` or `pr:N` in place, and is refused under `deny`. A delete cannot be undone, a transfer moves the issue to another repository and gives it a new number, a revert opens a new pull request, and develop creates a branch on the remote.
 - A `gh` command that names its repository with `-R`, `--repo`, `GH_REPO`, `GH_HOST` or `GIT_DIR` gets the policy: a grant is for the branch's own repository.
 - Some forms of a covered command get the policy whatever is granted. `gh pr merge N --delete-branch` and `gh pr merge N --admin` do with `merge:N` held, and `gh pr close N --delete-branch` with `pr:N`, because each does more than merge or close pull request N. So does a command that names a pull request or an issue by its URL, because the gate reads a number only. So does a push of anything but the branch's own ref: `git push origin v1.0.0` pushes a tag, which `push` does not cover.
 

@@ -12,6 +12,9 @@ sources:
   - id: grants
     resource: https://github.com/jamesernet/agent-harness/issues/211
     title: "A grant on a protected branch never expires, so the outward gate should not count one there"
+  - id: writes
+    resource: https://github.com/jamesernet/agent-harness/issues/210
+    title: "Twelve gh pr and gh issue writes run unasked because the outward gate's list stops at the brief's"
   - id: settings
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/claude/settings.json
     title: "Managed Claude settings"
@@ -58,10 +61,12 @@ reaches outside the repository. Its default is `ask` in every repository, and
 destructive command protects nothing.[^readme]
 
 The outward gate judges what leaves the machine: `git push`,
-`gh pr create|comment|edit|review|ready|close|merge`,
-`gh issue create|comment|edit|close|reopen`, and a `gh api` call that writes.
-Other `gh` writes, such as `gh issue delete` and `gh release create`, are not
-judged.[^outward] It allows a command it judges
+`gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert`,
+`gh issue create|comment|edit|close|reopen|lock|unlock|pin|unpin|delete|transfer|develop`,
+and a `gh api` call that writes. No grant covers `gh issue delete`,
+`gh issue transfer`, `gh pr revert` or `gh issue develop`, so each of them
+always obeys `outwardPolicy`.[^writes] Other `gh` writes, such as
+`gh release create`, are not judged.[^outward] It allows a command it judges
 silently when the branch's local Git configuration holds a grant for it, under
 `branch.<branch>.llmctxGrant`: `push`, `pr:new`, `pr:N`, `issue:N` or
 `merge:N`. Where no grant covers the action it obeys `outwardPolicy`, `ask` by
@@ -93,6 +98,7 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^settings]: Managed Claude settings, `claude/settings.json`.
 [^adr4]: ADR-004, outward actions need a grant, issue 89.
 [^grants]: A grant on a protected branch never expires, issue 211.
+[^writes]: Twelve gh pr and gh issue writes run unasked, issue 210.
 [^readme]: README, Provider accounts and Repository policy, `README.md`.
 [^retired]: Retired hook names, `bin/claude-hooks/retired.conf`.
 [^account]: Account gate, `bin/claude-hooks/account-gate.sh`.
