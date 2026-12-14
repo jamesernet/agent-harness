@@ -7,7 +7,7 @@ generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
 sources:
   - id: script
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/publish-sync.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/2ef3e892dddf692842b97d17d1a2c257d9cb6541/bin/publish-sync.sh
     title: "Publish script and its map"
   - id: boundary
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/publication-boundary.md
