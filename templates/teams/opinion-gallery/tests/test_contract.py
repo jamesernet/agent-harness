@@ -1,5 +1,9 @@
+import os
+import shutil
+import subprocess
+
 import pytest
-from conftest import STARTER, write_contract
+from conftest import ROOT, STARTER, write_contract
 
 from opinion_gallery.config import ConfigError, parse_config
 from opinion_gallery.contract import ContractError, load_contract, shipped_guardrails
@@ -32,6 +36,42 @@ def test_knowledge_files_are_read_with_the_file_each_came_from(tmp_path):
     (k / "b.md").write_text("second")
     (k / "a.md").write_text("first")
     assert list(load_contract(c).personas["skeptic"].knowledge.items()) == [("knowledge/a.md", "first"), ("knowledge/b.md", "second")]
+
+
+
+@pytest.mark.parametrize("layout", ["templates/teams/opinion-gallery", "opinion-gallery"])
+def test_local_knowledge_is_ignored_but_still_loaded_in_a_copied_pack(tmp_path, layout):
+    # Both the harness layout and an org's copy rely on the pack's own rules.
+    # Ambient Git settings must not supply an ignore rule that hides a regression.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(HOME=str(tmp_path), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "--quiet", "--template=", str(repo)], env=env, check=True)
+    pack = repo / layout
+    pack.mkdir(parents=True)
+    shutil.copy(ROOT / ".gitignore", pack / ".gitignore")
+    contract = pack / "contracts" / "starter"
+    shutil.copytree(STARTER, contract)
+    knowledge = contract / "personas" / "skeptic" / "knowledge"
+    knowledge.mkdir(exist_ok=True)
+    local = knowledge / "notes.local.md"
+    local.write_text("Local context.")
+    shared = knowledge / "shared.md"
+    shared.write_text("Shared context.")
+
+    def ignored(path):
+        return subprocess.run(
+            ["git", "-C", str(repo), "-c", f"core.excludesFile={os.devnull}", "check-ignore", "--no-index", "--verbose", str(path.relative_to(repo))],
+            env=env, capture_output=True, text=True,
+        )
+
+    result = ignored(local)
+    assert result.returncode == 0, result.stderr
+    assert "*.local.md\t" in result.stdout
+    assert ignored(shared).returncode == 1
+    loaded = load_contract(contract).personas["skeptic"].knowledge
+    assert loaded["knowledge/notes.local.md"] == "Local context."
+    assert loaded["knowledge/shared.md"] == "Shared context."
 
 
 def test_persona_name_must_match_directory(tmp_path):

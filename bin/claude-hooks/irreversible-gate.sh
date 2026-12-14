@@ -42,7 +42,8 @@ set -euo pipefail
 # backslash-escaped verb (`"git"`, `\git`, `git\ push`), git's global options
 # between `git` and the subcommand
 # (`-C <dir>`, `-c <k=v>`, `--no-pager`, `--git-dir=<d>`), as a later statement
-# after `;` `&&` `||` `|`, after `then`/`do`/`else`/`{`/`!`, and INSIDE `$( )`
+# after `;` `&&` `||` `|`, after `if`/`while`/`until`/`then`/`do`/`else`/`{`/`!`,
+# across a continued line, behind `op run --`, and INSIDE `$( )`
 # or backticks — a subshell isolates directory and variables, not a push. The
 # first version anchored every rule on `^git` and `^rm`, and `sudo rm -rf /`
 # walked straight through it.
@@ -139,17 +140,17 @@ esac
 # Resolved on its own, not through llmctx_policy_resolve: that one validates
 # every key first and returns 1 on an unrelated typo, and this hook fails open
 # on a non-zero return — so `branchPolicy: stirct` used to switch this gate off.
-llmctx_policy_resolve_irreversible "$scope_dir" >/dev/null 2>&1 || exit 0
+repo="$(git -C "$scope_dir" rev-parse --show-toplevel 2>/dev/null || true)"
+llmctx_policy_resolve_irreversible "${repo:-$scope_dir}" >/dev/null 2>&1 || exit 0
 policy="$LLMCTX_IRREVERSIBLE_POLICY"
 [[ "$policy" == "off" ]] && exit 0
 
-repo="$(git -C "$scope_dir" rev-parse --show-toplevel 2>/dev/null || true)"
 # Canonicalised before any comparison: `/var` and `/private/var` are the same
 # directory on macOS, so an uncanonicalised prefix test against a
 # rev-parse result is wrong in whichever direction the symlink was not followed.
 [[ -z "$repo" ]] || repo="$(llmctx_target_canonical "$repo")"
 
-# One statement per line, NOTHING removed, via the shared library — so
+# One action statement per line, via the shared library — so
 # `foo && git push --force` is its own statement, and so is the `git push
 # --force` inside `echo "$(…)"`: a subshell isolates the working directory and
 # variables, which is why the SCOPE resolver above strips substitutions, and it
@@ -179,8 +180,9 @@ has_short() { # <statement> <letter>
 # first version. Optional and repeatable: `sudo env A=1 /bin/rm`.
 # A prefix command's flag may take a separate value (`sudo -u root`), so each
 # flag may be followed by one non-flag word; the regex backtracks when that
-# word turns out to be the verb.
-prefix_re="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}([^[:space:]]*/)?"
+# word turns out to be the verb. `op run --` passes the following command
+# through as well; recognize that explicit separator without evaluating op.
+prefix_re="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
 # git's global options between `git` and the subcommand: the fragment the
 # branch guard uses, defined beside the target resolver so both hooks see the
 # same spelling (#79). `-C <dir>` is both scope and spelling.

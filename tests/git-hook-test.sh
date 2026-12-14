@@ -57,6 +57,25 @@ printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
 git -C "$repo" symbolic-ref HEAD refs/heads/feature/test
 (cd "$repo" && "$hook" >/dev/null 2>&1) || fail "feature branch was blocked"
 
+# The installed backstop must still block main when a tag shares its name (#213).
+git -C "$repo" symbolic-ref HEAD refs/heads/main
+git -C "$repo" -c core.hooksPath=/dev/null -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+git -C "$repo" tag main
+if (cd "$repo" && "$hook" >/dev/null 2>&1); then
+  fail "a tag named main hid the protected branch from the installed backstop"
+fi
+git -C "$repo" tag -d main >/dev/null
+git -C "$repo" remote add main https://example.invalid/repo.git
+git -C "$repo" update-ref refs/remotes/main/main HEAD
+git -C "$repo" remote set-head main main
+if (cd "$repo" && "$hook" >/dev/null 2>&1); then
+  fail "a remote named main hid the protected branch from the installed backstop"
+fi
+git -C "$repo" checkout -q --detach
+(cd "$repo" && "$hook" >/dev/null 2>&1) || fail "the backstop blocked detached HEAD"
+git -C "$repo" checkout -q -b feature/ambiguous
+(cd "$repo" && "$hook" >/dev/null 2>&1) || fail "the backstop blocked a feature branch beside an ambiguous ref"
+
 # The llmctx.repo registry. HOME is redirected so the built-in repo paths
 # resolve inside the sandbox and this test can never install into a real repo.
 reg_home="$tmp/reghome"
