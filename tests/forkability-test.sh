@@ -34,6 +34,7 @@ allow=(
   "AGENTS.md"                                                     # ADR links into this repository's issue tracker: a fork retargets or drops them
   "README.md"                                                     # clone URL, ADR links, and the explanation of the frozen marker: a fork edits the URLs, keeps the explanation
   "SECURITY.md"                                                   # security contact: a fork replaces it
+  "docs/agentic-operating-principles.md"                          # links to the issues that track a declared rule or roadmap item: a fork retargets or drops them
   "bin/build-adapters.sh"                                         # GEN_NOTE names the generator so an edited adapter says where to edit instead: a fork renames it
   "bin/git-hooks/pre-commit"                                      # the hook header names its source repository: a fork renames it
   "bin/install-git-hooks.sh"                                      # the default REPOS list: a fork replaces it (the llmctx.repo registry is the per-machine way)

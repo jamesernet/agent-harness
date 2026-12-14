@@ -1,12 +1,12 @@
 # Agentic Operating Principles
 
-Version 1.0 · last revised 2026-12-12
+Version 1.1 · last revised 2026-12-13
 
 Telling an agent to be careful is better aim. A check that stops the action is a
-lane. This page is the thesis behind agent-harness: seven principles, ten
+lane. This page is the thesis behind agent-harness: seven principles, eleven
 operating rules, and, for each rule, what stops a breach today. In
 agent-harness, two rules are enforced, two are gated for Claude Code, two are
-partial, and four are declared. The gaps are listed as work.
+partial, and five are declared. The gaps are listed as work.
 
 **Bumpers, not better aim.** In bowling, bumpers do not make the throw; they
 keep a bad one out of the gutter. Agents throw a lot of balls. The leverage is
@@ -42,7 +42,9 @@ tomorrow, the workflow should survive intact.
 An agent receives the context a task needs and no more. Context is layered
 (global, organization, repository, task) and loaded on demand. Every
 always-loaded line is a cost paid on every task, so it has to earn its place. A
-pointer to a document beats a copy of it.
+pointer to a document beats a copy of it. Context is also tiered by who may
+read it: restricted material is cited by name, digest and page, never pasted
+(RM5).
 
 **4. Decisions are artifacts.**
 Every meaningful choice leaves a trace a person can audit later: a decision
@@ -52,12 +54,17 @@ trace is what lets several agents work without reopening settled questions.
 **5. Trust is earned through verification.**
 Agent output is a claim, not a fact, until a test proves it. A failing test
 defines done before the implementation exists. Green CI is the price of
-admission to review, not a substitute for it.
+admission to review, not a substitute for it. The bar for a merge is "I tried
+to break it and failed", not "I found nothing": for each claim the change
+makes, the reviewer names the condition under which it would be false and
+checks whether that condition can happen (`skills/review-merge-queue/BRIEF.md`).
 
 **6. Separation of duties.**
 The agent that writes a change never merges it. The goal is that authorship,
-review and merge authority sit with different parties. Independent review is
-not a bottleneck; it is what makes autonomous authorship safe.
+review and merge authority sit with different parties. A reviewer raises its
+doubts as a comment and never pushes; only a pull request's author pushes to
+its branch. Independent review is not a bottleneck; it is what makes
+autonomous authorship safe.
 
 **7. Humans move up the work tree.**
 People own intent, priorities and judgment calls. Agents do the work inside
@@ -75,8 +82,12 @@ machine can.
 - **Partial:** a check covers part of the rule.
 - **Declared:** the rule is stated and reviewed for; nothing stops a breach.
 
-A rule with no mechanism is a principle in disguise. Four of these ten still
+A rule with no mechanism is a principle in disguise. Five of these eleven still
 are, and the status line says which.
+
+*Tried once* on a declared rule means it was followed for one session on one
+private project in December 2026. That shows it can be followed, not that it
+is right.
 
 **R1. All work flows through pull requests.**
 No direct pushes to a protected branch.
@@ -99,16 +110,36 @@ A bug fix ships with a regression test that reproduces the bug.
 checks it. No coverage gate refuses an untested change.
 
 **R4. An agent does not merge its own pull request.**
+One session at a time merges into a repository. Another session that finds a
+pull request ready tells that session instead of merging, so two sessions
+never each merge what the other is still reading. One reviewer judges a head
+at a time. An authoring session that has its own pull request reviewed by a
+fresh reviewer opens it with the body line `Review: by the authoring session`,
+and the queue does not review it again. Before merging such a pull request,
+the merging session checks only what needs no judgement of the diff: the head
+is the one the author reported, every required check is green at it, the
+closing references are right, and no comment in the thread holds it. On a
+path the repository assigns to its owner, such as a `CODEOWNERS` entry, the
+merging session posts "ready at `<sha>`" and merges only on the owner's word.
 *Gated for Claude Code:* an agent cannot merge until the owner says yes, either
-once at the prompt or as a `merge:N` grant (`bin/claude-hooks/outward-gate.sh`). The
-`reviewer` agent reads and never edits. GitHub does not yet require an
-approving review, so nothing requires a second party to approve.
+once at the prompt or as a `merge:N` grant (`bin/claude-hooks/outward-gate.sh`).
+GitHub does not yet require an approving review, so nothing requires a second
+party to approve. The `reviewer` agent is told to read and never change the
+tree, but it has a shell, and a push from a branch that already holds a `push`
+grant is not asked.
+*Declared, tried once:* the single merging session, one reviewer per head, the
+authoring-session marker and the owner-path recommendation. Nothing stops a
+second session from merging: the outward gate asks before each merge but does
+not know which session should hold it, and `review-merge-queue` does not read
+the marker yet.
 
 **R5. Every pull request traces to an issue.**
 No orphan work. The issue tracker is the shared source of intent for people and
-agents: the brief is the issue, and a handoff is a comment on it.
+agents: the brief is the issue, and a handoff is a comment on it. A build agent
+that finds a stale claim in its own ticket's body corrects it there, in place
+and dated, so the brief stays true for the next reader.
 *Declared:* `rules/handoff-and-briefs.md`. Nothing checks a pull request body
-for the link.
+for the link. The in-place correction was tried once.
 
 **R6. Decisions that would draw a "why?" get a decision record.**
 Architecture choices, new dependencies, schema changes, and anything that
@@ -132,10 +163,17 @@ excepted), force or remote branch deletions, and recursive deletes outside the
 repository need the owner's yes each time. A push or a pull request write asks
 each time unless the branch holds a grant for it: the owner's yes for one
 branch and one kind of action, which lasts as long as the branch. No grant
-counts on a protected branch.
+counts on a protected branch. A build lane started by a request that already
+asks for its pull request treats that request as the ask to publish: it writes
+`push`, `pr:new` and `issue:N` for its own ticket when it starts, and adds
+`pr:N` once the pull request exists if a later command names it by number.
+`pr:new` already covers a command that names no number.
 *Gated for Claude Code:* `bin/claude-hooks/irreversible-gate.sh` and the
 outward gate, with grants held in `branch.<branch>.llmctxGrant`. *Declared* for
-other agent tools, which rely on the rule text.
+other agent tools, which rely on the rule text. The lane's grant timing is
+*declared, tried once*, and the `grab` skill still writes grants only at
+publish; [#233](https://github.com/jamesernet/agent-harness/issues/233)
+reconciles the two.
 
 **R9. Each piece of work defines its metrics before agents join it.**
 At minimum: cycle time, escaped defects, review turnaround, and the share of
@@ -150,6 +188,15 @@ production data is a person's action.
 *Declared:* a project's environment declaration records secrets by name only,
 and the environment check confirms those names resolve. Neither limits what a
 credential can do or removes one already present.
+
+**R11. A pull request that removes a claim states its search, and the reviewer
+searches wider.**
+"No other copy" is only as good as the pattern behind it. The body quotes the
+pattern the author searched with. The reviewer runs a broader one: other
+phrasings of the claim, other names for its subject, phrases wrapped across
+lines, which a single-line search cannot match, and generated files that
+publish the text.
+*Declared, tried once:* nothing checks a pull request body for the pattern.
 
 ---
 
@@ -171,12 +218,20 @@ fix with no human writing code, and every step is traceable.
 
 **RM3. Role agents with scoped context.**
 Standing agents for perspectives such as UX, marketing, customer advocacy and
-legal, each with its own context pack, taking part in triage or review. An item
-flagged contentious needs sign-off from several roles; routine work skips this.
+legal, each with its own context pack (a T1 lens in RM5), taking part in triage
+or review. An item flagged contentious needs sign-off from several roles;
+routine work skips this. A specialist answers one question in a fixed shape:
+findings with their evidence, or the words "nothing in my lens", and what it
+could not check. It never merges and never writes to GitHub. Silence is not
+approval, because a specialist that returns nothing may have found nothing or
+may not have been able to look. A design is attacked by such challengers as a
+written thesis, not reviewed as a plan
+([#220](https://github.com/jamesernet/agent-harness/issues/220)).
 *Done when:* each role has a context pack and a defined vote weight, and one
 triage cycle has completed with recorded votes.
-*Started:* independent reviewers that advise and never merge (`agents/`), and a
-multi-reviewer team template (`templates/teams/opinion-gallery`).
+*Started:* independent reviewers that advise and never merge, and that name
+what they did not reach (`agents/README.md`), and a multi-reviewer team
+template (`templates/teams/opinion-gallery`).
 
 **RM4. Screens built from shared components.**
 Semantic HTML, design tokens and intrinsic responsive layout, so a component
@@ -187,6 +242,36 @@ viewport-specific overrides, and visual regression tests cover the core set.
 *Started:* a deliverable standard for charts and diagrams
 (`standards/visualization.md`) and reproducible viewport capture
 (`skills/site-visual-baseline`).
+
+**RM5. Each agent runs where its context is, under its own identity.**
+Context has three tiers, and each agent gets the smallest one its job needs:
+
+- **T0, the repository:** `AGENTS.md`, principles, decision records,
+  glossaries. Every agent reads it.
+- **T1, lens documents:** what a reviewer for one concern, such as money,
+  schema, legal or UX, reads first. Each lens holder reads its own.
+- **T2, restricted material:** legal opinions, design source files, vendor
+  contracts. A named specialist reads it locally and cites it by name, digest
+  and page. It is never pasted into a prompt, a comment or a document.
+
+An agent runs where its tier is, and wakes on the event that gives it work:
+
+- **A local loop** sees worktrees, T2 and unpushed branches. It suits a
+  specialist that needs T2. It stops when the machine sleeps.
+- **A cloud routine** sees a fresh clone of the trunk. It suits a review queue
+  that needs only T0 and T1. A pull request that needs T2 or local-only work
+  gets a hold.
+- **An app or action per role** gives each role its own identity and event
+  triggers. Until each role has one, every session posts as one account, so
+  authorship on the tracker cannot tell the owner's words from a session's.
+
+A review queue running beside build lanes in the same session wakes when a lane
+finishes. A schedule is for a queue that runs unattended.
+*Done when:* every role that acts unattended has its own identity, a pull
+request that needs T2 is held rather than reviewed without it, and one
+unattended run has completed in the cloud.
+*Status:* the lane-finish trigger is declared, tried once. The tiers, the
+placement and the identities are untested.
 
 ---
 
