@@ -57,8 +57,9 @@ contracts ship: `starter`, with every blank written `<< like this >>` and an
 italic note under each, and `emergentlabs`, a worked example built only from
 facts already public in `brand/`. See `docs/publication-boundary.md`: a real
 org's feed URLs, reviewers and private knowledge never go in this repository.
-`*.local` is already gitignored, so `knowledge/notes.local.md` stays private
-in a working checkout.
+This pack's `.gitignore` excludes `*.local.md`, including
+`knowledge/notes.local.md`, while the knowledge loader still reads these files.
+The rule travels with the pack when you copy it into your own repository.
 
 ## The five personas
 

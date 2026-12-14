@@ -133,6 +133,18 @@ llmctx_target_canonical() {
   fi
 }
 
+# Both scope and action readers see the command a continued line spells.
+# Preserve an even trailing backslash run; an odd one escapes the newline.
+llmctx_target_join_continued_lines() {
+  awk '
+    {
+      n = length($0); slashes = 0
+      while (n > 0 && substr($0, n, 1) == "\\") { slashes++; n-- }
+      if (slashes % 2) printf "%s", substr($0, 1, length($0) - 1)
+      else print
+    }'
+}
+
 # Command substitutions are removed FIRST. A `cd` inside `$( )` or backticks
 # runs in a subshell whose directory never reaches the outer command, so
 # honouring it would scope a guard to a directory the write never touches —
@@ -309,8 +321,8 @@ llmctx_target_without_heredocs() {
     }'
 }
 
-# Statements for ACTION matching: the same separators, plus backticks, and
-# NOTHING removed. llmctx_target_statements strips `$( )` and backticks because
+# Statements for ACTION matching retain substitutions and backticks.
+# llmctx_target_statements strips `$( )` and backticks because
 # a `cd` inside a substitution cannot move the outer command — that is a fact
 # about shell STATE. A `git push --force` inside one still pushes — that is a
 # SIDE EFFECT, and the hook that judges actions must see it. The `(` in the
@@ -324,11 +336,13 @@ llmctx_target_without_heredocs() {
 # whole -- so only a LEADING brace is removed. BSD sed takes the label and the
 # branch as separate expressions.
 #
-# Heredoc bodies are data, not statements, and are dropped before splitting.
+# Heredoc bodies are data and are dropped first. Join escaped newlines before
+# splitting: an odd trailing backslash continues the command, an even run does not.
 llmctx_target_action_statements() {
   llmctx_target_without_heredocs "$1" |
+    llmctx_target_join_continued_lines |
     tr ';&|()`' '\n\n\n\n\n\n' |
-    sed -E -e ':a' -e 's/^[[:space:]]*([{}]|(then|do|else|elif|!)([[:space:]]+|$))//' -e 'ta'
+    sed -E -e ':a' -e 's/^[[:space:]]*([{}]|(then|do|else|elif|if|while|until|!)([[:space:]]+|$))//' -e 'ta'
 }
 
 # A plain variable assigned in the SAME command text. This is the dominant way
@@ -358,7 +372,8 @@ llmctx_target_assigned_value() {
 # a non-directory and every caller's own existence test then rejects it, which
 # is "cannot tell" reached by a different road. Capturing it properly needs a
 # tokenizer, and a guard that half-parses shell is wrong in both directions.
-# The value of one git GLOBAL option, in either spelling git accepts
+# The value of one Git global option or its GIT_DIR environment assignment.
+# Options use either spelling Git accepts
 # (`--opt=value`, `--opt value`), from the last statement whose VERB is git.
 #
 # Two things it insists on, because without them a commit message sets the
@@ -373,52 +388,121 @@ llmctx_target_assigned_value() {
 # truncates to a non-directory, every caller's own existence test rejects it,
 # and that is "cannot tell" reached by a different road. Capturing it properly
 # needs a tokenizer, and a guard that half-parses shell is wrong in both
-# directions. Last statement wins, as the `cd` rule does, because that is what
-# the shell does with a sequence.
-llmctx_target_git_option() { # <command text> <long-option-name>
-  llmctx_target_statements "$1" | awk -v opt="--$2" '
-    function unquote(v) {
-      gsub(/^["'"'"']|["'"'"']$/, "", v)
+# directions. Git-directory queries retain the last matching statement.
+# The -C query below only fills gaps in the existing single-target spelling.
+llmctx_target_git_value() { # <command text> <--option|-C|GIT_DIR>
+  llmctx_target_statements "$1" | awk -v opt="$2" '
+    # Decode one whitespace-delimited literal word, never evaluating it. Keep
+    # quotes and backslashes that are data inside another quote context.
+    # An unfinished word (including a quoted path with spaces) stays unknown.
+    function value_start(v) { return v == "" || v == opt "=" || v == "GIT_DIR=" }
+    function literal_tilde(v,    before) {
+      if (v == "" || substr(v, length(v), 1) != "~") return v
+      before = substr(v, 1, length(v) - 1)
+      if (substr(v, length(v), 1) == "~" && value_start(before)) return before "./~"
       return v
     }
-    # Where the verb starts: past the assignments and the wrappers the shell
-    # allows in front of it, INCLUDING a wrapper flag that takes its own
-    # separate value and timeout\x27s bare duration. `sudo -u root git …` and
-    # `timeout 10 git …` stopped the scan one token early and the spelling was
-    # never seen -- a silent allow on a protected branch, and `timeout 10` is
-    # an ordinary shape in a script rather than an evasion. A value is only
-    # consumed when it is not itself the git verb, so `sudo -n git` keeps git.
-    function verb_at(      i, flag) {
+    function word(v,    out, quote, n, c, nextc, single, tail, parameter, width, home_at) {
+      out = ""; quote = ""; single = sprintf("%c", 39); word_unknown = 0; home_at = 0
+      for (n = 1; n <= length(v); n++) {
+        c = substr(v, n, 1)
+        if (quote == single) {
+          if (c == single) quote = ""
+          else { if ((c == "~" || c == "$") && value_start(out)) out = out "./"; out = out c }
+          continue
+        }
+        if (c == "$") {
+          tail = substr(v, n); parameter = ""; width = 0
+          if (substr(tail, 1, 7) == "${HOME}") { parameter = "${HOME}"; width = 7 }
+          else if (substr(tail, 1, 5) == "$HOME" && substr(tail, 6, 1) !~ /[A-Za-z0-9_]/) { parameter = "$HOME"; width = 5 }
+          if (width) {
+            if (!value_start(out)) word_unknown = 1
+            if (!home_at) home_at = length(out) + 1
+            out = out parameter; n += width - 1; continue
+          }
+          nextc = substr(v, n + 1, 1)
+          # Dollar-quote syntax is literal inside double quotes.
+          if (nextc ~ /[A-Za-z0-9_({@*#?$!-]/ || (quote == "" && (nextc == single || nextc == "\""))) word_unknown = 1
+        }
+        if (quote == "\"") {
+          if (c == "\"") { quote = ""; continue }
+          if (c == "~" && value_start(out)) out = out "./"
+          if (c == "\\" && n < length(v)) {
+            nextc = substr(v, n + 1, 1)
+            if (nextc == "\\" || nextc == "\"" || nextc == "$" || nextc == "`") {
+              if (nextc == "$" && value_start(out)) out = out "./"
+              out = out nextc; n++; continue
+            }
+          }
+          out = out c; continue
+        }
+        if (c == single || c == "\"") { out = literal_tilde(out); quote = c; continue }
+        if (c == "\\") {
+          if (n == length(v)) return ""
+          out = literal_tilde(out); nextc = substr(v, ++n, 1)
+          if ((nextc == "~" || nextc == "$") && value_start(out)) out = out "./"
+          out = out nextc; continue
+        }
+        out = out c
+      }
+      if (quote != "") { word_unknown = 1; return "" }
+      if (home_at && substr(out, home_at) !~ /^\$(HOME|\{HOME\})(\/|$)/) word_unknown = 1
+      return out
+    }
+    # Skip the same literal condition, wrapper and assignment forms for both
+    # option and environment targets. Values are decoded without deleting data.
+    function verb_at(      i, flag, token) {
       i = 1
       while (i <= NF) {
-        if ($i ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { i++; continue }
-        if ($i ~ /^(sudo|doas|command|exec|nohup|nice|ionice|time|timeout|env)$/) {
-          if ($i == "timeout") { i++; if (i <= NF && $i ~ /^[0-9]+(\.[0-9]+)?[smhd]?$/) i++ }
+        token = word($i)
+        if ($i ~ /^(if|while|until|then|do|else|elif|!)$/ || $i == "{" || $i == "}") { i++; continue }
+        if ((token == "op" || token ~ /\/op$/) && i + 2 <= NF && word($(i + 1)) == "run" && word($(i + 2)) == "--") { i += 3; continue }
+        if (token ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { i++; continue }
+        if (token ~ /^(sudo|doas|command|exec|nohup|nice|ionice|time|timeout|env)$/) {
+          if (token == "timeout") { i++; if (i <= NF && word($i) ~ /^[0-9]+(\.[0-9]+)?[smhd]?$/) i++ }
           else i++
-          while (i <= NF && $i ~ /^-/) {
-            flag = $i; i++
-            if (flag !~ /=/ && i <= NF && $i !~ /^-/ && $i != "git" && $i !~ /\/git$/) i++
+          while (i <= NF && word($i) ~ /^-/) {
+            flag = word($i); i++
+            if (flag !~ /=/ && i <= NF && word($i) !~ /^-/ && word($i) != "git" && word($i) !~ /\/git$/) i++
           }
           continue
         }
-        if ($i ~ /^-/) { i++; continue }
+        if (token ~ /^-/) { i++; continue }
         break
       }
       return i
     }
     {
-      i = verb_at()
-      if (i > NF) next
-      if ($i != "git" && $i !~ /\/git$/) next
-      for (j = i + 1; j <= NF; j++) {
-        if (index($j, opt "=") == 1) { found = unquote(substr($j, length(opt) + 2)); break }
-        if ($j == opt && j < NF) { found = unquote($(j + 1)); break }
-        if ($j !~ /^-/) break                       # the subcommand: stop
-        if ($j ~ /^-[Cc]$/ && j < NF) { j++; continue }   # a two-word option
-        if ($j ~ /^--(git-dir|work-tree|namespace|exec-path|super-prefix)$/ && j < NF) { j++; continue }
+      v = verb_at()
+      if (v > NF || (word($v) != "git" && word($v) !~ /\/git$/)) next
+      if (opt == "GIT_DIR") {
+        d = ""
+        for (i = 1; i < v; i++) {
+          token = word($i)
+          if (index(token, "GIT_DIR=") == 1) d = word_unknown ? "" : substr(token, 9)
+        }
+        if (d != "") found = d
+        next
+      }
+      for (j = v + 1; j <= NF; j++) {
+        token = word($j)
+        if (index(token, opt "=") == 1) {
+          found = word_unknown ? "" : substr(token, length(opt) + 2)
+          if (opt != "-C") break
+          changes++; continue
+        }
+        if (token == opt && j < NF) {
+          found = word($(j + 1))
+          if (word_unknown) found = ""
+          if (opt != "-C") break
+          changes++; j++; continue
+        }
+        if (token !~ /^-/) break
+        if (token ~ /^-[Cc]$/ && j < NF) { j++; continue }
+        if (token ~ /^--(git-dir|work-tree|namespace|exec-path|super-prefix)$/ && j < NF) { j++; continue }
       }
     }
-    END { if (found != "") print found }'
+    END { if (found != "" && (opt != "-C" || changes == 1)) print found }'
 }
 
 # The repository a git dir belongs to: the directory containing a `.git`, and
@@ -443,19 +527,19 @@ llmctx_target_repo_of_git_dir() { # <git dir>
 }
 
 llmctx_target_from_command() {
-  local cmd="$1" dir var assigned
+  local cmd="$1" dir var assigned resolved
 
   # A heredoc body is data: a note that tells its reader to `cd` somewhere, or
   # quotes `git -C <dir>`, must not choose the directory the command acts on
   # (#181). Every rule below reads the text with the bodies already gone, when
   # the command only writes text; see llmctx_target_without_heredocs.
-  cmd="$(llmctx_target_without_heredocs "$cmd")"
+  cmd="$(llmctx_target_without_heredocs "$cmd" | llmctx_target_join_continued_lines)"
 
   # `--git-dir` names the repository outright, and outranks everything: it
   # beats the GIT_DIR environment variable (measured: `GIT_DIR=a git
   # --git-dir=b rev-parse` answers for b), and it beats `-C`, which only
   # changes the directory the option is then read relative to.
-  dir="$(llmctx_target_git_option "$cmd" "git-dir")"
+  dir="$(llmctx_target_git_value "$cmd" "--git-dir")"
   if [[ -n "$dir" ]]; then
     llmctx_target_repo_of_git_dir "$(llmctx_target_expand_home "$dir")"
     return 0
@@ -465,38 +549,7 @@ llmctx_target_from_command() {
   # lower, since the option above wins when both are present. Only an
   # assignment in front of a git VERB counts -- `git commit -m "GIT_DIR=x"`
   # is a message, and `GIT_DIR=x make` is not git's business.
-  dir="$(llmctx_target_statements "$cmd" | awk '
-    # The same prefix discipline as llmctx_target_git_option: a wrapper flag
-    # may take a separate value, and timeout a bare duration, or
-    # `sudo -u root GIT_DIR=… git …` is never seen.
-    function verb_at(      i, flag) {
-      i = 1
-      while (i <= NF) {
-        if ($i ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { i++; continue }
-        if ($i ~ /^(sudo|doas|command|exec|nohup|nice|ionice|time|timeout|env)$/) {
-          if ($i == "timeout") { i++; if (i <= NF && $i ~ /^[0-9]+(\.[0-9]+)?[smhd]?$/) i++ }
-          else i++
-          while (i <= NF && $i ~ /^-/) {
-            flag = $i; i++
-            if (flag !~ /=/ && i <= NF && $i !~ /^-/ && $i != "git" && $i !~ /\/git$/) i++
-          }
-          continue
-        }
-        if ($i ~ /^-/) { i++; continue }
-        break
-      }
-      return i
-    }
-    {
-      v = verb_at(); d = ""
-      for (i = 1; i < v; i++) if (index($i, "GIT_DIR=") == 1) d = substr($i, 9)
-      i = v
-      if (i <= NF && ($i == "git" || $i ~ /\/git$/) && d != "") {
-        gsub(/^["'"'"']|["'"'"']$/, "", d)
-        found = d
-      }
-    }
-    END { if (found != "") print found }')"
+  dir="$(llmctx_target_git_value "$cmd" "GIT_DIR")"
   if [[ -n "$dir" ]]; then
     llmctx_target_repo_of_git_dir "$(llmctx_target_expand_home "$dir")"
     return 0
@@ -505,6 +558,14 @@ llmctx_target_from_command() {
   # `git -C <dir> …` states its own target, and outranks any `cd`.
   dir="$(printf '%s' "$cmd" |
     sed -n 's/.*git[[:space:]]\{1,\}-C[[:space:]]\{1,\}\([^[:space:]]\{1,\}\).*/\1/p' | head -1)"
+  # Keep the legacy selection for plain -C spellings (including substitutions).
+  # Fill its quote/escape gap only with one unambiguous literal -C value.
+  case "$dir" in
+    "" | *\"* | *\'* | *\\*)
+      resolved="$(llmctx_target_git_value "$cmd" "-C")"
+      [[ -z "$resolved" ]] || dir="$resolved"
+      ;;
+  esac
   if [[ -n "$dir" ]]; then
     llmctx_target_expand_home "$dir"
     return 0

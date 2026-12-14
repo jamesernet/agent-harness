@@ -145,12 +145,10 @@ llmctx_policy_resolve "$repo" || exit 0
 policy="$LLMCTX_BRANCH_POLICY"
 [[ "$policy" == "off" ]] && exit 0
 
-# symbolic-ref, NOT `rev-parse --abbrev-ref HEAD`. On an unborn branch — a repo
-# freshly `git init`ed, before its first commit — rev-parse reports the literal
-# string "HEAD", so a brand new `main` reads as unprotected and the very first
-# commit of a repo sails past the guard. symbolic-ref resolves it correctly.
-# It exits non-zero on a detached HEAD, which is not a protected branch anyway.
-branch="$(git -C "$repo" symbolic-ref --short HEAD 2>/dev/null || true)"
+# The full symbolic ref works before the first commit and does not become
+# heads/main when a tag or remote also uses main. Detached HEAD has no branch.
+branch="$(git -C "$repo" symbolic-ref HEAD 2>/dev/null || true)"
+branch="${branch#refs/heads/}"
 [[ -n "$branch" ]] || exit 0 # not a git repo, or detached HEAD
 
 protected="$LLMCTX_PROTECTED_BRANCHES"

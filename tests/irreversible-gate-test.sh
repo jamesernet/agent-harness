@@ -74,6 +74,9 @@ RH="git"" reset --hard"
 # ============================ MUST FIRE ============================
 # Default policy is `ask`, from the built-in, with nothing configured.
 want ask "force push" "$repo" "$PF origin main"
+want ask "force push as an if condition" "$repo" "if $PF origin main; then echo ok; fi"
+want ask "force push behind op run" "$repo" "op run -- $PF origin main"
+want ask "force push with a continued flag" "$repo" "$(printf 'git push \\\n --force origin main')"
 want ask "short -f force push" "$repo" "git"" push -f origin main"
 want ask "force-with-lease" "$repo" "git"" push --force-with-lease origin main"
 want ask "hard reset" "$repo" "$RH HEAD~3"
@@ -89,6 +92,69 @@ want ask "rm -rf ~" "$repo" "rm -rf ~"
 # Behind a prefix, and as a later statement — the shared statement splitter.
 want ask "force push after &&" "$repo" "git"" fetch && $PF origin main"
 want ask "force push after ;" "$repo" "echo hi; $PF origin main"
+
+# The same command shapes must cover other destructive actions too (#209).
+for action in "$PF origin main" "$RH HEAD~3" "git branch -D feature/x" "rm -rf $tmp/outside"; do
+  want ask "negated if condition" "$repo" "if ! $action; then echo failed; fi"
+  want ask "while condition" "$repo" "while $action; do break; done"
+  want ask "until condition" "$repo" "until $action; do break; done"
+  want ask "op run wrapper" "$repo" "op run -- $action"
+done
+want ask "continued git verb" "$repo" "$(printf 'git \\\npush --force origin main')"
+want ask "an escaped backslash does not continue the line" "$repo" "$(printf '%s\n%s' 'echo \\' "$PF origin main")"
+want allow "op run dry-run push" "$repo" "op run -- $PF --dry-run origin main"
+want allow "wrapper named inside quoted text" "$repo" "printf '%s' 'op run -- $PF origin main'"
+want allow "a continued command inside a heredoc is data" "$repo" "cat <<'EOF'
+git push \\
+ --force origin main
+EOF"
+
+# A newly recognized action must select its literal target's policy, even
+# when the session repository deliberately disables its own gate.
+strict_repo="$tmp/strict-target"
+git init --quiet -b main "$strict_repo"
+git -C "$strict_repo" -c core.hooksPath=/dev/null -c user.name=T -c user.email=t@example.com \
+  commit --quiet --allow-empty -m base
+git -C "$strict_repo" checkout --quiet -b feature/x
+git -C "$strict_repo" -c core.hooksPath=/dev/null -c user.name=T -c user.email=t@example.com \
+  commit --quiet --allow-empty -m unmerged
+git -C "$strict_repo" checkout --quiet main
+printf '%s\n' '{"schemaVersion":1,"irreversiblePolicy":"deny"}' >"$strict_repo/.llmctx.json"
+printf '%s\n' '{"schemaVersion":1,"irreversiblePolicy":"off"}' >"$repo/.llmctx.json"
+strict_action="git --git-dir=$strict_repo/.git branch -D feature/x"
+want deny "literal Git directory uses target policy" "$repo" "$strict_action"
+want deny "condition keeps Git directory target policy" "$repo" "if $strict_action; then echo ok; fi"
+want deny "wrapper keeps Git directory target policy" "$repo" "op run -- $strict_action"
+want deny "continued Git directory uses target policy" "$repo" "$(printf 'git \\\n --git-dir=%s/.git branch -D feature/x' "$strict_repo")"
+want deny "negated condition keeps target policy" "$repo" "if ! $strict_action; then echo ok; fi"
+want deny "while keeps target policy" "$repo" "while $strict_action; do break; done"
+want deny "until keeps target policy" "$repo" "until $strict_action; do break; done"
+want deny "conditional GIT_DIR keeps target policy" "$repo" "if GIT_DIR=$strict_repo/.git git branch -D feature/x; then echo ok; fi"
+want deny "wrapped GIT_DIR keeps target policy" "$repo" "op run -- env GIT_DIR=$strict_repo/.git git branch -D feature/x"
+want deny "continued -C keeps target policy" "$repo" "$(printf 'git \\\n -C %s branch -D feature/x' "$strict_repo")"
+want allow "a read in the strict target remains a read" "$repo" "op run -- git --git-dir=$strict_repo/.git status"
+# Literal quote and escape spelling must not switch back to session policy.
+want deny "quoted Git keeps target policy" "$repo" "if \"git\" --git-dir=$strict_repo/.git reset --hard HEAD; then echo ok; fi"
+want deny "escaped Git keeps target policy" "$repo" "op run -- \\git --git-dir=$strict_repo/.git reset --hard HEAD"
+want deny "quoted wrapper words keep target policy" "$repo" "\"op\" \"run\" \"--\" git --git-dir=$strict_repo/.git reset --hard HEAD"
+want deny "quoted option word keeps target policy" "$repo" "op run -- git \"--git-dir=$strict_repo/.git\" reset --hard HEAD"
+want deny "quoted environment wrapper keeps target policy" "$repo" "op run -- \"env\" GIT_DIR=$strict_repo/.git \"git\" reset --hard HEAD"
+want deny "quoted -C invocation keeps target policy" "$repo" "op run -- \"git\" \"-C\" \"$strict_repo\" reset --hard HEAD"
+want allow "quoted Git read remains a read" "$repo" "op run -- \"git\" \"--git-dir=$strict_repo/.git\" status"
+want allow "quoted command text remains data" "$repo" "printf '%s' 'op run -- \"git\" --git-dir=$strict_repo/.git reset --hard HEAD'"
+# Only the hook JSON sees action strings; the fixture commands below are reads.
+# Both Git-directory forms must preserve dollars that are literal in quotes.
+for literal_repo in "$tmp/strict\$'quoted" "$tmp/strict\$"; do
+  git init --quiet "$literal_repo"
+  printf '%s\n' '{"schemaVersion":1,"irreversiblePolicy":"deny"}' >"$literal_repo/.llmctx.json"
+  want deny "double-quoted dollar option keeps target policy" "$repo" "git --git-dir=\"$literal_repo\"/.git reset --hard HEAD"
+  want deny "double-quoted dollar environment keeps target policy" "$repo" "GIT_DIR=\"$literal_repo\"/.git git reset --hard HEAD"
+  want allow "double-quoted dollar option read remains a read" "$repo" "git --git-dir=\"$literal_repo\"/.git status"
+  want allow "double-quoted dollar environment read remains a read" "$repo" "GIT_DIR=\"$literal_repo\"/.git git status"
+done
+git -C "$strict_repo" show-ref --verify --quiet refs/heads/feature/x ||
+  fail "hook inputs changed the fixture branch"
+rm -f "$repo/.llmctx.json"
 
 # ======================= MUST NOT FIRE =======================
 # Ordinary work. Each of these firing is what would get the hook removed.
@@ -391,6 +457,8 @@ got="$(jq -nc --arg d "$repo" '{tool_name: "Edit", cwd: $d, tool_input: {file_pa
 # ======================= THE LADDER =======================
 git config --global llmctx.irreversiblePolicy deny
 want deny "global deny applies" "$repo" "$PF origin main"
+want deny "deny applies to a negated condition" "$repo" "if ! $PF origin main; then echo failed; fi"
+want deny "deny applies behind op run" "$repo" "op run -- $PF origin main"
 git config --global llmctx.irreversiblePolicy off
 want allow "global off applies" "$repo" "$PF origin main"
 
@@ -414,6 +482,7 @@ cat >"$repo/.llmctx.json" <<'JSON'
 {"schemaVersion": 1, "profile": "personal", "irreversiblePolicy": "deny"}
 JSON
 want deny "committed policy is read" "$repo" "$PF origin main"
+want deny "committed policy is read from a subdirectory" "$repo/sub" "$PF origin main"
 
 # An INVALID irreversiblePolicy fails OPEN, like the other two hooks.
 cat >"$repo/.llmctx.json" <<'JSON'

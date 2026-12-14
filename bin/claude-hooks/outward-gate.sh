@@ -54,7 +54,7 @@ set -euo pipefail
 #              covered; irreversible-gate.sh has its own opinion of that one.
 #   gh pr create                              with `pr:new`, and a `--head`
 #              that names this branch if it is given at all.
-#   gh pr comment|edit|review|ready|close N   with `pr:N`.
+#   gh pr comment|edit|review|ready|close|reopen|lock|unlock|update-branch N   with `pr:N`.
 #   gh pr merge N                             with `merge:N`.
 #              With no number gh acts on this branch's own pull request:
 #              `pr:new` or any `pr:N` on the branch covers that, and for a
@@ -66,12 +66,16 @@ set -euo pipefail
 #              repository and the gate does not resolve which one that names.
 #              `--admin` and `--delete-branch` ask: they do more than merge or
 #              close pull request N. `gh pr new` is `gh pr create`.
-#   gh issue comment|edit|close|reopen N      with `issue:N`, for every number
+#   gh issue comment|edit|close|reopen|lock|unlock|pin|unpin N      with `issue:N`, for every number
 #              named; the repository rule above applies.
 #
 # AND WHAT NO GRANT COVERS, so these get the policy whatever is granted:
 #
 #   gh issue create   It has no number a grant could name.
+#   gh pr revert      It opens a new pull request.
+#   gh issue delete|transfer|develop   Deletion, moving to another repository,
+#              or creating a remote branch exceeds an item grant. Plain
+#              `gh issue develop N --list` only reads linked branches.
 #   gh api            when it writes: a method other than GET, or a field or
 #              an `--input` with no method given, which gh sends as POST. The
 #              target is a URL, and the gate does not tie one to a pull
@@ -289,7 +293,7 @@ set -euo pipefail
 #   * Config that makes a push carry more than the branch, such as
 #     `push.followTags`.
 #   * A `gh` alias, an extension, and every `gh` command not listed above:
-#     `gh pr reopen`, `gh release`, `gh repo`, `gh workflow run` and the rest
+#     `gh release`, `gh repo`, `gh workflow run` and the rest
 #     write to GitHub and are not judged. Nor is how often a grant is used:
 #     `pr:new` reads "open one pull request" and nothing counts them.
 #   * A repository named outside the command: a `GH_REPO` already exported in
@@ -677,9 +681,9 @@ move_flag_re='(^|[[:space:]])(-[A-Za-z]*[mMcC][A-Za-z]*|--(mo|mov|move|cop|copy)
 is_literal() { [[ "$1" =~ ^[A-Za-z0-9_./:=@+,%^~-]+$ ]]; }
 
 # The gh commands the gate covers, and every word that names one of them.
-gh_pr_verbs=" create comment edit review ready close merge "
-gh_issue_verbs=" create comment edit close reopen "
-gh_words=" api create new comment edit review ready close merge reopen "
+gh_pr_verbs=" create comment edit review ready close merge reopen lock unlock update-branch revert "
+gh_issue_verbs=" create comment edit close reopen lock unlock pin unpin delete transfer develop "
+gh_words=" api create new comment edit review ready close merge reopen lock unlock update-branch pin unpin revert delete transfer develop "
 
 # Which gh command the words after `gh` spell. Sets GH_KEY -- `pr:merge` and
 # the like, empty when it is not a covered command, `?` when the gate cannot
@@ -754,6 +758,12 @@ gh_reads() { # <words after gh>
     return
   fi
   [[ "$ARG_HELP" -eq 0 ]] || return 0
+  if [[ "$GH_KEY" == "issue:develop" ]]; then
+    [[ "$ARG_LIST" -eq 1 && "$ARG_WRITE_OPTIONS" -eq 0 && "${#ARG_POS[@]}" -eq 1 ]] || return 1
+    # A selector cannot expand into another flag that changes --list back to false.
+    is_literal "${ARG_POS[0]}" && [[ "${ARG_POS[0]}" != -* ]]
+    return
+  fi
   [[ "$GH_KEY" == "api" ]] || return 1
   if [[ "$ARG_METHOD_SET" -eq 1 ]]; then
     [[ "$ARG_METHOD" =~ ^[Gg][Ee][Tt]$ ]]
@@ -1239,7 +1249,8 @@ parse_grant() { # <statement> <flag> [loose] [policy]
 }
 
 # The flags a covered gh command takes: VALUE holds the ones that take a value,
-# SWITCH the ones that do not. Read from `gh <command> --help`, gh 2.106.
+# SWITCH the ones that do not. Read from `gh <command> --help`, gh 2.106;
+# the additional verbs in #210 were checked against gh 2.107.
 #
 # This table is what finds the pull request number among the words, so a flag
 # in the wrong list would point the gate at the wrong one. A flag in neither
@@ -1288,7 +1299,27 @@ gh_flags() { # <key>
       VALUE=" -c --comment --duplicate-of -r --reason "
       SWITCH=" "
       ;;
-    issue:reopen)
+    pr:revert)
+      VALUE=" -b --body -F --body-file -t --title "
+      SWITCH=" -d --draft "
+      ;;
+    issue:delete)
+      VALUE=" "
+      SWITCH=" --yes "
+      ;;
+    issue:develop)
+      VALUE=" -b --base --branch-repo -n --name --worktree "
+      SWITCH=" -c --checkout -l --list "
+      ;;
+    pr:lock | issue:lock)
+      VALUE=" -r --reason "
+      SWITCH=" "
+      ;;
+    pr:update-branch)
+      VALUE=" "
+      SWITCH=" --rebase "
+      ;;
+    pr:reopen | issue:reopen)
       VALUE=" -c --comment "
       SWITCH=" "
       ;;
@@ -1310,10 +1341,27 @@ gh_flags() { # <key>
 # words that are not a flag or a flag's value), ARG_HEAD, ARG_HELP, and ARG_BAD
 # when a word cannot be placed.
 flag_eq_re='^(--[A-Za-z][A-Za-z0-9-]*)='
+# Track develop's read switch as flags are consumed, including repeated
+# booleans. A list-looking string consumed as a value is not a switch.
+gh_develop_switch() { # <flag> [boolean value]
+  [[ "$GH_KEY" == "issue:develop" ]] || return 0
+  case "$1" in
+    -l | --list)
+      case "${2-true}" in
+        true | True | TRUE | t | T | 1) ARG_LIST=1 ;;
+        false | False | FALSE | f | F | 0) ARG_LIST=0 ;;
+        *) ARG_BAD="the gate cannot read the boolean value for $1" ;;
+      esac
+      ;;
+    -c | --checkout) ARG_WRITE_OPTIONS=1 ;;
+  esac
+}
+
 gh_arguments() { # <key> <words after gh> <how many of them the verb took>
   local key="$1" words=() n i="$3" w flag value letters
   ARG_POS=() ARG_HEAD="" ARG_HEAD_SET=0 ARG_HELP=0 ARG_BAD=""
   ARG_METHOD="" ARG_METHOD_SET=0 ARG_FIELDS=0
+  ARG_LIST=0 ARG_WRITE_OPTIONS=0
   gh_flags "$key"
   read -r -a words <<<"$2"
   n=${#words[@]}
@@ -1338,14 +1386,22 @@ gh_arguments() { # <key> <words after gh> <how many of them the verb took>
     elif [[ "$w" =~ $flag_eq_re ]]; then
       flag="${BASH_REMATCH[1]}"
       value="${w:${#flag}+1}"
-      [[ "$SWITCH" != *" $flag "* ]] || continue
+      if [[ "$SWITCH" == *" $flag "* ]]; then
+        gh_develop_switch "$flag" "$value"
+        [[ -z "$ARG_BAD" ]] || return 0
+        continue
+      fi
       if [[ "$VALUE" != *" $flag "* ]]; then
         ARG_BAD="$flag is not a flag a grant covers"
         return 0
       fi
     elif [[ "$w" == --?* ]]; then
       flag="$w"
-      [[ "$SWITCH" != *" $flag "* ]] || continue
+      if [[ "$SWITCH" == *" $flag "* ]]; then
+        gh_develop_switch "$flag"
+        [[ -z "$ARG_BAD" ]] || return 0
+        continue
+      fi
       if [[ "$VALUE" != *" $flag "* || "$i" -ge "$n" ]]; then
         ARG_BAD="$flag is not a flag a grant covers"
         return 0
@@ -1360,6 +1416,8 @@ gh_arguments() { # <key> <words after gh> <how many of them the verb took>
         flag="-${letters:0:1}"
         letters="${letters:1}"
         if [[ "$SWITCH" == *" $flag "* ]]; then
+          gh_develop_switch "$flag"
+          [[ -z "$ARG_BAD" ]] || return 0
           flag=""
           continue
         fi
@@ -1387,6 +1445,9 @@ gh_arguments() { # <key> <words after gh> <how many of them the verb took>
       continue
     fi
     case "$key:$flag" in
+      issue:develop:-b | issue:develop:--base | issue:develop:--branch-repo | issue:develop:-n | issue:develop:--name | issue:develop:--worktree)
+        ARG_WRITE_OPTIONS=1
+        ;;
       pr:create:-H | pr:create:--head)
         ARG_HEAD="$value"
         ARG_HEAD_SET=1
@@ -1427,6 +1488,22 @@ parse_gh() { # <statement> <flag>
     SKIP=1
     return 0
   fi
+  # Both readings must agree that the list form creates nothing. Unquoted
+  # expansions in any argument can add a later --list=false, even when they
+  # occupy a repository flag's value rather than the issue selector.
+  if [[ "$GH_KEY" == "issue:develop" && "$2" != *u* ]] && gh_reads "$rest"; then
+    # Flag values may expand too, including -R before the group and verb.
+    # The quote-aware reader replaces quoted metacharacters with ?, so these
+    # patterns refer only to unquoted glob and brace expansions.
+    case "$rest" in
+      *'*'* | *'['* | *'{'*','*'}'* | *'{'*'..'*'}'*)
+        WHY="an unquoted glob or brace expansion can add flags, so the gate cannot treat this as a read"
+        return 0
+        ;;
+    esac
+    SKIP=1
+    return 0
+  fi
   if [[ "$GH_KEY" == "api" ]]; then
     # gh sends GET unless told otherwise, and POST once a field or a body is
     # given; `-X GET` turns the fields into a query string. A read is not this
@@ -1455,6 +1532,13 @@ parse_gh() { # <statement> <flag>
     WHY="it names a repository with -R or --repo, and a grant is for the repository its branch is in; drop the flag if that is the one meant"
   elif [[ "$GH_KEY" == "issue:create" ]]; then
     WHY="opening an issue has no number a grant could name, so it gets the policy"
+  elif [[ "$GH_KEY" == "pr:revert" || "$GH_KEY" == "issue:delete" || "$GH_KEY" == "issue:transfer" || "$GH_KEY" == "issue:develop" ]]; then
+    case "$GH_KEY" in
+      pr:revert) WHY="reverting opens a new pull request; a grant for the original pull request does not cover it" ;;
+      issue:delete) WHY="deleting an issue cannot be undone; an item grant does not cover it" ;;
+      issue:transfer) WHY="transferring an issue changes its repository and number; an item grant does not cover it" ;;
+      issue:develop) WHY="develop creates a remote branch; an issue grant does not cover it" ;;
+    esac
   fi
 }
 
