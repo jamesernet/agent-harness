@@ -22,7 +22,7 @@ usage:
   agent-harness env check [repo]
   agent-harness env explain [repo]
   agent-harness env session [directory]
-  agent-harness publish sync [--check]
+  agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 
 `profile` is the REPOSITORY profile (personal|client). A work `context` is an
 identity and security boundary. A provider `account` is one Claude or Codex
