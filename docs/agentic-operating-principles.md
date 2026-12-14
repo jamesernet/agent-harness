@@ -1,6 +1,6 @@
 # Agentic Operating Principles
 
-Version 1.1 · last revised 2026-12-13
+Version 1.1 · last revised 2026-12-14
 
 Telling an agent to be careful is better aim. A check that stops the action is a
 lane. This page is the thesis behind agent-harness: seven principles, eleven
@@ -162,9 +162,10 @@ references. The `audit-docs-drift` skill audits the rest on request.
 **R8. Destructive and outward actions stop and ask.**
 Force pushes, hard resets and other history rewrites (rebase and amend
 excepted), force or remote branch deletions, and recursive deletes outside the
-repository need the owner's yes each time. A push or a pull request write asks
-each time unless the branch holds a grant for it: the owner's yes for one
-branch and one kind of action, which lasts as long as the branch. No grant
+repository need the owner's yes each time. A push or a pull request write gets
+the outward policy, `ask` by default, unless the branch holds a grant for it:
+the owner's yes for one branch and one kind of action, which lasts as long as
+the branch. No grant
 counts on a protected branch. A build lane started by a request that asks
 outright for its pull request, not on a condition, treats that request as the
 ask to publish: it writes
@@ -174,8 +175,10 @@ ask to publish: it writes
 request that names no number. A merge is covered only by a `merge:N` grant,
 and otherwise gets the outward policy, `ask` by default.
 *Gated for Claude Code:* `bin/claude-hooks/irreversible-gate.sh` and the
-outward gate, with grants held in `branch.<branch>.llmctxGrant`. *Declared* for
-other agent tools, which rely on the rule text. The lane's grant timing is
+outward gate, with grants held in `branch.<branch>.llmctxGrant`. Both ask
+under their default policy, `ask`. Under `deny` they refuse instead, and under
+`off` they do not check. *Declared* for other agent tools, which rely on the
+rule text. The lane's grant timing is
 *declared, tried once*, and written into the `grab` skill's steps 4 and 6.
 
 **R9. Each piece of work defines its metrics before agents join it.**
@@ -209,7 +212,10 @@ publish the text.
 Each `Declared`, `Partial` and `Gated` rule above gets an issue that names the
 check that would stop a breach, or records why none should exist.
 *Done when:* every rule is `Enforced`, or carries a linked decision explaining
-why it stays where it is. *Status:* issues not yet filed.
+why it stays where it is. *Status:* one issue for each rule from R3 to R10:
+[#234](https://github.com/jamesernet/agent-harness/issues/234) to
+[#241](https://github.com/jamesernet/agent-harness/issues/241). R11's is
+[#251](https://github.com/jamesernet/agent-harness/issues/251).
 
 **RM2. Incident-to-fix automation.**
 A pipeline from error monitoring, logs and designated support channels into
