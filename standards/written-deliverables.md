@@ -199,6 +199,10 @@ invented data are in [`examples/`](../templates/deliverables/examples/).
   export; do not overwrite it.
 - **Never** "final", "new", "latest" or "v2-final" in a name.
 - A skill that fixes a folder shape or a naming scheme keeps it (section 1).
+- Approved brand assets, such as logos, decks and templates, are not documents
+  in this sense. They follow the naming and release tags in
+  [materials flow](../rules/materials-flow.md) (`-v<NN>` files, tagged
+  releases). A document built from them still follows this section.
 
 ## 8. Export and inspection
 
