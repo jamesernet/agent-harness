@@ -30,6 +30,7 @@ for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
     assert text.count('## Deliverable standards') == 1, f'{file.name}: section missing or repeated'
     section = text.split('## Deliverable standards', 1)[1].split('\n## ', 1)[0]
     assert 'cannot be read' in section, f'{file.name}: no instruction for an unreadable standard'
+    assert '`docs/standards/`' in section, f'{file.name}: no instruction to read the project differences'
     linked = set()
     for line in section.splitlines():
         match = re.search(r'\]\(<([^>]+)>\)', line)
@@ -41,6 +42,10 @@ for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
         linked.add(target.resolve())
         if target.name == 'visualization.md':
             assert 'chart' in line and 'diagram' in line, f'{file.name}: link does not say when to read it'
+        if target.name == 'findings-and-evidence.md':
+            assert 'finding' in line and 'severity' in line, f'{file.name}: link does not say when to read it'
+        if target.name == 'written-deliverables.md':
+            assert 'report' in line and 'proposal' in line, f'{file.name}: link does not say when to read it'
     assert linked == on_disk, f'{file.name}: linked {sorted(linked)} but standards/ holds {sorted(on_disk)}'
     imports = [line[1:] for line in text.splitlines() if line.startswith('@')]
     assert not any('/standards/' in path for path in imports), f'{file.name}: a standard is imported'

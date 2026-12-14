@@ -3,7 +3,7 @@ type: Concept
 title: What install owns
 description: The files an install may rewrite, and the unmanaged settings, hooks and skills it is built to leave alone.
 tags: [install, ownership]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-11-30T12:13:43Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
 status: draft
 sources:
   - id: ops
@@ -19,10 +19,11 @@ sources:
 
 # What install owns
 
-An install owns four things in an account: the generated
+An install owns five things in an account: the generated
 [tool adapters](../language/tool-adapter.md), the keys that
-`claude/settings.json` declares, skill and agent copies that carry its marker,
-and this repository's own Git-hook components.[^ops]
+`claude/settings.json` declares, the hook scripts it ships into the account's
+`hooks/` directory, skill and agent copies that carry its marker, and this
+repository's own Git-hook components.[^ops][^readme]
 
 Everything else is preserved, and each case has its own mechanism:
 

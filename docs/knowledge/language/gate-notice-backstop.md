@@ -3,14 +3,14 @@ type: Concept
 title: Gate, notice and backstop
 description: The three kinds of hook, named for what each can do when it fires.
 tags: [language, guardrails]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T12:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
 status: draft
 sources:
   - id: adr4
     resource: https://github.com/jamesernet/agent-harness/issues/89
     title: "ADR-004, outward actions need a grant"
   - id: settings
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/claude/settings.json
+    resource: https://github.com/jamesernet/agent-harness/blob/69a052eaebca33f0fd70592fd2b6508dc55e3073/claude/settings.json
     title: "Managed Claude settings"
   - id: backstop
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/git-hooks/pre-commit

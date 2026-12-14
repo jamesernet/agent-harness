@@ -14,7 +14,9 @@ It is not a rule, a skill or a template:
 
 | Standard | Status | Read before |
 |---|---|---|
-| [Visualization](visualization.md) | proposed, 1.1 | producing a chart, a diagram or other visual documentation |
+| [Visualization](visualization.md) | proposed, 1.2 | producing a chart, a diagram or other visual documentation |
+| [Findings and evidence](findings-and-evidence.md) | proposed, 1.0 | recording a finding, a severity, or a claim about how something is known |
+| [Written deliverables](written-deliverables.md) | proposed, 1.0 | writing a report, an audit, a review, a proposal or another document someone else will read |
 
 ## How an agent reaches a standard
 
@@ -33,15 +35,72 @@ the standard.
 
 ## When something else disagrees
 
-An explicit requirement from the person asking wins. Then whatever a skill or a
-formal notation prescribes: its format, its legend, its label convention.
-`threat-model` and `review-money-movement` draw Mermaid so the diagram renders
-on the tracker, and `improve-codebase-architecture` has its own legend; they
-keep all of it. The standard governs what the skill leaves open. Each standard
-states its own order in full.
+The order, highest first:
 
-A project that differs from a standard writes only its differences in its own
-documentation and cites the version it differs from.
+1. An explicit requirement from the person asking.
+2. A clause an organization or client marks as binding: an obligation the work
+   is held to, such as a contract term.
+3. Whatever a skill or a formal notation prescribes: its format, its legend,
+   its scale, its label convention. `threat-model` and `review-money-movement`
+   draw Mermaid so the diagram renders on the tracker, and
+   `improve-codebase-architecture` has its own legend; they keep all of it.
+4. The project's stated differences.
+5. The organization's or client's stated differences.
+6. The standard.
+7. A tool's defaults.
+
+The standard governs what everything above it leaves open. Each standard states
+its own order in full, because an agent reads one standard at a time and its
+instruction files do not resolve conflicts between layers for it.
+
+Never overridden, at any level: factual accuracy, saying what was not verified,
+never giving a claim a basis or certainty it does not have, and keeping secrets
+and sensitive values out. A difference that would weaken one of these is not a
+difference. It is an error.
+
+## Project and org differences
+
+A project that differs from a standard writes only its differences, in one
+place, and cites the version it differs from. Nothing upstream is copied in.
+
+**Where.** `docs/standards/<file name of the standard>` at the project root: for
+example, `docs/standards/written-deliverables.md`. Each standard tells the agent
+to look there after reading it, and so does each tool adapter. A project with no
+differences has no file.
+
+**An organization or client** keeps its differences in the same shape, in the
+repository it shares across its projects. The project file links to it. A
+project that only inherits still gets a short file holding the link.
+
+**Shape.** A template is in
+[`templates/deliverables/standards-differences.md`](../templates/deliverables/standards-differences.md),
+and a worked example in
+[`templates/deliverables/examples/`](../templates/deliverables/examples/):
+
+- **Frontmatter:** `standard: written-deliverables`, `differs-from: 1.0`,
+  `inherits:` with a link to one org or client file pinned to a commit or tag,
+  or `none`, and `owner:`, who decides changes to the file.
+- **Changes.** A clause is one numbered rule, one bullet, one table row or one
+  paragraph of the standard. Each change names one clause by its section, quotes the clause's
+  opening words, replaces the whole clause, never part of it, and gives a "Why".
+- **Additions,** kept apart from changes: rules the standard does not have, each
+  with a "Why".
+- **In an org or client file only,** an entry may be marked **binding**. A
+  binding entry outranks a skill's format and the project's differences (step 2
+  above). Use it for obligations the client holds the work to, not for taste.
+  A project file may list the binding entries it inherits by their headings,
+  without their text, so a reader of the project file sees them.
+
+**Inheritance.** One parent at most. The agent reads the project file, then its
+parent, then that file's parent, and stops at a file it has already read. If a
+parent cannot be read, the agent says so when it hands the work over and applies
+the files it could read.
+
+**Drift.** When the installed standard's version is newer than `differs-from`,
+the agent checks each change: if the quoted opening words are no longer in that
+section of the installed standard, the change is unresolved. The agent follows
+the standard there, and says so when it hands the work over. Nothing checks this
+automatically yet.
 
 ## What does not belong here
 
@@ -56,10 +115,7 @@ Each of these may never be written. The question that decides is in
 
 | Candidate | What it would settle |
 |---|---|
-| Evidence and claim labels | One vocabulary for how sure a statement is, across audits, diagrams and reports |
-| Findings and severity | One severity scale, or a mapping between the three in use |
-| Written deliverables | Structure, provenance line, revision naming and export |
-| Numbers, units, money and dates | Precision, labels and formats in prose and tables |
+| Numbers, units, money and dates | More than the floor in section 9 of written deliverables: precision by domain, house formats, units in charts and tables |
 
 What the visualization standard leaves for later (tokens, renderer evaluation,
 automated checks, examples, diagram patterns for payment flows) is in
