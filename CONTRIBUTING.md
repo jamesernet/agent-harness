@@ -29,10 +29,10 @@ changing or reusing content across those boundaries.
 - Treat `vendor/` as immutable upstream content. Update it only with
   `bin/update-vendor.sh <tag-or-commit>`; floating branches are not accepted.
 - Keep shell code portable across supported macOS and Linux environments.
-- Name a new script in `bin/` for the `llmctx` subcommand it backs
-  (`skills-install.sh` backs `llmctx skills install`), or verb-noun when it has
+- Name a new script in `bin/` for the `agent-harness` subcommand it backs
+  (`skills-install.sh` backs `agent-harness skills install`), or verb-noun when it has
   no subcommand. Three older scripts keep their names: `bootstrap.sh` backs
-  `llmctx install`, and an `install.sh` there would sit beside the one at the
+  `agent-harness install`, and an `install.sh` there would sit beside the one at the
   root; `env-check.sh` backs two subcommands; `worktree.sh` has none.
 - Keep each change small and limited to one concern.
 
@@ -48,7 +48,7 @@ pre-commit run --all-files
 ```
 
 Also run `actionlint .github/workflows/ci.yml` after changing CI, and run
-`bin/llmctx repo diff .` after changing repository-policy conventions.
+`bin/agent-harness repo diff .` after changing repository-policy conventions.
 
 In the pull request, explain the user-visible effect, the ownership boundary
 affected, and the checks you ran. CI must pass on both macOS and Linux.

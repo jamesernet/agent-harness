@@ -29,10 +29,10 @@ stays local. `bin/lib/policy.sh` is the authority for the lookup, and both the
 branch [gate](gates.md) and the [Git backstop](git-backstop.md) read through
 it.[^lib]
 
-`llmctx explain <key>` prints the effective value and names the tier that
+`agent-harness explain <key>` prints the effective value and names the tier that
 supplied it.[^policy]
 
-The keys `llmctx explain` accepts are resolved this way. Not every key has every
+The keys `agent-harness explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the
 repository or from the default.[^lib]
 

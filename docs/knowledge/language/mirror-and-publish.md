@@ -19,7 +19,7 @@ sources:
 
 # Mirror and publish
 
-**Publish** is the verb: `llmctx publish sync` copies intentionally public text
+**Publish** is the verb: `agent-harness publish sync` copies intentionally public text
 from this repository into other repositories that are already cloned. A
 **mirror** is the result: a block in a file there, between an `llmctx:begin` and
 an `llmctx:end` marker.[^script]
@@ -33,7 +33,7 @@ A plain sync writes every consumer in the map, at its main checkout, from this
 working tree. `--consumer` narrows it to one consumer, `--root` writes that
 consumer into another checkout such as a worktree, and `--ref` reads the sources
 from a release tag, so a site's pin bump is one command, for example
-`llmctx publish sync --consumer jamesernet.com --root <worktree> --ref v0.18.0`.[^script]
+`agent-harness publish sync --consumer jamesernet.com --root <worktree> --ref v0.18.0`.[^script]
 
 Publishing is never part of installing, and only material meant to be public is
 published.[^boundary] The two words were fixed when the repository was

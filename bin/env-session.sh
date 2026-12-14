@@ -9,7 +9,7 @@ command -v jq >/dev/null 2>&1 || {
   exit 2
 }
 [[ "$#" -le 1 ]] || {
-  echo 'usage: llmctx env session [directory]' >&2
+  echo 'usage: agent-harness env session [directory]' >&2
   exit 2
 }
 root="${1:-$PWD}"

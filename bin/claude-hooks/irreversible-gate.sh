@@ -11,7 +11,7 @@ set -euo pipefail
 # SECOND TENANT ON THE SAME LADDER. It reuses llmctx_policy_resolve, so
 # `irreversiblePolicy` resolves through the identical four tiers as
 # `branchPolicy` — repo-local git config, committed .llmctx.json, global git
-# config, built-in — and `llmctx explain irreversiblePolicy` reports which one
+# config, built-in — and `agent-harness explain irreversiblePolicy` reports which one
 # answered. One tenant on a seam is a hypothesis; this is what makes it a seam.
 #
 # WHAT IT JUDGES, and nothing else:

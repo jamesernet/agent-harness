@@ -8,7 +8,7 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-skills-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
 fixture="$tmp/source"
 mkdir -p "$fixture/bin/lib" "$fixture/skills/owned" "$fixture/vendor/vendored"
-cp "$SRC/bin/llmctx" "$SRC/bin/account.sh" "$SRC/bin/skills-install.sh" "$fixture/bin/"
+cp "$SRC/bin/agent-harness" "$SRC/bin/account.sh" "$SRC/bin/skills-install.sh" "$fixture/bin/"
 cp "$SRC/bin/lib/skills.sh" "$SRC/bin/lib/accounts.sh" "$fixture/bin/lib/"
 printf '%s\n' '# Owned skill' >"$fixture/skills/owned/SKILL.md"
 printf '%s\n' '# Vendored skill' >"$fixture/vendor/vendored/SKILL.md"
@@ -21,7 +21,7 @@ fail() {
 }
 
 copy_home="$tmp/copy-home"
-HOME="$copy_home" "$fixture/bin/llmctx" skills install >/dev/null
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null
 for target in "$copy_home/.claude/skills" "$copy_home/.codex/skills"; do
   [[ -d "$target/owned" && ! -L "$target/owned" ]] || fail "owned skill was not copied"
   [[ -d "$target/vendored" && ! -L "$target/vendored" ]] || fail "vendored skill was not copied"
@@ -32,33 +32,33 @@ done
 # Every registered Codex home receives the same managed skill contract as the
 # default home. Credentials and unmanaged files remain outside this installer.
 codex_acme="$copy_home/.codex-acme"
-HOME="$copy_home" "$fixture/bin/llmctx" account add --provider codex acme "$codex_acme" >/dev/null
-HOME="$copy_home" "$fixture/bin/llmctx" skills install >/dev/null
+HOME="$copy_home" "$fixture/bin/agent-harness" account add --provider codex acme "$codex_acme" >/dev/null
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null
 [[ -d "$codex_acme/skills/owned" ]] || fail "registered Codex home received no skills"
 printf '%s\n' 'preserve me' >"$codex_acme/local.txt"
-HOME="$copy_home" "$fixture/bin/llmctx" skills install >/dev/null
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null
 [[ "$(cat "$codex_acme/local.txt")" == "preserve me" ]] ||
   fail "Codex install changed an unmanaged file"
 
 printf '%s\n' '# Updated owned skill' >"$fixture/skills/owned/SKILL.md"
-HOME="$copy_home" "$fixture/bin/llmctx" skills install >/dev/null
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null
 cmp "$fixture/skills/owned/SKILL.md" "$copy_home/.claude/skills/owned/SKILL.md" >/dev/null ||
   fail "managed copy was not updated"
 
-HOME="$copy_home" "$fixture/bin/llmctx" skills install --dev >/dev/null
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install --dev >/dev/null
 [[ -L "$copy_home/.claude/skills/owned" ]] || fail "managed copy did not switch to development mode"
-HOME="$copy_home" "$fixture/bin/llmctx" skills install >/dev/null
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null
 [[ -d "$copy_home/.claude/skills/owned" && ! -L "$copy_home/.claude/skills/owned" ]] ||
   fail "development link did not switch back to copy mode"
 
 rm -rf "$fixture/vendor/vendored"
-HOME="$copy_home" "$fixture/bin/llmctx" skills install >/dev/null
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null
 [[ ! -e "$copy_home/.claude/skills/vendored" ]] || fail "retired managed skill was not pruned"
 
 mkdir -p "$fixture/skills/local" "$copy_home/.claude/skills/local"
 printf '%s\n' '# Local source' >"$fixture/skills/local/SKILL.md"
 printf '%s\n' 'keep me' >"$copy_home/.claude/skills/local/local.txt"
-if HOME="$copy_home" "$fixture/bin/llmctx" skills install >/dev/null 2>&1; then
+if HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null 2>&1; then
   fail "unmanaged directory conflict was accepted"
 fi
 [[ "$(cat "$copy_home/.claude/skills/local/local.txt")" == "keep me" ]] || fail "unmanaged directory was changed"
@@ -72,7 +72,7 @@ cp -R "$fixture/skills/owned" "$copy_home/.claude/skills/owned"
 [[ ! -f "$copy_home/.claude/skills/owned/.llmctx-managed.json" ]] || fail "test setup: the copy is already marked"
 # (The `local` conflict above is left in place on purpose, so every install
 # from here on exits non-zero; the assertions read the output and the marker.)
-out="$(HOME="$copy_home" "$fixture/bin/llmctx" skills install 2>&1 || true)"
+out="$(HOME="$copy_home" "$fixture/bin/agent-harness" skills install 2>&1 || true)"
 grep -q "adopted: $copy_home/.claude/skills/owned" <<<"$out" || fail "an identical unmanaged directory was not adopted: $out"
 grep -q "conflict: .*skills/owned" <<<"$out" && fail "an identical unmanaged directory was reported as a conflict"
 jq -e '.managedBy == "jamesernet/llm-context"' "$copy_home/.claude/skills/owned/.llmctx-managed.json" >/dev/null ||
@@ -80,22 +80,22 @@ jq -e '.managedBy == "jamesernet/llm-context"' "$copy_home/.claude/skills/owned/
 rm -rf "$copy_home/.claude/skills/owned"
 cp -R "$fixture/skills/owned" "$copy_home/.claude/skills/owned"
 printf '%s\n' 'one byte more' >>"$copy_home/.claude/skills/owned/SKILL.md"
-out="$(HOME="$copy_home" "$fixture/bin/llmctx" skills install 2>&1 || true)"
+out="$(HOME="$copy_home" "$fixture/bin/agent-harness" skills install 2>&1 || true)"
 grep -q "conflict: $copy_home/.claude/skills/owned is not managed" <<<"$out" ||
   fail "an unmanaged directory that DIFFERS was not reported as a conflict: $out"
 grep -q 'one byte more' "$copy_home/.claude/skills/owned/SKILL.md" || fail "a differing unmanaged directory was overwritten"
 rm -rf "$copy_home/.claude/skills/owned"
-HOME="$copy_home" "$fixture/bin/llmctx" skills install >/dev/null 2>&1 || true
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null 2>&1 || true
 [[ -f "$copy_home/.claude/skills/owned/.llmctx-managed.json" ]] || fail "reinstall after the conflict did not restore the managed copy"
 
 dev_home="$tmp/dev-home"
-HOME="$dev_home" "$fixture/bin/llmctx" skills install --dev >/dev/null
+HOME="$dev_home" "$fixture/bin/agent-harness" skills install --dev >/dev/null
 for target in "$dev_home/.claude/skills" "$dev_home/.codex/skills"; do
   [[ -L "$target/owned" ]] || fail "development skill was not linked"
   [[ "$(readlink "$target/owned")" == "$fixture/skills/owned" ]] || fail "development link points to the wrong source"
 done
 
-if HOME="$dev_home" "$fixture/bin/llmctx" skills install --unknown >/dev/null 2>&1; then
+if HOME="$dev_home" "$fixture/bin/agent-harness" skills install --unknown >/dev/null 2>&1; then
   fail "unknown option was accepted"
 fi
 

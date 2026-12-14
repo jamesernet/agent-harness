@@ -2,11 +2,11 @@
 
 ## Install and verify
 
-Run `./install.sh` from a checked-out release, then `bin/llmctx doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, and unmarked skill directories are preserved.
+Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, and unmarked skill directories are preserved.
 
 `doctor --json` is the stable machine-readable health interface. `doctor --quiet` emits nothing and communicates health only through its exit code.
 
-Installation covers every registered Claude account, not only `~/.claude`. Register one with `bin/llmctx account add <name> <dir>` before installing; `~/.claude` is always covered as `default`. In `doctor --json`, the default account keeps the `claude-skills` check id and each additional account appears as `claude-skills[<name>]`, so existing consumers are unaffected and a lagging second account cannot hide behind an aggregate result.
+Installation covers every registered Claude account, not only `~/.claude`. Register one with `bin/agent-harness account add <name> <dir>` before installing; `~/.claude` is always covered as `default`. In `doctor --json`, the default account keeps the `claude-skills` check id and each additional account appears as `claude-skills[<name>]`, so existing consumers are unaffected and a lagging second account cannot hide behind an aggregate result.
 
 The `claude-model` check, named per account the same way, reports each account's `model`, `effortLevel` and any `availableModels`/`maxEffortLevel` ceiling. It always passes: those keys are machine-local and this repository does not manage them. It reads the account's `settings.json` only, so `unset` means that file sets nothing, not that a session runs the default: an environment variable, a project setting or `/model` can still choose. With more than one account, `claude-model-agreement` says whether they match and lists them when they differ; if any account's file could not be read it says so and compares nothing.
 
@@ -18,11 +18,11 @@ Fetch tags, deliberately check out the desired release, run `install.sh`, then r
 
 ## Develop skills
 
-Run `bin/llmctx skills install --dev` to replace managed copies with links into the current checkout. Return to release-like behavior with `bin/llmctx skills install`. Both modes preserve unrelated real directories and fail on name conflicts. `bin/llmctx agents install --dev` does the same for `agents/`, linking single files; an agent file the installer did not write is preserved, and a source name colliding with one is a conflict.
+Run `bin/agent-harness skills install --dev` to replace managed copies with links into the current checkout. Return to release-like behavior with `bin/agent-harness skills install`. Both modes preserve unrelated real directories and fail on name conflicts. `bin/agent-harness agents install --dev` does the same for `agents/`, linking single files; an agent file the installer did not write is preserved, and a source name colliding with one is a conflict.
 
 ## Publish
 
-`bin/llmctx publish sync` updates marker-delimited public content in known, already-cloned consumer repositories. `--check` is read-only. Publication is never part of installation. `--consumer <name> --root <path> --ref <tag>` writes one consumer's mirrors into another checkout, such as a site worktree, from a release; README "Publishing" has an example.
+`bin/agent-harness publish sync` updates marker-delimited public content in known, already-cloned consumer repositories. `--check` is read-only. Publication is never part of installation. `--consumer <name> --root <path> --ref <tag>` writes one consumer's mirrors into another checkout, such as a site worktree, from a release; README "Publishing" has an example.
 
 ## Release
 
