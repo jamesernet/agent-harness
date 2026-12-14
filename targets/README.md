@@ -17,11 +17,11 @@ Flat `key=value`, one per line, `#` comments. Every field is optional except
 
 | key | meaning |
 |---|---|
-| `description` | One line. Shown by `llmctx env explain`. |
+| `description` | One line. Shown by `agent-harness env explain`. |
 | `requires_env` | Environment variable names the target cannot deploy without. A new name also needs a mapping to its `environment.cloud` key in `bin/env-check.sh`; the env-check tests fail until it has one. |
 | `requires_cli` | Commands that must be on `PATH`. |
 | `optional_cli` | Commands that help but are not required. |
-| `optional_secrets` | Secret NAMES this kind of destination *may* need. Informational: shown by `llmctx env explain`, never checked. A project declares the ones it actually uses in its own `environment.secrets`, and only those are checked — a target cannot know whether a given Pages site uses Functions. |
+| `optional_secrets` | Secret NAMES this kind of destination *may* need. Informational: shown by `agent-harness env explain`, never checked. A project declares the ones it actually uses in its own `environment.secrets`, and only those are checked — a target cannot know whether a given Pages site uses Functions. |
 | `check_files` | Files whose presence indicates the project really is this kind. |
 | `skills` | Skill bundle this kind of project usually wants. |
 | `onboard_hint` | The manual steps a human still performs. |

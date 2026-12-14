@@ -49,16 +49,16 @@ follow from that:
 - `bin/build-adapters.sh` refuses to install from a linked worktree unless told
   to with an explicit override, because the paths it would write die with the
   worktree.[^builder]
-- `llmctx doctor` reads the import lines out of each account's adapter and fails
+- `agent-harness doctor` reads the import lines out of each account's adapter and fails
   on a target that is not on disk.[^ops]
 - When `global/` was renamed to `rules/`, the old name stayed for one release as
   a link to the new one, so an account not yet reinstalled kept
   resolving.[^readme] The link has since been removed, so an account still
-  naming `global/` fails the `llmctx doctor` check above.[^adr]
+  naming `global/` fails the `agent-harness doctor` check above.[^adr]
 
 A [deliverable standard](../language/deliverable-standard.md) is linked the
 same way, by absolute path, so its link also dies with a worktree.[^standards]
-It is not an import: the `llmctx doctor` import check does not read it, and
+It is not an import: the `agent-harness doctor` import check does not read it, and
 what guards it is `bin/build-adapters.sh`, which refuses to build or pass
 `--check` when a standard it names is missing, empty or unreadable.
 

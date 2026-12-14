@@ -40,18 +40,22 @@ Markdown for research, discussion and coding tasks in a chat or agent session.
 
 The boundary is deliberate: `agent-harness` owns portable agent behavior; a project owns its own instructions; `workstation` owns machine setup and private values.
 
-### Why the CLI is still called `llmctx`
+### Why the configuration is still called `llmctx`
 
 This repository was named `llm-context` until [ADR-001](https://github.com/jamesernet/agent-harness/issues/21). The name under-described
-what it holds, so it was renamed; the acronym was left alone on purpose.
+what it holds, so it was renamed. The command followed in [ADR-005](https://github.com/jamesernet/agent-harness/issues/232):
+it is `bin/agent-harness`. `bin/llmctx` still works and forwards to it, because
+scripts and runtime pins on other machines call it by that path.
 
-`llmctx` is a protocol identifier, not a label. It appears in Git config keys,
-`.llmctx.json`, `.llmctx-managed.json`, the `llmctx:begin`/`llmctx:end` mirror
-markers, the `llmctx-hook` marker in installed Git hooks, and consumers'
-`.llmctx-version` pins. Those strings are compared for equality by tooling that
-is already installed in other repositories and on other machines, so renaming
-them would not be a rename — it would be a migration, with a window in which
-every consumer reads as unmanaged. The acronym stays frozen.
+Everything else kept the acronym on purpose. `llmctx` is a protocol identifier,
+not a label. It appears in Git config keys, `.llmctx.json`,
+`.llmctx-managed.json`, the `llmctx:begin`/`llmctx:end` mirror markers, the
+`llmctx-hook` marker in installed Git hooks, and consumers' `.llmctx-version`
+pins. Tooling already installed in other repositories and on other machines
+compares those strings for equality. Renaming them would not be a rename. It
+would be a migration, with a window in which every consumer reads as unmanaged.
+So `agent-harness explain branchPolicy` answers for the key you set with
+`git config llmctx.branchPolicy`. The two names differ on purpose.
 
 The same reasoning keeps `LLMCTX_SKILL_MANAGED_BY` at `jamesernet/llm-context`;
 `bin/lib/skills.sh` says so at the line itself.
@@ -67,7 +71,7 @@ Prerequisites are Git, Bash, jq, and either `shasum` or `sha256sum`. macOS and L
 git clone https://github.com/jamesernet/agent-harness.git
 cd agent-harness
 ./install.sh
-bin/llmctx doctor
+bin/agent-harness doctor
 ```
 
 Installation generates the global adapters, merges the managed Claude settings, installs versioned skill copies for Claude and Codex, and installs this repository's Git hooks. It does not publish website content or initialize other repositories.
@@ -77,25 +81,25 @@ For normal workstation automation, check out an intentional `vMAJOR.MINOR.PATCH`
 ## Daily commands
 
 ```sh
-bin/llmctx version [--json]
-bin/llmctx install [--account <name>]
-bin/llmctx doctor [--json|--quiet] [--account <name>]
-bin/llmctx repo diff [repo] [--json]
-bin/llmctx env check [repo]
-bin/llmctx env explain [repo]
-bin/llmctx env session [directory]
-bin/llmctx explain <profile|branchPolicy|irreversiblePolicy|outwardPolicy|mergePolicy|protectedBranches> [repo]
-bin/llmctx account list [--provider claude|codex] [--json]
-bin/llmctx account add [--provider claude|codex] <name> <dir>
-bin/llmctx account remove [--provider claude|codex] <name>
-bin/llmctx skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
-bin/llmctx agents install [--dev] [--account <name>]
-bin/llmctx context apply <work-context.toml> [--binding <binding.toml>] [--check]
-bin/llmctx vendor check
-bin/llmctx publish sync [--check]
+bin/agent-harness version [--json]
+bin/agent-harness install [--account <name>]
+bin/agent-harness doctor [--json|--quiet] [--account <name>]
+bin/agent-harness repo diff [repo] [--json]
+bin/agent-harness env check [repo]
+bin/agent-harness env explain [repo]
+bin/agent-harness env session [directory]
+bin/agent-harness explain <profile|branchPolicy|irreversiblePolicy|outwardPolicy|mergePolicy|protectedBranches> [repo]
+bin/agent-harness account list [--provider claude|codex] [--json]
+bin/agent-harness account add [--provider claude|codex] <name> <dir>
+bin/agent-harness account remove [--provider claude|codex] <name>
+bin/agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
+bin/agent-harness agents install [--dev] [--account <name>]
+bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
+bin/agent-harness vendor check
+bin/agent-harness publish sync [--check]
 ```
 
-Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health. Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks are read-only and return non-zero when required attention is found. JSON output is intended for workstation automation.
+Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health (`bin/llmctx`, because that runtime may predate the rename to `agent-harness`). Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks are read-only and return non-zero when required attention is found. JSON output is intended for workstation automation.
 
 Projects can declare hook ownership as `managed` (default), `repo-owned`, or
 `unmanaged` in `.llmctx.json`. The installer respects that choice, and the audit
@@ -107,9 +111,9 @@ ownership checks and their enforcement limits.
 
 `--bundle` narrows what lands in `~/.claude/skills` to a named group from [`skills/bundles.conf`](skills/bundles.conf) — `core`, `website`, `webapp`, `platform`, `fintech`, or several comma-separated. The default is `all`, so existing installs are unchanged.
 
-Narrowing here is the only thing that makes skill selection real. A project's own `.claude/skills/` is **additive** and cannot hide a globally installed skill, so until the global set is reduced every project sees everything. The choice persists in `git config --global llmctx.skillBundle`; without that, the next `llmctx install` would silently widen it back to `all`. `llmctx doctor` reports the active bundle, so "absent on purpose" stays distinguishable from "install went wrong".
+Narrowing here is the only thing that makes skill selection real. A project's own `.claude/skills/` is **additive** and cannot hide a globally installed skill, so until the global set is reduced every project sees everything. The choice persists in `git config --global llmctx.skillBundle`; without that, the next `agent-harness install` would silently widen it back to `all`. `agent-harness doctor` reports the active bundle, so "absent on purpose" stays distinguishable from "install went wrong".
 
-Selection is per Claude account. `llmctx.skillBundle.<account>` overrides the global key for that account, so a machine running a regulated backend under one account and marketing sites under another does not have to share one answer — and a plain `llmctx install` no longer re-applies one account's choice to the others. Registered Codex accounts follow the global key; the older bundle-key namespace is not provider-qualified, so sharing Claude overrides would be ambiguous.
+Selection is per Claude account. `llmctx.skillBundle.<account>` overrides the global key for that account, so a machine running a regulated backend under one account and marketing sites under another does not have to share one answer — and a plain `agent-harness install` no longer re-applies one account's choice to the others. Registered Codex accounts follow the global key; the older bundle-key namespace is not provider-qualified, so sharing Claude overrides would be ambiguous.
 
 An unknown bundle name is refused and changes nothing — resolving it to the empty set would prune every installed skill over one missing letter.
 
@@ -120,15 +124,15 @@ Claude Code keys its credential store by `CLAUDE_CONFIG_DIR`, so a second config
 Register each extra directory once; `install` and `doctor` then cover all of them:
 
 ```sh
-bin/llmctx account add acme ~/.claude-acme
-bin/llmctx install
-bin/llmctx doctor
+bin/agent-harness account add acme ~/.claude-acme
+bin/agent-harness install
+bin/agent-harness doctor
 ```
 
 Codex accounts use the same registry shape with an explicit provider:
 
 ```sh
-bin/llmctx account add --provider codex acme ~/.codex-acme
+bin/agent-harness account add --provider codex acme ~/.codex-acme
 ```
 
 This makes installation and drift checks cover that account without copying its
@@ -166,7 +170,7 @@ A repository with its own `.envrc` needs `source_up_if_exists` as its first line
 git config --global --add llmctx.accountRoute acme=~/repos/github.com/acme
 ```
 
-A write under a routed path from any other account is refused at the first tool call, with the fix in the message. Routes-only and symmetric: an unrouted path is nobody's business, so the client account can still edit a personal repo. It fails fast rather than early — quota is consumed by model calls and a `PreToolUse` hook runs after the first one. `<account>/hooks/account-notice.sh` is the early word from the other side: it runs at session start, before the first prompt, reads the same routes through the same library, and when the session's directory is routed to another account it tells the person and the agent at once, with the same fix. A `SessionStart` hook cannot refuse anything, so the gate is still what refuses; neither is a billing boundary, since the session was already opened on the wrong login. Suspend both deliberately with `touch <account>/.allow-cross-account`. `llmctx doctor` reports the routes, refuses one that names an unregistered account, and names every repository `.envrc` under a routed tree that never runs `source_up_if_exists`, because that file shadows the routing silently.
+A write under a routed path from any other account is refused at the first tool call, with the fix in the message. Routes-only and symmetric: an unrouted path is nobody's business, so the client account can still edit a personal repo. It fails fast rather than early — quota is consumed by model calls and a `PreToolUse` hook runs after the first one. `<account>/hooks/account-notice.sh` is the early word from the other side: it runs at session start, before the first prompt, reads the same routes through the same library, and when the session's directory is routed to another account it tells the person and the agent at once, with the same fix. A `SessionStart` hook cannot refuse anything, so the gate is still what refuses; neither is a billing boundary, since the session was already opened on the wrong login. Suspend both deliberately with `touch <account>/.allow-cross-account`. `agent-harness doctor` reports the routes, refuses one that names an unregistered account, and names every repository `.envrc` under a routed tree that never runs `source_up_if_exists`, because that file shadows the routing silently.
 
 The AWS half uses the machine-local `llmctx.contextProfile` binding described
 under Environments. `<account>/hooks/environment-notice.sh` compares `AWS_PROFILE` and
@@ -176,7 +180,7 @@ it. Only variable names are reported. A work context with no AWS role accepts an
 unset AWS profile or `workstation`'s explicit unbound sentinel. An invalid bound
 work-context file also produces a notice; an unbound directory cannot be judged.
 
-`llmctx env session [directory]` runs the same checks from Codex or a shell and
+`agent-harness env session [directory]` runs the same checks from Codex or a shell and
 returns nonzero on a finding. Claude's SessionStart notice reaches both person
 and agent but cannot block execution. These checks never call AWS, resolve a
 secret or change the environment. They do not verify IAM permissions or replace
@@ -199,7 +203,7 @@ The default accounts and every registered account are covered by a normal instal
 
 `AGENTS.md` is the canonical project instruction file. A project's `CLAUDE.md` should import it with `@AGENTS.md`, avoiding two drifting project rule sets.
 
-Generated global adapters and portable managed settings are never edited as their source. Change files here, rebuild with `llmctx install`, and verify with `llmctx doctor`. Settings that identify private tools or grant personal permissions belong in a private machine configuration; the merge preserves keys this repository does not declare.
+Generated global adapters and portable managed settings are never edited as their source. Change files here, rebuild with `agent-harness install`, and verify with `agent-harness doctor`. Settings that identify private tools or grant personal permissions belong in a private machine configuration; the merge preserves keys this repository does not declare.
 
 The essential branch/worktree rules remain always loaded. Detailed Git
 procedures live in [rules/git-workflow.md](rules/git-workflow.md); each adapter
@@ -218,7 +222,7 @@ agent to read the project's own differences in `docs/standards/`, if there are
 any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
 
-Those `@import` lines are paths, not content, and Claude Code says nothing when one does not resolve — the session simply runs without those rules. `llmctx doctor` checks that every direct import exists and names the one that does not.
+Those `@import` lines are paths, not content, and Claude Code says nothing when one does not resolve — the session simply runs without those rules. `agent-harness doctor` checks that every direct import exists and names the one that does not.
 
 ## Environments
 
@@ -242,8 +246,8 @@ host, or a known credential shape is rejected. A vault path or an SSO start URL
 here would be a client identity map in a repository that client can read.
 
 ```sh
-bin/llmctx env check [repo]      does what this repo declares resolve here?
-bin/llmctx env explain [repo]    the declaration, and what is still manual
+bin/agent-harness env check [repo]      does what this repo declares resolve here?
+bin/agent-harness env explain [repo]    the declaration, and what is still manual
 ```
 
 `check` is read-only: no network, no credentials, and it never sources
@@ -320,7 +324,7 @@ Resolution order is repository-local Git config, committed policy, global Git co
 
 ```sh
 git config llmctx.branchPolicy off
-bin/llmctx explain branchPolicy
+bin/agent-harness explain branchPolicy
 ```
 
 ### Other tenants on the same ladder
@@ -332,7 +336,7 @@ doing — and it does not change the rule that nothing pushes or opens a pull
 request without being asked.
 
 ```sh
-bin/llmctx explain mergePolicy
+bin/agent-harness explain mergePolicy
 git config llmctx.mergePolicy review-and-merge
 ```
 
@@ -343,7 +347,7 @@ recursive delete whose target resolves outside the repository. The hook is
 `<account>/hooks/irreversible-gate.sh`.
 
 ```sh
-bin/llmctx explain irreversiblePolicy
+bin/agent-harness explain irreversiblePolicy
 git config llmctx.irreversiblePolicy deny
 ```
 
@@ -373,7 +377,7 @@ git config:
 
 ```sh
 git config --add branch.<branch>.llmctxGrant push
-bin/llmctx explain outwardPolicy
+bin/agent-harness explain outwardPolicy
 ```
 
 The values are `push`, `pr:new`, `pr:N`, `issue:N` and `merge:N`. Merging is
@@ -391,7 +395,7 @@ cannot read counts as no grant. The hook is `<account>/hooks/outward-gate.sh`,
 and its header lists what it does not claim to catch.
 [Repository policy](docs/repository-policy.md) says what each value covers.
 
-There is intentionally no repository-init command. `llmctx repo diff` reports missing conventions and exact remediation without modifying an external repository. See [repository policy](docs/repository-policy.md) for the schema, precedence, statuses, and adoption workflow.
+There is intentionally no repository-init command. `agent-harness repo diff` reports missing conventions and exact remediation without modifying an external repository. See [repository policy](docs/repository-policy.md) for the schema, precedence, statuses, and adoption workflow.
 
 ## Skills and provenance
 
@@ -401,7 +405,7 @@ Owned skills live in `skills/`; third-party skills live in `vendor/`. The catalo
 
 ```sh
 bin/update-vendor.sh <tag-or-commit>
-bin/llmctx vendor check
+bin/agent-harness vendor check
 ```
 
 Floating `main`, `master`, and `HEAD` are rejected.
@@ -430,8 +434,8 @@ Once a local branch is proven merged into `main` or `stage`, an agent may remove
 Local installation never touches website repositories. Publication is explicit:
 
 ```sh
-bin/llmctx publish sync
-bin/llmctx publish sync --check
+bin/agent-harness publish sync
+bin/agent-harness publish sync --check
 ```
 
 Normal sync skips consumer repositories that are not cloned and never creates repository roots. Check mode treats missing repositories and marker-block drift as failures. Content intended to remain private does not belong in `rules/`, `brand/`, or anything else that is published.
@@ -449,7 +453,7 @@ Two ideas carry most of the value:
 
 Path resolution uses longest-match precedence, so an organization default can be overridden by one repository without changing the context ID later.
 
-**Executable slice.** `bin/llmctx context apply <work-context.toml> [--check]` renders the `[providers.claude]` model limits — `account`, `models`, `max_effort` — into that account's `settings.json` as `availableModels`, `enforceAvailableModels` and `maxEffortLevel`, touching nothing else, with a drift check. A work context split into a definition and a binding, as workstation stores it, takes `--binding <binding.toml>`: the model limits and any `policy = "disabled"` come from the definition, the account from the binding (defaulting to the context ID), and a field in the wrong file is an error. `client apply` accepts the older `[ai]` shape as a compatibility alias. `workstation` owns generation of identities, path indexes, and provider registries.
+**Executable slice.** `bin/agent-harness context apply <work-context.toml> [--check]` renders the `[providers.claude]` model limits — `account`, `models`, `max_effort` — into that account's `settings.json` as `availableModels`, `enforceAvailableModels` and `maxEffortLevel`, touching nothing else, with a drift check. A work context split into a definition and a binding, as workstation stores it, takes `--binding <binding.toml>`: the model limits and any `policy = "disabled"` come from the definition, the account from the binding (defaulting to the context ID), and a field in the wrong file is an error. `client apply` accepts the older `[ai]` shape as a compatibility alias. `workstation` owns generation of identities, path indexes, and provider registries.
 
 ## Teams
 
@@ -466,7 +470,7 @@ own repo. See `templates/teams/opinion-gallery/README.md`.
 ## Layout
 
 ```text
-install.sh        entry point; runs bin/llmctx install
+install.sh        entry point; runs bin/agent-harness install
 .llmctx.json      the repository policy this repository declares for itself
 vendor.lock.json  the pin for vendor/
 .github/          the CI workflow
@@ -497,7 +501,7 @@ tests/run.sh
 pre-commit run --all-files
 ```
 
-CI runs the portable suite on Ubuntu and macOS and the full quality hooks on Ubuntu. Release tags must match `vMAJOR.MINOR.PATCH` and point exactly at the tested commit. `llmctx version --json` exposes the tag, full revision, and dirty state for automation.
+CI runs the portable suite on Ubuntu and macOS and the full quality hooks on Ubuntu. Release tags must match `vMAJOR.MINOR.PATCH` and point exactly at the tested commit. `agent-harness version --json` exposes the tag, full revision, and dirty state for automation.
 
 See [operations](docs/operations.md) for installation ownership, diagnostics, updates, publication, release steps, and recovery guidance.
 

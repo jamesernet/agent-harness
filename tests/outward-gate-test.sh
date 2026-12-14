@@ -1146,7 +1146,7 @@ want ask "the policy changed under deny" "$repo" "git config $PK off"
 git -C "$repo" config --unset llmctx.outwardPolicy
 want allow "the policy read" "$repo" "git config --get $PK"
 want allow "the policy read, bare" "$repo" "git config $PK"
-want allow "the policy explained" "$repo" "bin/llmctx explain outwardPolicy"
+want allow "the policy explained" "$repo" "bin/agent-harness explain outwardPolicy"
 want allow "another llmctx key" "$repo" "git config llmctx.branchPolicy off"
 # ...and no answer of the gate's tells the reader how to switch it off.
 for c in "$P origin main" "git config --add $K push"; do
@@ -1187,7 +1187,7 @@ want ask "the protected list changed globally, under off here" "$repo" "git conf
 git -C "$repo" config --unset llmctx.outwardPolicy
 # Reading the list changes nothing, and neither does text that names the key.
 for c in "git config --get $LK" "git config $LK" "git config --get-all $LK" "git config get $LK" \
-  "git config --global --get $LK" "git config --show-origin --get $LK" "bin/llmctx explain protectedBranches" \
+  "git config --global --get $LK" "git config --show-origin --get $LK" "bin/agent-harness explain protectedBranches" \
   "grep -rn $LK docs" "echo 'set $LK in git config'" "git commit -m 'document $LK'" \
   "git log --grep=$LK" "jq .protectedBranches .llmctx.json"; do
   want allow "the protected list read or only named: $c" "$repo" "$c"
