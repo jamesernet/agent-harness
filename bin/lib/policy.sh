@@ -200,11 +200,13 @@ llmctx_policy_validate() {
 # every tier, so a repository that wants `deny` says so.
 llmctx_policy_resolve_irreversible() {
   local root="$1" file value
+  # Missing/null means unset; false and an empty string are explicit invalid
+  # values. Use jq status so neither can fall through to a lower policy.
   file="$(llmctx_policy_file "$root")"
   if value="$(git -C "$root" config --local --get llmctx.irreversiblePolicy 2>/dev/null)"; then
     LLMCTX_IRREVERSIBLE_POLICY="$value"
     LLMCTX_IRREVERSIBLE_POLICY_SOURCE="git-local"
-  elif [[ -f "$file" ]] && value="$(jq -r '.irreversiblePolicy // empty' "$file" 2>/dev/null)" && [[ -n "$value" ]]; then
+  elif [[ -f "$file" ]] && value="$(jq -r 'if .irreversiblePolicy == null then error("unset") else .irreversiblePolicy end' "$file" 2>/dev/null)"; then
     LLMCTX_IRREVERSIBLE_POLICY="$value"
     LLMCTX_IRREVERSIBLE_POLICY_SOURCE="repo-policy"
   elif value="$(git config --global --includes --get llmctx.irreversiblePolicy 2>/dev/null)"; then
@@ -216,7 +218,7 @@ llmctx_policy_resolve_irreversible() {
   fi
   case "$LLMCTX_IRREVERSIBLE_POLICY" in
     off | remind | ask | deny) ;;
-    *) llmctx_policy_error "invalid resolved irreversiblePolicy: $LLMCTX_IRREVERSIBLE_POLICY" || return 1 ;;
+    *) llmctx_policy_error "invalid resolved irreversiblePolicy: \"$LLMCTX_IRREVERSIBLE_POLICY\"" || return 1 ;;
   esac
 }
 
