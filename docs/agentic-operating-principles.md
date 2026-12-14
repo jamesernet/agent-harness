@@ -43,8 +43,7 @@ An agent receives the context a task needs and no more. Context is layered
 (global, organization, repository, task) and loaded on demand. Every
 always-loaded line is a cost paid on every task, so it has to earn its place. A
 pointer to a document beats a copy of it. Context is also tiered by who may
-read it: restricted material is cited by name, digest and page, never pasted
-(RM5).
+read it (RM5).
 
 **4. Decisions are artifacts.**
 Every meaningful choice leaves a trace a person can audit later: a decision
@@ -57,13 +56,15 @@ defines done before the implementation exists. Green CI is the price of
 admission to review, not a substitute for it. The bar for a merge is "I tried
 to break it and failed", not "I found nothing": for each claim the change
 makes, the reviewer names the condition under which it would be false and
-checks whether that condition can happen (`skills/review-merge-queue/BRIEF.md`).
+checks whether that condition can happen. A reviewer's brief makes the pull
+request's own claims the target (`skills/review-merge-queue/BRIEF.md`).
 
 **6. Separation of duties.**
 The agent that writes a change never merges it. The goal is that authorship,
-review and merge authority sit with different parties. A reviewer raises its
-doubts as a comment and never pushes; only a pull request's author pushes to
-its branch. Independent review is not a bottleneck; it is what makes
+review and merge authority sit with different parties. A reviewer reports its
+doubts and never pushes. Only a pull request's author pushes changes to its
+work; the one exception is bringing a branch that has fallen behind up to
+date with its base. Independent review is not a bottleneck; it is what makes
 autonomous authorship safe.
 
 **7. Humans move up the work tree.**
@@ -116,9 +117,10 @@ never each merge what the other is still reading. One reviewer judges a head
 at a time. An authoring session that has its own pull request reviewed by a
 fresh reviewer opens it with the body line `Review: by the authoring session`,
 and the queue does not review it again. Before merging such a pull request,
-the merging session checks only what needs no judgement of the diff: the head
-is the one the author reported, every required check is green at it, the
-closing references are right, and no comment in the thread holds it. On a
+the merging session checks only what needs no judgment of the diff: the
+author's fresh verdict is posted on the pull request and names the current
+head, every required check is green at that head, the closing references are
+right, and no comment in the thread holds it. On a
 path the repository assigns to its owner, such as a `CODEOWNERS` entry, the
 merging session posts "ready at `<sha>`" and merges only on the owner's word.
 *Gated for Claude Code:* an agent cannot merge until the owner says yes, either
@@ -129,8 +131,8 @@ tree, but it has a shell, and a push from a branch that already holds a `push`
 grant is not asked.
 *Declared, tried once:* the single merging session, one reviewer per head, the
 authoring-session marker and the owner-path recommendation. Nothing stops a
-second session from merging: the outward gate asks before each merge but does
-not know which session should hold it, and `review-merge-queue` does not read
+second session from merging: the outward gate asks before a merge that no
+grant covers but does not know which session should hold it, and `review-merge-queue` does not read
 the marker yet.
 
 **R5. Every pull request traces to an issue.**
@@ -167,7 +169,8 @@ counts on a protected branch. A build lane started by a request that already
 asks for its pull request treats that request as the ask to publish: it writes
 `push`, `pr:new` and `issue:N` for its own ticket when it starts, and adds
 `pr:N` once the pull request exists if a later command names it by number.
-`pr:new` already covers a command that names no number.
+`pr:new` already covers a comment on or an edit to the branch's own pull
+request that names no number; a merge needs a `merge:N` grant.
 *Gated for Claude Code:* `bin/claude-hooks/irreversible-gate.sh` and the
 outward gate, with grants held in `branch.<branch>.llmctxGrant`. *Declared* for
 other agent tools, which rely on the rule text. The lane's grant timing is
