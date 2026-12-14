@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The command was renamed to agent-harness (ADR-005). This name stays so that
-# scripts, pins and habits written against it keep working, including every
-# installed .git/hooks/pre-commit.local, which runs bin/llmctx in the tree being
-# committed. The git keys, .llmctx.json and the markers were never renamed.
+# scripts, pins and habits written against it keep working, including this
+# repository's installed .git/hooks/pre-commit.local (from
+# bin/git-hooks/pre-commit-local.agent-harness), which runs bin/llmctx in the
+# tree being committed. The git keys, .llmctx.json and the markers were never
+# renamed.
 exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/agent-harness" "$@"
