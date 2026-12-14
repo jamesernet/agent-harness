@@ -109,6 +109,34 @@ git push \\
  --force origin main
 EOF"
 
+# A newly recognized action must select its literal target's policy, even
+# when the session repository deliberately disables its own gate.
+strict_repo="$tmp/strict-target"
+git init --quiet -b main "$strict_repo"
+git -C "$strict_repo" -c core.hooksPath=/dev/null -c user.name=T -c user.email=t@example.com \
+  commit --quiet --allow-empty -m base
+git -C "$strict_repo" checkout --quiet -b feature/x
+git -C "$strict_repo" -c core.hooksPath=/dev/null -c user.name=T -c user.email=t@example.com \
+  commit --quiet --allow-empty -m unmerged
+git -C "$strict_repo" checkout --quiet main
+printf '%s\n' '{"schemaVersion":1,"irreversiblePolicy":"deny"}' >"$strict_repo/.llmctx.json"
+printf '%s\n' '{"schemaVersion":1,"irreversiblePolicy":"off"}' >"$repo/.llmctx.json"
+strict_action="git --git-dir=$strict_repo/.git branch -D feature/x"
+want deny "literal Git directory uses target policy" "$repo" "$strict_action"
+want deny "condition keeps Git directory target policy" "$repo" "if $strict_action; then echo ok; fi"
+want deny "wrapper keeps Git directory target policy" "$repo" "op run -- $strict_action"
+want deny "continued Git directory uses target policy" "$repo" "$(printf 'git \\\n --git-dir=%s/.git branch -D feature/x' "$strict_repo")"
+want deny "negated condition keeps target policy" "$repo" "if ! $strict_action; then echo ok; fi"
+want deny "while keeps target policy" "$repo" "while $strict_action; do break; done"
+want deny "until keeps target policy" "$repo" "until $strict_action; do break; done"
+want deny "conditional GIT_DIR keeps target policy" "$repo" "if GIT_DIR=$strict_repo/.git git branch -D feature/x; then echo ok; fi"
+want deny "wrapped GIT_DIR keeps target policy" "$repo" "op run -- env GIT_DIR=$strict_repo/.git git branch -D feature/x"
+want deny "continued -C keeps target policy" "$repo" "$(printf 'git \\\n -C %s branch -D feature/x' "$strict_repo")"
+want allow "a read in the strict target remains a read" "$repo" "op run -- git --git-dir=$strict_repo/.git status"
+git -C "$strict_repo" show-ref --verify --quiet refs/heads/feature/x ||
+  fail "hook inputs changed the fixture branch"
+rm -f "$repo/.llmctx.json"
+
 # ======================= MUST NOT FIRE =======================
 # Ordinary work. Each of these firing is what would get the hook removed.
 want allow "plain push" "$repo" "git"" push origin feature/x"
