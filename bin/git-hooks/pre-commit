@@ -10,9 +10,10 @@
 # project checks — preserved there by the installer) still runs.
 # Escape hatch (use rarely, deliberately): git commit --no-verify
 
-# symbolic-ref reports the branch even on an unborn branch (before the first
-# commit), where rev-parse --abbrev-ref would return "HEAD".
-branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+# Full refs preserve unborn branches and stay unambiguous beside a tag or
+# remote with the same name. Detached HEAD has no branch.
+branch=$(git symbolic-ref HEAD 2>/dev/null)
+branch="${branch#refs/heads/}"
 
 # Resolve the same committed/local/global policy as the Claude PreToolUse hook,
 # so one setting governs every committer rather than the two guards disagreeing.

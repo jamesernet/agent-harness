@@ -25,6 +25,27 @@ printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
 output="$(run_hook)"
 [[ "$output" == *'"permissionDecision": "deny"'* ]] || fail "client policy did not deny"
 
+# A tag sharing the protected branch's name must not change the decision (#213).
+ambiguous="$tmp/ambiguous"
+git init -q -b main "$ambiguous"
+printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$ambiguous/.llmctx.json"
+git -C "$ambiguous" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+git -C "$ambiguous" tag main
+ambiguous_payload="$(jq -nc --arg d "$ambiguous" --arg f "$ambiguous/note.md" \
+  '{tool_name:"Edit",cwd:$d,tool_input:{file_path:$f}}')"
+[[ "$(printf '%s' "$ambiguous_payload" | "$HOOK")" == *'"permissionDecision": "deny"'* ]] ||
+  fail "a tag named main hid the protected branch"
+git -C "$ambiguous" tag -d main >/dev/null
+git -C "$ambiguous" remote add main https://example.invalid/repo.git
+git -C "$ambiguous" update-ref refs/remotes/main/main HEAD
+git -C "$ambiguous" remote set-head main main
+[[ "$(printf '%s' "$ambiguous_payload" | "$HOOK")" == *'"permissionDecision": "deny"'* ]] ||
+  fail "a remote named main hid the protected branch"
+git -C "$ambiguous" checkout -q --detach
+[[ -z "$(printf '%s' "$ambiguous_payload" | "$HOOK")" ]] || fail "detached HEAD was blocked"
+git -C "$ambiguous" checkout -q -b feature/ambiguous
+[[ -z "$(printf '%s' "$ambiguous_payload" | "$HOOK")" ]] || fail "a feature branch beside an ambiguous ref was blocked"
+
 # A bad value for another gate's key must not switch this one off (#89). The
 # outward gate asks on its own bad value; this gate goes on denying, from every
 # tier the value can sit in.
