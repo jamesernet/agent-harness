@@ -96,7 +96,7 @@ bin/agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--accoun
 bin/agent-harness agents install [--dev] [--account <name>]
 bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
 bin/agent-harness vendor check
-bin/agent-harness publish sync [--check]
+bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 ```
 
 Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health (`bin/llmctx`, because that runtime may predate the rename to `agent-harness`). Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks are read-only and return non-zero when required attention is found. JSON output is intended for workstation automation.
@@ -440,6 +440,13 @@ bin/agent-harness publish sync --check
 
 Normal sync skips consumer repositories that are not cloned and never creates repository roots. Check mode treats missing repositories and marker-block drift as failures. Content intended to remain private does not belong in `rules/`, `brand/`, or anything else that is published.
 
+By default a sync writes every consumer, at the roots in the script's map, from this working tree. `--consumer <name>` limits it to one consumer, named by its directory (`jamesernet.com`, `emergentlabs.xyz`). `--root <path>` points that consumer at another checkout, such as a worktree, and needs `--consumer`. `--ref <git-ref>` reads the sources from a commit or tag of this repository. The flags combine with each other and with `--check`. To update a site worktree from a release:
+
+```sh
+bin/agent-harness publish sync --consumer jamesernet.com \
+  --root ~/repos/github.com/emergentlabs/jamesernet.com-worktrees/<slug> --ref v0.18.0
+```
+
 ## Work contexts
 
 `templates/work-context.example.toml` is the canonical shape for an identity and security boundary. It supports path precedence, public Git identity, explicit provider bindings, projects, environments, and secret-manager references. `templates/client-profile.example.toml` remains as a compatibility example.
@@ -466,6 +473,16 @@ to a person as a drafts directory and a GitHub Issue. It is model-agnostic
 (any OpenAI-compatible endpoint, a local model, or the Anthropic SDK) and it
 never publishes. The pattern lives here; a real org's contract lives in its
 own repo. See `templates/teams/opinion-gallery/README.md`.
+
+## Org profiles
+
+`templates/org-profile/` is the master shape for a GitHub organization's public
+page. It has a settings file and a README skeleton for a profile in stealth
+mode. The settings file holds the org settings, maps each file published to
+`.github` to a registered file, and can carry the brief the copy is reviewed
+against. A real one lives in the org's materials repo, which publishes it to
+`.github` from a release tag. See "The org profile is
+a public subset" in `rules/materials-flow.md`.
 
 ## Layout
 
