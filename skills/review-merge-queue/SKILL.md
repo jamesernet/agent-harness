@@ -37,11 +37,11 @@ this skill's value:
 | bucket | signal | what it needs instead of a review |
 |---|---|---|
 | draft | `isDraft` | nothing; the author is still working |
-| author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows. If the user named this PR, sort it on as if it carried no marker |
+| author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows, and say that naming the PR sends a reviewer. If the user named this PR, keep sorting it down the table as if it carried no marker |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first; a review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
+| held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above `behind` because a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
 | behind | `BEHIND` | `gh pr update-branch <n>`; branch protection requires it before merge anyway |
-| held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
 | **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved only by a fix or a tests-only commit after a verdict is judged by step 5 instead |
 
@@ -54,7 +54,9 @@ racing it. It is a line in a PR body, so it counts only on a PR opened by the
 account this queue posts as; on anyone else's PR it is ignored. Once a verdict
 names the head, the PR is `already judged` like any other, and the queue does
 not merge on that verdict. A marked PR is merged by its author
-([grab](../grab/) step 6) or by the owner.
+([grab](../grab/) step 6) or by the owner, never by the queue: a marked PR the
+user named is reviewed, and step 4 stops at reporting it ready whatever
+`mergePolicy` says.
 
 ### 2. Cap it, and say what you capped
 
