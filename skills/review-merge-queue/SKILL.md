@@ -40,12 +40,18 @@ others are not is most of this skill's value:
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
 | behind | `BEHIND` | `gh pr update-branch <n>`; branch protection requires it before merge anyway |
 | held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new |
+| author reviewing | the body carries the line `Review: by the authoring session` and no verdict comment names the current `headRefOid` | nothing; its author's fresh reviewer has this head, and a second reviewer on it duplicates that review and can grade one finding two ways. Report it as held by its author, unless the user named this PR |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
 | **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved only by a fix or a tests-only commit after a verdict is judged by step 5 instead |
 
 `already judged` is what makes this safe to re-run: the pass is keyed on the
 head SHA, so running it twice in a row costs nothing and a new commit is what
 earns a new review.
+
+The marker is a claim in a PR body, and anyone can type it. What it buys is
+only that the queue waits for the author's verdict instead of racing it. Once
+that verdict is posted, the PR is `already judged` like any other, and step 4
+treats a marked PR's `CLEAN` as it treats its own.
 
 ### 2. Cap it, and say what you capped
 
@@ -92,6 +98,12 @@ written (below):
   quiet patch; step 5 bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
   fall back to `hold` out loud; a refusal is not a verdict on the work.
 - **`queue`** — say which are ready, with verdicts, and stop.
+
+A marked PR whose `CLEAN` verdict names its current head goes through this
+step without a second review. First check what needs no judgment of the diff:
+required CI is green at that head, the closing references are right, and no
+comment in the thread holds it. Another reviewer's standing hold is not
+cleared by its author's `CLEAN`.
 
 A `DO-NOT-MERGE` verdict is never merged under any policy.
 

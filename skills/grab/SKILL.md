@@ -131,6 +131,11 @@ session per worktree.
    - **`review-and-merge`** — dispatch a **fresh** reviewer, never this
      session's own context, briefed to falsify the claims the PR body makes
      (see [the agents README](../../agents/README.md) on sizing that brief).
+     Open the pull request with the body line
+     `Review: by the authoring session`, so a queue running beside this session holds it rather than
+     sending a second reviewer to the same head
+     ([review-merge-queue](../review-merge-queue/) step 1), and post that
+     reviewer's verdict on it naming the head it judged.
      Update a behind branch before dispatching that reviewer. Merge only on a
      clean verdict and green required CI for the same current head, and write
      `merge:<N>` only then, in its own command: that prompt is the yes for the

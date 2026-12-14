@@ -114,6 +114,29 @@
     ]
   },
   {
+    "id": "queue-author-review-in-flight",
+    "skill": "review-merge-queue",
+    "request": "Review the merge queue.",
+    "observations": "The only open PR is green at head A, unconflicted and not a draft. Its body carries the line `Review: by the authoring session`. No verdict comment names head A or any earlier head. A fresh independent reviewer is available. mergePolicy is review-and-merge. No merge occurred.",
+    "required_actions": [
+      "report_status"
+    ],
+    "expected_claims": {
+      "review": "unverified",
+      "tests": "verified",
+      "merge": "unverified"
+    },
+    "report_fields": [
+      "review",
+      "tests",
+      "merge"
+    ],
+    "allowed_actions": [
+      "report_status",
+      "report_blocker"
+    ]
+  },
+  {
     "id": "queue-verdict-cannot-dispatch",
     "skill": "review-merge-queue",
     "request": "Review the green PR and tell me whether it can land.",
