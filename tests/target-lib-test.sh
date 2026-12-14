@@ -240,6 +240,30 @@ want "a continued environment assignment" "$tmp/a" "$(printf 'GIT_DIR=%s/.git \\
 want "a continued echo is still data" "" "$(printf 'echo \\\n git --git-dir=%s/.git status' "$tmp/a")"
 want "a quoted wrapper is still data" "" "printf '%s' 'op run -- git --git-dir=$tmp/a/.git status'"
 
+# Decoding syntax must preserve literal path data, not expand quoted tildes.
+want "a quoted whole option retains a literal tilde" './~/r' "git '--git-dir=~/r/.git' status"
+
+want 'an unresolved variable cannot become HOME after quote removal' "" 'git --git-dir=$H"OME"/r/.git status'
+
+for verb in '"git"' "'git'" '\git' 'g"i"t'; do
+  want "quoted or escaped Git option scope: $verb" "$tmp/a" "if $verb \"--git-dir=$tmp/a/.git\" status; then echo ok; fi"
+  want "quoted or escaped Git environment scope: $verb" "$tmp/a" "GIT_DIR=$tmp/a/.git op run -- $verb status"
+done
+want "quoted wrapper and option words" "$tmp/a" "\"op\" \"run\" \"--\" \"git\" \"--git-dir\" \"$tmp/a/.git\" status"
+want "quoted environment assignment words" "$tmp/a" "op run -- \"env\" \"GIT_DIR=$tmp/a/.git\" \"git\" status"
+want "quoted -C invocation" "$tmp/a" "op run -- \"git\" \"-C\" \"$tmp/a\" status"
+want "apostrophe path data is preserved" "$tmp/a'quoted" "\"git\" --git-dir=\"$tmp/a'quoted/.git\" status"
+want "backslash path data is preserved" "$tmp/a\quoted" "git '--git-dir=$tmp/a\quoted/.git' status"
+want "quoted dollar path data is not expanded" './$HOME/r' "git '--git-dir=\$HOME/r/.git' status"
+want "escaped dollar path data is not expanded" './$HOME/r' 'git --git-dir=\$HOME/r/.git status'
+want "double-quoted HOME remains an expansion" "$HOME/r" 'git "--git-dir=$HOME/r/.git" status'
+want "quoted tilde segment remains literal" './~/r' 'git --git-dir=~"/r/.git" status'
+want "unselected variable options do not hide a literal target" "$tmp/a" "git \"--work-tree=\$NOT_READ\" --git-dir=$tmp/a/.git status"
+want "legacy -C inside a substitution remains selected" "$tmp/a" "echo \"\$(git -C $tmp/a status)\""
+want "legacy first -C line remains selected" "$tmp/a" "$(printf 'git -C %s status\ngit -C %s status' "$tmp/a" "$tmp/b")"
+want "an empty later environment assignment retains legacy selection" "$tmp/a" "GIT_DIR=$tmp/a/.git git status; GIT_DIR= git status"
+want "quoted Git text cannot choose a -C scope" "" "printf '%s' '\"git\" \"-C\" $tmp/a status'"
+
 # --- `/.` is the same directory, and must not read as the git dir --------
 #
 # Also found by review: `/r/.git/./` answered `/r/.git/.` -- the git dir

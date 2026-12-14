@@ -133,6 +133,15 @@ want deny "conditional GIT_DIR keeps target policy" "$repo" "if GIT_DIR=$strict_
 want deny "wrapped GIT_DIR keeps target policy" "$repo" "op run -- env GIT_DIR=$strict_repo/.git git branch -D feature/x"
 want deny "continued -C keeps target policy" "$repo" "$(printf 'git \\\n -C %s branch -D feature/x' "$strict_repo")"
 want allow "a read in the strict target remains a read" "$repo" "op run -- git --git-dir=$strict_repo/.git status"
+# Literal quote and escape spelling must not switch back to session policy.
+want deny "quoted Git keeps target policy" "$repo" "if \"git\" --git-dir=$strict_repo/.git reset --hard HEAD; then echo ok; fi"
+want deny "escaped Git keeps target policy" "$repo" "op run -- \\git --git-dir=$strict_repo/.git reset --hard HEAD"
+want deny "quoted wrapper words keep target policy" "$repo" "\"op\" \"run\" \"--\" git --git-dir=$strict_repo/.git reset --hard HEAD"
+want deny "quoted option word keeps target policy" "$repo" "op run -- git \"--git-dir=$strict_repo/.git\" reset --hard HEAD"
+want deny "quoted environment wrapper keeps target policy" "$repo" "op run -- \"env\" GIT_DIR=$strict_repo/.git \"git\" reset --hard HEAD"
+want deny "quoted -C invocation keeps target policy" "$repo" "op run -- \"git\" \"-C\" \"$strict_repo\" reset --hard HEAD"
+want allow "quoted Git read remains a read" "$repo" "op run -- \"git\" \"--git-dir=$strict_repo/.git\" status"
+want allow "quoted command text remains data" "$repo" "printf '%s' 'op run -- \"git\" --git-dir=$strict_repo/.git reset --hard HEAD'"
 git -C "$strict_repo" show-ref --verify --quiet refs/heads/feature/x ||
   fail "hook inputs changed the fixture branch"
 rm -f "$repo/.llmctx.json"
