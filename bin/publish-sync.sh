@@ -7,18 +7,21 @@ set -euo pipefail
 #
 #   bin/publish-sync.sh           sync repositories that exist
 #   bin/publish-sync.sh --check   report drift; missing repos fail
+#
+# Options, which combine with each other and with --check:
+#
+#   --consumer <name>  only the entries whose consumer root has this basename,
+#                      e.g. jamesernet.com
+#   --root <path>      use <path> as that consumer's root, e.g. a worktree;
+#                      needs --consumer, and must be a git work tree
+#   --ref <git-ref>    read every source from that ref of this repository,
+#                      e.g. a release tag, instead of the working tree
+#
+#   bin/publish-sync.sh --consumer jamesernet.com \
+#     --root ~/repos/github.com/emergentlabs/jamesernet.com-worktrees/<slug> --ref v0.18.0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
-MODE="${1:-sync}"
-
-case "$MODE" in
-  sync | --check) ;;
-  *)
-    echo "usage: $0 [--check]" >&2
-    exit 2
-    ;;
-esac
 
 # The GitHub org is emergent-possibilities, but both machines deliberately use
 # the stable local brand path ~/repos/github.com/emergentlabs/. Git remotes own
@@ -87,9 +90,78 @@ if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
   return 0
 fi
 
+usage() {
+  echo "usage: $0 [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]" >&2
+  exit 2
+}
+
+consumer_name() {
+  local repo_root
+  IFS='|' read -r _ repo_root _ <<<"$1"
+  basename "$repo_root"
+}
+
+MODE=sync
+CONSUMER=""
+ROOT=""
+REF=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    sync) MODE=sync ;;
+    --check) MODE=--check ;;
+    --consumer | --root | --ref)
+      [[ $# -ge 2 && -n "$2" ]] || usage
+      case "$1" in
+        --consumer) CONSUMER="$2" ;;
+        --root) ROOT="$2" ;;
+        --ref) REF="$2" ;;
+      esac
+      shift
+      ;;
+    *) usage ;;
+  esac
+  shift
+done
+
+if [[ -n "$ROOT" && -z "$CONSUMER" ]]; then
+  echo "--root needs --consumer: it replaces one consumer's root" >&2
+  exit 2
+fi
+
+if [[ -n "$CONSUMER" ]]; then
+  known="" found=0
+  for entry in "${SYNC_MAP[@]}"; do
+    name="$(consumer_name "$entry")"
+    [[ "$name" == "$CONSUMER" ]] && found=1
+    [[ " $known " == *" $name "* ]] || known="${known:+$known }$name"
+  done
+  if [[ "$found" == 0 ]]; then
+    echo "unknown consumer: $CONSUMER (known: $known)" >&2
+    exit 2
+  fi
+fi
+
+if [[ -n "$ROOT" ]] && ! git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1; then
+  echo "--root is not a git work tree: $ROOT" >&2
+  exit 2
+fi
+
+if [[ -n "$REF" ]]; then
+  if ! git -C "$SRC" rev-parse --verify --quiet "$REF^{commit}" >/dev/null; then
+    echo "--ref does not resolve in $SRC: $REF" >&2
+    exit 2
+  fi
+  ref_dir="$(mktemp -d "${TMPDIR:-/tmp}/publish-sync-ref.XXXXXX")"
+  trap 'rm -rf "$ref_dir"' EXIT
+fi
+
 result=0
 for entry in "${SYNC_MAP[@]}"; do
   IFS='|' read -r source_rel repo_root target_rel <<<"$entry"
+  if [[ -n "$CONSUMER" ]]; then
+    [[ "$(consumer_name "$entry")" == "$CONSUMER" ]] || continue
+    repo_root="${ROOT:-$repo_root}"
+  fi
   src="$SRC/$source_rel"
   dest="$repo_root/$target_rel"
 
@@ -101,6 +173,16 @@ for entry in "${SYNC_MAP[@]}"; do
       echo "skipped: $repo_root (not cloned)"
     fi
     continue
+  fi
+
+  if [[ -n "$REF" ]]; then
+    src="$ref_dir/$source_rel"
+    mkdir -p "$(dirname "$src")"
+    if ! git -C "$SRC" show "$REF:$source_rel" >"$src" 2>/dev/null; then
+      echo "missing source at $REF: $source_rel" >&2
+      result=1
+      continue
+    fi
   fi
 
   if [[ "$MODE" == "--check" ]]; then

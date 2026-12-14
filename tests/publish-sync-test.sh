@@ -65,4 +65,168 @@ before="$(cat "$dest")"
 sync_block "brand/voice-and-style.md" "$src" "$dest"
 [[ "$before" == "$(cat "$dest")" ]] || fail "sync is not idempotent"
 
+# 4. The command line, run as a subprocess against fixtures only (#243).
+#
+# A fixture harness repository holds a copy of the script and every source the
+# map names, so --ref has commits to read and this checkout is never edited.
+# HOME is a temp directory on every call, and the map's consumer roots live
+# under HOME, so even a run whose flags were ignored could not reach a real
+# website checkout.
+unset XDG_CONFIG_HOME
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+
+fixture_git() {
+  git -c user.name=fixture -c user.email=fixture@example.invalid \
+    -c core.hooksPath=/dev/null -c commit.gpgsign=false -c tag.gpgsign=false "$@"
+}
+
+consumer_of() {
+  local root
+  IFS='|' read -r _ root _ <<<"$1"
+  basename "$root"
+}
+
+fixture_home="$tmp/home"
+fixture_tmp="$tmp/tmpdir"
+mkdir -p "$fixture_home" "$fixture_tmp"
+harness="$tmp/harness"
+git init -q "$harness"
+mkdir -p "$harness/bin"
+cp "$SCRIPT_DIR/../bin/publish-sync.sh" "$harness/bin/"
+fixture_git -C "$harness" add bin
+fixture_git -C "$harness" commit -q -m "script only"
+fixture_git -C "$harness" tag before-sources
+for entry in "${SYNC_MAP[@]}"; do
+  source_rel="${entry%%|*}"
+  mkdir -p "$harness/$(dirname "$source_rel")"
+  printf 'committed %s\n' "$source_rel" >"$harness/$source_rel"
+done
+fixture_git -C "$harness" add -A
+fixture_git -C "$harness" commit -q -m "sources"
+
+consumer="$(consumer_of "${SYNC_MAP[0]}")"
+consumer_targets=()
+for entry in "${SYNC_MAP[@]}"; do
+  if [[ "$(consumer_of "$entry")" == "$consumer" ]]; then
+    consumer_targets+=("${entry##*|}")
+  fi
+done
+
+run_sync() {
+  HOME="$fixture_home" TMPDIR="$fixture_tmp" "$BASH" "$harness/bin/publish-sync.sh" "$@"
+}
+
+new_site() {
+  git init -q "$tmp/$1"
+  printf '%s\n' "$tmp/$1"
+}
+
+# 4a. --consumer and --root sync that consumer's entries into the given root.
+site="$(new_site site-worktree)"
+status=0
+out="$(run_sync --consumer "$consumer" --root "$site" 2>&1)" || status=$?
+[[ "$status" == 0 ]] || fail "sync into --root exited $status: $out"
+[[ "$(grep -c '^synced: ' <<<"$out")" == "${#consumer_targets[@]}" ]] ||
+  fail "sync into --root did not sync exactly the consumer's entries: $out"
+for target_rel in "${consumer_targets[@]}"; do
+  grep -q '^committed ' "$site/$target_rel" ||
+    fail "sync into --root did not write $target_rel"
+done
+[[ -z "$(find "$fixture_home" -mindepth 1)" ]] ||
+  fail "sync into --root wrote under HOME, the default consumer roots"
+
+# 4b. --check against the same root is clean, then reports drift.
+status=0
+out="$(run_sync --check --consumer "$consumer" --root "$site" 2>&1)" || status=$?
+[[ "$status" == 0 ]] || fail "--check against a synced --root exited $status: $out"
+awk '/llmctx:end/{print "hand edit inside"} {print}' "$site/${consumer_targets[0]}" >"$tmp/edited"
+mv "$tmp/edited" "$site/${consumer_targets[0]}"
+status=0
+out="$(run_sync --check --consumer "$consumer" --root "$site" 2>&1)" || status=$?
+[[ "$status" == 1 ]] || fail "--check against a drifted --root exited $status: $out"
+grep -qF "drift: $site/${consumer_targets[0]}" <<<"$out" ||
+  fail "--check did not name the drifted file under --root: $out"
+
+# 4c. Usage errors exit 2 and write nothing.
+expect_usage_error() {
+  local what="$1" status=0 out
+  shift
+  out="$(run_sync "$@" 2>&1)" || status=$?
+  [[ "$status" == 2 ]] || fail "$what exited $status, not 2: $out"
+  printf '%s\n' "$out"
+}
+expect_usage_error "--root without --consumer" --root "$site" >/dev/null
+out="$(expect_usage_error "an unknown consumer" --consumer no-such-site --root "$site")"
+grep -qF "$consumer" <<<"$out" || fail "an unknown consumer did not list the known names: $out"
+mkdir -p "$tmp/not-a-repo"
+expect_usage_error "a --root that is not a git work tree" \
+  --consumer "$consumer" --root "$tmp/not-a-repo" >/dev/null
+expect_usage_error "an unknown flag" --frobnicate >/dev/null
+expect_usage_error "--consumer without a value" --consumer >/dev/null
+[[ -z "$(find "$fixture_home" "$tmp/not-a-repo" -mindepth 1)" ]] ||
+  fail "a usage error wrote files"
+
+# 4d. With no --consumer, every entry is still visited: under the temp HOME no
+#     consumer is cloned, so --check names each one as missing. --consumer
+#     alone keeps the map's roots and narrows the run to that consumer.
+status=0
+out="$(run_sync --check 2>&1)" || status=$?
+[[ "$status" == 1 ]] || fail "--check with no consumers cloned exited $status: $out"
+[[ "$(grep -c '^missing consumer repo: ' <<<"$out")" == "${#SYNC_MAP[@]}" ]] ||
+  fail "--check without --consumer did not visit every map entry: $out"
+status=0
+out="$(run_sync --check --consumer "$consumer" 2>&1)" || status=$?
+[[ "$status" == 1 ]] || fail "--check --consumer with nothing cloned exited $status: $out"
+[[ "$(grep -c "^missing consumer repo: $fixture_home/.*/$consumer\$" <<<"$out")" == "$(grep -c '^missing consumer repo: ' <<<"$out")" ]] ||
+  fail "--consumer visited another consumer's entries: $out"
+[[ "$(grep -c '^missing consumer repo: ' <<<"$out")" == "${#consumer_targets[@]}" ]] ||
+  fail "--consumer did not visit each of its entries: $out"
+
+# 4e. --ref HEAD writes what a plain sync writes while the tree is clean.
+plain="$(new_site site-plain)"
+at_head="$(new_site site-at-head)"
+run_sync --consumer "$consumer" --root "$plain" >/dev/null || fail "plain sync failed"
+run_sync --ref HEAD --consumer "$consumer" --root "$at_head" >/dev/null ||
+  fail "--ref HEAD failed"
+diff -r -x .git "$plain" "$at_head" >/dev/null ||
+  fail "--ref HEAD wrote something other than a plain sync"
+
+# 4f. --ref reads the committed source, not an uncommitted edit, and --check
+#     compares against the same ref.
+#     The consumer and its first target both come from the map's first entry.
+edited_source="${SYNC_MAP[0]%%|*}"
+printf 'uncommitted edit\n' >"$harness/$edited_source"
+from_ref="$(new_site site-from-ref)"
+run_sync --consumer "$consumer" --root "$from_ref" --ref HEAD >/dev/null ||
+  fail "--ref HEAD failed with an uncommitted edit in the tree"
+grep -q "committed $edited_source" "$from_ref/${consumer_targets[0]}" ||
+  fail "--ref HEAD did not write the committed source"
+grep -q 'uncommitted edit' "$from_ref/${consumer_targets[0]}" &&
+  fail "--ref HEAD wrote the uncommitted working-tree edit"
+run_sync --check --ref HEAD --consumer "$consumer" --root "$from_ref" >/dev/null ||
+  fail "--check --ref HEAD reported drift against a sync from HEAD"
+status=0
+out="$(run_sync --check --consumer "$consumer" --root "$from_ref" 2>&1)" || status=$?
+[[ "$status" == 1 ]] ||
+  fail "--check without --ref did not see the working-tree edit: $out"
+fixture_git -C "$harness" checkout -q -- "$edited_source"
+
+# 4g. A ref that does not resolve is a usage error; a source missing at a ref
+#     that does resolve is an error naming the source.
+expect_usage_error "a ref that does not resolve" \
+  --ref no-such-ref --consumer "$consumer" --root "$from_ref" >/dev/null
+missing="$(new_site site-missing)"
+status=0
+out="$(run_sync --ref before-sources --consumer "$consumer" --root "$missing" 2>&1)" || status=$?
+[[ "$status" == 1 ]] || fail "a source missing at --ref exited $status: $out"
+grep -qF "$edited_source" <<<"$out" || fail "a source missing at --ref was not named: $out"
+[[ -z "$(find "$missing" -mindepth 1 -not -path "$missing/.git*")" ]] ||
+  fail "a source missing at --ref still wrote into the root"
+
+# 4h. --ref leaves no temporary files behind, in TMPDIR or in the root.
+[[ -z "$(find "$fixture_tmp" -mindepth 1)" ]] ||
+  fail "--ref left temporary files in TMPDIR: $(find "$fixture_tmp" -mindepth 1)"
+[[ -z "$(find "$tmp"/site-* -name '.llmctx-publish.*')" ]] ||
+  fail "a sync left a temporary file in a consumer root"
+
 echo "publish-sync tests: passed"
