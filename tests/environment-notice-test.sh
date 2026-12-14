@@ -45,9 +45,9 @@ done
 
 # The portable command returns failure on the same finding, unlike a hook
 # whose notice must exit zero. It works from a package directory too.
-if HOME="$tmp/home" AWS_PROFILE=fixture-step-up "$SRC/bin/llmctx" env session "$tmp/repo/pkg" >"$tmp/cli.log"; then fail "portable preflight approved a step-up profile"; fi
+if HOME="$tmp/home" AWS_PROFILE=fixture-step-up "$SRC/bin/agent-harness" env session "$tmp/repo/pkg" >"$tmp/cli.log"; then fail "portable preflight approved a step-up profile"; fi
 grep -q 'AWS_PROFILE' "$tmp/cli.log" || fail "portable check omitted its finding"
-HOME="$tmp/home" AWS_PROFILE=fixture-read "$SRC/bin/llmctx" env session "$tmp/repo/pkg" >/dev/null || fail "portable preflight rejected a matching profile"
+HOME="$tmp/home" AWS_PROFILE=fixture-read "$SRC/bin/agent-harness" env session "$tmp/repo/pkg" >/dev/null || fail "portable preflight rejected a matching profile"
 # A hook's inherited Git pointers cannot swap in an unbound repository.
 fired "$(run AWS_PROFILE=fixture-step-up GIT_DIR="$tmp/other/.git" GIT_WORK_TREE="$tmp/other")" || fail "inherited Git environment selected another policy"
 
@@ -56,7 +56,7 @@ fired "$(run AWS_PROFILE=fixture-step-up GIT_DIR="$tmp/other/.git" GIT_WORK_TREE
 # policy conflict even if the inherited repository has no binding at all.
 printf '{"schemaVersion":1,"environment":{"target":"other","cloud":{"awsProfile":"fixture-step-up"}}}\n' >"$tmp/repo/.llmctx.json"
 set +e
-out="$(HOME="$tmp/home" GIT_DIR="$tmp/other/.git" GIT_WORK_TREE="$tmp/other" "$SRC/bin/llmctx" env check "$tmp/repo" 2>&1)"
+out="$(HOME="$tmp/home" GIT_DIR="$tmp/other/.git" GIT_WORK_TREE="$tmp/other" "$SRC/bin/agent-harness" env check "$tmp/repo" 2>&1)"
 status=$?
 set -e
 [[ "$status" -eq 1 && "$out" == *"CONFLICT aws:ambient-policy"* ]] || fail "env check used inherited policy: $out"

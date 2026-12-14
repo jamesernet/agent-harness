@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
-CLI="$SRC/bin/llmctx"
+CLI="$SRC/bin/agent-harness"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-cli-test.XXXXXX")"
 repo="$tmp/repo"
@@ -69,5 +69,14 @@ git -C "$repo" config --local --unset llmctx.outwardPolicy
 if "$CLI" explain unknown "$repo" >/dev/null 2>&1; then
   fail "unknown setting was accepted"
 fi
+
+# The old name forwards with the same output and exit status, since callers
+# outside this repository still run bin/llmctx.
+OLD="$SRC/bin/llmctx"
+[[ "$(cd "$tmp" && "$OLD" explain profile "$repo")" == "$($CLI explain profile "$repo")" ]] ||
+  fail "bin/llmctx output differs from bin/agent-harness"
+status=0
+"$OLD" frobnicate >/dev/null 2>&1 || status=$?
+[[ "$status" == 2 ]] || fail "bin/llmctx exit status for an unknown subcommand was $status, not 2"
 
 echo "cli tests: passed"

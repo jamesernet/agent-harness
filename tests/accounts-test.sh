@@ -21,7 +21,7 @@ printf '%s\n' '# Example vendor' >"$copy/vendor/example-vendor/SKILL.md"
 git -C "$copy" init -q
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
 
-CLI="$copy/bin/llmctx"
+CLI="$copy/bin/agent-harness"
 acme_dir="$test_home/.claude-acme"
 
 fail() {

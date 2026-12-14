@@ -124,6 +124,7 @@ elif [[ -d "$installed_runtime" && "$(cd "$installed_runtime" && pwd -P)" == "$j
   add_check checkout PASS "judged $judged_checkout, the installed runtime" ""
 else
   checkout_note="; judged $judged_checkout, not the installed runtime $installed_runtime"
+  # bin/llmctx, not bin/agent-harness: the installed runtime may predate the rename.
   add_check checkout PASS \
     "judged $judged_checkout, which is NOT the installed runtime $installed_runtime: the adapter, skill and agent checks compare the accounts against this checkout" \
     "for this machine's health, run $installed_runtime/bin/llmctx doctor"
@@ -384,15 +385,15 @@ check_skill_target() {
   rm -f "$wanted"
 
   if [[ -n "$issues" ]]; then
-    add_check "$id" FAIL "skills needing attention: $issues" "$SRC/bin/llmctx skills install"
+    add_check "$id" FAIL "skills needing attention: $issues" "$SRC/bin/agent-harness skills install"
   elif [[ "$copies" -gt 0 && "$links" -gt 0 ]]; then
-    add_check "$id" FAIL "managed skills mix copy and development modes" "$SRC/bin/llmctx skills install"
+    add_check "$id" FAIL "managed skills mix copy and development modes" "$SRC/bin/agent-harness skills install"
   elif [[ "$links" -eq "$expected_count" ]]; then
     add_check "$id" PASS "$links development links are current" ""
   elif [[ "$copies" -eq "$expected_count" ]]; then
     add_check "$id" PASS "$copies managed copies are current" ""
   else
-    add_check "$id" FAIL "managed skill set is incomplete" "$SRC/bin/llmctx skills install"
+    add_check "$id" FAIL "managed skill set is incomplete" "$SRC/bin/agent-harness skills install"
   fi
 }
 
@@ -455,9 +456,9 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]] && build_skill_catalog;
     fi
   fi
 else
-  add_check claude-skills FAIL "managed skills could not be inventoried" "$SRC/bin/llmctx skills install"
+  add_check claude-skills FAIL "managed skills could not be inventoried" "$SRC/bin/agent-harness skills install"
   [[ -n "$account" ]] ||
-    add_check codex-skills FAIL "managed skills could not be inventoried" "$SRC/bin/llmctx skills install"
+    add_check codex-skills FAIL "managed skills could not be inventoried" "$SRC/bin/agent-harness skills install"
 fi
 
 # Managed agents: one file per definition, ownership recorded in the target
@@ -499,11 +500,11 @@ check_agent_target() {
     done < <(jq -r '.agents // {} | keys[]' "$manifest" 2>/dev/null)
   fi
   if [[ -n "$issues" ]]; then
-    add_check "$id" FAIL "agents needing attention:$issues" "$SRC/bin/llmctx agents install"
+    add_check "$id" FAIL "agents needing attention:$issues" "$SRC/bin/agent-harness agents install"
   elif [[ "$expected" -eq 0 ]]; then
     add_check "$id" PASS "no agents shipped" ""
   elif [[ "$links" -gt 0 && "$copies" -gt 0 ]]; then
-    add_check "$id" FAIL "managed agents mix copy and development modes" "$SRC/bin/llmctx agents install"
+    add_check "$id" FAIL "managed agents mix copy and development modes" "$SRC/bin/agent-harness agents install"
   elif [[ "$links" -eq "$expected" ]]; then
     add_check "$id" PASS "$links development links are current" ""
   else
@@ -673,7 +674,7 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]]; then
     fi
   done <<<"$accounts"
 else
-  add_check claude-agents FAIL "managed agents could not be inventoried" "$SRC/bin/llmctx agents install"
+  add_check claude-agents FAIL "managed agents could not be inventoried" "$SRC/bin/agent-harness agents install"
 fi
 
 # Model and effort are machine-local on purpose: a managed default would fight
