@@ -5,6 +5,11 @@
 # adapters installed in $HOME — so CI runs a smoke build into a throwaway HOME
 # instead. The real drift check runs in this repo's pre-commit.local
 # (bin/git-hooks/pre-commit-local.agent-harness).
+#
+# The one required check on main is `ci`, which passes only when every other
+# job did. A pull request whose changes are all Markdown runs on Linux only;
+# any other file brings macOS back, and main and release tags always run both.
+# A newer push to a pull request cancels the run it supersedes.
 name: ci
 on:
   push:
@@ -12,13 +17,46 @@ on:
     tags: ['v*']
   pull_request:
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  scope:
+    name: scope
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.scope.outputs.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A pull request checks out its merge commit, whose first parent is
+          # the base branch: HEAD^1..HEAD is exactly what the PR changes.
+          fetch-depth: 2
+      - name: Choose operating systems
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          os='["ubuntu-latest","macos-latest"]'
+          if [[ "$EVENT" == pull_request ]]; then
+            # --no-renames lists both sides of a rename, so x.sh -> x.md counts.
+            changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+            printf 'changed files:\n%s\n' "$changed"
+            if [[ -n "$changed" ]] && ! grep -qv '\.md$' <<<"$changed"; then
+              os='["ubuntu-latest"]'
+            fi
+          fi
+          echo "running on: $os"
+          echo "os=$os" >>"$GITHUB_OUTPUT"
+
   portable:
     name: portable (${{ matrix.os }})
+    needs: scope
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(needs.scope.outputs.os) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -54,3 +92,20 @@ jobs:
         run: python3 -m pip install pre-commit
       - name: Run all quality hooks
         run: pre-commit run --all-files
+
+  ci:
+    name: ci
+    # always(), not !cancelled(): a skipped job satisfies a required check, so
+    # a cancelled or failed run must still reach this job and fail it.
+    if: always()
+    needs: [scope, portable, quality]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for result in $RESULTS; do
+            [[ "$result" == success ]] || exit 1
+          done
