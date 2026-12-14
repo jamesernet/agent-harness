@@ -86,7 +86,7 @@ session per worktree.
    targets. Activation and deployment remain separate unless also requested.
    What happens
    next is the repository's call, not yours. Resolve it:
-   `bin/llmctx explain mergePolicy` (agent-harness; elsewhere read
+   `bin/agent-harness explain mergePolicy` (agent-harness; elsewhere read
    `mergePolicy` in `.llmctx.json`, defaulting to `hold`).
 
    **Then write the grants, in one command.** This step runs only once the

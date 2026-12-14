@@ -28,7 +28,7 @@ fail() {
   exit 1
 }
 
-if HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/missing.json"; then
+if HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/missing.json"; then
   fail "unconfigured machine was reported healthy"
 fi
 jq -e '.healthy == false and any(.checks[]; .id == "adapters" and .status == "FAIL")' "$tmp/missing.json" >/dev/null ||
@@ -44,7 +44,7 @@ declared_hooks="$(jq '.hooks.PreToolUse | length' "$copy/claude/settings.json")"
 jq -e --argjson n "$declared_hooks" \
   '.permissions.allow == ["Private(example)"] and .theme == "dark" and (.hooks.PreToolUse | length) == $n' \
   "$test_home/.claude/settings.json" >/dev/null || fail "private Claude settings were not preserved"
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/healthy.json" ||
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/healthy.json" ||
   fail "installed machine was reported unhealthy"
 jq -e '.healthy == true and all(.checks[]; .status == "PASS")' "$tmp/healthy.json" >/dev/null ||
   fail "healthy JSON contained a failure"
@@ -63,12 +63,12 @@ jq -e --arg real "$(cd "$copy" && pwd -P)" --arg src "$copy" '.checkout == $real
 other="$tmp/other-checkout"
 mkdir -p "$other"
 tar -C "$copy" -cf - . | tar -C "$other" -xf -
-HOME="$test_home" "$other/bin/llmctx" doctor --json >"$tmp/other.json" 2>/dev/null || true
+HOME="$test_home" "$other/bin/agent-harness" doctor --json >"$tmp/other.json" 2>/dev/null || true
 jq -e --arg other "$(cd "$other" && pwd -P)" --arg src "$copy" '.checkout == $other and .installedRuntime == $src and
   any(.checks[]; .id == "checkout" and (.detail | contains("NOT the installed runtime")) and
     (.remediation | contains($src + "/bin/llmctx doctor")))' \
   "$tmp/other.json" >/dev/null || fail "doctor from another checkout did not say it is not the installed runtime"
-HOME="$test_home" "$other/bin/llmctx" doctor >"$tmp/other.txt" 2>/dev/null || true
+HOME="$test_home" "$other/bin/agent-harness" doctor >"$tmp/other.txt" 2>/dev/null || true
 grep -q "^Result: .*not the installed runtime $copy" "$tmp/other.txt" ||
   fail "the Result line from another checkout does not name the installed runtime: $(tail -1 "$tmp/other.txt")"
 
@@ -78,18 +78,18 @@ git -C "$stale_repo" init -q
 HOME="$test_home" "$copy/bin/install-git-hooks.sh" "$stale_repo" >/dev/null
 printf '%s\n' '# stale managed guard' >>"$stale_repo/.git/hooks/pre-commit"
 git config --global --add llmctx.repo "$stale_repo"
-HOME="$test_home" "$copy/bin/llmctx" repo diff "$stale_repo" --json >"$tmp/stale-project.json" 2>/dev/null || true
+HOME="$test_home" "$copy/bin/agent-harness" repo diff "$stale_repo" --json >"$tmp/stale-project.json" 2>/dev/null || true
 jq -e 'any(.findings[]; .id == "git-hook" and .status == "STALE")' "$tmp/stale-project.json" >/dev/null ||
   fail "scope fixture did not contain a stale repository guard"
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/limited-scope.json" ||
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/limited-scope.json" ||
   fail "doctor unexpectedly widened into an estate audit"
 jq -e '.healthy and .estateChecked == false' "$tmp/limited-scope.json" >/dev/null ||
   fail "doctor confused installation health with estate coverage"
-HOME="$test_home" "$copy/bin/llmctx" doctor >"$tmp/limited-scope.txt"
+HOME="$test_home" "$copy/bin/agent-harness" doctor >"$tmp/limited-scope.txt"
 grep -q '^Result: healthy (installation and accounts; estate not checked)$' "$tmp/limited-scope.txt" ||
   fail "text health did not disclose the unchecked estate"
-HOME="$test_home" "$copy/bin/llmctx" doctor --quiet || fail "quiet check failed"
-[[ -z "$(HOME="$test_home" "$copy/bin/llmctx" doctor --quiet)" ]] || fail "quiet check produced output"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --quiet || fail "quiet check failed"
+[[ -z "$(HOME="$test_home" "$copy/bin/agent-harness" doctor --quiet)" ]] || fail "quiet check produced output"
 
 # --- an unmanaged hook in an account's hooks directory (#52) -----------------
 #
@@ -101,7 +101,7 @@ HOME="$test_home" "$copy/bin/llmctx" doctor --quiet || fail "quiet check failed"
 hooks_dir="$test_home/.claude/hooks"
 printf '%s\n' '#!/bin/sh' 'exit 0' >"$hooks_dir/left-over-guard.sh"
 chmod +x "$hooks_dir/left-over-guard.sh"
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/hook-unreg.json" 2>/dev/null || true
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/hook-unreg.json" 2>/dev/null || true
 jq -e '.healthy == false and any(.checks[]; .id == "claude-hooks" and .status == "FAIL"
   and (.detail | contains("left-over-guard.sh")) and (.detail | contains("registered nowhere")))' \
   "$tmp/hook-unreg.json" >/dev/null ||
@@ -114,7 +114,7 @@ settings_tmp="$tmp/settings-with-leftover.json"
 jq '.hooks.PreToolUse += [{"matcher":"Bash","hooks":[{"type":"command","command":"$HOME/.claude/hooks/left-over-guard.sh"}]}]' \
   "$test_home/.claude/settings.json" >"$settings_tmp"
 cp "$settings_tmp" "$test_home/.claude/settings.json"
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/hook-reg.json" 2>/dev/null || true
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/hook-reg.json" 2>/dev/null || true
 jq -e 'any(.checks[]; .id == "claude-hooks" and .status == "FAIL"
   and (.detail | contains("STILL REGISTERED")) and (.detail | contains("left-over-guard.sh")))' \
   "$tmp/hook-reg.json" >/dev/null ||
@@ -123,7 +123,7 @@ jq -e 'any(.checks[]; .id == "claude-hooks" and .status == "FAIL"
 # Declared deliberate: the same idiom as llmctx.repo, so this does not become
 # a check a mature machine must learn to ignore.
 git config --global --add llmctx.accountHook left-over-guard.sh
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/hook-ok.json" 2>/dev/null || true
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/hook-ok.json" 2>/dev/null || true
 jq -e 'any(.checks[]; .id == "claude-hooks" and .status == "PASS")' "$tmp/hook-ok.json" >/dev/null ||
   fail "a declared hook was still reported: $(jq -c '[.checks[] | select(.id == "claude-hooks")]' "$tmp/hook-ok.json")"
 git config --global --unset-all llmctx.accountHook
@@ -134,7 +134,7 @@ rm -f "$hooks_dir/left-over-guard.sh"
 jq 'del(.hooks.PreToolUse[] | select(.hooks[].command | test("left-over-guard")))' \
   "$test_home/.claude/settings.json" >"$tmp/s0.json"
 cp "$tmp/s0.json" "$test_home/.claude/settings.json"
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/hook-gone.json" 2>/dev/null || true
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/hook-gone.json" 2>/dev/null || true
 jq -e 'any(.checks[]; .id == "claude-hooks" and .status == "PASS")' "$tmp/hook-gone.json" >/dev/null ||
   fail "removing both the script and its entry did not clear the check: $(jq -c '[.checks[] | select(.id == "claude-hooks")]' "$tmp/hook-gone.json")"
 
@@ -151,7 +151,7 @@ hook_settings() { # <jq filter> -- rewrite the account's settings.json
   cp "$tmp/s.json" "$test_home/.claude/settings.json"
 }
 hook_check() { # -> the claude-hooks check as compact JSON
-  HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/h.json" 2>/dev/null || true
+  HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/h.json" 2>/dev/null || true
   jq -c '[.checks[] | select(.id == "claude-hooks")][0]' "$tmp/h.json"
 }
 printf '%s\n' '#!/bin/sh' 'exit 0' >"$hooks_dir/no-extension"
@@ -221,7 +221,7 @@ rm -f "$hooks_dir/mine.sh"
 # The managed libraries are managed, not unmanaged: llmctx-<name>.sh is ours
 # when bin/lib/<name>.sh exists, derived rather than listed so it cannot drift.
 [[ -f "$hooks_dir/llmctx-policy.sh" ]] || fail "test setup: the policy library was not installed"
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/hook-clean.json" 2>/dev/null || true
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/hook-clean.json" 2>/dev/null || true
 jq -e 'any(.checks[]; .id == "claude-hooks" and .status == "PASS" and .detail == "no unmanaged hooks")' \
   "$tmp/hook-clean.json" >/dev/null ||
   fail "a clean hooks directory did not pass: $(jq -c '[.checks[] | select(.id == "claude-hooks")]' "$tmp/hook-clean.json")"
@@ -236,7 +236,7 @@ jq -e 'any(.checks[]; .id == "claude-hooks" and .status == "PASS" and .detail ==
 # stale" and its remedy is install.sh. So the assertion is on the filename, not
 # on being the only witness.
 mv "$copy/rules/handoff-and-briefs.md" "$tmp/handoff-and-briefs.md"
-if HOME="$test_home" "$copy/bin/llmctx" doctor --json --account default >"$tmp/imports.json"; then
+if HOME="$test_home" "$copy/bin/agent-harness" doctor --json --account default >"$tmp/imports.json"; then
   fail "an unresolvable @import target was reported healthy"
 fi
 jq -e 'any(.checks[]; .id == "claude-imports" and .status == "FAIL" and (.detail | contains("handoff-and-briefs.md")))' \
@@ -248,7 +248,7 @@ mv "$tmp/handoff-and-briefs.md" "$copy/rules/handoff-and-briefs.md"
 # The hand-edited row of the table in #30. Any hand edit is also adapter drift,
 # so assert on this check's id alone, never on all(.checks[]; ...).
 printf '@%s\n' "$copy/rules/typo-does-not-exist.md" >>"$test_home/.claude/CLAUDE.md"
-if HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/imports-typo.json"; then
+if HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/imports-typo.json"; then
   fail "a hand-edited dead @import line was reported healthy"
 fi
 jq -e 'any(.checks[]; .id == "claude-imports" and .status == "FAIL")' \
@@ -261,7 +261,7 @@ HOME="$test_home" "$copy/install.sh" >/dev/null
 # Appending the line is adapter drift too, so doctor exits non-zero either way;
 # the claim under test is this check's verdict, not the overall exit.
 printf '@$HOME/nope.md\n' >>"$test_home/.claude/CLAUDE.md"
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/imports-unsupported.json" || true
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/imports-unsupported.json" || true
 jq -e 'any(.checks[]; .id == "claude-imports" and .status == "PASS" and (.detail | contains("skipped")))' \
   "$tmp/imports-unsupported.json" >/dev/null || fail "the unsupported path form was not reported as a skip"
 HOME="$test_home" "$copy/install.sh" >/dev/null
@@ -277,14 +277,14 @@ git -C "$spaced" init -q .
 spaced_home="$tmp/home-spaced"
 mkdir -p "$spaced_home"
 HOME="$spaced_home" "$spaced/install.sh" >/dev/null
-HOME="$spaced_home" "$spaced/bin/llmctx" doctor --json >"$tmp/spaced-ok.json" ||
+HOME="$spaced_home" "$spaced/bin/agent-harness" doctor --json >"$tmp/spaced-ok.json" ||
   fail "a space-bearing checkout was reported unhealthy"
 jq -e 'any(.checks[]; .id == "claude-imports" and .status == "PASS" and (.detail | startswith("3 direct")))' \
   "$tmp/spaced-ok.json" >/dev/null ||
   fail "imports under a space-bearing path were not actually checked"
 
 mv "$spaced/rules/handoff-and-briefs.md" "$tmp/spaced-stash.md"
-if HOME="$spaced_home" "$spaced/bin/llmctx" doctor --json --account default >"$tmp/spaced-dead.json"; then
+if HOME="$spaced_home" "$spaced/bin/agent-harness" doctor --json --account default >"$tmp/spaced-dead.json"; then
   fail "a dead @import under a space-bearing path was reported healthy"
 fi
 jq -e 'any(.checks[]; .id == "claude-imports" and .status == "FAIL" and (.detail | contains("handoff-and-briefs.md")))' \
@@ -294,41 +294,41 @@ mv "$tmp/spaced-stash.md" "$spaced/rules/handoff-and-briefs.md"
 
 # "direct" is the one-level limit disclosing itself on the line a reader trusts.
 # Pinning the word stops the wording quietly becoming a claim of completeness.
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/imports-ok.json" ||
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/imports-ok.json" ||
   fail "a correct install was reported unhealthy by the import check"
 jq -e 'any(.checks[]; .id == "claude-imports" and .status == "PASS" and (.detail | contains("direct")))' \
   "$tmp/imports-ok.json" >/dev/null || fail "resolving imports were not reported as direct-only"
 
-HOME="$test_home" "$copy/bin/llmctx" skills install --dev >/dev/null
-HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/development.json" ||
+HOME="$test_home" "$copy/bin/agent-harness" skills install --dev >/dev/null
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/development.json" ||
   fail "development skill install was reported unhealthy"
 jq -e 'all(.checks[] | select(.id == "claude-skills" or .id == "codex-skills"); .detail | contains("development links"))' \
   "$tmp/development.json" >/dev/null || fail "development mode was not identified"
-HOME="$test_home" "$copy/bin/llmctx" skills install >/dev/null
+HOME="$test_home" "$copy/bin/agent-harness" skills install >/dev/null
 
 rm -rf "$test_home/.claude/skills/codebase-design"
 ln -s "$copy/skills/codebase-design" "$test_home/.claude/skills/codebase-design"
-if HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/mixed.json"; then
+if HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/mixed.json"; then
   fail "mixed skill modes were reported healthy"
 fi
 jq -e 'any(.checks[]; .id == "claude-skills" and (.detail | contains("mix copy and development")))' \
   "$tmp/mixed.json" >/dev/null || fail "mixed skill modes were not identified"
-HOME="$test_home" "$copy/bin/llmctx" skills install >/dev/null
+HOME="$test_home" "$copy/bin/agent-harness" skills install >/dev/null
 
 printf '\nlocal skill drift\n' >>"$test_home/.claude/skills/codebase-design/SKILL.md"
-if HOME="$test_home" "$copy/bin/llmctx" doctor --json >"$tmp/skill-drift.json"; then
+if HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/skill-drift.json"; then
   fail "skill drift was reported healthy"
 fi
 jq -e 'any(.checks[]; .id == "claude-skills" and .status == "FAIL")' "$tmp/skill-drift.json" >/dev/null ||
   fail "skill drift was not identified"
-HOME="$test_home" "$copy/bin/llmctx" skills install >/dev/null
+HOME="$test_home" "$copy/bin/agent-harness" skills install >/dev/null
 
 printf '\nlocal drift\n' >>"$test_home/.codex/AGENTS.md"
-if HOME="$test_home" "$copy/bin/llmctx" doctor --quiet; then
+if HOME="$test_home" "$copy/bin/agent-harness" doctor --quiet; then
   fail "adapter drift was reported healthy"
 fi
 
-if HOME="$test_home" "$copy/bin/llmctx" doctor --json --quiet >/dev/null 2>&1; then
+if HOME="$test_home" "$copy/bin/agent-harness" doctor --json --quiet >/dev/null 2>&1; then
   fail "conflicting output modes were accepted"
 fi
 

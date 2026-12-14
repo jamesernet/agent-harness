@@ -30,7 +30,7 @@ with a qualifier, every time.[^adr]
 | [repository policy](repository-policy.md) | `.llmctx.json` and its keys | "policy" for model limits or work-context rules |
 | Claude hook, Git hook | which tool runs it | a bare "hooks" |
 | [hosting target](hosting-target.md) | a kind of deployment destination | "target" for a publish destination |
-| [deliverable standard](deliverable-standard.md) | a document under `standards/` that says how one kind of deliverable is made | "the standard" for what `llmctx repo diff` compares against |
+| [deliverable standard](deliverable-standard.md) | a document under `standards/` that says how one kind of deliverable is made | "the standard" for what `agent-harness repo diff` compares against |
 
 The rule for "profile" is older than the rest: it was set when the repository
 was renamed and had drifted since.[^adr1] The README states why an account, a

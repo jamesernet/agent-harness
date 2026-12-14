@@ -64,8 +64,9 @@ Runtime activation does not authorize a cloud role or select a provider account.
 For this repository, `just check` needs just, Bash, Git, jq, Node, Python, uv and
 pre-commit. It runs the existing lint, vendor, complete test and quality commands.
 It requires uv so the opinion-gallery Python suite cannot silently be skipped.
-Run `actionlint .github/workflows/ci.yml` when changing CI and `bin/llmctx repo
-diff .` when changing repository-policy conventions, as AGENTS.md requires.
+Run `actionlint .github/workflows/ci.yml` when changing CI and
+`bin/agent-harness repo diff .` when changing repository-policy conventions, as
+AGENTS.md requires.
 Pre-commit can format files; inspect and stage its changes before committing.
 
 ## Shell failures and approval decisions

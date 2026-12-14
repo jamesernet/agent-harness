@@ -5,4 +5,4 @@ set -euo pipefail
 # Keep orchestration in bin/ so this root-level contract can remain unchanged.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "$SCRIPT_DIR/bin/llmctx" install "$@"
+exec "$SCRIPT_DIR/bin/agent-harness" install "$@"

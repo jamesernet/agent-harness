@@ -33,7 +33,7 @@ loaded: the Git workflow under `rules/`, and each
 The builder, `bin/build-adapters.sh`, refuses to write a path it cannot read.
 
 An adapter is never edited in place. Change the source, rebuild with
-`llmctx install`, and verify with `llmctx doctor`.[^readme] Why the by-path form
+`agent-harness install`, and verify with `agent-harness doctor`.[^readme] Why the by-path form
 needs care is in [Source to installed](../install/data-flow.md).
 
 [^builder]: Adapter builder, `bin/build-adapters.sh`.

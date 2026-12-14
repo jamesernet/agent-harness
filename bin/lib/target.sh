@@ -421,7 +421,8 @@ llmctx_target_git_value() { # <command text> <--option|-C|GIT_DIR>
             out = out parameter; n += width - 1; continue
           }
           nextc = substr(v, n + 1, 1)
-          if (nextc ~ /[A-Za-z0-9_({@*#?$!-]/ || nextc == single || nextc == "\"") word_unknown = 1
+          # Dollar-quote syntax is literal inside double quotes.
+          if (nextc ~ /[A-Za-z0-9_({@*#?$!-]/ || (quote == "" && (nextc == single || nextc == "\""))) word_unknown = 1
         }
         if (quote == "\"") {
           if (c == "\"") { quote = ""; continue }

@@ -30,14 +30,14 @@ while [[ "$#" -gt 0 ]]; do
       shift
       ;;
     *)
-      echo "usage: llmctx doctor [--json|--quiet] [--account <name>]" >&2
+      echo "usage: agent-harness doctor [--json|--quiet] [--account <name>]" >&2
       exit 2
       ;;
   esac
 done
 
 if [[ "$output_json" -eq 1 && "$quiet" -eq 1 ]]; then
-  echo "usage: llmctx doctor [--json|--quiet] [--account <name>]" >&2
+  echo "usage: agent-harness doctor [--json|--quiet] [--account <name>]" >&2
   exit 2
 fi
 
@@ -46,10 +46,10 @@ fi
 if ! command -v jq >/dev/null 2>&1; then
   if [[ "$quiet" -eq 0 ]]; then
     if [[ "$output_json" -eq 1 ]]; then
-      printf '%s\n' '{"scope":"installation-and-accounts","estateChecked":false,"healthy":false,"checks":[{"id":"dependency-jq","status":"FAIL","detail":"jq is not installed","remediation":"install jq, then rerun llmctx doctor"}]}'
+      printf '%s\n' '{"scope":"installation-and-accounts","estateChecked":false,"healthy":false,"checks":[{"id":"dependency-jq","status":"FAIL","detail":"jq is not installed","remediation":"install jq, then rerun agent-harness doctor"}]}'
     else
       echo "FAIL  dependency-jq           jq is not installed"
-      echo "      fix: install jq, then rerun llmctx doctor"
+      echo "      fix: install jq, then rerun agent-harness doctor"
       echo "Result: 1 check(s) failed (installation and accounts; estate not checked)"
     fi
   fi
@@ -76,7 +76,7 @@ add_check() {
 if command -v git >/dev/null 2>&1; then
   add_check dependency-git PASS "git is installed" ""
 else
-  add_check dependency-git FAIL "git is not installed" "install git, then rerun llmctx doctor"
+  add_check dependency-git FAIL "git is not installed" "install git, then rerun agent-harness doctor"
 fi
 add_check dependency-jq PASS "jq is installed" ""
 hash_available=1
@@ -84,7 +84,7 @@ if command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1; th
   add_check dependency-sha256 PASS "SHA-256 hashing is available" ""
 else
   hash_available=0
-  add_check dependency-sha256 FAIL "shasum and sha256sum are missing" "install a SHA-256 command, then rerun llmctx doctor"
+  add_check dependency-sha256 FAIL "shasum and sha256sum are missing" "install a SHA-256 command, then rerun agent-harness doctor"
 fi
 
 # Resolved before any check runs: an unreadable registry is itself the finding,
@@ -98,7 +98,7 @@ if ! accounts="$(llmctx_accounts_selected "$account" 2>&1)"; then
 fi
 
 if [[ -n "$accounts_error" ]]; then
-  add_check accounts FAIL "$accounts_error" "llmctx account list"
+  add_check accounts FAIL "$accounts_error" "agent-harness account list"
 else
   add_check accounts PASS \
     "Claude accounts: $(printf '%s\n' "$accounts" | cut -f1 | tr '\n' ' ' | sed 's/ $//')" ""
@@ -124,6 +124,7 @@ elif [[ -d "$installed_runtime" && "$(cd "$installed_runtime" && pwd -P)" == "$j
   add_check checkout PASS "judged $judged_checkout, the installed runtime" ""
 else
   checkout_note="; judged $judged_checkout, not the installed runtime $installed_runtime"
+  # bin/llmctx, not bin/agent-harness: the installed runtime may predate the rename.
   add_check checkout PASS \
     "judged $judged_checkout, which is NOT the installed runtime $installed_runtime: the adapter, skill and agent checks compare the accounts against this checkout" \
     "for this machine's health, run $installed_runtime/bin/llmctx doctor"
@@ -137,7 +138,7 @@ if [[ -z "$account" ]]; then
     codex_accounts=""
   fi
   if [[ -n "$codex_accounts_error" ]]; then
-    add_check codex-accounts FAIL "$codex_accounts_error" "llmctx account list --provider codex"
+    add_check codex-accounts FAIL "$codex_accounts_error" "agent-harness account list --provider codex"
   else
     add_check codex-accounts PASS \
       "Codex accounts: $(printf '%s\n' "$codex_accounts" | cut -f1 | tr '\n' ' ' | sed 's/ $//')" ""
@@ -384,15 +385,15 @@ check_skill_target() {
   rm -f "$wanted"
 
   if [[ -n "$issues" ]]; then
-    add_check "$id" FAIL "skills needing attention: $issues" "$SRC/bin/llmctx skills install"
+    add_check "$id" FAIL "skills needing attention: $issues" "$SRC/bin/agent-harness skills install"
   elif [[ "$copies" -gt 0 && "$links" -gt 0 ]]; then
-    add_check "$id" FAIL "managed skills mix copy and development modes" "$SRC/bin/llmctx skills install"
+    add_check "$id" FAIL "managed skills mix copy and development modes" "$SRC/bin/agent-harness skills install"
   elif [[ "$links" -eq "$expected_count" ]]; then
     add_check "$id" PASS "$links development links are current" ""
   elif [[ "$copies" -eq "$expected_count" ]]; then
     add_check "$id" PASS "$copies managed copies are current" ""
   else
-    add_check "$id" FAIL "managed skill set is incomplete" "$SRC/bin/llmctx skills install"
+    add_check "$id" FAIL "managed skill set is incomplete" "$SRC/bin/agent-harness skills install"
   fi
 }
 
@@ -455,9 +456,9 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]] && build_skill_catalog;
     fi
   fi
 else
-  add_check claude-skills FAIL "managed skills could not be inventoried" "$SRC/bin/llmctx skills install"
+  add_check claude-skills FAIL "managed skills could not be inventoried" "$SRC/bin/agent-harness skills install"
   [[ -n "$account" ]] ||
-    add_check codex-skills FAIL "managed skills could not be inventoried" "$SRC/bin/llmctx skills install"
+    add_check codex-skills FAIL "managed skills could not be inventoried" "$SRC/bin/agent-harness skills install"
 fi
 
 # Managed agents: one file per definition, ownership recorded in the target
@@ -499,11 +500,11 @@ check_agent_target() {
     done < <(jq -r '.agents // {} | keys[]' "$manifest" 2>/dev/null)
   fi
   if [[ -n "$issues" ]]; then
-    add_check "$id" FAIL "agents needing attention:$issues" "$SRC/bin/llmctx agents install"
+    add_check "$id" FAIL "agents needing attention:$issues" "$SRC/bin/agent-harness agents install"
   elif [[ "$expected" -eq 0 ]]; then
     add_check "$id" PASS "no agents shipped" ""
   elif [[ "$links" -gt 0 && "$copies" -gt 0 ]]; then
-    add_check "$id" FAIL "managed agents mix copy and development modes" "$SRC/bin/llmctx agents install"
+    add_check "$id" FAIL "managed agents mix copy and development modes" "$SRC/bin/agent-harness agents install"
   elif [[ "$links" -eq "$expected" ]]; then
     add_check "$id" PASS "$links development links are current" ""
   else
@@ -673,7 +674,7 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]]; then
     fi
   done <<<"$accounts"
 else
-  add_check claude-agents FAIL "managed agents could not be inventoried" "$SRC/bin/llmctx agents install"
+  add_check claude-agents FAIL "managed agents could not be inventoried" "$SRC/bin/agent-harness agents install"
 fi
 
 # Model and effort are machine-local on purpose: a managed default would fight
@@ -807,7 +808,7 @@ else
   done <<<"$routes"
   if [[ -n "$bad_routes" ]]; then
     add_check account-routes FAIL "route(s) name an unregistered account:$bad_routes" \
-      "llmctx account add <name> <dir>, or git config --global --unset llmctx.accountRoute <entry>"
+      "agent-harness account add <name> <dir>, or git config --global --unset llmctx.accountRoute <entry>"
   elif [[ -n "$relative_routes" ]]; then
     add_check account-routes FAIL "route path(s) are not absolute and will never match:$relative_routes" \
       "git config --global --unset llmctx.accountRoute <entry>; re-add with an absolute or ~/ path"

@@ -37,7 +37,7 @@ while [[ "$#" -gt 0 ]]; do
       shift
       ;;
     *)
-      echo "usage: llmctx agents install [--dev] [--account <name>]" >&2
+      echo "usage: agent-harness agents install [--dev] [--account <name>]" >&2
       exit 2
       ;;
   esac

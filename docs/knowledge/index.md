@@ -26,7 +26,7 @@ the names used here follow
 - What should a new skill be called? [Naming a skill](skills/naming-rule.md)
 - How should a chart or a diagram be made, whatever draws it? [Deliverable standard](language/deliverable-standard.md)
 - A word here means something specific. Which meaning? [Words that are always qualified](language/qualified-words.md)
-- Why is the command still called llmctx? [Frozen names](language/frozen-names.md)
+- Why is the configuration still called llmctx? [Frozen names](language/frozen-names.md)
 - How does a project say what it needs to run and deploy? [Environment declaration](environments/environment-declaration.md)
 - Which outside services does any of this call? [External services](integrations/external-services.md)
 

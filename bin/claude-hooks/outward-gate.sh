@@ -18,7 +18,7 @@ set -euo pipefail
 #
 # THIRD TENANT ON THE LADDER. `outwardPolicy` resolves like `irreversiblePolicy`
 # (repo-local git config, committed .llmctx.json, global git config, built-in
-# `ask`), and `llmctx explain outwardPolicy` reports which tier answered. An
+# `ask`), and `agent-harness explain outwardPolicy` reports which tier answered. An
 # action a grant covers runs silently. One that no grant covers gets the
 # policy: `ask`, `deny`, or nothing under `off`. `remind` is treated as `ask`.
 #
@@ -39,7 +39,7 @@ set -euo pipefail
 # own name begins `heads/` or `refs/` is treated as no branch, so it holds no
 # grant that counts. "Protected" is what it is to branch-gate.sh:
 # bin/lib/policy.sh resolves the list for both, `main master` where nothing
-# sets it, and `llmctx explain protectedBranches` reports which tier answered.
+# sets it, and `agent-harness explain protectedBranches` reports which tier answered.
 # A detached HEAD is no branch at all, and asks as it did before.
 #
 # WHAT A GRANT COVERS, exactly, because everything else asks:
