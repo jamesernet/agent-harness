@@ -7,8 +7,11 @@ generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
 sources:
   - id: script
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/publish-sync.sh
-    title: "Publish script and its map"
+    resource: https://github.com/jamesernet/agent-harness/blob/dd7d88fba7b9f20d03b2f6992095469dc1423b44/bin/publish-sync.sh
+    title: "Publisher before helper extraction"
+  - id: safe-import
+    resource: https://github.com/jamesernet/agent-harness/issues/253
+    title: "Reusable publication definitions load without running a sync"
   - id: boundary
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/publication-boundary.md
     title: "Publication boundary"
@@ -24,8 +27,10 @@ from this repository into other repositories that are already cloned. A
 **mirror** is the result: a block in a file there, between an `llmctx:begin` and
 an `llmctx:end` marker.[^script]
 
-Which source goes to which file is a map at the top of `bin/publish-sync.sh`,
-and that file is the authority for it.[^script] The drift check compares the text
+Which source goes to which file is a map in the
+[publication library](../../../bin/lib/publish.sh), which also owns the reusable
+helpers. Importing it loads definitions without publishing. The executable
+`bin/publish-sync.sh` owns argument parsing and the sync loop.[^safe-import] The drift check compares the text
 between the markers and ignores the marker line itself, so a marker can be out of
 date while the check passes.[^script]
 
@@ -39,6 +44,8 @@ Publishing is never part of installing, and only material meant to be public is
 published.[^boundary] The two words were fixed when the repository was
 renamed.[^adr]
 
-[^script]: Publish script and its map, `bin/publish-sync.sh`.
+[^script]: Publisher and marker implementation before helper extraction.
 [^boundary]: Publication boundary, `docs/publication-boundary.md`.
 [^adr]: ADR-001, repository rename.
+
+[^safe-import]: Side-effect-free publication imports, issue 253.

@@ -13,13 +13,22 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
+# A direct test run may inherit hook-local Git variables; fixture Git must not.
+while IFS= read -r variable; do
+  unset "$variable"
+done < <(git rev-parse --local-env-vars)
+
 # The map's consumer roots are under HOME. Point HOME at a temp directory
 # before the script is even sourced, so no path in this file, and no sourcing
 # guard that fails to stop a run, can reach a real website checkout.
 export HOME="$tmp/test-home"
 mkdir -p "$HOME"
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+export XDG_CONFIG_HOME="$HOME/xdg-config" XDG_CACHE_HOME="$HOME/xdg-cache"
+export XDG_DATA_HOME="$HOME/xdg-data" XDG_STATE_HOME="$HOME/xdg-state"
+helper_rel=bin/lib/publish.sh
 # shellcheck source=/dev/null
-source "$SCRIPT_DIR/../bin/publish-sync.sh"
+source "$SCRIPT_DIR/../$helper_rel"
 
 fail() {
   echo "publish-sync tests: FAILED — $1" >&2
@@ -77,9 +86,6 @@ sync_block "brand/voice-and-style.md" "$src" "$dest"
 # HOME is a temp directory on every call, and the map's consumer roots live
 # under HOME, so even a run whose flags were ignored could not reach a real
 # website checkout.
-unset XDG_CONFIG_HOME
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
-
 fixture_git() {
   git -c user.name=fixture -c user.email=fixture@example.invalid \
     -c core.hooksPath=/dev/null -c commit.gpgsign=false -c tag.gpgsign=false "$@"
@@ -96,8 +102,9 @@ fixture_tmp="$tmp/tmpdir"
 mkdir -p "$fixture_home" "$fixture_tmp"
 harness="$tmp/harness"
 git init -q "$harness"
-mkdir -p "$harness/bin"
+mkdir -p "$harness/bin/lib"
 cp "$SCRIPT_DIR/../bin/publish-sync.sh" "$harness/bin/"
+cp "$SCRIPT_DIR/../bin/lib/publish.sh" "$harness/bin/lib/"
 fixture_git -C "$harness" add bin
 fixture_git -C "$harness" commit -q -m "script only"
 for entry in "${SYNC_MAP[@]}"; do
@@ -266,5 +273,31 @@ grep -qF "not a regular file at symlink-source: $edited_source" <<<"$out" ||
   fail "--ref left temporary files in TMPDIR: $(find "$fixture_tmp" -mindepth 1)"
 [[ -z "$(find "$tmp"/site-* -name '.llmctx-publish.*')" ]] ||
   fail "a sync left a temporary file in a consumer root"
+
+# Loading the supported helper entry point must never start publication, even
+# when the caller gives it the same $0. All mapped roots are redirected under
+# the disposable HOME before the import, and retain their exact contents.
+printf '%s\n' 'keep consumer contents' >"$tmp/import-expected"
+for entry in "${SYNC_MAP[@]}"; do
+  IFS='|' read -r _ repo_root target_rel <<<"$entry"
+  [[ "$repo_root" == "$HOME/"* ]] || fail "a fixture consumer is not under HOME"
+  redirected="$fixture_home/${repo_root#"$HOME/"}"
+  [[ -d "$redirected/.git" ]] || fixture_git init -q "$redirected"
+  mkdir -p "$(dirname "$redirected/$target_rel")"
+  cp "$tmp/import-expected" "$redirected/$target_rel"
+done
+status=0
+out="$(HOME="$fixture_home" TMPDIR="$fixture_tmp" \
+  XDG_CONFIG_HOME="$fixture_home/xdg-config" XDG_CACHE_HOME="$fixture_home/xdg-cache" \
+  XDG_DATA_HOME="$fixture_home/xdg-data" XDG_STATE_HOME="$fixture_home/xdg-state" \
+  "$BASH" -c 'source "$0"' "$harness/$helper_rel" 2>&1)" || status=$?
+[[ "$status" == 0 ]] || fail "helper import failed: $out"
+[[ -z "$out" ]] || fail "helper import ran publication: $out"
+for entry in "${SYNC_MAP[@]}"; do
+  IFS='|' read -r _ repo_root target_rel <<<"$entry"
+  redirected="$fixture_home/${repo_root#"$HOME/"}"
+  cmp -s "$tmp/import-expected" "$redirected/$target_rel" ||
+    fail "helper import changed a consumer file"
+done
 
 echo "publish-sync tests: passed"
