@@ -133,6 +133,18 @@ llmctx_target_canonical() {
   fi
 }
 
+# Both scope and action readers see the command a continued line spells.
+# Preserve an even trailing backslash run; an odd one escapes the newline.
+llmctx_target_join_continued_lines() {
+  awk '
+    {
+      n = length($0); slashes = 0
+      while (n > 0 && substr($0, n, 1) == "\\") { slashes++; n-- }
+      if (slashes % 2) printf "%s", substr($0, 1, length($0) - 1)
+      else print
+    }'
+}
+
 # Command substitutions are removed FIRST. A `cd` inside `$( )` or backticks
 # runs in a subshell whose directory never reaches the outer command, so
 # honouring it would scope a guard to a directory the write never touches —
@@ -309,8 +321,8 @@ llmctx_target_without_heredocs() {
     }'
 }
 
-# Statements for ACTION matching: the same separators, plus backticks, and
-# NOTHING removed. llmctx_target_statements strips `$( )` and backticks because
+# Statements for ACTION matching retain substitutions and backticks.
+# llmctx_target_statements strips `$( )` and backticks because
 # a `cd` inside a substitution cannot move the outer command — that is a fact
 # about shell STATE. A `git push --force` inside one still pushes — that is a
 # SIDE EFFECT, and the hook that judges actions must see it. The `(` in the
@@ -324,11 +336,13 @@ llmctx_target_without_heredocs() {
 # whole -- so only a LEADING brace is removed. BSD sed takes the label and the
 # branch as separate expressions.
 #
-# Heredoc bodies are data, not statements, and are dropped before splitting.
+# Heredoc bodies are data and are dropped first. Join escaped newlines before
+# splitting: an odd trailing backslash continues the command, an even run does not.
 llmctx_target_action_statements() {
   llmctx_target_without_heredocs "$1" |
+    llmctx_target_join_continued_lines |
     tr ';&|()`' '\n\n\n\n\n\n' |
-    sed -E -e ':a' -e 's/^[[:space:]]*([{}]|(then|do|else|elif|!)([[:space:]]+|$))//' -e 'ta'
+    sed -E -e ':a' -e 's/^[[:space:]]*([{}]|(then|do|else|elif|if|while|until|!)([[:space:]]+|$))//' -e 'ta'
 }
 
 # A plain variable assigned in the SAME command text. This is the dominant way
@@ -388,9 +402,13 @@ llmctx_target_git_option() { # <command text> <long-option-name>
     # never seen -- a silent allow on a protected branch, and `timeout 10` is
     # an ordinary shape in a script rather than an evasion. A value is only
     # consumed when it is not itself the git verb, so `sudo -n git` keeps git.
+    # Conditions and the explicit op-run separator keep the literal
+    # Git-directory options of the following verb in scope too.
     function verb_at(      i, flag) {
       i = 1
       while (i <= NF) {
+        if ($i ~ /^(if|while|until|then|do|else|elif|!)$/ || $i == "{" || $i == "}") { i++; continue }
+        if (($i == "op" || $i ~ /\/op$/) && i + 2 <= NF && $(i + 1) == "run" && $(i + 2) == "--") { i += 3; continue }
         if ($i ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { i++; continue }
         if ($i ~ /^(sudo|doas|command|exec|nohup|nice|ionice|time|timeout|env)$/) {
           if ($i == "timeout") { i++; if (i <= NF && $i ~ /^[0-9]+(\.[0-9]+)?[smhd]?$/) i++ }
@@ -449,7 +467,7 @@ llmctx_target_from_command() {
   # quotes `git -C <dir>`, must not choose the directory the command acts on
   # (#181). Every rule below reads the text with the bodies already gone, when
   # the command only writes text; see llmctx_target_without_heredocs.
-  cmd="$(llmctx_target_without_heredocs "$cmd")"
+  cmd="$(llmctx_target_without_heredocs "$cmd" | llmctx_target_join_continued_lines)"
 
   # `--git-dir` names the repository outright, and outranks everything: it
   # beats the GIT_DIR environment variable (measured: `GIT_DIR=a git
@@ -472,6 +490,8 @@ llmctx_target_from_command() {
     function verb_at(      i, flag) {
       i = 1
       while (i <= NF) {
+        if ($i ~ /^(if|while|until|then|do|else|elif|!)$/ || $i == "{" || $i == "}") { i++; continue }
+        if (($i == "op" || $i ~ /\/op$/) && i + 2 <= NF && $(i + 1) == "run" && $(i + 2) == "--") { i += 3; continue }
         if ($i ~ /^[A-Za-z_][A-Za-z0-9_]*=/) { i++; continue }
         if ($i ~ /^(sudo|doas|command|exec|nohup|nice|ionice|time|timeout|env)$/) {
           if ($i == "timeout") { i++; if (i <= NF && $i ~ /^[0-9]+(\.[0-9]+)?[smhd]?$/) i++ }

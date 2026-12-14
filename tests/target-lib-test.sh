@@ -227,6 +227,19 @@ want "a wrapper in front of echo is still echo" \
 want "timeout in front of echo is still echo" \
   "" "timeout 10 echo git --git-dir=$tmp/a/.git"
 
+# Scope must recognize the same literal Git targets behind the action forms
+# added in #209, without treating a continued echo as a Git invocation.
+for prefix in 'if !' while until 'op run --' 'sudo -u root op run --' 'op run -- sudo -n'; do
+  want "Git directory behind $prefix" "$tmp/a" "$prefix git --git-dir=$tmp/a/.git status"
+done
+want "a conditional GIT_DIR assignment" "$tmp/a" "if GIT_DIR=$tmp/a/.git git status; then echo ok; fi"
+want "GIT_DIR through the op environment" "$tmp/a" "op run -- env GIT_DIR=$tmp/a/.git git status"
+want "a continued Git directory option" "$tmp/a" "$(printf 'git \\\n --git-dir=%s/.git status' "$tmp/a")"
+want "a continued -C option" "$tmp/a" "$(printf 'git \\\n -C %s status' "$tmp/a")"
+want "a continued environment assignment" "$tmp/a" "$(printf 'GIT_DIR=%s/.git \\\n git status' "$tmp/a")"
+want "a continued echo is still data" "" "$(printf 'echo \\\n git --git-dir=%s/.git status' "$tmp/a")"
+want "a quoted wrapper is still data" "" "printf '%s' 'op run -- git --git-dir=$tmp/a/.git status'"
+
 # --- `/.` is the same directory, and must not read as the git dir --------
 #
 # Also found by review: `/r/.git/./` answered `/r/.git/.` -- the git dir
