@@ -34,7 +34,8 @@ no longer in the tree; it cannot tell when a concept has stopped being true.
 
 ## Verification
 
-Run these checks before considering a change complete:
+Run `just check` (requires just and uv) before considering a change complete.
+It runs these existing checks:
 
 ```sh
 bin/lint-skills.sh

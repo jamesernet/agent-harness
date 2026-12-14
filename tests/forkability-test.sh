@@ -34,11 +34,13 @@ allow=(
   "AGENTS.md"                                                     # ADR links into this repository's issue tracker: a fork retargets or drops them
   "README.md"                                                     # clone URL, ADR links, and the explanation of the frozen marker: a fork edits the URLs, keeps the explanation
   "SECURITY.md"                                                   # security contact: a fork replaces it
+  "docs/agentic-operating-principles.md"                          # links to the issues that track a declared rule or roadmap item: a fork retargets or drops them
   "bin/build-adapters.sh"                                         # GEN_NOTE names the generator so an edited adapter says where to edit instead: a fork renames it
   "bin/git-hooks/pre-commit"                                      # the hook header names its source repository: a fork renames it
   "bin/install-git-hooks.sh"                                      # the default REPOS list: a fork replaces it (the llmctx.repo registry is the per-machine way)
   "bin/lib/skills.sh"                                             # LLMCTX_SKILL_MANAGED_BY -- a fork must NOT change this; see the comment on the line and ADR-001
   "bin/publish-sync.sh"                                           # SYNC_MAP, which files publish to which website repository: a fork replaces it or empties it
+  "docs/command-execution.md"                                     # upstream parser/workstation issue references: a fork keeps provenance or replaces its tracking
   "skills/README.md"                                              # clone URL: a fork edits it
   "skills/review-shopify-storefront/scripts/storefront-prices.sh" # the User-Agent names the repository: a fork renames it
   "skills/tech-due-diligence/SKILL.md"                            # points at the owner's website repository for playbook templates: a fork edits or drops it
