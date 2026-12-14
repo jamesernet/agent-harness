@@ -51,4 +51,7 @@ Also run `actionlint .github/workflows/ci.yml` after changing CI, and run
 `bin/agent-harness repo diff .` after changing repository-policy conventions.
 
 In the pull request, explain the user-visible effect, the ownership boundary
-affected, and the checks you ran. CI must pass on both macOS and Linux.
+affected, and the checks you ran. The required check is `ci`, which passes only
+when every CI job did. Every pull request runs on Linux; one that changes any
+file other than Markdown also runs on macOS, and main and release tags always
+run on both.
