@@ -1,0 +1,102 @@
+# Org profile settings: the master for one GitHub organization's public page.
+#
+# THIS FILE IS THE PATTERN. A real one lives in the org's private materials
+# repo, in org-profile/, named by that repo's naming rule (for example
+# <brand>-org-profile-settings-v01.toml) and registered like any material.
+# See "The org profile is a public subset" in rules/materials-flow.md.
+#
+# WHAT PROBLEM THIS SOLVES
+#
+# An org page is shown in three places: the profile README, the org
+# settings (description, website, email) and the website. Each is edited by
+# hand, so they drift. This file holds the settings and says which registered
+# file each published file is copied from; the publish step does the copying.
+#
+# STATUS: schema only. The publish script belongs to the org's materials repo,
+# written and tested against that real repo.
+
+# ---------------------------------------------------------------------------
+[org]
+# ---------------------------------------------------------------------------
+# Checked against `gh api orgs/<login>` by the publish step's drift check, and
+# PATCHed only on request, only for fields that drift. A field left out of
+# this table is left alone, not cleared.
+login = "acme-labs"
+
+# The one line under the org name. GitHub caps it at about 160 characters;
+# the longer version is the README's first paragraph.
+description = "Scheduling infrastructure for field-service teams."
+blog = "https://acme.example"
+
+# Empty on purpose until a role mailbox exists. A personal address here is
+# public.
+email = ""
+
+# ---------------------------------------------------------------------------
+[profile]
+# ---------------------------------------------------------------------------
+# Each file in .github/profile/ = the registered file it is copied from.
+# Keys are plain file names, not paths. Keep them fixed: the README's image
+# URLs point at them. A file in profile/ that is no longer listed here is
+# removed on the next publish.
+"README.md" = "org-profile/acme-org-profile-readme-v01.md"
+"acme-mark.svg" = "brand/logo/acme-logo-mark-v01.svg"      # one master, shared with the site
+"acme-tile.svg" = "org-profile/acme-org-profile-tile-v01.svg"
+
+# ---------------------------------------------------------------------------
+[root]
+# ---------------------------------------------------------------------------
+# Org-wide defaults at the root of .github. GitHub uses each one for every
+# repo in the org that lacks its own. Never removed automatically, because the
+# root holds other files too.
+"SECURITY.md" = "org-profile/acme-org-profile-security-policy-v01.md"
+
+# ---------------------------------------------------------------------------
+# Optional: the brief the copy is reviewed against. The publish step can
+# ignore everything below; a reviewer reads it before approving the README.
+# ---------------------------------------------------------------------------
+
+[story]
+# One line: the category you're building in, in the reader's words.
+thesis = "The scheduling layer field-service teams run on."
+
+# Who reads the org page, in the order their needs decide the copy.
+readers = ["engineering candidates", "technical partners", "diligence"]
+
+# What the reader would use or do instead of you. Each belief answers one.
+alternatives = [
+  "an all-in-one suite",
+  "spreadsheets and a dispatcher",
+  "an in-house build",
+]
+
+# Ordered: the entry ticket first, the outcome last. Until the product is
+# live, a claim says what you're building and why, never what the product
+# already does; the project's claims rule decides the wording.
+[[story.beliefs]]
+claim = "A schedule should stay true all day"
+instead_of = "a plan that is out of date by mid-morning"
+
+[[story.beliefs]]
+claim = "Rules belong in code"
+instead_of = "labor and contract rules someone hopes the dispatcher remembered"
+
+[[story.beliefs]]
+claim = "One core should serve every trade"
+instead_of = "a suite built for one trade and bent to fit the rest"
+
+[[story.beliefs]]
+claim = "The technician's day comes first"
+instead_of = "a day planned by someone who never sees the route"
+
+[stealth]
+# What the public page must not name while the org is in stealth. Delete the
+# table once it isn't.
+omit = [
+  "product and repo names",
+  "jurisdictions and licenses",
+  "customers and partners",
+  "team size and funding",
+  "timelines",
+  "stack specifics",
+]

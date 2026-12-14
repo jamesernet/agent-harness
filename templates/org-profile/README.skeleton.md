@@ -1,7 +1,8 @@
-<!-- generated from <org>/materials@<tag>/org-profile; edit there -->
 <!--
   SKELETON: replace every <...>. Keep the shape; the wording is yours.
-  Facts come from org.toml [story]; check the draft against [stealth].omit.
+  Facts come from the settings file's [story]; check the draft against
+  [stealth].omit and the project's claims rule. The publish step adds the
+  generated-from line, so the source never carries it.
   Remove this comment block before approval.
 -->
 
@@ -18,8 +19,9 @@ customer or market names while in stealth.>
 
 ## What we believe
 
-**<Claim 1: the entry ticket>.** <One or two sentences.> Instead of <the
-alternative it rejects>.
+**<Claim 1: the entry ticket>.** <One or two sentences on what you are building
+and why, not what the product already does.> Instead of <the alternative it
+rejects>.
 
 **<Claim 2>.** <One or two sentences.> Instead of <alternative>.
 
@@ -31,4 +33,4 @@ alternative it rejects>.
 
 Building in private.
 
-<site> · <contact> · [Security](https://github.com/<org>/.github/blob/main/SECURITY.md)
+<site> · <contact> · [Security](https://github.com/<org>/.github/security/policy)
