@@ -9,7 +9,11 @@
 # The one required check on main is `ci`, which passes only when every other
 # job did. A pull request whose changes are all Markdown runs on Linux only;
 # any other file brings macOS back, and main and release tags always run both.
-# A newer push to a pull request cancels the run it supersedes.
+# A newer push to a pull request cancels the run it supersedes. Every push to
+# main or a tag gets a group of its own: a group holds one running and one
+# pending run, and a newer pending run replaces the older one even without
+# cancel-in-progress, so a shared group would leave commits between quick
+# merges untested.
 name: ci
 on:
   push:
@@ -18,7 +22,7 @@ on:
   pull_request:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
