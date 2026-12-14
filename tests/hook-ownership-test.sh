@@ -26,14 +26,14 @@ ownership() {
 
 plain="$tmp/unmanaged"
 new_repo "$plain"
-if "$SRC/bin/llmctx" repo diff "$plain" --json >"$tmp/default.json"; then
+if "$SRC/bin/agent-harness" repo diff "$plain" --json >"$tmp/default.json"; then
   fail "an undeclared missing backstop became compliant"
 fi
 jq -e 'any(.findings[]; .id == "git-hook" and .status == "MISSING")' "$tmp/default.json" >/dev/null ||
   fail "the default hook requirement changed"
 
 ownership "$plain" unmanaged
-"$SRC/bin/llmctx" repo diff "$plain" --json >"$tmp/declined.json" ||
+"$SRC/bin/agent-harness" repo diff "$plain" --json >"$tmp/declined.json" ||
   fail "an explicitly unmanaged repository still requires a managed installation"
 jq -e '.compliant and ([.findings[] | select(.id == "git-hook" or .id == "git-policy-library")] | length == 2 and all(.[]; .status == "OVERRIDE" and .source == "repo-policy"))' \
   "$tmp/declined.json" >/dev/null || fail "declined ownership was not explicit in the report"
@@ -67,7 +67,7 @@ cmp "$tmp/local.before" "$plain/.git/hooks/pre-commit.local" || fail "registry r
 printf '%s\n' '# stale hook' >>"$managed/.git/hooks/pre-commit"
 printf '%s\n' '# stale policy' >>"$managed/.git/hooks/llmctx-policy.sh"
 ownership "$managed" unmanaged
-if "$SRC/bin/llmctx" repo diff "$managed" --json >"$tmp/stale.json"; then
+if "$SRC/bin/agent-harness" repo diff "$managed" --json >"$tmp/stale.json"; then
   fail "unmanaged ownership hid an installed stale backstop"
 fi
 jq -e 'any(.findings[]; .id == "hooks-owner" and .status == "CONFLICT") and
@@ -82,18 +82,18 @@ cmp "$tmp/stale.before" "$managed/.git/hooks/pre-commit" || fail "installer sile
 mkdir -p "$plain/.githooks"
 printf '%s\n' '#!/bin/sh' 'echo project checks' >"$plain/.githooks/pre-commit"
 git -C "$plain" config core.hooksPath .githooks
-"$SRC/bin/llmctx" repo diff "$plain" --json >"$tmp/framework.json" || fail "declined framework was forced to adopt the backstop"
+"$SRC/bin/agent-harness" repo diff "$plain" --json >"$tmp/framework.json" || fail "declined framework was forced to adopt the backstop"
 jq -e '[.findings[] | select(.id == "policy-enforcement")] | length == 1 and .[0].status == "OVERRIDE" and (.[0].actual | contains("not checked"))' \
   "$tmp/framework.json" >/dev/null || fail "unmanaged framework received an enforcement certification"
 cp "$SRC/bin/git-hooks/pre-commit" "$plain/.githooks/pre-commit"
-if "$SRC/bin/llmctx" repo diff "$plain" --json >"$tmp/framework-conflict.json"; then
+if "$SRC/bin/agent-harness" repo diff "$plain" --json >"$tmp/framework-conflict.json"; then
   fail "an active managed framework was hidden by the declaration"
 fi
 jq -e 'any(.findings[]; .id == "hooks-owner" and .status == "CONFLICT")' "$tmp/framework-conflict.json" >/dev/null ||
   fail "active framework ownership disagreement was not reported"
 if [[ "$(id -u)" -ne 0 ]]; then
   chmod 000 "$plain/.githooks"
-  "$SRC/bin/llmctx" repo diff "$plain" --json >"$tmp/unreadable.json" 2>/dev/null || true
+  "$SRC/bin/agent-harness" repo diff "$plain" --json >"$tmp/unreadable.json" 2>/dev/null || true
   chmod 755 "$plain/.githooks"
   jq -e '.compliant == false and any(.findings[]; .id == "hooks-owner" and .status == "CONFLICT" and (.actual | contains("cannot be inspected")))' \
     "$tmp/unreadable.json" >/dev/null || fail "unreadable hooks were hidden by unmanaged ownership"
@@ -109,7 +109,7 @@ printf '%s\n' '#!/bin/sh' 'exec "$(dirname "$0")/pre-commit.local" "$@"' >"$chai
 for slot in pre-commit.local pre-commit.legacy; do
   rm -f "$chained/.git/hooks/pre-commit.local" "$chained/.git/hooks/pre-commit.legacy"
   cp "$SRC/bin/git-hooks/pre-commit" "$chained/.git/hooks/$slot"
-  if "$SRC/bin/llmctx" repo diff "$chained" --json >"$tmp/chained.json"; then
+  if "$SRC/bin/agent-harness" repo diff "$chained" --json >"$tmp/chained.json"; then
     fail "unmanaged ownership hid a managed backstop chained from $slot"
   fi
   jq -e --arg slot "$slot" 'any(.findings[]; .id == "hooks-owner" and .status == "CONFLICT" and (.actual | endswith("/" + $slot)))' \

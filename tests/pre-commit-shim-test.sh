@@ -93,7 +93,7 @@ local_checks() { # <checkout>: the repository's own checks, occupying pre-commit
   chmod +x "$(hooks_of "$1")/pre-commit.local"
 }
 audit() { # <dir> <json out>
-  "$SRC/bin/llmctx" repo diff "$1" --json >"$2" 2>/dev/null || true
+  "$SRC/bin/agent-harness" repo diff "$1" --json >"$2" 2>/dev/null || true
 }
 git_hook() { # <json>
   jq -c '[.findings[] | select(.id == "git-hook")]' "$1"

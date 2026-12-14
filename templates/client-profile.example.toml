@@ -1,8 +1,8 @@
 # Client profile — compatibility example.
 #
 # New machine configuration should start from work-context.example.toml. This
-# file remains because `llmctx client apply` is a supported compatibility alias
-# for `llmctx context apply` during the migration.
+# file remains because `agent-harness client apply` is a supported compatibility alias
+# for `agent-harness context apply` during the migration.
 #
 # THIS FILE IS THE PATTERN. Real profiles live in the workstation repo, at
 # config/clients/<slug>.toml, and are private to that machine. This copy exists
@@ -20,7 +20,7 @@
 # One file per client. Every field below maps to a step in the onboarding
 # checklist that already exists; nothing here is speculative.
 #
-# STATUS: schema + documentation, plus ONE executable slice: `llmctx client
+# STATUS: schema + documentation, plus ONE executable slice: `agent-harness client
 # apply <profile>` renders the [ai] model policy into the client's Claude
 # account (see "Applying a profile" at the bottom). Everything else is still a
 # structured checklist. That is deliberate: the rest of the generator should be
@@ -127,13 +127,13 @@ redact = ["**/*.pem", "**/*.key", "docs/legal/**", "**/customer-data/**"]
 # client's code" needs an answer that is config, not memory. These three keys
 # are the part of the profile that IS executable today:
 #
-#   llmctx client apply config/clients/<slug>.toml            write
-#   llmctx client apply config/clients/<slug>.toml --check    report drift
+#   agent-harness client apply config/clients/<slug>.toml            write
+#   agent-harness client apply config/clients/<slug>.toml --check    report drift
 #
 # They land in <account>/settings.json as availableModels + enforceAvailableModels
 # (the /model picker is constrained to this list) and maxEffortLevel (a ceiling
 # the session cannot raise). Nothing else in that file is touched.
-account = "acme"                 # the llmctx Claude account this client runs on
+account = "acme"                 # the registered Claude account this client runs on
 models = ["opus", "sonnet"]      # aliases or full claude-* ids; omit = no restriction
 max_effort = "high"              # low | medium | high | xhigh | max; omit = no ceiling
 
@@ -152,7 +152,7 @@ browser_profile = "Acme"
 # APPLYING A PROFILE
 # ===========================================================================
 #
-# One slice is executable: `llmctx client apply <profile> [--check]` writes the
+# One slice is executable: `agent-harness client apply <profile> [--check]` writes the
 # [ai] model policy into the named account's settings and reports drift. For
 # everything else this file is the structured version of the onboarding
 # checklist in the workstation README — fill it in FIRST, then work through the

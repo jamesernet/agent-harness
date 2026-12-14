@@ -37,7 +37,7 @@ commit itself.[^hook]
 The installed copy lives in `.git/`, which is never cloned. A release that
 changes the hook leaves every repository's copy behind until
 `bin/install-git-hooks.sh` is run again.[^ops] A repository that sets
-`core.hooksPath` has handed that seam to another framework, and `llmctx repo diff`
+`core.hooksPath` has handed that seam to another framework, and `agent-harness repo diff`
 reports whether the branch policy is enforced there at all.[^policy]
 
 [^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.

@@ -34,11 +34,11 @@ Everything else is preserved, and each case has its own mechanism:
   updated or pruned; an unrelated directory of the same name is reported as a
   conflict and left.[^readme]
 - **Hooks directory.** It is installed into and never pruned, so a hand-written
-  hook survives. `llmctx doctor` reports an unmanaged hook per account and
+  hook survives. `agent-harness doctor` reports an unmanaged hook per account and
   deletes nothing.[^readme] The one file an install removes there is the marked
   shim that v0.10.0 left for one release at each renamed hook's old
   name.[^adr]
-- **Accounts.** `llmctx account remove` unregisters a directory and never
+- **Accounts.** `agent-harness account remove` unregisters a directory and never
   deletes it.[^readme]
 
 The same boundary holds between repositories: this one owns portable behaviour,

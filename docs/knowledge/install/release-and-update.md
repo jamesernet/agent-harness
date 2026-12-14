@@ -24,7 +24,7 @@ sources:
 
 A machine installs a release: a `vMAJOR.MINOR.PATCH` tag on a commit that passed
 the full checks. To update, fetch tags, check out the release on purpose, run
-`install.sh`, then run `llmctx doctor`. Pulling `main` on a schedule is the thing
+`install.sh`, then run `agent-harness doctor`. Pulling `main` on a schedule is the thing
 not to do.[^ops]
 
 A release is an immutable input to whatever automation installs it.[^boundary]
@@ -37,7 +37,7 @@ installed in other repositories live in `.git/`, which is never cloned, and
 `bin/install-git-hooks.sh` is run with no arguments to refresh the
 rest.[^ops][^bootstrap]
 
-`llmctx version --json` reports the tag, the full revision and whether the
+`agent-harness version --json` reports the tag, the full revision and whether the
 checkout is dirty; `bin/version.sh` is the authority for how.[^version]
 
 The choice of which release a machine runs belongs to the `workstation`

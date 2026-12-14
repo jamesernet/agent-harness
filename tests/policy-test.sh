@@ -122,7 +122,7 @@ environment_rejects_trailing_newline "environment.skills" \
   '{"target":"other","skills":"website\n"}' \
   "environment.skills must be a bundle name"
 
-# A key under environment.cloud is printed back by `llmctx env explain` beside
+# A key under environment.cloud is printed back by `agent-harness env explain` beside
 # its value, so it is held to a name too. The credential denylist cannot see it:
 # [.. | strings] yields no object keys. The guard compares the decoded keys, so
 # a "\n" in the fixture is proven to be a real newline.
@@ -169,7 +169,7 @@ environment_cloud_key_rejected "an environment.cloud key with a leading digit" \
   '{"1abc":"acme"}' \
   '["1abc"]'
 
-# llmctx env check relies on this: it reports an unmapped requires_env name as
+# agent-harness env check relies on this: it reports an unmapped requires_env name as
 # a conflict rather than hinting it, because an UPPER_SNAKE key is rejected.
 environment_cloud_key_rejected "an environment.cloud key in UPPER_SNAKE" \
   '{"AWS_PROFILE":"acme"}' \
@@ -331,7 +331,7 @@ assert_eq "$LLMCTX_OUTWARD_POLICY_SOURCE" "git-local"
 git -C "$orepo" config --local --unset llmctx.outwardPolicy
 git config --global --unset llmctx.outwardPolicy
 
-# The whole-file resolve carries it too, so `llmctx explain` can report it.
+# The whole-file resolve carries it too, so `agent-harness explain` can report it.
 llmctx_policy_resolve "$orepo" || fail "resolve failed with outwardPolicy committed: $LLMCTX_POLICY_ERROR"
 assert_eq "$LLMCTX_OUTWARD_POLICY" deny
 

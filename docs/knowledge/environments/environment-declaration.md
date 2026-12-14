@@ -32,10 +32,10 @@ identity in a repository that client can read.[^policy]
 
 Two commands read it, and `bin/env-check.sh` is the authority for both.[^check]
 
-- `llmctx env check` reports whether the declaration resolves on this machine.
+- `agent-harness env check` reports whether the declaration resolves on this machine.
   It uses no network and no credentials, and it never sources `.envrc`, because
   that would run repository code during a check.
-- `llmctx env explain` prints the declaration with the steps that remain
+- `agent-harness env explain` prints the declaration with the steps that remain
   manual.[^readme]
 
 A value is layered from three places, lowest to highest: the target file, the

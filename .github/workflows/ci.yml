@@ -43,7 +43,7 @@ jobs:
           test_home="$(mktemp -d)"
           HOME="$test_home" bin/build-adapters.sh
           HOME="$test_home" bin/build-adapters.sh --check
-          HOME="$test_home" bin/llmctx skills install
+          HOME="$test_home" bin/agent-harness skills install
 
   quality:
     name: pre-commit quality checks

@@ -48,7 +48,7 @@ pre-commit run --all-files
 PATH and prints a skip otherwise; a skip is not a pass.
 
 Run `actionlint .github/workflows/ci.yml` when changing CI. Run
-`bin/llmctx repo diff .` when changing repository-policy conventions.
+`bin/agent-harness repo diff .` when changing repository-policy conventions.
 
 ## Work tracking
 
