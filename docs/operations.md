@@ -22,7 +22,7 @@ Run `bin/llmctx skills install --dev` to replace managed copies with links into 
 
 ## Publish
 
-`bin/llmctx publish sync` updates marker-delimited public content in known, already-cloned consumer repositories. `--check` is read-only. Publication is never part of installation.
+`bin/llmctx publish sync` updates marker-delimited public content in known, already-cloned consumer repositories. `--check` is read-only. Publication is never part of installation. `--consumer <name> --root <path> --ref <tag>` writes one consumer's mirrors into another checkout, such as a site worktree, from a release; README "Publishing" has an example.
 
 ## Release
 
