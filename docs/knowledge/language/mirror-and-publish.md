@@ -7,7 +7,7 @@ generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
 sources:
   - id: script
-    resource: https://github.com/jamesernet/agent-harness/blob/dd7d88fba7b9f20d03b2f6992095469dc1423b44/bin/publish-sync.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/2ef3e892dddf692842b97d17d1a2c257d9cb6541/bin/publish-sync.sh
     title: "Publisher before helper extraction"
   - id: safe-import
     resource: https://github.com/jamesernet/agent-harness/issues/253
