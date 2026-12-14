@@ -134,9 +134,11 @@ authoring-session marker and the owner-path recommendation. Nothing stops a
 second session from merging: the outward gate asks before a merge that no
 grant covers but does not know which session should hold it.
 `review-merge-queue` holds a marked pull request with no verdict at its head
-rather than reviewing it, and `grab` writes the marker under
-`review-and-merge`. Nothing checks that a posted verdict came from a fresh
-reviewer, since every session posts as one account (RM5).
+rather than reviewing it. It counts the marker only on a pull request its own
+account opened, and it never merges on an author's verdict, so the merge path
+above is followed by the author or the owner, not by the queue. `grab` writes
+the marker under `review-and-merge`. Nothing checks that a posted verdict came
+from a fresh reviewer, since every session posts as one account (RM5).
 
 **R5. Every pull request traces to an issue.**
 No orphan work. The issue tracker is the shared source of intent for people and

@@ -27,20 +27,21 @@ step 4.
 
 ```sh
 gh pr list --state open --limit 100 \
-  --json number,title,headRefOid,baseRefName,mergeStateStatus,reviewDecision,isDraft,author
+  --json number,title,headRefOid,baseRefName,mergeStateStatus,reviewDecision,isDraft,author,body
 ```
 
-Sort each PR into one bucket. Only the last is reviewable, and saying why the
-others are not is most of this skill's value:
+Sort each PR into the first bucket, top to bottom, whose signal it matches.
+Only the last is reviewable, and saying why the others are not is most of
+this skill's value:
 
 | bucket | signal | what it needs instead of a review |
 |---|---|---|
 | draft | `isDraft` | nothing; the author is still working |
+| author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows. If the user named this PR, sort it on as if it carried no marker |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first; a review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
 | behind | `BEHIND` | `gh pr update-branch <n>`; branch protection requires it before merge anyway |
 | held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new |
-| author reviewing | the body carries the line `Review: by the authoring session` and no verdict comment names the current `headRefOid` | nothing; its author's fresh reviewer has this head, and a second reviewer on it duplicates that review and can grade one finding two ways. Report it as held by its author, unless the user named this PR |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
 | **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved only by a fix or a tests-only commit after a verdict is judged by step 5 instead |
 
@@ -48,10 +49,12 @@ others are not is most of this skill's value:
 head SHA, so running it twice in a row costs nothing and a new commit is what
 earns a new review.
 
-The marker is a claim in a PR body, and anyone can type it. What it buys is
-only that the queue waits for the author's verdict instead of racing it. Once
-that verdict is posted, the PR is `already judged` like any other, and step 4
-treats a marked PR's `CLEAN` as it treats its own.
+The marker only makes the queue wait for the author's verdict instead of
+racing it. It is a line in a PR body, so it counts only on a PR opened by the
+account this queue posts as; on anyone else's PR it is ignored. Once a verdict
+names the head, the PR is `already judged` like any other, and the queue does
+not merge on that verdict. A marked PR is merged by its author
+([grab](../grab/) step 6) or by the owner.
 
 ### 2. Cap it, and say what you capped
 
@@ -98,12 +101,6 @@ written (below):
   quiet patch; step 5 bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
   fall back to `hold` out loud; a refusal is not a verdict on the work.
 - **`queue`** — say which are ready, with verdicts, and stop.
-
-A marked PR whose `CLEAN` verdict names its current head goes through this
-step without a second review. First check what needs no judgment of the diff:
-required CI is green at that head, the closing references are right, and no
-comment in the thread holds it. Another reviewer's standing hold is not
-cleared by its author's `CLEAN`.
 
 A `DO-NOT-MERGE` verdict is never merged under any policy.
 
