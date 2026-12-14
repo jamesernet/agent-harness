@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
 SRC="${1:-$DEFAULT_SRC}"
 [[ "$#" -le 1 ]] || {
-  echo "usage: llmctx vendor check" >&2
+  echo "usage: agent-harness vendor check" >&2
   exit 2
 }
 # shellcheck source=bin/lib/vendor.sh

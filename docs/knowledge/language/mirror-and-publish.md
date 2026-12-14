@@ -19,7 +19,7 @@ sources:
 
 # Mirror and publish
 
-**Publish** is the verb: `llmctx publish sync` copies intentionally public text
+**Publish** is the verb: `agent-harness publish sync` copies intentionally public text
 from this repository into other repositories that are already cloned. A
 **mirror** is the result: a block in a file there, between an `llmctx:begin` and
 an `llmctx:end` marker.[^script]

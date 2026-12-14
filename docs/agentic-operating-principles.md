@@ -122,7 +122,7 @@ Global files hold only universal rules, organization files hold organization
 conventions, repository files hold repository specifics, and task context is
 assembled per task. A rule lives in exactly one layer. A published copy is a
 mirror of one source.
-*Partial:* the mirror drift check (`bin/llmctx publish sync --check`) and the
+*Partial:* the mirror drift check (`bin/agent-harness publish sync --check`) and the
 knowledge path check (`tests/knowledge-test.sh`) catch stale copies and dead
 references. The `audit-docs-drift` skill audits the rest on request.
 

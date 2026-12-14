@@ -6,7 +6,7 @@
 # That is how one machine works across two organisations while keeping
 # connectors and Remote Control working in both.
 #
-# NOT a repository policy profile. `llmctx explain profile` answers
+# NOT a repository policy profile. `agent-harness explain profile` answers
 # personal|client and describes a REPOSITORY; an account describes which Claude
 # login a session runs on. Different axis, deliberately different word.
 #

@@ -25,7 +25,7 @@ by `CLAUDE_CONFIG_DIR`, so a second directory is a second, independent login
 and not a swapped token.[^readme]
 
 The default directories are always installed into under the name `default` and
-cannot be unregistered. Others are added with `llmctx account add <name> <dir>`
+cannot be unregistered. Others are added with `agent-harness account add <name> <dir>`
 and kept in global Git configuration, which `bin/lib/accounts.sh` reads; that
 file is the authority for how the registry is resolved.[^registry]
 

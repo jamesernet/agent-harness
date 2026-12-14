@@ -14,7 +14,7 @@ for arg in "$@"; do
   case "$arg" in
     --json) output_json=1 ;;
     -*)
-      echo "usage: llmctx repo diff [repo] [--json]" >&2
+      echo "usage: agent-harness repo diff [repo] [--json]" >&2
       exit 2
       ;;
     *) repo_path="$arg" ;;

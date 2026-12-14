@@ -8,12 +8,12 @@ case "${1:-}" in
   "") ;;
   --json) output_json=1 ;;
   *)
-    echo "usage: llmctx version [--json]" >&2
+    echo "usage: agent-harness version [--json]" >&2
     exit 2
     ;;
 esac
 [[ "$#" -le 1 ]] || {
-  echo "usage: llmctx version [--json]" >&2
+  echo "usage: agent-harness version [--json]" >&2
   exit 2
 }
 

@@ -1,7 +1,7 @@
 # Agents
 
 Managed Claude Code subagent definitions. Installed into every registered
-account's `agents/` by `bin/agents-install.sh` (`llmctx agents install`), with a
+account's `agents/` by `bin/agents-install.sh` (`agent-harness agents install`), with a
 sidecar `.llmctx-managed.json` recording what is managed, so an agent file you
 add by hand is preserved and a managed one is updated or pruned. Codex has no
 subagent format, so nothing is installed there.
@@ -29,11 +29,11 @@ them:
 
 - **The session itself**, including planning, runs on whatever the person
   chose for that account with `/model`. That is machine-local on purpose; a
-  managed default would fight a per-session choice. `llmctx doctor` reports
+  managed default would fight a per-session choice. `agent-harness doctor` reports
   each account's model, effort and any ceiling (`claude-model`), and says when
   two accounts differ.
 - **A ceiling**, where one applies, is written per account by
-  `llmctx context apply` (`availableModels`, `maxEffortLevel`).
+  `agent-harness context apply` (`availableModels`, `maxEffortLevel`).
 
 `reviewer` inherits the session model on purpose (decided 2026-11-25, #153).
 Its verdict is what gates a merge, so it gets the model the person chose for
@@ -98,7 +98,7 @@ gets to a verdict inside them.
 
 ## Tuning
 
-Change the file here, run `llmctx agents install`, and `llmctx doctor` reports
+Change the file here, run `agent-harness agents install`, and `agent-harness doctor` reports
 the copy current. If `scout` returns thin results on a large codebase, move it
 to `sonnet` before widening its turns. Valid `model` values are `sonnet`,
 `opus`, `haiku`, `fable`, `inherit`, or a full model id; `bin/lint-skills.sh`
