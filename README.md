@@ -33,18 +33,22 @@ points at the code and the references below; it does not replace them.
 
 The boundary is deliberate: `agent-harness` owns portable agent behavior; a project owns its own instructions; `workstation` owns machine setup and private values.
 
-### Why the CLI is still called `llmctx`
+### Why the configuration is still called `llmctx`
 
 This repository was named `llm-context` until [ADR-001](https://github.com/jamesernet/agent-harness/issues/21). The name under-described
-what it holds, so it was renamed; the acronym was left alone on purpose.
+what it holds, so it was renamed. The command followed in [ADR-005](https://github.com/jamesernet/agent-harness/issues/232):
+it is `bin/agent-harness`. `bin/llmctx` still works and forwards to it, because
+scripts and runtime pins on other machines call it by that path.
 
-`llmctx` is a protocol identifier, not a label. It appears in Git config keys,
-`.llmctx.json`, `.llmctx-managed.json`, the `llmctx:begin`/`llmctx:end` mirror
-markers, the `llmctx-hook` marker in installed Git hooks, and consumers'
-`.llmctx-version` pins. Those strings are compared for equality by tooling that
-is already installed in other repositories and on other machines, so renaming
-them would not be a rename — it would be a migration, with a window in which
-every consumer reads as unmanaged. The acronym stays frozen.
+Everything else kept the acronym on purpose. `llmctx` is a protocol identifier,
+not a label. It appears in Git config keys, `.llmctx.json`,
+`.llmctx-managed.json`, the `llmctx:begin`/`llmctx:end` mirror markers, the
+`llmctx-hook` marker in installed Git hooks, and consumers' `.llmctx-version`
+pins. Tooling already installed in other repositories and on other machines
+compares those strings for equality. Renaming them would not be a rename. It
+would be a migration, with a window in which every consumer reads as unmanaged.
+So `agent-harness explain branchPolicy` answers for the key you set with
+`git config llmctx.branchPolicy`. The two names differ on purpose.
 
 The same reasoning keeps `LLMCTX_SKILL_MANAGED_BY` at `jamesernet/llm-context`;
 `bin/lib/skills.sh` says so at the line itself.
