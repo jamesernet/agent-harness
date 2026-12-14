@@ -142,6 +142,16 @@ want deny "quoted environment wrapper keeps target policy" "$repo" "op run -- \"
 want deny "quoted -C invocation keeps target policy" "$repo" "op run -- \"git\" \"-C\" \"$strict_repo\" reset --hard HEAD"
 want allow "quoted Git read remains a read" "$repo" "op run -- \"git\" \"--git-dir=$strict_repo/.git\" status"
 want allow "quoted command text remains data" "$repo" "printf '%s' 'op run -- \"git\" --git-dir=$strict_repo/.git reset --hard HEAD'"
+# Only the hook JSON sees action strings; the fixture commands below are reads.
+# Both Git-directory forms must preserve dollars that are literal in quotes.
+for literal_repo in "$tmp/strict\$'quoted" "$tmp/strict\$"; do
+  git init --quiet "$literal_repo"
+  printf '%s\n' '{"schemaVersion":1,"irreversiblePolicy":"deny"}' >"$literal_repo/.llmctx.json"
+  want deny "double-quoted dollar option keeps target policy" "$repo" "git --git-dir=\"$literal_repo\"/.git reset --hard HEAD"
+  want deny "double-quoted dollar environment keeps target policy" "$repo" "GIT_DIR=\"$literal_repo\"/.git git reset --hard HEAD"
+  want allow "double-quoted dollar option read remains a read" "$repo" "git --git-dir=\"$literal_repo\"/.git status"
+  want allow "double-quoted dollar environment read remains a read" "$repo" "GIT_DIR=\"$literal_repo\"/.git git status"
+done
 git -C "$strict_repo" show-ref --verify --quiet refs/heads/feature/x ||
   fail "hook inputs changed the fixture branch"
 rm -f "$repo/.llmctx.json"

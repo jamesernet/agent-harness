@@ -253,6 +253,14 @@ want "quoted wrapper and option words" "$tmp/a" "\"op\" \"run\" \"--\" \"git\" \
 want "quoted environment assignment words" "$tmp/a" "op run -- \"env\" \"GIT_DIR=$tmp/a/.git\" \"git\" status"
 want "quoted -C invocation" "$tmp/a" "op run -- \"git\" \"-C\" \"$tmp/a\" status"
 want "apostrophe path data is preserved" "$tmp/a'quoted" "\"git\" --git-dir=\"$tmp/a'quoted/.git\" status"
+# Dollar quoting is syntax only outside double quotes. Inside them, a dollar
+# before an apostrophe or the closing quote is literal path data.
+for literal_path in "$tmp/a\$'quoted" "$tmp/trailing\$"; do
+  want "double-quoted dollar option path" "$literal_path" "git --git-dir=\"$literal_path\"/.git status"
+  want "double-quoted dollar environment path" "$literal_path" "GIT_DIR=\"$literal_path\"/.git git status"
+done
+want "ANSI dollar quoting remains unknown" "" "git --git-dir=\$'$tmp/a/.git' status"
+want "locale dollar quoting remains unknown" "" "git --git-dir=\$\"$tmp/a/.git\" status"
 want "backslash path data is preserved" "$tmp/a\quoted" "git '--git-dir=$tmp/a\quoted/.git' status"
 want "quoted dollar path data is not expanded" './$HOME/r' "git '--git-dir=\$HOME/r/.git' status"
 want "escaped dollar path data is not expanded" './$HOME/r' 'git --git-dir=\$HOME/r/.git status'
