@@ -8,7 +8,7 @@ status: draft
 sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Why the CLI is still called llmctx"
+    title: "README at fd55406, why the acronym stays"
   - id: adr1
     resource: https://github.com/jamesernet/agent-harness/issues/21
     title: "ADR-001, repository rename"
@@ -56,7 +56,7 @@ renamed: a project's `.gemini-motion/` run log and `evidence/metadata-audit/`
 inside an audit package. Both are state that already exists outside this
 repository. See [Naming a skill](../skills/naming-rule.md).
 
-[^readme]: README, Why the CLI is still called llmctx, `README.md`.
+[^readme]: README at fd55406, why the acronym stays, `README.md`.
 [^adr1]: ADR-001, repository rename.
 [^skillslib]: Skill ownership marker, `bin/lib/skills.sh`.
 [^adr3]: ADR-003, naming.

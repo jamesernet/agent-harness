@@ -78,5 +78,7 @@ OLD="$SRC/bin/llmctx"
 status=0
 "$OLD" frobnicate >/dev/null 2>&1 || status=$?
 [[ "$status" == 2 ]] || fail "bin/llmctx exit status for an unknown subcommand was $status, not 2"
+# ...and by the relative path the installed pre-commit.local hook uses.
+(cd "$SRC" && bin/llmctx version >/dev/null) || fail "bin/llmctx did not run by relative path from the repository root"
 
 echo "cli tests: passed"

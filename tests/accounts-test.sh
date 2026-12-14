@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Cover for the failure that made accounts necessary: a second Claude config
-# directory existed, `llmctx install` reported success, and that directory had
+# directory existed, `agent-harness install` reported success, and that directory had
 # no skills, no hooks and a frozen copy of CLAUDE.md.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
