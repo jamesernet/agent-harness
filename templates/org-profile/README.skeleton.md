@@ -15,7 +15,7 @@
 **<Thesis: the category you build in, not the product.>**
 
 <One paragraph: the problem as the reader already knows it. No product,
-customer or market names while in stealth.>
+customer or partner names while in stealth.>
 
 ## What we believe
 
