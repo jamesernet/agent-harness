@@ -1,6 +1,6 @@
 # Visualization standard
 
-**STATUS: proposed.** Version 1.2.
+**STATUS: proposed.** Version 1.3.
 
 How an agent makes a chart, a diagram, an architecture illustration or any other
 visual documentation, in any renderer and any output format. The aim is a visual
@@ -41,7 +41,7 @@ Effort follows the furthest audience the visual is expected to reach.
 |---|---|---|
 | Sketch | Exists only in the conversation | Sections 3 and 4. For a chart, also the honesty rules in section 9 |
 | Working | Saved with the work: a file, a repository, a ticket or an internal document, public or not | The same, plus: someone has looked at the rendered output (section 11) and it has no hard failure (section 12) |
-| Deliverable | Made for a named audience outside the people doing the work: a client, counsel, a report, a publication | Every section, including the score |
+| Deliverable | Made for a named audience outside the people doing the work: a client, counsel, a report, a publication | Every section, including the score, given by someone other than the author |
 
 - The moment a sketch is saved to a file, a ticket or a document, it is at the
   working tier.
@@ -86,10 +86,13 @@ These need nothing from the renderer except boxes, lines and text.
    appears. Put it in a caption if the renderer cannot draw one. Diagrams that
    share conventions and always travel together in one document can share one
    legend; any diagram that may be exported or passed on alone carries its own.
-9. **Add a provenance line** to anything at the working tier or above: the basis,
-   the as-of date, the status (draft, for review, approved: the words of the
-   written deliverables standard) and, where it could be misread, what the
-   visual is not.
+9. **Add a provenance line** to anything at the working tier or above: the
+   baseline (what it was drawn from or checked against), the as-of date, the
+   status (draft, for review, approved) and, where it could be misread, what the
+   visual is not. Baseline and the status words are those of the written
+   deliverables standard. A visual that only travels inside a document with a
+   provenance block relies on that block; one that may be exported or passed on
+   alone carries its own line.
 10. **Keep a text equivalent.** Keep the editable source with the export, and
     write a prose description of what the visual shows (an SVG `<title>` and
     `<desc>`, alt text or a caption). A later reader may be an agent or a screen
@@ -435,8 +438,8 @@ Any one of these means the visual is not ready, whatever it scores.
 - A missing unit, a misleading scale, or a missing certainty word or source
   where one was needed.
 - Any breach of a section 3 rule that applies: a secret or a full account
-  identifier shown, color as the only carrier of a meaning, or a missing legend
-  (its own or its document's), provenance line or text equivalent.
+  identifier shown, color as the only carrier of a meaning, a missing legend
+  or provenance line (its own or its document's), or a missing text equivalent.
 - A visual reported as checked when nobody has looked at the rendered output.
 
 ### Score
@@ -453,20 +456,21 @@ of score divided by 10, times weight.
 | Color | 10 | Roles, contrast, not color alone |
 | Export | 10 | Fidelity, clipping, portability, resolution |
 
-Anchors: 10 is clean and verified, 8 has minor issues that block nothing, 6 has
+Anchors: 10 is clean and verified, 8 has small issues that stop nothing, 6 has
 noticeable issues, 4 needs substantial revision, 0 is absent or wrong.
 
 - 90 or more, with no category under 8 and no hard failure: ready.
-- 80 or more but not ready by the line above: not ready; minor refinement.
+- 80 or more but not ready by the line above: not ready; small refinements.
 - Under 80: not ready; revise.
 
 Four conditions make the score mean something:
 
 - Each category score names what was inspected. A score given without opening
   the rendered file is not a score.
-- Where someone other than the author is available, a second agent or a person,
-  they do the grading. Say who scored it. An author's own score is an estimate,
-  and a point or two either side of 90 is not a difference it can show.
+- Someone other than the author does the grading: a second agent or a person.
+  Say who scored it. An author's own score is an estimate, and a point or two
+  either side of 90 is not a difference it can show. Where nobody else can
+  grade it, say so and deliver it as scored by its author only, not as ready.
 - Never adjust a score to cross a threshold. Revise the visual, or stop and list
   what remains.
 - Revise at most three rounds. Then change the form or the renderer, or deliver
@@ -484,8 +488,8 @@ Four conditions make the score mean something:
    (section 5).
 5. Working tier and above: render it and look at it, or hand it over marked
    "not rendered" for a person to look at (section 11). Clear the hard failures.
-6. Deliverable tier: inspect at display size and zoomed in, score it, and
-   revise within the three-round limit.
+6. Deliverable tier: inspect at display size and zoomed in, have someone other
+   than the author score it, and revise within the three-round limit.
 7. Hand over the export, the editable source and the text equivalent. State the
    assumptions, anything that was not verified and any open issue. Never report
    a check that was not run.
@@ -507,5 +511,13 @@ Four conditions make the score mean something:
   The three line styles are unchanged; the table now gives each edge exactly
   one, and words such as "reported by" moved from the dotted row to the basis,
   where they belong.
+- 1.3 brings three things into line with the two standards written after this
+  one. The provenance line holds a baseline, the written deliverables word,
+  because "basis" is now a defined field in findings and evidence, and a visual
+  inside a document can rely on that document's provenance block. The score
+  anchors no longer use "minor" and "block", which read as severity words there.
+  And the score at the deliverable tier comes from someone other than the
+  author, as the written deliverables checklist does. No rule about how a
+  visual is drawn changed.
 - Not built: a token file, reference components, automated checks and example
   fixtures. This document is the whole of the standard for now.
