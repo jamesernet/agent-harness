@@ -734,6 +734,41 @@ if [[ -n "$accounts" ]]; then
   fi
 fi
 
+# Distinct directories are meant to select distinct logins. Compare only the
+# organisation metadata recorded by Claude; this is not a live auth check.
+if [[ -z "$account" && "$accounts" == *$'\n'* ]]; then
+  login_records='[]'
+  while IFS=$'\t' read -r account_name account_dir; do
+    login_file="$account_dir/.claude.json"
+    [[ "$account_name" != "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]] || login_file="$HOME/.claude.json"
+    [[ -f "$login_file" ]] || continue
+    if ! login_org="$(jq -ers '
+        if length == 1 then .[0].oauthAccount.organizationUuid
+        | select(type == "string" and length > 0) else empty end
+      ' "$login_file" 2>/dev/null)"; then
+      continue
+    fi
+    login_records="$(jq -c --arg name "$account_name" --arg dir "$account_dir" --arg org "$login_org" \
+      '. + [{account:$name, directory:$dir, organization:$org}]' <<<"$login_records")"
+  done <<<"$accounts"
+  login_count="$(jq length <<<"$login_records")"
+  if [[ "$login_count" -lt 2 ]]; then
+    add_check claude-logins PASS "logins not compared: fewer than two readable recorded logins" ""
+  else
+    login_duplicates="$(jq -c 'group_by(.organization) | map(select(length > 1))' <<<"$login_records")"
+    if [[ "$login_duplicates" == '[]' ]]; then
+      add_check claude-logins PASS "$login_count recorded logins use distinct organisations" ""
+    else
+      login_detail="$(jq -r 'map("organisation " + (.[0].organization | gsub("[[:cntrl:]]"; " "))
+        + ": " + (map(.account) | join(", "))) | join("; ")' <<<"$login_duplicates")"
+      login_commands="$(jq -r 'flatten | map("CLAUDE_CONFIG_DIR=" + (.directory | @sh)
+        + " claude auth status") | join("; ")' <<<"$login_duplicates")"
+      add_check claude-logins FAIL "$login_detail" \
+        "$login_commands; for an incorrect login, keep that CLAUDE_CONFIG_DIR set for claude auth logout, then claude auth login"
+    fi
+  fi
+fi
+
 # Account routes feed hooks/account-gate.sh. A route naming an account that is
 # not registered makes the guard silent — it cannot judge what it cannot name —
 # so that is the state to report, not an empty route list.

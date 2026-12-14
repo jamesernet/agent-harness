@@ -404,6 +404,61 @@ HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || t
   fail "one unreadable account was still compared: $(model_of claude-model-agreement)"
 rm -f "$nb_home/.claude/settings.json" "$nb_home/.claude-acme/settings.json"
 
+# Separate account directories must not silently carry the same recorded login.
+# Only synthetic oauthAccount metadata is used; doctor never calls auth commands.
+printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-one"}}' >"$nb_home/.claude.json"
+printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-one"}}' >"$nb_home/.claude-acme/.claude.json"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
+jq -e 'any(.checks[]; .id == "claude-logins" and .status == "FAIL"
+  and (.detail | contains("default")) and (.detail | contains("acme"))
+  and (.detail | contains("org-one"))
+  and (.remediation | contains("CLAUDE_CONFIG_DIR"))
+  and (.remediation | contains("claude auth status"))
+  and (.remediation | contains("claude auth logout"))
+  and (.remediation | contains("claude auth login")))' "$tmp/logins.json" >/dev/null ||
+  fail "two accounts with the same recorded organisation were not identified"
+
+# The default record is ~/.claude.json, not ~/.claude/.claude.json.
+# A decoy at the latter path must not turn distinct logins into a duplicate.
+printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-two"}}' >"$nb_home/.claude/.claude.json"
+printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-two"}}' >"$nb_home/.claude-acme/.claude.json"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
+jq -e 'any(.checks[]; .id == "claude-logins" and .status == "PASS"
+  and (.detail | contains("2 recorded logins use distinct organisations")))' "$tmp/logins.json" >/dev/null ||
+  fail "distinct recorded organisations were reported as duplicate"
+
+# An explicit account never compares with another, even when both match.
+printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-one"}}' >"$nb_home/.claude-acme/.claude.json"
+for selected_account in default acme; do
+  HOME="$nb_home" "$SRC/bin/doctor.sh" --account "$selected_account" --json >"$tmp/logins.json" 2>/dev/null || true
+  jq -e 'all(.checks[]; .id != "claude-logins")' "$tmp/logins.json" >/dev/null ||
+    fail "--account $selected_account compared recorded logins"
+done
+
+# Missing or unreadable login metadata supplies no organisation to compare.
+rm -f "$nb_home/.claude.json"
+for login_metadata in absent '{}' '{"oauthAccount":null}' '{broken' '{} {}'; do
+  [[ "$login_metadata" == absent ]] || printf '%s\n' "$login_metadata" >"$nb_home/.claude.json"
+  HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
+  jq -e 'any(.checks[]; .id == "claude-logins" and .status == "PASS"
+    and (.detail | contains("not compared")))' "$tmp/logins.json" >/dev/null ||
+    fail "fewer than two readable logins were compared: $login_metadata"
+done
+
+# The collision can be between two additional accounts; default need not match.
+printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-one"}}' >"$nb_home/.claude.json"
+printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-two"}}' >"$nb_home/.claude-acme/.claude.json"
+mkdir -p "$nb_home/.claude-beta"
+printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-two"}}' >"$nb_home/.claude-beta/.claude.json"
+git config --global --add llmctx.claudeAccount "beta=$nb_home/.claude-beta"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
+jq -e 'any(.checks[]; .id == "claude-logins" and .status == "FAIL"
+  and (.detail | contains("acme, beta")) and (.detail | contains("org-two"))
+  and (.detail | contains("default") | not))' "$tmp/logins.json" >/dev/null ||
+  fail "duplicate non-default accounts were not identified precisely"
+rm -f "$nb_home/.claude.json" "$nb_home/.claude/.claude.json" \
+  "$nb_home/.claude-acme/.claude.json" "$nb_home/.claude-beta/.claude.json"
+
 git config --global --unset llmctx.skillBundle.acme
 git config --global --unset llmctx.skillBundle
 git config --global --unset-all llmctx.claudeAccount
