@@ -49,11 +49,16 @@ session per worktree.
    Under Claude Code the outward gate asks before a `gh` write, so it asks for
    this note and for a ticket comment in step 5. Write no grant for either,
    whichever tool is running this, unless the request that started this grab
-   already asked for its pull request. That request is the owner's ask to
-   publish, so write step 6's grants now, before this note, with `issue:<N>`
-   chained for this ticket. Then a stale claim found in the ticket's body is
-   corrected there, in place and dated, without stopping at a prompt.
-   Otherwise step 6 writes grants, and only once the owner asks to publish.
+   asked outright for its pull request, as in "grab 233 and open a PR". Only
+   that counts. A request to finish, ship or implement does not, and a
+   conditional ask ("open a PR if review is clean") counts only at step 6,
+   once its condition is known. When unsure, write nothing here. A request
+   that counts is the owner's ask to publish, so write step 6's grants before
+   the tracker note above, with `issue:<N>` chained for this ticket where
+   there is one. That grant lets the lane edit, comment on and close the
+   ticket without asking for as long as the branch exists; a stale claim found
+   in the ticket's body is corrected there, in place and dated. Otherwise
+   step 6 writes grants, and only once the owner asks to publish.
 
 5. **Implement**, honoring the brief's verification criteria as the
    definition of done. Use [tdd](../tdd/) where possible, at pre-agreed seams.
@@ -98,7 +103,8 @@ session per worktree.
 
    Write only what was asked for. "Push it" is `push` alone; "push and open the
    PR" is `push` and `pr:new`; add `issue:<N>` only for an issue the publish
-   will comment on, label or close. Skip a value the branch already holds
+   will comment on, label or close, or for this grab's own ticket when step 4
+   writes the grants. Skip a value the branch already holds
    (`git config --get-all branch.<branch>.llmctxGrant`). For a push and a pull
    request the command is:
 
