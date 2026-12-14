@@ -1,9 +1,13 @@
 # Worked prompt examples
 
-Filled starters based on public agent-harness work on 2026-12-12, starting
+Filled starters based on public agent-harness work on 12 Dec 2026, starting
 from revision `69a052e`. These are manual walkthroughs, not prompt benchmarks.
 They show how to bound a request and assess the result; later revisions may
 already contain the fixes. Replace the starting state before reusing one.
+For new findings or reports, follow the current
+[findings-and-evidence](../../standards/findings-and-evidence.md) and
+[written-deliverables](../../standards/written-deliverables.md) standards.
+The observations below describe the dated baseline above.
 
 ## Research: a squash-merged parent
 
@@ -54,11 +58,11 @@ the matching grant; delete, transfer, revert and develop receive outwardPolicy.
 A develop --list operation remains a read.
 
 Constraints: Challenge the thesis, including its read exceptions. Run one design
-review and two independent security reviews, each with one question and a short
-read-only budget. Never execute the GitHub commands under examination.
+review and two independent security reviews, each with one question and at most
+15 read-only tool calls. Never execute the GitHub commands under examination.
 
-Expected output: Findings with file:line, verified or inferred basis, triggering
-state, and smallest fix; what each reviewer could not check; whether the thesis
+Expected output: Findings with file:line, basis and certainty under the current
+repository standard, triggering state, and smallest fix; what each reviewer could not check; whether the thesis
 survives. Compare the duplicate lens before proposing another skill.
 
 Success criteria: Find concrete counterexamples or say none were found. Record

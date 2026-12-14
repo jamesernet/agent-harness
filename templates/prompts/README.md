@@ -41,6 +41,13 @@ of view. Use them together when useful: a coding request can name `diagnose-bugs
 or `tdd`, and a discussion can use `interview-me` to clarify a decision. When a
 skill already owns the procedure, link to it instead of copying its steps.
 
+For a report, review or decision memo, follow the
+[written-deliverables standard](../../standards/written-deliverables.md) and
+[findings-and-evidence standard](../../standards/findings-and-evidence.md),
+using the [report](../deliverables/report.md) or
+[decision-memo](../deliverables/decision-memo.md) template where appropriate.
+In a standalone chat, supply any standard you want applied as task context.
+
 These files are copied or pasted by the user, not installed or automatically
 loaded. They do not carry the harness's rules into a separate chat. In a
 repository, its instructions remain the source of project conventions; the

@@ -20,6 +20,23 @@ The starters add task-specific constraints and success criteria. They are
 original scaffolding, and can be copied into a chat or used to frame work for
 an agent. They do not require loading the linked guide during every task.
 
+## Harness guidance
+
+The [operating principles](agentic-operating-principles.md) explain the harness's
+boundaries and enforcement choices. Its [deliverable standards](../standards/README.md)
+govern the results of a task:
+
+- [Findings and evidence](../standards/findings-and-evidence.md): basis,
+  certainty, severity and finding state, with mappings for existing skill labels.
+- [Written deliverables](../standards/written-deliverables.md): provenance,
+  structure, coverage and verification for reports and decision documents.
+
+The [prompt starters](../templates/prompts/README.md) frame the request.
+[Report](../templates/deliverables/report.md) and
+[decision-memo](../templates/deliverables/decision-memo.md) templates structure
+the resulting document. Follow the canonical standards and their stated project
+differences instead of copying their rules into each prompt.
+
 ## Agent formats and integrations
 
 | Source | Relationship and use here |
