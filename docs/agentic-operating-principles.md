@@ -170,13 +170,12 @@ asks for its pull request treats that request as the ask to publish: it writes
 `push`, `pr:new` and `issue:N` for its own ticket when it starts, and adds
 `pr:N` once the pull request exists if a later command names it by number.
 `pr:new` already covers a comment on or an edit to the branch's own pull
-request that names no number; a merge needs a `merge:N` grant.
+request that names no number. A merge is covered only by a `merge:N` grant,
+and otherwise asks.
 *Gated for Claude Code:* `bin/claude-hooks/irreversible-gate.sh` and the
 outward gate, with grants held in `branch.<branch>.llmctxGrant`. *Declared* for
 other agent tools, which rely on the rule text. The lane's grant timing is
-*declared, tried once*, and the `grab` skill still writes grants only at
-publish; [#233](https://github.com/jamesernet/agent-harness/issues/233)
-reconciles the two.
+*declared, tried once*, and written into the `grab` skill's steps 4 and 6.
 
 **R9. Each piece of work defines its metrics before agents join it.**
 At minimum: cycle time, escaped defects, review turnaround, and the share of
