@@ -50,6 +50,20 @@ jq -n --arg foreign "$foreign" '{
 
 HOME="$test_home" "$SRC/bin/build-adapters.sh" >/dev/null
 
+# The generated instructions must describe the approval boundary this release
+# ships, including the writes whose coverage was added in #210.
+claude_adapter="$test_home/.claude/CLAUDE.md"
+if grep -Fq 'other `gh` writes (`gh issue delete`' "$claude_adapter"; then
+  fail "generated Claude instructions still exclude the covered issue delete"
+fi
+for coverage in \
+  'gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert' \
+  'gh issue create|comment|edit|close|reopen|lock|unlock|pin|unpin|delete|transfer|develop' \
+  'No item grant covers `gh pr revert` or `gh issue delete|transfer|develop`' \
+  'Known literal `gh issue develop N --list` forms only read linked branches'; do
+  grep -Fq "$coverage" "$claude_adapter" || fail "generated Claude instructions omit: $coverage"
+done
+
 jq -e --arg foreign "$foreign" \
   '[.hooks.PreToolUse[].hooks[].command] | index($foreign) != null' "$settings" >/dev/null ||
   fail "a locally-added hook entry was deleted by the merge"
