@@ -3,7 +3,7 @@ type: Concept
 title: What is not checked
 description: The actions no hook judges and the limits of the checks that exist, each left that way on purpose.
 tags: [guardrails, limits]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T12:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
 status: draft
 sources:
   - id: adr4
@@ -52,8 +52,10 @@ nothing. Several things are left unchecked for that reason.[^readme]
 
 Prose covers part of what the hooks do not. The rules every session loads ask an
 agent to stop and confirm before dropping a database or migrating a non-local
-environment, and say never to push or open a pull request without being
-asked.[^rules] They place no restriction on rebase or amend. The hooks are the
+environment.[^rules] They also say never to push or open a pull request without
+being asked: under Claude Code the outward gate stands behind that rule, and
+under any other tool only the prose does.[^rules][^adr4] They place no
+restriction on rebase or amend. The hooks are the
 part that does not depend on an agent having read the rules; the actions they
 do check are in [Gates](gates.md).
 

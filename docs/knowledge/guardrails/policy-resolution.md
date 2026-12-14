@@ -3,11 +3,11 @@ type: Concept
 title: Policy resolution
 description: The four tiers a setting is looked up through, and how to see which tier answered.
 tags: [guardrails, policy]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
 status: draft
 sources:
   - id: policy
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/repository-policy.md
+    resource: https://github.com/jamesernet/agent-harness/blob/69a052eaebca33f0fd70592fd2b6508dc55e3073/docs/repository-policy.md
     title: "Repository policy reference, Resolution"
   - id: lib
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lib/policy.sh

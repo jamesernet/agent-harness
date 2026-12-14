@@ -86,7 +86,9 @@ session per worktree.
    held in the branch's own git config. Under Claude Code the outward gate
    (`<account>/hooks/outward-gate.sh`) asks before a push or a `gh` write
    that no grant on the branch covers, and it asks before a grant is written.
-   That second prompt is the approval, so raise it once.
+   That second prompt is the approval, so raise it once; under a tool with no
+   such hook the grant is written unprompted and still counts in a later Claude
+   Code session.
 
    Write only what was asked for. "Push it" is `push` alone; "push and open the
    PR" is `push` and `pr:new`; add `issue:<N>` only for an issue the publish
@@ -105,8 +107,9 @@ session per worktree.
 
    Then run the push and each `gh` write as a command of its own. A covered
    command chained behind a heredoc, as in `git commit -m "$(cat <<'EOF' …)"
-   && git push`, asks even when it is granted, because the gate will not trust
-   its reading of what follows a heredoc it has to read as shell.
+   && git push`, asks, or is refused under `deny`, even when it is granted,
+   because the gate will not trust its reading of what follows a heredoc it has
+   to read as shell.
 
    - **`hold`** — push, open the pull request, record the review on it, say it
      is ready, and stop. The merge is a person's, so no `merge:<N>` grant is
