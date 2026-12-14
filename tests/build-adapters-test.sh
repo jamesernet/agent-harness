@@ -8,6 +8,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
+# Standalone runs must not find the caller's registered provider accounts.
+unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
 
 # This suite installs into a throwaway $HOME and writes nothing real, so it is as
 # exempt from the linked-worktree guard as `--check` is. Without this, running
@@ -21,6 +23,8 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-adapters-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
 test_home="$tmp/home"
 mkdir -p "$test_home/.claude"
+export GIT_CONFIG_GLOBAL="$test_home/.gitconfig" GIT_CONFIG_NOSYSTEM=1
+: >"$GIT_CONFIG_GLOBAL"
 
 fail() {
   echo "build-adapters test failed: $*" >&2
