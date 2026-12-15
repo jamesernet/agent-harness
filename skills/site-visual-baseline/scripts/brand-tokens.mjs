@@ -149,7 +149,9 @@ async function inspectDOM(page) {
         for (const entry of entries) visibility.set(entry.target, entry);
         if (visibility.size === targets.length) finish();
       }, { trackVisibility: visibilitySupported, delay: 100 });
-      const timer = setTimeout(() => { visibilityTimedOut = true; finish(); }, 2000);
+      // Every target reports on the first rendered frame, which a slow runner
+      // can take more than 2 s to produce (#266); 10 s matches the load wait.
+      const timer = setTimeout(() => { visibilityTimedOut = true; finish(); }, 10000);
       for (const target of targets) observer.observe(target);
       if (!targets.length) finish();
     });
