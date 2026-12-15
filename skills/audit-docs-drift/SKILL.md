@@ -113,7 +113,7 @@ Write the report using `references/report-template.md`.
 Location: `docs/audits/<yyyy-mm-dd>-docs-drift.md` when `docs/` exists,
 otherwise `docs-drift-report.md` at the repo root.
 
-Findings carry the house shape used by `agent-harness repo diff` —
+Findings carry the house shape used by the agent-harness `repo diff` command —
 `{id, status, expected, actual, source, remediation}` — with `source` as
 `<doc>:<line>`, so a reader can go straight to the line.
 
