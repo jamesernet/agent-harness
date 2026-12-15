@@ -2,7 +2,7 @@
 standard: written-deliverables
 differs-from: 1.0
 inherits: https://git.example.com/fabrikam-outdoor/standards/blob/v2026.11.0/docs/standards/written-deliverables.md
-owner: the project lead for the Fabrikam Outdoor storefront rebuild
+maintainer: the project lead for the Fabrikam Outdoor storefront rebuild
 ---
 
 <!-- Example on invented data, written to written-deliverables version 1.0. -->

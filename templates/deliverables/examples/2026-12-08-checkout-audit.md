@@ -49,7 +49,7 @@ These were not checked, for the reasons given:
 - **Settlement.** The payment provider's settlement report was not available to us, so F1 rests on the amounts captured in the shop's admin.
 - **Accessibility of checkout.** Not asked for, and not checked.
 
-The review lead, who did not write this report, ran the written-deliverables checklist (section 11) on draft 2, before the fixes, on 11 Dec 2026. It failed items 1 (answer), 2 (accuracy), 3 (coverage), 4 (findings) and 7 (format). Draft 2 now fixes each of them, but the checklist has not been run again on the fixes. Draft 2 is not rendered: the review lead needs to look at its PDF export, `2026-12-08-checkout-audit-d2.pdf`, before it is sent. The engagement owner has not approved it.
+The review lead, who did not write this report, ran the written-deliverables checklist (section 11) on draft 2, before the fixes, on 11 Dec 2026. It failed items 1 (answer), 2 (accuracy), 3 (coverage), 4 (findings) and 7 (format). Draft 2 now fixes each of them, but the checklist has not been run again on the fixes. Draft 2 is not rendered: the review lead needs to look at its PDF export, `2026-12-08-checkout-audit-d2.pdf`, before it is sent. The engagement lead has not approved it.
 
 EUR prices come from a fixed price list that the owner sets; they are not converted from GBP. The owner confirmed this by email on 9 Dec 2026, and the pricing sheet of 1 Dec 2026 shows it. It is a choice, not a finding, and the next reviewer need not raise it.
 
@@ -201,7 +201,7 @@ The options are these:
 
 The fixes, in the order to do them. The decision in F6 is not a fix and is not listed.
 
-| Order | Finding | Fix | Owner |
+| Order | Finding | Fix | Who |
 |---|---|---|---|
 | 1 | F1 | Switch off the wallet button for the EUR store | Web developer |
 | 2 | F1 | Make the wallet button read the EUR price list, then switch it back on | Payments app vendor |
