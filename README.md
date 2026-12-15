@@ -529,7 +529,7 @@ tests/run.sh
 pre-commit run --all-files
 ```
 
-CI runs the portable suite on Ubuntu for a pull request, and on Ubuntu and macOS on `main`, release tags and a manual run; the full quality hooks run on Ubuntu. On a pull request it also checks that the body names its issue, or gives a `No issue: <reason>` line, and that a change to `bin/` or a skill's `scripts/` comes with a test change, or a `No test: <reason>` line (`bin/check-pr-body.sh`). Release tags must match `vMAJOR.MINOR.PATCH` and point exactly at the tested commit. `agent-harness version --json` exposes the tag, full revision, and dirty state for automation.
+CI runs the portable suite on Ubuntu for a pull request, and on Ubuntu and macOS on `main`, release tags and a manual run; the full quality hooks run on Ubuntu. On a pull request it also checks the body (`bin/check-pr-body.sh`): it names its issue or gives a `No issue: <reason>` line; a change to `bin/` or a skill's `scripts/` comes with a test change or a `No test: <reason>` line; and a change to `vendor.lock.json` or a new top-level directory names an `ADR-NNN` or gives a `No ADR: <reason>` line. Release tags must match `vMAJOR.MINOR.PATCH` and point exactly at the tested commit. `agent-harness version --json` exposes the tag, full revision, and dirty state for automation.
 
 See [operations](docs/operations.md) for installation ownership, diagnostics, updates, publication, release steps, and recovery guidance.
 
