@@ -34,6 +34,19 @@ pruning helper (e.g. `scripts/prune-worktrees.sh`), use it: the workable proof t
 matching the branch tip against the merged PR's `headRefOid`, which also catches commits
 pushed after the merge.
 
+**Across many worktrees, or every registered repository, use `worktree.sh reclaim`**,
+which is in the same directory as the agent-harness command named in your tool adapter.
+Run it from inside the repository, or pass `--registered` to walk every `llmctx.repo`
+entry. It is a dry run unless given `--apply`. It removes a worktree only when the
+worktree has no uncommitted or untracked file, its tip is what a merged PR merged, and
+no process it can see has its working directory inside it. It sees only this user's
+processes, and not the files they hold open. Removal also deletes the worktree's ignored
+files, and the dry run names any outside the build folders, such as a `.env.local`. A
+locked worktree is unlocked to be removed. A worktree that stays and has been idle loses
+only its ignored dependency and build folders (`node_modules`, `.next`, `.open-next`,
+`.turbo`, `.venv`). It never uses `--force` or `-D`, and reports each worktree it skips
+with the reason.
+
 **That does not mean you are left with `git branch -D`.** `-d` checks *merged to its
 upstream*, not only *merged to HEAD*, so a branch you **pushed** — whose remote-tracking
 ref still points at the same commit — deletes cleanly with no force, warning that it was
