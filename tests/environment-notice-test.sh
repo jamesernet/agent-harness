@@ -12,6 +12,8 @@ mkdir -p "$tmp/home" "$tmp/repo/pkg" "$tmp/other"
 git -C "$tmp/repo" init -q
 git -C "$tmp/other" init -q
 for variable in AWS_PROFILE AWS_DEFAULT_PROFILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN AWS_ROLE_SESSION_NAME AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE; do unset "$variable"; done
+# A production-shaped name inherited from the caller would fire every case.
+while IFS= read -r variable; do unset "$variable"; done < <(compgen -e | grep -iE '(^|_)(LIVE|PROD|PRODUCTION)(_|$)' || true)
 fail() {
   echo "environment notice test failed: $*" >&2
   exit 1
@@ -20,6 +22,31 @@ payload() { jq -cn --arg cwd "$tmp/repo/pkg" '{cwd:$cwd}'; }
 run() { env HOME="$tmp/home" "$@" bash "$HOOK" <<<"$(payload)"; }
 fired() { jq -e '.hookSpecificOutput.hookEventName == "SessionStart" and (.hookSpecificOutput.additionalContext | contains("Stop work")) and (.systemMessage | length > 0)' <<<"$1" >/dev/null 2>&1; }
 [[ -z "$(run AWS_PROFILE=somewhere-else)" ]] || fail "unbound context was judged"
+
+# R10: a name that looks like a production credential is reported in any
+# context, bound or not. Only names are read: the value is never printed, and a
+# production-shaped value under an ordinary name is not reported.
+secret=fixture-private-value-never-print
+for name in STRIPE_LIVE_SECRET db_prod_url PROD_TOKEN SENDGRID_KEY_PRODUCTION Live; do
+  out="$(run "$name=$secret")"
+  jq -e '.hookSpecificOutput.hookEventName == "SessionStart" and (.hookSpecificOutput.additionalContext | contains("R10"))' <<<"$out" >/dev/null 2>&1 || fail "$name was not reported"
+  [[ "$(jq -r .systemMessage <<<"$out")" == *"$name"* ]] || fail "$name was not named"
+  [[ "$out" != *"$secret"* ]] || fail "$name value leaked"
+  [[ "$out" != *"Stop work"* ]] || fail "$name was reported as an AWS mismatch"
+done
+for name in PRODUCT_ID OLIVE_OIL REPRODUCE LIVELY DELIVERY_MODE; do
+  [[ -z "$(run "$name=$secret")" ]] || fail "$name is not production-shaped but was reported"
+done
+[[ -z "$(run PAYMENTS_KEY=sk_live_fixture)" ]] || fail "a value was read: sk_live_ under an ordinary name was reported"
+out="$(run A_LIVE_KEY=1 B_PROD_KEY=2)"
+[[ "$(jq -r .systemMessage <<<"$out")" == *A_LIVE_KEY*B_PROD_KEY* ]] || fail "both names were not listed: $out"
+# The portable preflight prints the same names and still exits 0: a notice,
+# not a refusal.
+HOME="$tmp/home" STRIPE_LIVE_SECRET="$secret" "$SRC/bin/agent-harness" env session "$tmp/repo/pkg" >"$tmp/cli.log" || fail "env session refused a production-shaped name"
+grep -q 'STRIPE_LIVE_SECRET' "$tmp/cli.log" || fail "env session did not name the production-shaped variable"
+! grep -q "$secret" "$tmp/cli.log" || fail "env session printed a value"
+HOME="$tmp/home" "$SRC/bin/agent-harness" env session "$tmp/repo/pkg" >"$tmp/cli.log" || fail "env session failed with nothing to report"
+! grep -qi 'production' "$tmp/cli.log" || fail "env session reported production names when there were none"
 cat >"$tmp/context.toml" <<'TOML'
 [context]
 id = "fixture"
@@ -34,6 +61,15 @@ git -C "$tmp/repo" config llmctx.contextProfile "$tmp/context.toml"
 fired "$(run)" || fail "missing profile was not reported"
 fired "$(run AWS_PROFILE=fixture-step-up)" || fail "step-up profile was not reported"
 fired "$(run AWS_PROFILE=fixture-read AWS_DEFAULT_PROFILE=elsewhere)" || fail "default-profile override escaped"
+# In a bound context both notices stand together: a production-shaped name
+# neither hides an AWS finding nor is hidden by a matching profile.
+out="$(run AWS_PROFILE=fixture-step-up A_LIVE_KEY=1)"
+fired "$out" || fail "a production-shaped name hid the AWS finding"
+[[ "$(jq -r .systemMessage <<<"$out")" == *AWS_PROFILE*A_LIVE_KEY* ]] || fail "AWS finding and production name were not both named: $out"
+out="$(run AWS_PROFILE=fixture-read AWS_SHARED_CREDENTIALS_FILE=/dev/null A_LIVE_KEY=1)"
+[[ "$out" == *A_LIVE_KEY* && "$out" != *"Stop work"* ]] || fail "bound context with a matching profile hid the production name: $out"
+if HOME="$tmp/home" AWS_PROFILE=fixture-step-up A_LIVE_KEY=1 "$SRC/bin/agent-harness" env session "$tmp/repo/pkg" >"$tmp/cli.log"; then fail "a production-shaped name let env session pass an AWS finding"; fi
+grep -q AWS_PROFILE "$tmp/cli.log" && grep -q A_LIVE_KEY "$tmp/cli.log" || fail "env session did not name both findings"
 
 # Values are inspected only for presence, never included in either message.
 for variable in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN AWS_ROLE_SESSION_NAME AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE; do

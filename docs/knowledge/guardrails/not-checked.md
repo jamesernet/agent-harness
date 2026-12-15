@@ -48,7 +48,9 @@ nothing. Several things are left unchecked for that reason.[^readme]
 - The account gate is not a billing boundary.[^readme]
 - The environment checks verify that a declaration resolves on this machine.
   They do not prove IAM permissions, remove ambient credentials, constrain what
-  an MCP server does, or authorise a deployment.[^readme]
+  an MCP server does, or authorise a deployment.[^readme] The production-name
+  notice reads names, not values, so a live key under an ordinary name goes
+  unnoticed.
 
 Prose covers part of what the hooks do not. The rules every session loads ask an
 agent to stop and confirm before dropping a database or migrating a non-local

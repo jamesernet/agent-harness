@@ -29,10 +29,16 @@ override selection by profile, and a configuration file path pointing somewhere
 unusual. Only variable names are reported, never values. A directory with no
 binding is not judged.[^lib]
 
+In every directory, bound or not, it also names environment variables whose
+names look like a production credential: `LIVE`, `PROD` or `PRODUCTION` as a
+whole underscore-separated part, in any case. That is R10's notice. It reads
+names only, so a live key under an ordinary name goes unnoticed, and it does
+not change `agent-harness env session`'s exit status.[^lib]
+
 The same library is reached two ways. In Claude Code it is a
 [notice](../guardrails/notices.md), which tells the person and the agent and
 cannot block. From Codex or a shell it is `agent-harness env session`, which returns
-non-zero on a finding.[^cmd]
+non-zero on an AWS finding.[^cmd]
 
 It opens no credential file and calls no AWS command.[^lib] It does not verify
 permissions and is not a substitute for isolating credentials on the machine,

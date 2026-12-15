@@ -18,6 +18,9 @@ root="${1:-$PWD}"
   exit 2
 }
 root="$(cd "$root" && pwd -P)"
+production="$(llmctx_production_names_message)"
+# A notice, not a finding: it does not change the exit status.
+[[ -z "$production" ]] || printf '%s\n\n' "$production"
 message="$(llmctx_context_session_message "$root")"
 if [[ -n "$message" ]]; then
   printf '%s\n' "$message"

@@ -30,10 +30,13 @@ anything.[^readme] Two are registered.[^settings]
 - **`environment-notice.sh`** compares the AWS profile variables in the
   environment with the read-only AWS profile the bound
   [work context](../language/work-context.md) declares, and notices ambient
-  credentials that could override it. Only variable names are reported.[^readme]
+  credentials that could override it. In any directory, bound or not, it also
+  names variables whose names look like production credentials, such as
+  `STRIPE_LIVE_KEY`, for R10. Only variable names are reported.[^readme]
 
 For Codex, a shell, or any caller without hooks, `agent-harness env session` runs the
-same checks and returns non-zero on a finding; `bin/env-session.sh` is the
+same checks and returns non-zero on an AWS finding (a production-shaped name
+is printed but does not change the status); `bin/env-session.sh` is the
 authority for what it checks.[^session]
 
 These checks never call AWS, resolve a secret or change the environment.[^readme]

@@ -5,8 +5,8 @@ Version 1.1 · last revised 2026-12-14
 Telling an agent to be careful is better aim. A check that stops the action is a
 lane. This page is the thesis behind agent-harness: seven principles, eleven
 operating rules, and, for each rule, what stops a breach today. In
-agent-harness, three rules are enforced, two are gated for Claude Code, three
-are partial, and three are declared. The gaps are listed as work.
+agent-harness, three rules are enforced, two are gated for Claude Code, four
+are partial, and two are declared. The gaps are listed as work.
 
 **Bumpers, not better aim.** In bowling, bumpers do not make the throw; they
 keep a bad one out of the gutter. Agents throw a lot of balls. The leverage is
@@ -83,7 +83,7 @@ machine can.
 - **Partial:** a check covers part of the rule.
 - **Declared:** the rule is stated and reviewed for; nothing stops a breach.
 
-A rule with no mechanism is a principle in disguise. Three of these eleven still
+A rule with no mechanism is a principle in disguise. Two of these eleven still
 are, and the status line says which.
 
 *Tried once* on a declared rule means it was followed for one session on one
@@ -222,9 +222,14 @@ so each project records its own baseline in its own tracker.
 Payments, email, analytics and AI providers are reached in test mode or with
 keys scoped to the task. Moving money, messaging customers, or writing to
 production data is a person's action.
-*Declared:* a project's environment declaration records secrets by name only,
-and the environment check confirms those names resolve. Neither limits what a
-credential can do or removes one already present.
+*Partial:* at session start, the Claude Code environment notice and
+`agent-harness env session` name any environment variable whose name has
+`LIVE`, `PROD` or `PRODUCTION` as a whole part, such as `STRIPE_LIVE_KEY`
+([#241](https://github.com/jamesernet/agent-harness/issues/241)). They read
+names only, so a live key under an ordinary name goes unnoticed, and they warn
+without refusing. A project's environment declaration records secrets by name
+only, and the environment check confirms those names resolve. Nothing limits
+what a credential can do or removes one already present.
 
 **R11. A pull request that removes a claim states its search, and the reviewer
 searches wider.**

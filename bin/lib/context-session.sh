@@ -47,3 +47,23 @@ llmctx_context_session_message() (
   printf '%s\n\n%s\n' "$issues" \
     'Clear credential overrides and reload the owner-approved context environment before continuing. This is a startup notice, not an execution boundary; IAM permissions and live credentials were not verified.'
 )
+
+# R10: environment variables whose names look like a production credential.
+# Only names are read, never a value, so a live key under an ordinary name goes
+# unreported. A name matches when one of these words is a whole underscore-
+# separated part of it, in any case: STRIPE_LIVE_KEY, db_prod_url.
+llmctx_production_name_words=(LIVE PROD PRODUCTION)
+llmctx_production_names_message() (
+  local name word found=""
+  shopt -s nocasematch
+  while IFS= read -r name; do
+    for word in "${llmctx_production_name_words[@]}"; do
+      if [[ "_${name}_" == *"_${word}_"* ]]; then
+        found="${found}${found:+, }$name"
+        break
+      fi
+    done
+  done < <(compgen -e | LC_ALL=C sort)
+  [[ -n "$found" ]] || return 0
+  printf '%s\n' "These environment variables are named like production credentials: $found. R10 asks an agent session for test-mode or task-scoped keys: unset them, or confirm with the person before using one. Only names were checked; no value was read."
+)
