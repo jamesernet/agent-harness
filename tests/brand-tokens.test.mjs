@@ -104,7 +104,7 @@ test('known dark background survives transparency; CORS CSS, fonts and redirect 
   assert.equal(r.themes.variantDetected, false, 'color-scheme alone is not a theme variant');
   assert.equal(r.colors.find(c => c.role === 'background').hex, '#050A07');
   assert.ok(r.colors.every(c => Number.isFinite(c.evidence.boxArea)), 'every computed box area must be finite');
-  assert.ok(r.colors.some(c => c.evidence.boxArea > 0), 'exposed opaque boxes must retain area');
+  assert.ok(r.colors.some(c => c.evidence.boxArea > 0), `exposed opaque boxes must retain area; ${JSON.stringify({ visibilityTracking: r.source.coverage.visibilityTracking, unconfirmedTextStyles: r.unconfirmedTextStyles, colors: r.colors.filter(c => c.evidence.boxArea || c.evidence.sampledArea).map(c => [c.value, c.evidence]), warnings: r.warnings })}`);
   assert.equal(r.accent.value, null);
   assert.equal(r.accent.status, 'unassigned');
   assert.ok(!r.colors.some(c => c.role === 'accent'));
