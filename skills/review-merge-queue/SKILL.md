@@ -159,36 +159,45 @@ new head needs depends on what was pushed since that verdict:
 | only the fix answering a `DO-NOT-MERGE` | the narrow re-review above, not a full review, though step 1 would call the PR reviewable |
 | only a tests-only commit from item 4 | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
 | one or more merges of the base branch, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output. If the proof fails, a full review |
-| anything else, including a merge that resolved a conflict, a merge amended afterwards, a commit after a merge, a changed base branch, or a fix pushed with unrelated work | a full review, by step 3's head rule |
+| anything else, including a merge that resolved a conflict, a merge amended afterwards, a commit after a merge, or a fix pushed with unrelated work | a full review, by step 3's head rule |
 
-The base-merge proof, with `J` the head judged last, `N` the new head, `<n>`
-the PR and `<base>` its base branch, after `git fetch origin` (git 2.38 or
-later, for `merge-tree --write-tree`):
+The base-merge proof uses `J`, the head just before the merges (the verdict's
+head, or the last commit one of the two rows above covers, which is also the
+head the comment names as the one it carries from), `N` the new head, `<n>` the
+PR and `<base>` its base branch. Run it after `git fetch origin`, with git 2.38
+or later for `merge-tree --write-tree`. The whole block must print nothing:
 
 ```sh
 git merge-base --is-ancestor J N || echo "J is not in N's history"
 for m in $(git rev-list --first-parent J..N); do
-  git merge-base --is-ancestor "$m^2" origin/<base> 2>/dev/null &&
+  ! git rev-parse -q --verify "$m^3" >/dev/null &&
+    git merge-base --is-ancestor "$m^2" origin/<base> 2>/dev/null &&
     test "$(git merge-tree --write-tree "$m^1" "$m^2" 2>/dev/null)" = "$(git rev-parse "$m^{tree}")" ||
     echo "not a clean merge of the base: $m"
-done                                  # must print nothing
-gh api "repos/{owner}/{repo}/issues/<n>/timeline" --paginate \
-  --jq '.[] | select(.event == "base_ref_changed") | .created_at'
+done
 ```
 
-The loop must print nothing, and the last command no time later than the
-verdict on `J`. Each commit on the first-parent path from `J` to `N`
-must be a merge whose second parent is on the base branch and whose tree is
-exactly what git makes of those two parents with no conflict. That rules out a
-resolved conflict, a merge amended afterwards (a mode change, an added,
-deleted or renamed file, a changed binary, a moved line), a merge of any other
-branch, and any commit after a merge. The timeline check rules out a retarget:
-a verdict judged against one base says nothing about the diff against
-another. A merge that GitHub computed differently from local git fails the
-proof, which errs toward a full review. What the proof cannot see is a base
-change that breaks the PR without touching its files; required CI on `N` is
-the check for that. A carried verdict keeps its kind: a carried
-`DO-NOT-MERGE` is still one.
+Then the base must be the one the diff was judged against: the PR's timeline
+must show no retarget after the last full review's verdict, the one that judged
+the whole diff (a narrow or carried verdict judged only part of it).
+
+```sh
+gh api "repos/{owner}/{repo}/issues/<n>/timeline" --paginate \
+  --jq '.[] | select(.event == "base_ref_changed" or .event == "automatic_base_change_succeeded") | .created_at'
+```
+
+Every time it prints must be earlier than that verdict.
+
+Each commit on the first-parent path from `J` to `N` must be a two-parent merge
+whose second parent is on the base branch and whose tree is exactly what git
+makes of those two parents with no conflict. That rules out a resolved
+conflict, a merge amended afterwards (a mode change, an added, deleted or
+renamed file, a changed binary, a moved line), a merge of any other branch, and
+any commit after a merge. A merge that GitHub computed differently from local
+git fails the proof, which errs toward a full review. What the proof cannot see
+is a base change that merges cleanly and still breaks the PR, in its own files
+or elsewhere; required CI on `N` is the check for that. A carried verdict keeps
+its kind: a carried `DO-NOT-MERGE` is still one.
 
 The first three rows are the only exceptions to step 3's head rule. A narrow
 `CLEAN` closes the verdict its fix answered, because that fix answered every
