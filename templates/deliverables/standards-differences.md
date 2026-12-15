@@ -2,7 +2,7 @@
 standard: <file name of the standard, without .md, for example written-deliverables>
 differs-from: <the version this file was written against, for example 1.0>
 inherits: <link to one organization or client differences file, pinned to a commit or tag, or none>
-owner: <who decides changes to this file>
+maintainer: <who decides changes to this file>
 ---
 
 <!--

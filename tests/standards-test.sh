@@ -25,6 +25,13 @@ source, home = map(Path, sys.argv[1:])
 standards = source / 'standards'
 on_disk = {p.resolve() for p in standards.glob('*.md') if p.name != 'README.md'}
 assert on_disk, 'fixture has no standards'
+index = (standards / 'README.md').read_text()
+for standard in on_disk:
+    status = re.search(r'^\*\*STATUS: (\w+)\.\*\* Version (\d+\.\d+)\.$', standard.read_text(), re.M)
+    assert status, f'{standard.name}: no status line'
+    rows = [line for line in index.splitlines() if line.startswith('|') and f']({standard.name})' in line]
+    assert len(rows) == 1, f'{standard.name}: not exactly one index row'
+    assert f'| {status[1]}, {status[2]} |' in rows[0], f'{standard.name}: index row does not match its status line'
 for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
     text = file.read_text()
     assert text.count('## Deliverable standards') == 1, f'{file.name}: section missing or repeated'
