@@ -1,24 +1,38 @@
 #!/usr/bin/env bash
-# Checks a pull request body on stdin against two operating rules.
+# Checks a pull request body on stdin against three operating rules.
 #   R5: the body names an issue in OWNER/REPO, or carries a line
 #       `No issue: <reason>`.
 #   R3: given the file of changed paths, one per line, a change under bin/ or
 #       a skill's scripts/ comes with a change under tests/, or the body carries
 #       a line `No test: <reason>`.
+#   R6: given the changed paths, a change that trips a decision-record trigger
+#       comes with a body that names an ADR-NNN, or a line `No ADR: <reason>`.
+#       A new top-level directory is a trigger only when the file of the
+#       base's top-level directories is given too.
 # CI's pr-body job runs it; it runs locally the same way:
 #   gh pr view N --json body --jq .body |
-#     bin/check-pr-body.sh OWNER/REPO <(git diff --name-only --no-renames origin/main...)
+#     bin/check-pr-body.sh OWNER/REPO \
+#       <(git diff --name-only --no-renames origin/main...) \
+#       <(git ls-tree -d --name-only origin/main)
 set -euo pipefail
 
-[[ ("$#" -eq 1 || "$#" -eq 2) && "$1" == */* ]] || {
-  echo "usage: bin/check-pr-body.sh OWNER/REPO [CHANGED_PATHS_FILE] < body" >&2
+[[ "$#" -ge 1 && "$#" -le 3 && "$1" == */* ]] || {
+  echo "usage: bin/check-pr-body.sh OWNER/REPO [CHANGED_PATHS_FILE [BASE_DIRS_FILE]] < body" >&2
   exit 2
 }
 repo="$1"
 changed=""
-if [[ "$#" -eq 2 ]]; then
+if [[ "$#" -ge 2 ]]; then
   changed="$(cat -- "$2")" || {
     echo "cannot read the changed-paths file: $2" >&2
+    exit 2
+  }
+fi
+base_dirs=""
+if [[ "$#" -eq 3 ]]; then
+  # git quotes a name with unusual characters; compare it unquoted.
+  base_dirs="$(sed 's/^"//; s/"$//' <"$3")" || {
+    echo "cannot read the base-directories file: $3" >&2
     exit 2
   }
 fi
@@ -65,7 +79,7 @@ fi
 # R3. Only the paths decide; documentation is exempt because it is neither.
 # Git quotes a path with unusual characters ("bin/caf\303\251.sh"), so a
 # leading quote is allowed.
-if [[ "$#" -eq 2 ]]; then
+if [[ "$#" -ge 2 ]]; then
   code="$(grep -E '^"?(bin/|skills/.*/scripts/)' <<<"$changed" || true)"
   if [[ -z "$code" ]]; then
     echo "no change under bin/ or a skill's scripts/"
@@ -82,6 +96,47 @@ if [[ "$#" -eq 2 ]]; then
 Add or change a test that covers the change, or add this line to the body,
 then save it; the check runs again:
   No test: <reason>   (on a line of its own, for a change no test can show)
+EOF
+    } >&2
+  fi
+fi
+
+# R6. The mechanical triggers for a decision record. A path trigger is one
+# pattern on a line of its own here; "would draw a why?" stays a review call.
+decision_paths=(
+  '^"?vendor\.lock\.json"?$'
+)
+if [[ "$#" -ge 2 ]]; then
+  tripped=""
+  for pattern in "${decision_paths[@]}"; do
+    tripped+="$(grep -E -- "$pattern" <<<"$changed" || true)"$'\n'
+  done
+  if [[ "$#" -eq 3 ]]; then
+    # A changed path whose first directory the base did not have.
+    known=$'\n'"$base_dirs"$'\n'
+    tripped+="$(while IFS= read -r path; do
+      [[ "$path" == */* ]] || continue
+      top="${path%%/*}"
+      top="${top#\"}"
+      [[ "$known" == *$'\n'"$top"$'\n'* ]] || echo "new top-level directory: $top"
+    done <<<"$changed" | sort -u)"
+  fi
+  tripped="$(grep -v '^$' <<<"$tripped" || true)"
+  if [[ -z "$tripped" ]]; then
+    echo "no decision-record trigger"
+  elif grep -Eiq '(^|[^[:alnum:]_])adr-[0-9]+([^[:alnum:]_]|$)' <<<"$body"; then
+    echo "the body names the decision record"
+  elif way_out 'no adr'; then
+    echo "the body says why the change needs no decision record"
+  else
+    failed=1
+    {
+      echo "The pull request trips a decision-record trigger (R6):"
+      sed 's/^/  /' <<<"$tripped"
+      cat <<'EOF'
+Name the decision record in the body (ADR-NNN, the issue that records it), or
+add this line, then save it; the check runs again:
+  No ADR: <reason>   (on a line of its own, for a change that decides nothing)
 EOF
     } >&2
   fi

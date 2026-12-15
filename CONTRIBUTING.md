@@ -55,12 +55,14 @@ In the pull request, explain the user-visible effect, the ownership boundary
 affected, and the checks you ran. Name the issue in the body: `Closes #N`,
 `Fixes #N`, `Part of #N` or the issue's URL, or a line `No issue: <reason>`. A
 change under `bin/` or a skill's `scripts/` ships a change under `tests/`, or
-the body has a line `No test: <reason>`. CI's `pr-body` job fails the pull
-request without these; fix the body and save it, or push the test, and the
-check runs again (a first-time contributor's run waits for a maintainer to
-approve it). The required check is `ci`, which passes only when every CI job
-did. A pull request runs on Linux only; main, release tags and a manual run of
-the `ci` workflow also run on macOS. A macOS-only break therefore shows up on
-main after the merge. When a change could behave differently on macOS, for
-example under `/bin/bash` 3.2 or BSD tools, run the `ci` workflow on your
-branch by hand before merging.
+the body has a line `No test: <reason>`. A change to `vendor.lock.json` or a
+new top-level directory names an `ADR-NNN` decision record, or the body has
+a line `No ADR: <reason>`. CI's `pr-body` job fails the pull request without
+these; fix the body and save it, or push the test, and the check runs again (a
+first-time contributor's run waits for a maintainer to approve it). The
+required check is `ci`, which passes only when every CI job did. A pull request
+runs on Linux only; main, release tags and a manual run of the `ci` workflow
+also run on macOS. A macOS-only break therefore shows up on main after the
+merge. When a change could behave differently on macOS, for example under
+`/bin/bash` 3.2 or BSD tools, run the `ci` workflow on your branch by hand
+before merging.

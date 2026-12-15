@@ -18,14 +18,15 @@
 # cancel-in-progress, so a shared group would leave commits between quick
 # merges untested.
 #
-# The pr-body job fails a pull request whose body names no issue (R5), or that
+# The pr-body job fails a pull request whose body names no issue (R5); that
 # changes bin/ or a skill's scripts/ and nothing under tests/ without a
-# `No test: <reason>` line (R3). Editing
-# the body re-runs the whole workflow, not pr-body alone: `ci` is one check on
-# the head commit and needs every job, so a run of pr-body by itself could not
-# report it. A manual run on a branch with an open pull request checks that
-# pull request's body and changed paths too, since its `ci` lands on the same
-# head commit.
+# `No test: <reason>` line (R3); or that changes vendor.lock.json or adds a
+# top-level directory without naming an ADR-NNN or a `No ADR: <reason>` line
+# (R6). Editing the body re-runs the whole workflow, not pr-body alone: `ci` is
+# one check on the head commit and needs every job, so a run of pr-body by
+# itself could not report it. A manual run on a branch with an open pull
+# request checks that pull request's body and changed paths too, since its `ci`
+# lands on the same head commit.
 name: ci
 on:
   push:
@@ -151,7 +152,15 @@ jobs:
           # as a change there.
           : "${BASE_SHA:?no base commit}" "${HEAD_SHA:?no head commit}"
           git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" >"$RUNNER_TEMP/changed-paths"
-          printf '%s\n' "$PR_BODY" | bin/check-pr-body.sh "$REPOSITORY" "$RUNNER_TEMP/changed-paths"
+          # The top-level directories of the base tip and of the merge base,
+          # so a new one can be told apart, and one the base has since
+          # removed is not counted as new.
+          {
+            git ls-tree -d --name-only "$BASE_SHA"
+            git ls-tree -d --name-only "$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          } >"$RUNNER_TEMP/base-dirs"
+          printf '%s\n' "$PR_BODY" |
+            bin/check-pr-body.sh "$REPOSITORY" "$RUNNER_TEMP/changed-paths" "$RUNNER_TEMP/base-dirs"
 
   ci:
     name: ci
