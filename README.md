@@ -176,12 +176,16 @@ The AWS half uses the machine-local `llmctx.contextProfile` binding described
 under Environments. `<account>/hooks/environment-notice.sh` compares `AWS_PROFILE` and
 `AWS_DEFAULT_PROFILE` with the work context's declared read-only AWS profile, and
 notices ambient credentials or alternate configuration sources that can override
-it. Only variable names are reported. A work context with no AWS role accepts an
+it. In any directory, bound or not, it also names variables whose names look
+like a production credential (`LIVE`, `PROD` or `PRODUCTION` as a whole part,
+such as `STRIPE_LIVE_KEY`). Only variable names are reported. A work context
+with no AWS role accepts an
 unset AWS profile or `workstation`'s explicit unbound sentinel. An invalid bound
 work-context file also produces a notice; an unbound directory cannot be judged.
 
 `agent-harness env session [directory]` runs the same checks from Codex or a shell and
-returns nonzero on a finding. Claude's SessionStart notice reaches both person
+returns nonzero on an AWS finding; a production-shaped name is printed without
+changing the status. Claude's SessionStart notice reaches both person
 and agent but cannot block execution. These checks never call AWS, resolve a
 secret or change the environment. They do not verify IAM permissions or replace
 `workstation`'s credential isolation.
