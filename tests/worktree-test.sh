@@ -271,14 +271,20 @@ echo wip >"$rc_wts/feature-nest/.claude/worktrees/n/wip.txt"
 # or another agent session.
 (cd "$rc_wts/feature-live" && exec sleep 300) &
 rc_live_pid=$!
-trap 'kill "$rc_live_pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+# ...and one whose path lsof cannot print verbatim: under LC_ALL=C it escapes
+# a non-ASCII byte, so a byte-for-byte match would miss the process.
+rc_new "feature/café"
+(cd "$rc_wts/feature-café" && exec sleep 300) &
+rc_live_pid2=$!
+trap 'kill "$rc_live_pid" "$rc_live_pid2" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 
 tip() { git -C "$rc_repo" rev-parse "refs/heads/$1"; }
 cat >"$tmp/prs.json" <<JSON
 [{"headRefName":"feature/squashed","number":11,"state":"MERGED","headRefOid":"$(tip feature/squashed)"},
  {"headRefName":"feature/locked","number":12,"state":"MERGED","headRefOid":"$(tip feature/locked)"},
  {"headRefName":"feature/live","number":13,"state":"MERGED","headRefOid":"$(tip feature/live)"},
- {"headRefName":"feature/hidden","number":14,"state":"MERGED","headRefOid":"$(tip feature/hidden)"}]
+ {"headRefName":"feature/hidden","number":14,"state":"MERGED","headRefOid":"$(tip feature/hidden)"},
+ {"headRefName":"feature/café","number":15,"state":"MERGED","headRefOid":"$(tip "feature/café")"}]
 JSON
 cat >"$tmp/fakebin/gh" <<SHIM
 #!/usr/bin/env bash
@@ -323,28 +329,32 @@ grep -q "^skip: $rc_repo/sub (not the top of a git work tree)" <<<"$out" ||
   fail "dry run did not list the locked merged worktree for removal: $out"
 [[ -n "$(rc_line "$out" strip feature/local)" ]] ||
   fail "dry run did not list the idle local worktree's build folders: $out"
-rc_line "$out" skip feature/dirty | grep -q dirty ||
+grep -q dirty <<<"$(rc_line "$out" skip feature/dirty)" ||
   fail "dry run did not skip the dirty worktree as dirty: $out"
-rc_line "$out" skip feature/live | grep -q "in use" ||
+grep -q "in use" <<<"$(rc_line "$out" skip feature/live)" ||
   fail "dry run did not skip the worktree a live process is in: $out"
 [[ -n "$(rc_line "$out" keep feature/fresh)" ]] ||
   fail "dry run did not keep the fresh worktree: $out"
 # git calls a directory holding a tracked file "not ignored" even under an
 # ignore rule; the ls-files check behind it is the second line of defence.
-rc_line "$out" strip feature/notign | grep -q "kept .venv: " ||
+grep -q "kept .venv: " <<<"$(rc_line "$out" strip feature/notign)" ||
   fail "dry run did not refuse the .venv holding a tracked file: $out"
 grep -q '^reclaimable: ' <<<"$out" || fail "dry run gave no total: $out"
-rc_line "$out" remove feature/squashed | grep -q "also deletes ignored .env.local" ||
+grep -q "also deletes ignored .env.local" <<<"$(rc_line "$out" remove feature/squashed)" ||
   fail "dry run did not name the ignored file removal takes: $out"
-rc_line "$out" skip feature/hidden | grep -q dirty ||
+grep -q dirty <<<"$(rc_line "$out" skip feature/hidden)" ||
   fail "dry run trusted status.showUntrackedFiles=no: $out"
 [[ -z "$(rc_line "$out" remove '(detached)')" ]] ||
   fail "dry run removed an idle worktree on idleness alone: $out"
-rc_line "$out" skip agent/n | grep -q dirty ||
+grep -q dirty <<<"$(rc_line "$out" skip agent/n)" ||
   fail "dry run did not skip the nested dirty worktree: $out"
 if grep -q "worktrees/n/node_modules" <<<"$out"; then
   fail "dry run reached into a nested worktree: $out"
 fi
+
+out_c="$(cd "$rc_repo" && LC_ALL=C PATH="$tmp/fakebin:$PATH" "$WT" reclaim 2>&1)"
+grep -q "in use" <<<"$(rc_line "$out_c" skip "feature/café")" ||
+  fail "a live process in a non-ASCII worktree path was missed under LC_ALL=C: $out_c"
 
 # An lsof that fails must not read as "no process anywhere". /proc answers
 # on Linux, so this is macOS's path.
@@ -365,7 +375,7 @@ out="$(rc_run "$rc_repo" --apply)"
 # a squash-merged worktree is removed; -d refuses its branch (no upstream, not
 # merged to HEAD), and the refusal is reported, never forced
 [[ ! -e "$rc_wts/feature-squashed" ]] || fail "--apply did not remove the squash-merged worktree: $out"
-rc_line "$out" removed feature/squashed | grep -q "branch kept: git branch -d refused" ||
+grep -q "branch kept: git branch -d refused" <<<"$(rc_line "$out" removed feature/squashed)" ||
   fail "--apply did not report the refused branch -d: $out"
 git -C "$rc_repo" show-ref --verify --quiet refs/heads/feature/squashed ||
   fail "--apply deleted a branch git branch -d refuses"
@@ -402,7 +412,8 @@ git -C "$rc_repo" show-ref --verify --quiet refs/heads/feature/squashed ||
   fail "--apply stripped a nested, dirty worktree: $out"
 [[ ! -e "$rc_wts/feature-nest/node_modules" ]] ||
   fail "--apply did not strip the idle outer worktree: $out"
-kill "$rc_live_pid" 2>/dev/null || true
+[[ -d "$rc_wts/feature-café" ]] || fail "--apply removed a non-ASCII worktree a live process is in: $out"
+kill "$rc_live_pid" "$rc_live_pid2" 2>/dev/null || true
 
 # never forced: neither flag appears in the reclaim code
 if sed -n '/^# --- reclaim/,/^case "\$cmd"/p' "$WT" | grep -nE -- 'branch -D|--force|remove -f'; then

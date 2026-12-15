@@ -557,6 +557,7 @@ reclaim_live_cwds() {
       readlink "$p/cwd" 2>/dev/null || true
     done >"$out"
   elif command -v lsof >/dev/null 2>&1; then
+    RECLAIM_LIVE_SOURCE=lsof
     { lsof -n -P -w -d cwd -Fn 2>/dev/null || true; } | sed -n 's/^n//p' >"$out"
   else
     return 1
@@ -564,8 +565,15 @@ reclaim_live_cwds() {
   P="$(pwd -P)" awk '$0 == ENVIRON["P"] { found = 1; exit } END { exit !found }' "$out"
 }
 
-# ENVIRON, not -v: awk -v interprets backslash escapes in the value.
+# ENVIRON, not -v: awk -v interprets backslash escapes in the value. lsof
+# escapes a backslash, and under LC_ALL=C any non-ASCII byte, in the paths it
+# prints, so a worktree path holding either cannot be matched against its
+# list and is taken to be in use.
 reclaim_in_use() { # reclaim_in_use <path> <cwds-file>
+  if [[ "${RECLAIM_LIVE_SOURCE:-}" == lsof ]] &&
+    P="$1" LC_ALL=C awk 'BEGIN { exit !(ENVIRON["P"] ~ /[\\]|[^ -~]/) }'; then
+    return 0
+  fi
   P="$1" awk '$0 == ENVIRON["P"] || index($0, ENVIRON["P"] "/") == 1 { found = 1; exit } END { exit !found }' "$2"
 }
 
@@ -607,9 +615,12 @@ reclaim_human() { # KiB -> 512K, 1.4M, 2.1G
 # The folders under <path> that may go, as relative paths in RECLAIM_STRIP, and
 # the ones named like them that may not, with the reason, in RECLAIM_REFUSED.
 reclaim_strip_candidates() {
-  local path="$1" dir rel name
+  local path="$1" dir rel name top
   local -a find_names=()
   RECLAIM_STRIP=() RECLAIM_REFUSED=()
+  # Compared with git's own answer for the worktree, not with the recorded
+  # path: on a case-insensitive disk the two can differ in case.
+  top="$(git -C "$path" rev-parse --show-toplevel 2>/dev/null)" || return 0
   for name in "${RECLAIM_DIRS[@]}"; do
     find_names+=(-o -name "$name")
   done
@@ -617,7 +628,7 @@ reclaim_strip_candidates() {
     rel="${dir#"$path"/}"
     # A folder inside a nested work tree (an agent worktree under an ignored
     # .claude/worktrees/) belongs to that tree, which has its own row.
-    if [[ "$(git -C "$(dirname "$dir")" rev-parse --show-toplevel 2>/dev/null)" != "$path" ]]; then
+    if [[ "$(git -C "$(dirname "$dir")" rev-parse --show-toplevel 2>/dev/null)" != "$top" ]]; then
       continue
     elif ! git -C "$path" check-ignore -q -- "$rel" 2>/dev/null; then
       RECLAIM_REFUSED+=("$rel: not ignored")
