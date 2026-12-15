@@ -195,7 +195,10 @@ tools, which rely on the rule text. The lane's grant timing is
 At minimum: cycle time, escaped defects, review turnaround, and the share of
 agent pull requests a person had to fix. Without a baseline there is no way to
 show an agent helped.
-*Declared:* nothing checks or reviews for it yet.
+*Declared, by decision:* nothing checks or reviews for it, and this repository
+adds no check ([#240](https://github.com/jamesernet/agent-harness/issues/240)).
+The harness has no notion of a piece of work to attach a check or template to,
+so each project records its own baseline in its own tracker.
 
 **R10. Agents hold no production credentials for third-party services.**
 Payments, email, analytics and AI providers are reached in test mode or with
