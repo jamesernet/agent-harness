@@ -167,7 +167,7 @@ new head needs depends on what was pushed since that verdict:
 The base-merge proof uses `J`, the head just before the merges (the verdict's
 head, or the last commit one of the two rows above covers, which is also the
 head the comment names as the one it carries from), `N` the new head, `<n>` the
-PR and `<base>` its base branch. Run it after `git fetch origin`, with git 2.40
+PR and `<base>` its base branch. Run it after `git fetch origin`, with git 2.41
 or later for `--attr-source`. The whole block must print nothing:
 
 ```sh
