@@ -141,8 +141,9 @@ session per worktree.
      `merge:<N>` only then, in its own command: that prompt is the yes for the
      merge, and this is the one policy under which it is written. If any
      commit or merge-forward changes that head afterwards, the verdict is
-     stale: obtain a fresh independent review and CI for the new head before
-     merging. A finding goes back through fix and re-review, never
+     stale unless [review-merge-queue](../review-merge-queue/) step 5 carries
+     it to the new head; otherwise obtain a fresh independent review and CI
+     for the new head before merging. A finding goes back through fix and re-review, never
      a quiet patch; the re-review is narrow and the loop stops as
      [review-merge-queue](../review-merge-queue/) step 5 says. Then clean up the worktree and branch by the global
      guidelines' §5 rules. If `gh pr merge` is refused by a permission rule,
