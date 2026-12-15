@@ -145,9 +145,10 @@ jobs:
             HEAD_SHA="$(jq -r '.head.sha' <<<"$pr")"
           fi
           # The paths the pull request changes, from its merge base with the
-          # base branch to its head. An empty commit would make the range
-          # empty, so stop instead. --no-renames lists both sides of a
-          # rename, so moving a file out of bin/ still counts as a change there.
+          # base branch to its head. An empty SHA would make the range
+          # HEAD...HEAD, which is empty, so stop instead. --no-renames lists
+          # both sides of a rename, so moving a file out of bin/ still counts
+          # as a change there.
           : "${BASE_SHA:?no base commit}" "${HEAD_SHA:?no head commit}"
           git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" >"$RUNNER_TEMP/changed-paths"
           printf '%s\n' "$PR_BODY" | bin/check-pr-body.sh "$REPOSITORY" "$RUNNER_TEMP/changed-paths"
