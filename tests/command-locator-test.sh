@@ -133,10 +133,12 @@ done
 # `agent-harness/bin/worktree.sh`, which resolves only next to a checkout.
 # Elsewhere it says where the helper is: beside the agent-harness command named
 # in the tool adapter. audit-docs-drift's table uses the path as an example of a
-# literal reference, not as an instruction.
+# literal reference, not as an instruction. "Scoped" means the two forms in use,
+# "(agent-harness;" and "in agent-harness,": a line that only mentions
+# agent-harness, as "beside the agent-harness command" does, is not scoped.
 wt_any='(^|[^-A-Za-z0-9_])bin/worktree\.sh'
 wt_prefixed='[^[:space:]`(]/bin/worktree\.sh'
-wt_scoped='agent-harness([^-/A-Za-z0-9]|$)'
+wt_scoped='(\(|(^|[^A-Za-z])in )agent-harness[;,)]'
 worktree_violations() {
   local hit text
   while IFS= read -r hit; do
@@ -149,12 +151,14 @@ worktree_violations() {
 hits="$(cd "$SRC" && grep -rn 'worktree\.sh' rules skills |
   grep -vE '^skills/(README\.md|bundles\.conf):' |
   grep -vE '^skills/audit-docs-drift/SKILL\.md:[0-9]+:B  literal, from the repo root ' |
-  worktree_violations)"
+  worktree_violations)" || true
 [[ -z "$hits" ]] || fail "these lines name a worktree.sh path that does not exist outside agent-harness; say it sits beside the agent-harness command named in your tool adapter instead:
 $hits"
 
 for bad in 'Fall back to `agent-harness/bin/worktree.sh new <branch>` only where' \
-  'run `bin/worktree.sh new fix/x` to start' 'in agent-harness, `../agent-harness/bin/worktree.sh status`'; do
+  'run `bin/worktree.sh new fix/x` to start' 'in agent-harness, `../agent-harness/bin/worktree.sh status`' \
+  'fall back to `bin/worktree.sh new <branch>`, beside the agent-harness command' \
+  'run `bin/worktree.sh new x` (see the agent-harness docs)'; do
   [[ -n "$(worktree_violations <<<"sample:1:$bad")" ]] || fail "the worktree guard misses: $bad"
 done
 for good in '`bin/worktree.sh status --json` (agent-harness; a repo' \
