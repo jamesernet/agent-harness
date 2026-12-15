@@ -211,8 +211,8 @@ or elsewhere; required CI on `N` is the check for that. A carried verdict keeps
 its kind: a carried `DO-NOT-MERGE` is still one.
 
 The first three rows are the only exceptions to step 3's head rule. A narrow
-`CLEAN` closes the verdict its fix answered, because that fix answered every
-defect in it; a fix that left one unanswered is not `CLEAN`, whatever the
+`CLEAN` whose comment marks each finding answered closes the verdict its fix
+answered, as below; a fix that left one unanswered is not `CLEAN`, whatever the
 re-review of its diff says. Stopping the loop is not a decision to merge: that
 is still `mergePolicy`, in step 4.
 

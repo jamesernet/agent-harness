@@ -135,7 +135,8 @@ session per worktree.
      **fresh** reviewer, never this session's own context, briefed to falsify
      the claims the PR body makes (see [the agents README](../../agents/README.md)
      on sizing that brief), and post its verdict on the pull request naming
-     the head it judged.
+     the head it judged and, after a `DO-NOT-MERGE`, each of that verdict's
+     findings marked answered or not.
      Update a behind branch before dispatching that reviewer. Merge only on a
      clean verdict and green required CI for the same current head, and write
      `merge:<N>` only then, in its own command: that prompt is the yes for the
@@ -146,7 +147,7 @@ session per worktree.
      for the new head before merging. A finding goes back through fix and re-review, never
      a quiet patch; the re-review is chosen, briefed and bounded as
      [review-merge-queue](../review-merge-queue/) step 5 says, and every review
-     after a `DO-NOT-MERGE` carries its open findings per that skill's
+     after a `DO-NOT-MERGE` carries the findings of every open one per that skill's
      [BRIEF](../review-merge-queue/BRIEF.md). Then clean up the worktree and branch by the global
      guidelines' §5 rules. If `gh pr merge` is refused by a permission rule,
      say so and fall back to `hold` out loud — do not treat the refusal as a
