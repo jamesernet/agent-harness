@@ -70,11 +70,12 @@ These are summaries that predate a change. The skills they point at carry the cu
 - **N3** `skills/start-a-session/SEAMS.md:29` and `docs/knowledge/skills/family-intake-pipeline.md:38-39` say the queue "merges on a clean verdict", without the exception that the queue never merges a marked PR.
 - **N4** `skills/README.md:103` and `:107`: grab's row stops at "handoff" although step 6 publishes and may review and merge, and the queue's row lists the conflicted, held and stacked buckets but not author reviewing or behind. Incomplete, but nothing false.
 
-## Rules that should not be patched
+## Signals that need changing, not rewording
 
 - **N1** `skills/start-a-session/SKILL.md:49` and `SEAMS.md:16`: "approved-and-unmerged".
-  - **The signal never fires.** Verdicts here are PR comments naming a head, and no skill posts a GitHub approving review. The principles doc says "GitHub does not yet require an approving review". So `reviewDecision` stays empty, and a PR waiting to merge with a `CLEAN` comment at its head is never surfaced as ready.
-  - **The fix is to change the signal, not patch the wording:** "a `CLEAN` verdict comment, or a carry, naming the current head, and unmerged". That is the queue's `already judged` bucket.
+  - **The signal never fires here.** In agent-harness, verdicts are PR comments naming a head, and no skill posts a GitHub approving review. The principles doc says "GitHub does not yet require an approving review". So `reviewDecision` stays empty, and a PR waiting to merge with a `CLEAN` comment at its head is never surfaced as ready.
+  - **The fix is to add a signal, not patch the wording.** start-a-session is shared, and a repository that requires GitHub approvals still needs `reviewDecision`. So a PR counts as ready but unmerged when `reviewDecision` is `APPROVED`, or when a `CLEAN` verdict, or a comment carrying one, names the current head. The second half is the queue's `already judged` bucket.
+- **D2's check needs two fields the survey lacked.** The `author reviewing` bucket needs the account the session posts as (`gh api user`), and the sensitive-code signal needs `files`. The survey now fetches both. That the seam keeps its own copy of the queue's triage at all is the cause, and #295 addresses it.
 
 ## Proposed patch
 
