@@ -45,6 +45,9 @@ this skill's value:
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
 | **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved after a verdict only by a fix, a tests-only commit or a merge of the base branch is judged by step 5 instead |
 
+A step 5 comment that carries a verdict to a head counts, in every bucket
+above and in step 4, as that verdict naming that head.
+
 `already judged` is what makes this safe to re-run: the pass is keyed on the
 head SHA, so running it twice in a row costs nothing and a new commit is what
 earns a new review.
@@ -99,7 +102,7 @@ adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
-  head, wait for required CI on that same head, merge, then clean up by the global guidelines' §5
+  head, or a step 5 comment carries it there, wait for required CI on that same head, merge, then clean up by the global guidelines' §5
   rules. A finding goes back to its author through fix → re-review, never a
   quiet patch; step 5 bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
   fall back to `hold` out loud; a refusal is not a verdict on the work.
@@ -158,21 +161,24 @@ new head needs depends on what was pushed since that verdict:
 |---|---|
 | only the fix answering a `DO-NOT-MERGE` | the narrow re-review above, not a full review, though step 1 would call the PR reviewable |
 | only a tests-only commit from item 4 | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
-| one or more merges of the base branch, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output. If the proof fails, a full review |
+| one or more merges of the base branch, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or on a marked PR its author). If the proof fails, a full review |
 | anything else, including a merge that resolved a conflict, a merge amended afterwards, a commit after a merge, or a fix pushed with unrelated work | a full review, by step 3's head rule |
 
 The base-merge proof uses `J`, the head just before the merges (the verdict's
 head, or the last commit one of the two rows above covers, which is also the
 head the comment names as the one it carries from), `N` the new head, `<n>` the
-PR and `<base>` its base branch. Run it after `git fetch origin`, with git 2.38
-or later for `merge-tree --write-tree`. The whole block must print nothing:
+PR and `<base>` its base branch. Run it after `git fetch origin`, with git 2.40
+or later for `--attr-source`. The whole block must print nothing:
 
 ```sh
 git merge-base --is-ancestor J N || echo "J is not in N's history"
+test -s "$(git rev-parse --git-path info/attributes)" && echo "info/attributes is set"
+E=$(git hash-object -t tree /dev/null)   # an empty tree: no attributes, so no merge driver
 for m in $(git rev-list --first-parent J..N); do
   ! git rev-parse -q --verify "$m^3" >/dev/null &&
     git merge-base --is-ancestor "$m^2" origin/<base> 2>/dev/null &&
-    test "$(git merge-tree --write-tree "$m^1" "$m^2" 2>/dev/null)" = "$(git rev-parse "$m^{tree}")" ||
+    test "$(GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null --attr-source="$E" \
+      merge-tree --write-tree "$m^1" "$m^2" 2>/dev/null)" = "$(git rev-parse "$m^{tree}")" ||
     echo "not a clean merge of the base: $m"
 done
 ```
@@ -190,10 +196,12 @@ Every time it prints must be earlier than that verdict.
 
 Each commit on the first-parent path from `J` to `N` must be a two-parent merge
 whose second parent is on the base branch and whose tree is exactly what git
-makes of those two parents with no conflict. That rules out a resolved
-conflict, a merge amended afterwards (a mode change, an added, deleted or
-renamed file, a changed binary, a moved line), a merge of any other branch, and
-any commit after a merge. A merge that GitHub computed differently from local
+makes of those two parents with no conflict and no attributes. That rules out
+a resolved conflict, including one a merge driver such as `merge=union`
+settled, since the merge is recomputed with no attributes and so no driver; a
+merge amended afterwards (a mode change, an added, deleted or renamed file, a
+changed binary, a moved line); a merge of a branch not on the base; and any
+commit after a merge. A merge that GitHub computed differently from local
 git fails the proof, which errs toward a full review. What the proof cannot see
 is a base change that merges cleanly and still breaks the PR, in its own files
 or elsewhere; required CI on `N` is the check for that. A carried verdict keeps
