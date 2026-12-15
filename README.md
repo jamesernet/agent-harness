@@ -222,6 +222,12 @@ agent to read the project's own differences in `docs/standards/`, if there are
 any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
 
+Each adapter also names the agent-harness command by absolute path. Rules and
+skills are read in every repository, where `bin/agent-harness` does not
+resolve, so they say to run a subcommand "with the agent-harness command named
+in your tool adapter". Installation and drift checks refuse a command that is
+missing or not executable.
+
 Those `@import` lines are paths, not content, and Claude Code says nothing when one does not resolve — the session simply runs without those rules. `agent-harness doctor` checks that every direct import exists and names the one that does not.
 
 ## Environments
