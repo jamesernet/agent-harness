@@ -95,7 +95,8 @@ to falsify, not evidence.
 ### 4. Post the verdict, then let the policy decide the ending
 
 One comment per verdict: the verdict, the head it judged, each finding with its
-evidence, and what the reviewer did not reach. Then resolve `mergePolicy` once
+evidence, each finding of every open `DO-NOT-MERGE` marked answered or not
+(step 5), and what the reviewer did not reach. Then resolve `mergePolicy` once
 (`explain mergePolicy` with the agent-harness command named in your tool
 adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
 [grab](../grab/) does, except that no grant is written (below):
@@ -139,8 +140,9 @@ rounds.
    structure is not one.
 2. **A fix gets a narrow re-review, not a new full review.** A fresh `reviewer`
    is briefed with the fix commit's own claims and only that commit's diff, and
-   told to look one door over from the fix. The brief also lists the defects
-   the fix answers, and the reviewer says of each whether it is answered.
+   told to look one door over from the fix. The brief also lists every finding
+   of each open `DO-NOT-MERGE`, not only those the fix claims to answer, and
+   the reviewer says of each whether it is answered.
    Budget 15 tool calls in the first round and fewer in each later one.
 3. **Stop at `CLEAN`.** A preference, or a finding that belongs to another
    slice, is recorded by name as an accepted note or as a follow-up issue. It
@@ -161,7 +163,7 @@ new head needs depends on what was pushed since that verdict:
 |---|---|
 | only the fix answering a `DO-NOT-MERGE` | the narrow re-review above, not a full review, though step 1 would call the PR reviewable |
 | only a tests-only commit from item 4 | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
-| one or more merges of the base branch, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or, on a marked PR the user did not name, its author). If the proof fails, a full review |
+| one or more merges of the base branch, none resolving a conflict, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or, on a marked PR the user did not name, its author). If the proof fails, a full review |
 | anything else, including a merge that resolved a conflict, a merge amended afterwards, a commit after a merge, or a fix pushed with unrelated work | a full review, by step 3's head rule |
 
 The base-merge proof uses `J`, the head just before the merges (the verdict's
@@ -209,10 +211,19 @@ or elsewhere; required CI on `N` is the check for that. A carried verdict keeps
 its kind: a carried `DO-NOT-MERGE` is still one.
 
 The first three rows are the only exceptions to step 3's head rule. A narrow
-`CLEAN` closes the verdict its fix answered, because that fix answered every
-defect in it; a fix that left one unanswered is not `CLEAN`, whatever the
+`CLEAN` whose comment marks each finding answered closes the verdict its fix
+answered, as below; a fix that left one unanswered is not `CLEAN`, whatever the
 re-review of its diff says. Stopping the loop is not a decision to merge: that
 is still `mergePolicy`, in step 4.
+
+A `DO-NOT-MERGE` stays open, whatever lands on the branch, until a `CLEAN`
+closes it, and a `CLEAN` closes it only when its comment marks each of that
+verdict's findings answered. A `CLEAN` that does not name them closes nothing.
+So every review after an open `DO-NOT-MERGE`, narrow or full, whatever was
+pushed since, is briefed with the findings of every open one, quoted, and the
+reviewer says of each whether it is answered, with evidence. Its verdict is
+not `CLEAN` while any of them is unanswered. [BRIEF](BRIEF.md) carries the
+line.
 
 ## Rules
 
