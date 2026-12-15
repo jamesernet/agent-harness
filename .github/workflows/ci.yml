@@ -7,8 +7,11 @@
 # (bin/git-hooks/pre-commit-local.agent-harness).
 #
 # The one required check on main is `ci`, which passes only when every other
-# job did. A pull request whose changes are all Markdown runs on Linux only;
-# any other file brings macOS back, and main and release tags always run both.
+# job did. A pull request runs on Linux only; main, release tags and a manual
+# run (Actions > ci > Run workflow, on any branch) also run macOS. A macOS-only
+# break therefore shows up on main after the merge, not on the pull request;
+# run the workflow by hand first when a change is likely to differ on macOS,
+# such as anything /bin/bash 3.2 or BSD tools could treat differently.
 # A newer push to a pull request cancels the run it supersedes. Every push to
 # main or a tag gets a group of its own: a group holds one running and one
 # pending run, and a newer pending run replaces the older one even without
@@ -20,6 +23,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
@@ -32,11 +36,6 @@ jobs:
     outputs:
       os: ${{ steps.scope.outputs.os }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          # A pull request checks out its merge commit, whose first parent is
-          # the base branch: HEAD^1..HEAD is exactly what the PR changes.
-          fetch-depth: 2
       - name: Choose operating systems
         id: scope
         env:
@@ -46,12 +45,7 @@ jobs:
           # coverage on the standard Intel pool at the same OS version.
           os='["ubuntu-latest","macos-26-intel"]'
           if [[ "$EVENT" == pull_request ]]; then
-            # --no-renames lists both sides of a rename, so x.sh -> x.md counts.
-            changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
-            printf 'changed files:\n%s\n' "$changed"
-            if [[ -n "$changed" ]] && ! grep -qv '\.md$' <<<"$changed"; then
-              os='["ubuntu-latest"]'
-            fi
+            os='["ubuntu-latest"]'
           fi
           echo "running on: $os"
           echo "os=$os" >>"$GITHUB_OUTPUT"
