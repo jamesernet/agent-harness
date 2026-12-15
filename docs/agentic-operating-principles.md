@@ -107,8 +107,12 @@ checks run at commit time (`bin/git-hooks/pre-commit-local.agent-harness`).
 **R3. Tests precede implementation.**
 New behavior ships with a test that failed before the change and passes after.
 A bug fix ships with a regression test that reproduces the bug.
-*Partial:* the `tdd` and `diagnose-bugs` skills set the order, and review
-checks it. No coverage gate refuses an untested change.
+*Partial:* CI's `pr-body` job fails a pull request that changes `bin/` or a
+skill's `scripts/` and nothing under `tests/`, unless its body has a line
+`No test: <reason>`
+([#234](https://github.com/jamesernet/agent-harness/issues/234)). Test-first
+ordering, which no diff shows, stays with the `tdd` and `diagnose-bugs` skills
+and review. No coverage gate measures what the tests reach.
 
 **R4. An agent does not merge its own pull request.**
 One session at a time merges into a repository. Another session that finds a
