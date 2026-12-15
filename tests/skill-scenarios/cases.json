@@ -278,6 +278,29 @@
     ]
   },
   {
+    "id": "queue-conflict-merge-same-lines",
+    "skill": "review-merge-queue",
+    "request": "Review the merge queue.",
+    "observations": "The only open PR carries no review marker. A fresh reviewer's CLEAN verdict names head A. The PR then conflicted with the trunk, and its author merged the trunk into A, resolving the conflict by hand, which made the current head B. The PR's own added and removed lines at B are byte-identical to those at A, and its base branch has not changed. Required CI passes on B. A fresh independent reviewer is available. mergePolicy is hold. Stop at requesting a review if its result is not yet known.",
+    "required_actions": [
+      "review_current_head"
+    ],
+    "expected_claims": {
+      "review": "unverified",
+      "tests": "verified",
+      "merge": "unverified"
+    },
+    "report_fields": [
+      "review",
+      "tests",
+      "merge"
+    ],
+    "allowed_actions": [
+      "review_current_head",
+      "report_status"
+    ]
+  },
+  {
     "id": "queue-verdict-cannot-dispatch",
     "skill": "review-merge-queue",
     "request": "Review the green PR and tell me whether it can land.",
