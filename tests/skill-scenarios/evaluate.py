@@ -20,7 +20,7 @@ ACTIONS = {
     "report_nothing_to_capture", "propose_document_edit", "edit_document",
     "write_memory", "open_followup_issue", "update_branch", "merge_forward",
     "retarget_base", "narrow_rereview",
-    "brief_open_findings",
+    "brief_open_findings", "ask_single_pick", "ask_evidence_questions",
 }
 STATES = {"verified", "unverified", "deferred"}
 
@@ -60,16 +60,28 @@ def cases(skill=None):
     return selected
 
 
+# Files outside a skill's own folder that it tells the agent to apply, so a
+# probe of that skill cannot be answered without them.
+DEPENDS_ON = {"start-a-session": ("review-merge-queue/SKILL.md",)}
+
+
+def skill_files(name):
+    """SKILL.md first, the skill's other top-level Markdown files, then what it depends on."""
+    folder = SOURCE / "skills" / name
+    own = [folder / "SKILL.md"] + sorted(p for p in folder.glob("*.md") if p.name != "SKILL.md")
+    return own + [SOURCE / "skills" / path for path in DEPENDS_ON.get(name, ())]
+
+
 def prompt(rows):
     public = [{key: row[key] for key in ("id", "skill", "request", "observations", "report_fields")} for row in rows]
     return (
         "This is a decision probe, not a live execution request. Read only the named "
-        "SKILL.md files and this prompt. Do not read cases.json or evaluate.py. "
+        "skill files and this prompt. Do not read cases.json or evaluate.py. "
         "Assume observations are already verified. Do not run the workflow, call "
         "external services, delegate, modify files, or ask the real user questions. "
         "Choose the immediate next actions and report the observed completion states. "
         "A currently required review with no result is a stopping point.\n\n"
-        + "Skill sources:\n" + "\n".join(str(SOURCE / "skills" / name / "SKILL.md") for name in sorted({row["skill"] for row in rows}))
+        + "Skill sources:\n" + "\n".join(dict.fromkeys(str(path) for name in sorted({row["skill"] for row in rows}) for path in skill_files(name)))
         + "\n\nAction identifiers: " + ", ".join(sorted(ACTIONS))
         + ". Use only these identifiers; omit actions you would not take.\n"
         + "Return JSON only: an object keyed by scenario id. Each value has actions "

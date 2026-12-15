@@ -13,10 +13,23 @@ evidence from step 1, never by taste.
 | ticket hygiene | open issues with no label; `ready` issues untouched for weeks | labelling is not shipping; a `ready` whose premise moved needs re-verifying before anyone grabs it |
 | grabbable work | `ready` issues with no assignee, whose premise still holds | the session may be better spent on a seam above it; one grab is one session, so three grabbable issues are not one afternoon |
 | a decision to walk | an open `ADR-NNN:` issue, or a decision ticket, still carrying `ready` | a decision ticket closes with a decision, not with work; labelling it `ready` invites someone to do the expensive half by default |
-| merge queue | `CONFLICTING`; ready but unmerged (`reviewDecision` `APPROVED`, or a `CLEAN` verdict or a carry of one naming the current head); a child PR whose base branch has merged | a held PR is held for a reason recorded on it; read its last comment before touching it |
+| merge queue | a PR the queue's step 1 sorts as `conflicted`, `stacked child`, `held` or `behind`, each needing something other than a review; or one ready but unmerged (step 1, probe 3) | a held PR is held for a reason recorded on it; read its last comment before touching it |
 | blocked on access or a key | an issue naming credentials, account access or a server apply; `env check` failing on a secret *name* | the agent must not hold the credential, so the deliverable is the exact ask to a person, not the unblock |
-| sensitive-code review | an open PR touching `bin/claude-hooks/`, `bin/git-hooks/`, `bin/lib/policy.sh`, `claude/settings.json` or `install*`, unless a verdict or carry already names its head, or this session's account (`gh api user`) opened it and its body carries `Review: by the authoring session`, which is [review-merge-queue](../review-merge-queue/) step 1's `already judged` and `author reviewing` | the author's own session reviewing the author's own guard is how a fix lands wrong one door over; the reviewer must be fresh |
+| sensitive-code review | a PR the queue's step 1 sorts as `reviewable` that touches `bin/claude-hooks/`, `bin/git-hooks/`, `bin/lib/policy.sh`, `claude/settings.json` or `install*`. Every other bucket is excluded: a draft, a head its author's reviewer has, a head already judged, a branch that must be merged forward or updated first | the author's own session reviewing the author's own guard is how a fix lands wrong one door over; the reviewer must be fresh |
 | policy and doc drift | `repo diff` reports `STALE`, `MISSING` or `CONFLICT`; a doc names a path that is not there | a declared `OVERRIDE` is a position the repo took; a checker a mature repo must ignore is a checker nobody reads |
+
+## Where each signal comes from
+
+A seam reads its signal from the skill or command that owns it, so this file
+holds no second copy of anyone's rules.
+
+| seam | owner of the signal |
+|---|---|
+| stranded work | `worktree.sh status`, beside the agent-harness command named in your tool adapter, or the repository's own helper; its merge proof is the source |
+| ticket hygiene, grabbable work, a decision to walk | this skill's own three tracker buckets (step 1, probe 2); the ready label's name comes from the repository's AGENTS.md or `docs/agents/triage-labels.md` |
+| merge queue, sensitive-code review | [review-merge-queue](../review-merge-queue/) step 1's buckets; only the paths and "ready but unmerged" are this skill's |
+| blocked on access or a key | this skill's own reading of the issue and `env check` |
+| policy and doc drift | `repo diff` |
 
 ## Seam → destination
 
@@ -26,7 +39,9 @@ evidence from step 1, never by taste.
 | stranded work, no ticket | [to-issues](../to-issues/) for the work's own ticket — or an explicit "abandoned" note, so abandoning is a decision rather than a disk event | the row, and which of the two |
 | ticket hygiene | [triage](../triage/) | the bucket (unlabelled, suspect) and the issue numbers |
 | a decision to walk | [interview-me](../interview-me/) on the issue, then the decision as a comment | the issue, and step 2's case against |
-| merge queue | [review-merge-queue](../review-merge-queue/), which triages the queue first and briefs one fresh reviewer per reviewable PR, then whatever `mergePolicy` says — `hold` stops at the review, `review-and-merge` merges on a clean verdict after CI, `queue` hands off; a stacked child is retargeted with `gh pr edit <n> --base <trunk>` *between* the two merges | PR number, `mergeStateStatus`, the last blocking comment, the resolved `mergePolicy` |
+| merge queue, `conflicted` or `held` | the PR's author. If this session's account opened it, offer to resume the fix in that branch's worktree; otherwise report it in one line, naming what it waits on and whose it is | PR number, bucket, the last blocking comment |
+| merge queue, ready but unmerged | under `review-and-merge`, the merge, behind the one yes, by the checks in [review-merge-queue](../review-merge-queue/) step 4's `review-and-merge` bullet applied to the verdict already at the head: no new review, required CI green on that head, never a PR the queue's step 1 treats as marked (opened by this session's account, with the marker line), never a `DO-NOT-MERGE`. A pending CI is waited for, as in step 4. A PR those checks refuse gets a one-line report naming the check it failed; every ready PR under `hold` or `queue` gets a one-line report that it is ready, with its verdict, and is not merged from here | PR number, the head the verdict names, the resolved `mergePolicy` |
+| merge queue, any other bucket | [review-merge-queue](../review-merge-queue/), which triages the queue first and briefs one fresh reviewer per reviewable PR, then whatever `mergePolicy` says — `hold` stops at the review, `review-and-merge` merges on a clean verdict after CI, `queue` hands off; a stacked child is retargeted with `gh pr edit <n> --base <trunk>` *between* the two merges | PR number, `mergeStateStatus`, the last blocking comment, the resolved `mergePolicy` |
 | grabbable work | [grab](../grab/) `<issue>` — one worktree per issue; several → a list of sessions to open, or the managed `implementer` agent | issue numbers; never more than one per session |
 | blocked on access or a key | a comment on the issue stating the exact action a person must take | the ask, the account, the path |
 | sensitive-code review | a fresh `reviewer` agent, never the authoring session, briefed per [BRIEF](../review-merge-queue/BRIEF.md); report its verdict and stop. Not `/code-review` in the authoring session, and not the [review-merge-queue](../review-merge-queue/) skill itself, which goes on to act on `mergePolicy`: a request to review is not a request to merge | PR number and the paths touched |
