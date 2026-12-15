@@ -40,7 +40,7 @@ that gets a skill abandoned.
    whatever label this repository gives the ready role (`ready` in
    agent-harness, `ready-for-agent` by default elsewhere; the repository's
    AGENTS.md or `docs/agents/triage-labels.md` says which).
-3. **Merge queue.** `gh pr list --state open --limit 100 --json number,title,baseRefName,headRefOid,author,body,mergeStateStatus,reviewDecision,isDraft`.
+3. **Merge queue.** `gh pr list --state open --limit 100 --json number,title,baseRefName,headRefOid,author,body,comments,mergeStateStatus,reviewDecision,isDraft`.
    What this session may do with those PRs is the repository's call: resolve
    `mergePolicy` (`explain mergePolicy` with the agent-harness command named
    in your tool adapter, or the key in `.llmctx.json`, default `hold`) and say
