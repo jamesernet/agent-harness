@@ -57,7 +57,7 @@ and who decides. No severity. State: open or decided. -->
 
 <!-- The fixes in the order to do them. -->
 
-| Order | Finding | Fix | Owner |
+| Order | Finding | Fix | Who |
 |---|---|---|---|
 | 1 | <ID> | <what to do> | <who, where known> |
 

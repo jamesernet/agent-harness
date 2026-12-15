@@ -30,7 +30,7 @@ finding only where they differ.
 
 **Basis:** <Observed | Documented | Reported by … | Inferred from … | Assumed> · **Certainty:** <Established | Probable | Unverified><, and what would settle it, if not established>
 
-**Recommendation.** <The fix. The owner, where known.>
+**Recommendation.** <The fix. Who takes it on, where known.>
 
 **Verify.** <How someone will tell it is fixed, where the reader meets it.>
 

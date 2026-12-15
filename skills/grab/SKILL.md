@@ -85,9 +85,9 @@ session per worktree.
    already given in this session; do not ask again for the same actions and
    targets. Activation and deployment remain separate unless also requested.
    What happens
-   next is the repository's call, not yours. Resolve it:
-   `bin/agent-harness explain mergePolicy` (agent-harness; elsewhere read
-   `mergePolicy` in `.llmctx.json`, defaulting to `hold`).
+   next is the repository's call, not yours. Resolve it: run
+   `explain mergePolicy` with the agent-harness command named in your tool
+   adapter, or read `mergePolicy` in `.llmctx.json`, defaulting to `hold`.
 
    **Then write the grants, in one command.** This step runs only once the
    owner has asked for the work to be published, whichever tool is running it:

@@ -1,6 +1,6 @@
 # Findings and evidence standard
 
-**STATUS: proposed.** Version 1.1.
+**STATUS: proposed.** Version 1.2.
 
 How an agent records a finding and says how it knows. A claim carries two
 fields: its **basis**, what it rests on, and its **certainty**, how settled it
@@ -40,6 +40,18 @@ such a file holds.
 Never overridden, at any level: factual accuracy, saying what was not verified,
 never giving a claim a basis or certainty it does not have, and keeping secrets
 and sensitive values out.
+
+Sections 7 and 8 depend on the tier, the same three tiers that
+[written deliverables](written-deliverables.md#2-tiers) defines:
+
+- **Sketch:** exists only in the conversation.
+- **Working:** saved with the work, in a file, a repository, a ticket or an
+  internal document. A sketch is at the working tier the moment it is saved.
+- **Deliverable:** made for a named audience outside the people doing the work,
+  such as a client, counsel, an investor or a publication.
+
+If the tier is unclear and you can ask, ask who will read it. If you cannot,
+treat it as working.
 
 ## 2. Basis: what a claim rests on
 
@@ -169,7 +181,8 @@ Before a finding gets a severity, say what kind it is. Ask in this order:
 - A risk whose control is built and checked where it runs is not a defect: say
   in coverage that it was checked. A control built but not checked where it runs
   is a defect in state "fixed", rated by the impact if it fails.
-- "The owner" is whoever owns the thing reviewed.
+- "The owner" is whoever owns the thing reviewed, and nothing else in this
+  standard. Whoever takes on a fix is named as such.
 
 ## 5. Severity
 
@@ -195,7 +208,7 @@ recoverable, such as a late delivery.
   correctly; for documentation, leading its reader to the right action.
 - **When torn between two levels, take the higher** and say what would lower
   it. In the first calibration, every disagreement between the agents and the
-  owner had the agents lower.
+  person rating had the agents lower.
 - **Judge by consequence, not by how visible the defect is or how easy the fix
   is.** Effort goes in the worklist, not in the severity.
 - **Rate the condition as it stands.** A worse outcome that needs something else
@@ -261,7 +274,7 @@ not observed. From the working tier up, it is a record:
 | Criterion | What it should be, and where that expectation comes from | Working |
 | Effect | Why it matters, and to whom | Working |
 | Basis and certainty | For the title's claim (sections 2 and 3). Write both on every record | Working |
-| Recommendation | The fix, and the owner where known | Working |
+| Recommendation | The fix, and who takes it on, where known | Working |
 | Verify | How someone will tell it is fixed | Working |
 | State | Section 6 | Working |
 | Cause | Why it happened, where known. "Not established" is an answer | Deliverable |
@@ -328,6 +341,8 @@ else. Skip this section if none of these skills was used.
 - Where a skill groups findings its own way, keep its grouping, put the most
   severe first within each group, and give every defect a severity even where
   the skill files it outside its levels.
+
+Each skill's levels read as follows.
 
 - **`audit-metadata`.**
   - P0, "blocks indexing or retrieval outright": Blocking.
@@ -415,22 +430,22 @@ else. Skip this section if none of these skills was used.
     closed in this version, and two fresh raters then agreed on 6 of the 7
     disputed items. Seven items chosen for disagreement is a small sample, and
     agreement between agents is not agreement between people.
-- **Checked against the owner, on 2026-12-14.** The owner rated 10 of those
-  findings blind, by judgment and without these rules. The agents' version 1.0
+- **Checked against a person, on 2026-12-14.** The person who directed the
+  original work rated 10 of those findings blind, by judgment and without these rules. The agents' version 1.0
   answers matched on 2 and came close on 2. Of the 6 that differed, 5 had the
-  agents lower or calling a decision what the owner treats as a defect; the
-  sixth had the agents rate a generic regulatory worry higher than the owner,
-  who would first confirm whether the behaviour was intended. Agreement
-  between agents had risen while agreement with the owner fell. That is why
+  agents lower or calling a decision what that person treats as a defect; the
+  sixth had the agents rate a generic regulatory worry higher than that
+  person, who would first confirm whether the behaviour was intended. Agreement
+  between agents had risen while agreement with that person fell. That is why
   version 1.1 counts the owner's evident intent as a criterion, defines the
   main job by the engagement, names legal exposure and unlimited loss as
   Blocking, and takes the higher level when torn. Two fresh agent raters then
-  matched the owner on 6 and 5 of the 10, and each other on 8. That re-test
-  is in-sample: 1.1 was written after seeing the owner's answers on the same
-  items. The next owner ratings, on findings 1.1 has not seen, are the real
-  test. Still apart from the owner: duplicate page titles in a search audit
-  (agents Major, owner Blocking) and a third-party label fault that needs the
-  client's approval to fix (agents Minor, owner a decision, then Major).
+  matched that person on 6 and 5 of the 10, and each other on 8. That re-test
+  is in-sample: 1.1 was written after seeing that person's answers on the same
+  items. The next ratings by a person, on findings 1.1 has not seen, are the real
+  test. Still apart from that person: duplicate page titles in a search audit
+  (agents Major, person Blocking) and a third-party label fault that needs the
+  client's approval to fix (agents Minor, person a decision, then Major).
 - **House choices, tried only as above:**
   - the three certainty words and the table that derives them from the basis;
   - dropping a separate confidence label;

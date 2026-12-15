@@ -38,9 +38,9 @@ this skill's value:
 |---|---|---|
 | draft | `isDraft` | nothing; the author is still working |
 | author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows, and say that naming the PR sends a reviewer. If the user named this PR, keep sorting it down the table as if it carried no marker |
-| conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first; a review of a diff that cannot land is wasted |
+| held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
+| conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first, by the PR's author, never by the queue: resolving a conflict is a change to the diff. A review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
-| held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above `behind` because a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
 | behind | `BEHIND` | `gh pr update-branch <n>`; branch protection requires it before merge anyway |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
 | **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved only by a fix or a tests-only commit after a verdict is judged by step 5 instead |
@@ -92,9 +92,9 @@ to falsify, not evidence.
 
 One comment per verdict: the verdict, the head it judged, each finding with its
 evidence, and what the reviewer did not reach. Then resolve `mergePolicy` once
-(`bin/agent-harness explain mergePolicy`, or the key in `.llmctx.json`, default
-`hold`) and act on it as [grab](../grab/) does, except that no grant is
-written (below):
+(`explain mergePolicy` with the agent-harness command named in your tool
+adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
+[grab](../grab/) does, except that no grant is written (below):
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
