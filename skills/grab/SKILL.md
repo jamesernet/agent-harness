@@ -144,8 +144,10 @@ session per worktree.
      stale unless [review-merge-queue](../review-merge-queue/) step 5 carries
      it to the new head; otherwise obtain a fresh independent review and CI
      for the new head before merging. A finding goes back through fix and re-review, never
-     a quiet patch; the re-review is narrow and the loop stops as
-     [review-merge-queue](../review-merge-queue/) step 5 says. Then clean up the worktree and branch by the global
+     a quiet patch; the re-review is chosen, briefed and bounded as
+     [review-merge-queue](../review-merge-queue/) step 5 says, and every review
+     after a `DO-NOT-MERGE` carries its open findings per that skill's
+     [BRIEF](../review-merge-queue/BRIEF.md). Then clean up the worktree and branch by the global
      guidelines' §5 rules. If `gh pr merge` is refused by a permission rule,
      say so and fall back to `hold` out loud — do not treat the refusal as a
      verdict on the work.
