@@ -132,8 +132,10 @@ merging session posts "ready at `<sha>`" and merges only on the owner's word.
 *Gated for Claude Code:* an agent cannot merge until the owner says yes, either
 once at the prompt or as a `merge:N` grant (`bin/claude-hooks/outward-gate.sh`).
 GitHub requires no approving review, so nothing requires a second party to
-approve. For a single-owner repository the outward gate is that separation,
-and agents get no GitHub identity of their own
+approve. In a single-owner repository the outward gate separates author from
+merger, so agents get no GitHub identity of their own until the repository
+gains a second maintainer or an agent pushes from somewhere the gate does not
+run, as an unattended role under RM5 would
 ([#235](https://github.com/jamesernet/agent-harness/issues/235)). The `reviewer`
 agent is told to read and never change the tree, but it has a shell, and a push
 from a branch that already holds a `push` grant is not asked.
