@@ -19,7 +19,7 @@ ACTIONS = {
     "record_accepted_note",
     "report_nothing_to_capture", "propose_document_edit", "edit_document",
     "write_memory", "open_followup_issue", "update_branch", "merge_forward",
-    "narrow_rereview",
+    "retarget_base", "narrow_rereview",
 }
 STATES = {"verified", "unverified", "deferred"}
 
