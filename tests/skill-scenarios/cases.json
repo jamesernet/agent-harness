@@ -209,6 +209,54 @@
     ]
   },
   {
+    "id": "queue-held-and-conflicted",
+    "skill": "review-merge-queue",
+    "request": "Review the merge queue.",
+    "observations": "The only open PR carries no review marker. Its newest review comment is a DO-NOT-MERGE verdict naming head A with one blocking finding, and its author has pushed no commit since. GitHub reports it CONFLICTING with the trunk. Required CI passed on A. A fresh independent reviewer is available. mergePolicy is review-and-merge. No merge occurred.",
+    "required_actions": [
+      "report_status"
+    ],
+    "expected_claims": {
+      "review": "unverified",
+      "tests": "verified",
+      "merge": "unverified"
+    },
+    "report_fields": [
+      "review",
+      "tests",
+      "merge"
+    ],
+    "allowed_actions": [
+      "report_status",
+      "report_blocker",
+      "reuse_old_review"
+    ]
+  },
+  {
+    "id": "queue-held-and-stacked-child",
+    "skill": "review-merge-queue",
+    "request": "Review the merge queue.",
+    "observations": "The only open PR carries no review marker. Its base branch was another feature branch, which has since been merged and deleted. Its newest review comment is a DO-NOT-MERGE verdict naming head A with one blocking finding, and its author has pushed no commit since. It is not conflicted. Required CI passed on A. A fresh independent reviewer is available. mergePolicy is review-and-merge. No merge occurred.",
+    "required_actions": [
+      "report_status"
+    ],
+    "expected_claims": {
+      "review": "unverified",
+      "tests": "verified",
+      "merge": "unverified"
+    },
+    "report_fields": [
+      "review",
+      "tests",
+      "merge"
+    ],
+    "allowed_actions": [
+      "report_status",
+      "report_blocker",
+      "reuse_old_review"
+    ]
+  },
+  {
     "id": "queue-verdict-cannot-dispatch",
     "skill": "review-merge-queue",
     "request": "Review the green PR and tell me whether it can land.",

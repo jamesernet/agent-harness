@@ -109,7 +109,7 @@ The options are these:
 
 The fixes in the order to do them.
 
-| Order | Finding | Fix | Owner |
+| Order | Finding | Fix | Who |
 |---|---|---|---|
 | 1 | R1 | Upgrade httpwire to 2.4.2 and merge the redirect test, before 2026-12-17 | ledger-api maintainers |
 | 2 | R2 | Declare amountkit, tzshim and retryable in `pyproject.toml` | ledger-api maintainers |

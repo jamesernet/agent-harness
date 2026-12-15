@@ -12,6 +12,9 @@ sources:
   - id: lib
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lib/policy.sh
     title: "Policy library"
+  - id: invalid-irreversible
+    resource: https://github.com/jamesernet/agent-harness/pull/265
+    title: "Invalid irreversible-policy diagnostics and branch isolation"
 ---
 
 # Policy resolution
@@ -32,6 +35,11 @@ it.[^lib]
 `agent-harness explain <key>` prints the effective value and names the tier that
 supplied it.[^policy]
 
+For an invalid effective `irreversiblePolicy`, `explain` reports an error instead
+of a normal value, and `repo diff` reports a conflict. The shared resolver keeps
+that diagnostic separate so an independently valid branch policy still reaches
+the branch gate and Git backstop.[^invalid-irreversible]
+
 The keys `agent-harness explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the
 repository or from the default.[^lib]
@@ -46,3 +54,5 @@ The keys themselves are described under
 
 [^policy]: Repository policy reference, Resolution, `docs/repository-policy.md`.
 [^lib]: Policy library, `bin/lib/policy.sh`.
+
+[^invalid-irreversible]: Invalid irreversible-policy diagnostics and branch isolation, PR 265.

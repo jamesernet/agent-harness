@@ -52,6 +52,8 @@ Also run `actionlint .github/workflows/ci.yml` after changing CI, and run
 
 In the pull request, explain the user-visible effect, the ownership boundary
 affected, and the checks you ran. The required check is `ci`, which passes only
-when every CI job did. Every pull request runs on Linux; one that changes any
-file other than Markdown also runs on macOS, and main and release tags always
-run on both.
+when every CI job did. A pull request runs on Linux only; main, release tags
+and a manual run of the `ci` workflow also run on macOS. A macOS-only break
+therefore shows up on main after the merge. When a change could behave
+differently on macOS, for example under `/bin/bash` 3.2 or BSD tools, run the
+`ci` workflow on your branch by hand before merging.

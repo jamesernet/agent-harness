@@ -1,6 +1,6 @@
 # Written deliverables standard
 
-**STATUS: proposed.** Version 1.1.
+**STATUS: proposed.** Version 1.2.
 
 How an agent makes a document someone else will read: an audit or review report,
 a diligence write-up, a decision memo or proposal, an internal review note. The
@@ -14,6 +14,8 @@ order in section 12.
 Findings inside the document follow [findings and evidence](findings-and-evidence.md).
 Visuals inside it follow the [visualization standard](visualization.md). Briefs
 and handoffs are not covered: they live on the tracker, as the handoff rules say.
+"The owner" means what it means there: whoever owns the thing the document is
+about.
 
 ## 1. Scope and what wins
 
@@ -166,7 +168,7 @@ section that would be empty, except coverage. Coverage is never left out.
 | Coverage and limits | What was checked, how and against what; what was not checked and why; who ran the checklist; anything handed over "not rendered" | Working |
 | Findings | Defects, most severe first, then observations. One record each ([findings and evidence](findings-and-evidence.md), section 7) | Working |
 | Decisions for the owner | Each with its options, tradeoffs, a recommendation and who decides. Same ID series as the findings | Working |
-| Worklist | The fixes in the order to do them, with an owner where known | Working |
+| Worklist | The fixes in the order to do them, with who takes each on, where known | Working |
 | Corrections | What changed since an earlier revision, including retracted findings | Working, when there are any |
 | Method | How the work was done, enough for someone else to repeat it | Deliverable |
 | Verification | How the reader can check each fix landed | Deliverable |
@@ -264,7 +266,6 @@ These are a floor. A project may fix a house style on top (section 1).
 Breaking any rule in section 3 is a hard failure, except rule 6: plain language
 is judged in the checklist (section 11). So is any of these:
 
-- A claim stated as established with no evidence a reader can find.
 - Decisions for the owner mixed into the list of defects.
 - A correction made silently: a changed finding or figure with no note in the
   corrections section of a revision.

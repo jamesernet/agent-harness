@@ -15,8 +15,8 @@ It is not a rule, a skill or a template:
 | Standard | Status | Read before |
 |---|---|---|
 | [Visualization](visualization.md) | proposed, 1.3 | producing a chart, a diagram or other visual documentation |
-| [Findings and evidence](findings-and-evidence.md) | proposed, 1.1 | recording a finding, a severity, or a claim about how something is known |
-| [Written deliverables](written-deliverables.md) | proposed, 1.1 | writing a report, an audit, a review, a proposal or another document someone else will read |
+| [Findings and evidence](findings-and-evidence.md) | proposed, 1.2 | recording a finding or a severity, or labelling the evidence for a claim, in a review, an audit or a report |
+| [Written deliverables](written-deliverables.md) | proposed, 1.2 | writing a report, an audit, a review, a proposal or another document someone else will read |
 
 ## How an agent reaches a standard
 
@@ -31,7 +31,18 @@ the standard.
 - **proposed**: follow it. Where it cannot be followed, or following it gives a
   worse result, say so when you hand the work over, so the standard can be
   corrected. Its numbers are starting values.
-- **adopted**: the owner has reviewed it after use on real work.
+- **adopted**: whoever maintains the standards has reviewed it after use on
+  real work.
+
+## Versions
+
+A standard's version moves whenever what one of its clauses asks changes: a
+rule added, changed or removed, or a word in one of its vocabularies changed.
+The number after the dot moves (1.1 to 1.2). A fix to wording, a link or a
+typo that changes no requirement does not move it. A project's differences file
+cites the version it differs from, so a change inside one version would be
+invisible to it. The status line at the top of each standard and its row in the
+table above show the same number; `tests/standards-test.sh` checks that.
 
 ## When something else disagrees
 
@@ -79,7 +90,7 @@ and a worked example in
 
 - **Frontmatter:** `standard: written-deliverables`, `differs-from: 1.0`,
   `inherits:` with a link to one org or client file pinned to a commit or tag,
-  or `none`, and `owner:`, who decides changes to the file.
+  or `none`, and `maintainer:`, who decides changes to the file.
 - **Changes.** A clause is one numbered rule, one bullet, one table row or one
   paragraph of the standard. Each change names one clause by its section, quotes the clause's
   opening words, replaces the whole clause, never part of it, and gives a "Why".
@@ -111,7 +122,7 @@ standard. Examples here use invented data.
 ## Candidates, not written
 
 Each of these may never be written. The question that decides is in
-[#200](https://github.com/jamesernet/agent-harness/issues/200).
+[#224](https://github.com/jamesernet/agent-harness/issues/224).
 
 | Candidate | What it would settle |
 |---|---|
@@ -119,7 +130,7 @@ Each of these may never be written. The question that decides is in
 
 What the visualization standard leaves for later (tokens, renderer evaluation,
 automated checks, examples, diagram patterns for payment flows) is in
-[#199](https://github.com/jamesernet/agent-harness/issues/199).
+[#224](https://github.com/jamesernet/agent-harness/issues/224).
 
 ## Adding a standard
 
