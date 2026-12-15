@@ -92,9 +92,9 @@ to falsify, not evidence.
 
 One comment per verdict: the verdict, the head it judged, each finding with its
 evidence, and what the reviewer did not reach. Then resolve `mergePolicy` once
-(`bin/agent-harness explain mergePolicy`, or the key in `.llmctx.json`, default
-`hold`) and act on it as [grab](../grab/) does, except that no grant is
-written (below):
+(`explain mergePolicy` with the agent-harness command named in your tool
+adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
+[grab](../grab/) does, except that no grant is written (below):
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current

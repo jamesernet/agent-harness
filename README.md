@@ -222,6 +222,12 @@ agent to read the project's own differences in `docs/standards/`, if there are
 any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
 
+Each adapter also names the agent-harness command by absolute path. Rules and
+skills are read in every repository, where `bin/agent-harness` does not
+resolve, so they say to run a subcommand "with the agent-harness command named
+in your tool adapter". Installation and drift checks refuse a command that is
+missing or not executable.
+
 Those `@import` lines are paths, not content, and Claude Code says nothing when one does not resolve — the session simply runs without those rules. `agent-harness doctor` checks that every direct import exists and names the one that does not.
 
 ## Environments
@@ -351,13 +357,18 @@ bin/agent-harness explain irreversiblePolicy
 git config llmctx.irreversiblePolicy deny
 ```
 
-Two things differ from `branchPolicy`, both deliberate. The default is `ask`
+The default is `ask`
 **everywhere** rather than derived from the repository profile, because branch
 strictness genuinely is a dial a client engagement turns up, while "stop and
 confirm before destroying something" is the same answer in every repository —
 and a default derived from the repository profile would have made the personal
 case `remind`, which for a destructive command means warning once and allowing
 every one after it. For the same reason `remind` is treated as `ask` here.
+
+An invalid effective value also makes covered actions ask, naming the bad value
+and its source, while independently valid branch protection stays active.
+[Repository policy](docs/repository-policy.md#schema) describes the precedence
+and diagnostic behavior.
 
 What it does not check matters as much. Database drops and migrations against a
 non-local environment are named in the guidelines and are not recognisable from
