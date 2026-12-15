@@ -1,6 +1,6 @@
 ---
 name: start-a-session
-description: Open a working session — read local git state, the tracker and the merge queue, name the two or three seams that actually want attention, then hand off to the skill that fits. User-invoked as /start-a-session [nudge].
+description: Open a working session — read local git state, the tracker and the merge queue, turn the two or three seams that actually want attention into evidence-built questions with recommended answers, then hand off to the skill each answer picks. User-invoked as /start-a-session [nudge].
 argument-hint: "[nudge: tickets | architecture | docs | ux | merge-queue]"
 disable-model-invocation: true
 ---
@@ -40,18 +40,21 @@ that gets a skill abandoned.
    whatever label this repository gives the ready role (`ready` in
    agent-harness, `ready-for-agent` by default elsewhere; the repository's
    AGENTS.md or `docs/agents/triage-labels.md` says which).
-3. **Merge queue.** `gh pr list --state open --limit 100 --json number,title,baseRefName,headRefOid,author,body,comments,files,mergeStateStatus,reviewDecision,isDraft`,
-   and `gh api user --jq .login` for the account this session posts as.
+3. **Merge queue.** Sort the open PRs with
+   [review-merge-queue](../review-merge-queue/) step 1, read-only: its survey
+   command with `comments,files` added, `gh api user --jq .login` for the
+   account this session posts as, and its bucket table, where the first
+   matching bucket wins. Keep each PR's bucket and do none of what the bucket
+   says to do; step 1 writes nothing. This skill keeps no merge-queue signals
+   of its own, so when the queue's buckets change, this probe changes with
+   them. It adds one reading the queue does not need: a PR is **ready but
+   unmerged** when it sits in `already judged` with a `CLEAN` verdict, or when
+   `reviewDecision` is `APPROVED` in a repository that uses GitHub approvals.
    What this session may do with those PRs is the repository's call: resolve
    `mergePolicy` (`explain mergePolicy` with the agent-harness command named
    in your tool adapter, or the key in `.llmctx.json`, default `hold`) and say
-   which it is when offering the merge-queue seam, because it decides whether
+   which it is when asking about the merge queue, because it decides whether
    that seam ends in a review or in a merge.
-   Flag `CONFLICTING`; a PR ready but unmerged, meaning `reviewDecision` is
-   `APPROVED`, or a `CLEAN` verdict, or a comment carrying one
-   ([review-merge-queue](../review-merge-queue/) step 5), names the current
-   head; and a child PR whose base branch
-   has since merged — nothing retargets it for you.
 4. **Policy and doc drift.** `repo diff . --json`, with the agent-harness
    command named in your tool adapter, where the repo is harness-aware:
    `STALE`, `MISSING`, `CONFLICT`. A declared `OVERRIDE` is a position, not
@@ -87,12 +90,30 @@ full. The stranded-work check is the one step that must not be skippable; both
 findings that motivated this skill had existed for weeks and surfaced only
 because someone looked.
 
-### 3. Offer, then apply
+### 3. Ask, then apply
 
-One `AskUserQuestion`, two to four options, one marked recommended with a
-one-line tradeoff. Then invoke the chosen skill **in the same turn**. The
-dispatch table is in [SEAMS](SEAMS.md); every destination is an existing
-skill or a documented command.
+One `AskUserQuestion` call with one question per seam from step 2, so at most
+three. Each question is a decision the evidence raises, not a menu of seams:
+
+- **It names its evidence**: the step 1 row it comes from, by name, so a
+  question built on a stale signal is visibly wrong to the person answering.
+- **It offers two to four options**, taken from that seam's destinations in
+  [SEAMS](SEAMS.md), with "not this session" as one of them. The recommended
+  option comes first, marked `(Recommended)`, and its description gives the
+  one-line reason, case against included.
+- **It names every outward step its options would take**, in the option that
+  would take it.
+
+For example: "#288 has a `CLEAN` verdict at its head and has waited a day
+(merge queue, `already judged`). Merge it now? (Recommended: yes, it takes
+minutes and nothing else is blocked on it.)"
+
+Answering is enough: "yes, yes, the second" picks the work. Then apply the
+answers **in the same turn**, in the order the questions were asked, through
+the dispatch table in [SEAMS](SEAMS.md); every destination is an existing
+skill or a documented command. A seam whose answer is "not this session" is
+listed as seen, not proposed. If step 2 found one seam, it is one question; if
+it found none, there is no question.
 
 Two rules on the hand-off:
 
@@ -102,9 +123,12 @@ Two rules on the hand-off:
   back the list of sessions to open, named `<repo> @ <branch>` — or dispatch
   the managed `implementer` agent, which already runs in its own worktree.
 - **Outward-facing steps stay behind the one yes.** Creating a worktree,
-  pushing a stranded branch, commenting on an issue: only after the pick, and
-  every one of them named in that single question. Nothing in step 1 or 2 has
-  written anything, and nothing in step 3 writes what the question did not say.
+  pushing a stranded branch, commenting on an issue: only after the answers,
+  and every one of them named in an option the person chose. The one call is
+  the one yes. Nothing in step 1 or 2 has written anything, and nothing in
+  step 3 writes what a chosen option did not say. Two picks that are each a
+  session's work, such as two grabs, are one session here and the rest a list
+  of sessions to open, by the fan-out rule above.
   Under Claude Code the outward gate still asks before each push and `gh` write
   no grant covers: the one yes is not a grant ([grab](../grab/) step 6), and on
   `main`, where a session normally opens, no grant counts because the branch is
@@ -116,15 +140,17 @@ Two rules on the hand-off:
 
 The squash-merge-correct stranded-work proof (`git merge-base --is-ancestor`
 reports "not merged" about every correctly squash-merged branch; `status`
-proves against the merged PR's head instead); a hard cap of three seams, each
-carrying its case against; and a dispatch that respects no-batching instead of
-fanning work into one session.
+proves against the merged PR's head instead); a merge-queue reading that is
+the queue's own triage, not a copy of it; at most three questions, each built
+from named evidence with a recommended answer and its case against; and a
+dispatch that respects no-batching instead of fanning work into one session.
 
 ## Rules
 
-- Step 1 writes nothing. Step 3 writes only what the one yes named.
+- Step 1 writes nothing. Step 3 writes only what a chosen option named.
 - Never claim a session is idle or stuck; report cwds and a count.
-- Three seams, each with its case against. More is a status board.
+- At most three questions, one per seam, each naming its evidence and its case
+  against. More is a status board.
 - If nothing qualifies, say so in one line and stop. Do not invent a seam.
 
 ## Related

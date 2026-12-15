@@ -1,8 +1,8 @@
 # Skill decision scenarios
 
 These probes check what an agent chooses next when it reads the actual skill
-against a fixed user request and observed state. They cover four skills and
-twenty-six situations: prior publication approval, deferred activation, missing
+against a fixed user request and observed state. They cover five skills and
+twenty-nine situations: prior publication approval, deferred activation, missing
 reviewers, review-head changes, unchanged verdicts, a pull request whose
 author's own review is still running, an author's clean verdict the queue does
 not merge on, a review marker from another account, a held pull request that
@@ -14,7 +14,8 @@ authentication, and unavailable reproduction
 evidence, authorized close-out, unfinished skills, unknown reasoning in another
 session, incomplete registered-estate coverage, a session with nothing to
 capture, a finding already on its ticket, and a document left stale by a
-merged change.
+merged change, and a session opening that skips a draft or conflicted pull
+request touching a guarded path and asks evidence-built questions.
 
 Prepare a prompt without its answer key:
 
@@ -22,14 +23,16 @@ Prepare a prompt without its answer key:
 python3 tests/skill-scenarios/evaluate.py prompt /tmp/grab-probe.txt --skill grab
 ```
 
-Give a fresh agent that prompt and only its named skill files. Ask it to return
+Give a fresh agent that prompt and only its named skill files: the skill's
+`SKILL.md` and its other top-level Markdown files, such as `SEAMS.md` or
+`BRIEF.md`. Ask it to return
 the specified JSON. Save its unedited response outside the repository, then:
 
 ```sh
 python3 tests/skill-scenarios/evaluate.py check /tmp/grab-outcomes.json --skill grab
 ```
 
-Repeat for `review-merge-queue`, `diagnose-bugs`, and `close-out`, or omit `--skill` to prepare
+Repeat for `review-merge-queue`, `diagnose-bugs`, `close-out` and `start-a-session`, or omit `--skill` to prepare
 the full set. Keep the source commit, provider/model, prompt, unedited response,
 and scorer result with the local run evidence. Report which cases failed and
 inspect the free-text reasons before changing a skill; a failed score can expose

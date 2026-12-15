@@ -13,10 +13,23 @@ evidence from step 1, never by taste.
 | ticket hygiene | open issues with no label; `ready` issues untouched for weeks | labelling is not shipping; a `ready` whose premise moved needs re-verifying before anyone grabs it |
 | grabbable work | `ready` issues with no assignee, whose premise still holds | the session may be better spent on a seam above it; one grab is one session, so three grabbable issues are not one afternoon |
 | a decision to walk | an open `ADR-NNN:` issue, or a decision ticket, still carrying `ready` | a decision ticket closes with a decision, not with work; labelling it `ready` invites someone to do the expensive half by default |
-| merge queue | `CONFLICTING`; ready but unmerged (`reviewDecision` `APPROVED`, or a `CLEAN` verdict or a carry of one naming the current head); a child PR whose base branch has merged | a held PR is held for a reason recorded on it; read its last comment before touching it |
+| merge queue | a PR the queue's step 1 sorts as `conflicted`, `stacked child`, `held` or `behind`, each needing something other than a review; or one ready but unmerged (step 1, probe 3) | a held PR is held for a reason recorded on it; read its last comment before touching it |
 | blocked on access or a key | an issue naming credentials, account access or a server apply; `env check` failing on a secret *name* | the agent must not hold the credential, so the deliverable is the exact ask to a person, not the unblock |
-| sensitive-code review | an open PR touching `bin/claude-hooks/`, `bin/git-hooks/`, `bin/lib/policy.sh`, `claude/settings.json` or `install*`, unless a verdict or carry already names its head, or this session's account (`gh api user`) opened it and its body carries `Review: by the authoring session`, which is [review-merge-queue](../review-merge-queue/) step 1's `already judged` and `author reviewing` | the author's own session reviewing the author's own guard is how a fix lands wrong one door over; the reviewer must be fresh |
+| sensitive-code review | a PR the queue's step 1 sorts as `reviewable` that touches `bin/claude-hooks/`, `bin/git-hooks/`, `bin/lib/policy.sh`, `claude/settings.json` or `install*`. Every other bucket is excluded: a draft, a head its author's reviewer has, a head already judged, a branch that must be merged forward or updated first | the author's own session reviewing the author's own guard is how a fix lands wrong one door over; the reviewer must be fresh |
 | policy and doc drift | `repo diff` reports `STALE`, `MISSING` or `CONFLICT`; a doc names a path that is not there | a declared `OVERRIDE` is a position the repo took; a checker a mature repo must ignore is a checker nobody reads |
+
+## Where each signal comes from
+
+A seam reads its signal from the skill or command that owns it, so this file
+holds no second copy of anyone's rules.
+
+| seam | owner of the signal |
+|---|---|
+| stranded work | `worktree.sh status`, beside the agent-harness command named in your tool adapter, or the repository's own helper; its merge proof is the source |
+| ticket hygiene, grabbable work, a decision to walk | this skill's own three tracker buckets (step 1, probe 2); the ready label's name comes from the repository's AGENTS.md or `docs/agents/triage-labels.md` |
+| merge queue, sensitive-code review | [review-merge-queue](../review-merge-queue/) step 1's buckets; only the paths and "ready but unmerged" are this skill's |
+| blocked on access or a key | this skill's own reading of the issue and `env check` |
+| policy and doc drift | `repo diff` |
 
 ## Seam → destination
 
