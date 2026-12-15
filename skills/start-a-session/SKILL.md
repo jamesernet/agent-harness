@@ -40,13 +40,14 @@ that gets a skill abandoned.
    whatever label this repository gives the ready role (`ready` in
    agent-harness, `ready-for-agent` by default elsewhere; the repository's
    AGENTS.md or `docs/agents/triage-labels.md` says which).
-3. **Merge queue.** `gh pr list --state open --limit 100 --json number,title,baseRefName,mergeStateStatus,reviewDecision,isDraft`.
+3. **Merge queue.** `gh pr list --state open --limit 100 --json number,title,baseRefName,headRefOid,author,body,mergeStateStatus,reviewDecision,isDraft`.
    What this session may do with those PRs is the repository's call: resolve
    `mergePolicy` (`explain mergePolicy` with the agent-harness command named
    in your tool adapter, or the key in `.llmctx.json`, default `hold`) and say
    which it is when offering the merge-queue seam, because it decides whether
    that seam ends in a review or in a merge.
-   Flag `CONFLICTING`, approved-and-unmerged, and a child PR whose base branch
+   Flag `CONFLICTING`, a `CLEAN` verdict or carry naming the current head and
+   still unmerged, and a child PR whose base branch
    has since merged — nothing retargets it for you.
 4. **Policy and doc drift.** `repo diff . --json`, with the agent-harness
    command named in your tool adapter, where the repo is harness-aware:
