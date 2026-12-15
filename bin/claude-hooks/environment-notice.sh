@@ -12,6 +12,11 @@ cwd="$(jq -er '.cwd | select(type == "string" and startswith("/"))' 2>/dev/null)
 [[ -d "$cwd" ]] || exit 0
 cwd="$(cd "$cwd" && pwd -P)"
 message="$(llmctx_context_session_message "$cwd")"
-[[ -n "$message" ]] || exit 0
-jq -n --arg msg "$message" --arg ctx "AWS environment notice: $message Stop work in this context and explain the mismatch to the person before continuing." \
-  '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$ctx},systemMessage:$msg}'
+production="$(llmctx_production_names_message)"
+[[ -n "$message$production" ]] || exit 0
+jq -n --arg aws "$message" --arg production "$production" \
+  '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:([
+      (if $aws != "" then "AWS environment notice: \($aws) Stop work in this context and explain the mismatch to the person before continuing." else empty end),
+      (if $production != "" then "Production credential notice: \($production)" else empty end)
+    ] | join("\n\n"))},
+    systemMessage:([$aws, $production] | map(select(. != "")) | join("\n\n"))}'
