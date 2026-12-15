@@ -5,8 +5,8 @@ Version 1.1 · last revised 2026-12-14
 Telling an agent to be careful is better aim. A check that stops the action is a
 lane. This page is the thesis behind agent-harness: seven principles, eleven
 operating rules, and, for each rule, what stops a breach today. In
-agent-harness, three rules are enforced, two are gated for Claude Code, two are
-partial, and four are declared. The gaps are listed as work.
+agent-harness, three rules are enforced, two are gated for Claude Code, three
+are partial, and three are declared. The gaps are listed as work.
 
 **Bumpers, not better aim.** In bowling, bumpers do not make the throw; they
 keep a bad one out of the gutter. Agents throw a lot of balls. The leverage is
@@ -83,7 +83,7 @@ machine can.
 - **Partial:** a check covers part of the rule.
 - **Declared:** the rule is stated and reviewed for; nothing stops a breach.
 
-A rule with no mechanism is a principle in disguise. Four of these eleven still
+A rule with no mechanism is a principle in disguise. Three of these eleven still
 are, and the status line says which.
 
 *Tried once* on a declared rule means it was followed for one session on one
@@ -163,7 +163,11 @@ Architecture choices, new dependencies, schema changes, and anything that
 locks in a future option. Each repository's policy says where the records live:
 here, an issue titled `ADR-NNN`; elsewhere, a file under `docs/adr/`. One home
 per repository, never both.
-*Declared:* the owner checks it at review.
+*Partial:* CI's `pr-body` job fails a pull request that changes
+`vendor.lock.json` or adds a top-level directory, unless its body names the
+`ADR-NNN` or has a line `No ADR: <reason>`
+([#237](https://github.com/jamesernet/agent-harness/issues/237)). Whether
+anything else would draw a "why?" stays the owner's call at review.
 
 **R7. Context is layered and never duplicated downward.**
 Global files hold only universal rules, organization files hold organization
