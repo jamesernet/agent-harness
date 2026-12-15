@@ -41,9 +41,10 @@ the reviewer it was there.
 
 **A claim's removal carries its search.** A PR removes a claim when its point
 is that a statement should no longer appear anywhere: a retired name, a
-withdrawn figure, an instruction that is no longer true. Rewording one
-sentence in place is not that. For such a PR, quote the search pattern its
-body gives and tell the reviewer to search wider than it: other phrasings and
+withdrawn figure, an instruction that is no longer true, however small the edit
+that corrects it. Rewording a sentence whose old meaning was still true is
+not that. For such a PR, quote the search pattern its body gives and tell the
+reviewer to search wider than it: other phrasings and
 other names for the subject; multi-line, with `rg -U` or with newlines
 normalised first, since a single-line search misses a phrase wrapped across
 lines; and generated or published copies of the text. The author's pattern is
