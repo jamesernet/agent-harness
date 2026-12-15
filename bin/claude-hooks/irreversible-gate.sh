@@ -92,9 +92,10 @@ set -euo pipefail
 # outside of, and asking about every recursive delete in a scratch directory is
 # how a guard earns its own removal.
 #
-# Fails OPEN on any error, matching branch-gate.sh and account-gate.sh: a
-# broken guard that wedges every command is worse than no guard, because it
-# trains you to remove it.
+# Unexpected errors fail OPEN, matching branch-gate.sh and account-gate.sh:
+# a broken guard that wedges every command trains you to remove it. An invalid
+# effective irreversiblePolicy is known configuration, not a crash: covered
+# actions ask and name the error instead of silently disabling the guard.
 trap 'exit 0' ERR
 
 command -v jq >/dev/null 2>&1 || exit 0
@@ -141,7 +142,12 @@ esac
 # every key first and returns 1 on an unrelated typo, and this hook fails open
 # on a non-zero return — so `branchPolicy: stirct` used to switch this gate off.
 repo="$(git -C "$scope_dir" rev-parse --show-toplevel 2>/dev/null || true)"
-llmctx_policy_resolve_irreversible "${repo:-$scope_dir}" >/dev/null 2>&1 || exit 0
+if ! llmctx_policy_resolve_irreversible "${repo:-$scope_dir}" >/dev/null 2>&1; then
+  case "$LLMCTX_POLICY_ERROR" in
+    "invalid resolved irreversiblePolicy: "*) LLMCTX_IRREVERSIBLE_POLICY=ask ;;
+    *) exit 0 ;;
+  esac
+fi
 policy="$LLMCTX_IRREVERSIBLE_POLICY"
 [[ "$policy" == "off" ]] && exit 0
 
@@ -412,6 +418,10 @@ decision="ask"
 reason="$finding: $detail
 
 policy: irreversiblePolicy = $policy (source: $LLMCTX_IRREVERSIBLE_POLICY_SOURCE)"
+if [[ -n "$LLMCTX_POLICY_ERROR" ]]; then
+  reason="$reason
+configuration error: $LLMCTX_POLICY_ERROR"
+fi
 if [[ -n "$repo" ]]; then
   reason="$reason
 repository: $repo"
