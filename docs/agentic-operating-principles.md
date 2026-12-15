@@ -229,7 +229,11 @@ pattern the author searched with. The reviewer runs a broader one: other
 phrasings of the claim, other names for its subject, phrases wrapped across
 lines, which a single-line search cannot match, and generated files that
 publish the text.
-*Declared, tried once:* nothing checks a pull request body for the pattern.
+*Declared, tried once:* the review-merge-queue skill's reviewer brief quotes a
+claim-removal pull request's pattern and asks for the wider search, and
+reports a body with no pattern as a finding
+([#251](https://github.com/jamesernet/agent-harness/issues/251)). Nothing
+refuses such a pull request: no check reads its body for the pattern.
 
 ---
 
