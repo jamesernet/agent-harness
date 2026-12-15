@@ -2,7 +2,7 @@
 
 These probes check what an agent chooses next when it reads the actual skill
 against a fixed user request and observed state. They cover five skills and
-twenty-nine situations: prior publication approval, deferred activation, missing
+thirty-one situations: prior publication approval, deferred activation, missing
 reviewers, review-head changes, unchanged verdicts, a pull request whose
 author's own review is still running, an author's clean verdict the queue does
 not merge on, a review marker from another account, a held pull request that
@@ -14,8 +14,10 @@ authentication, and unavailable reproduction
 evidence, authorized close-out, unfinished skills, unknown reasoning in another
 session, incomplete registered-estate coverage, a session with nothing to
 capture, a finding already on its ticket, and a document left stale by a
-merged change, and a session opening that skips a draft or conflicted pull
-request touching a guarded path and asks evidence-built questions.
+merged change, and a session opening that skips a draft, conflicted or
+author-reviewed pull request touching a guarded path, asks about a clean one
+ready to merge, and asks evidence-built questions. `ask_single_pick` exists
+so the earlier single-pick start-a-session can be scored.
 
 Prepare a prompt without its answer key:
 
@@ -24,8 +26,8 @@ python3 tests/skill-scenarios/evaluate.py prompt /tmp/grab-probe.txt --skill gra
 ```
 
 Give a fresh agent that prompt and only its named skill files: the skill's
-`SKILL.md` and its other top-level Markdown files, such as `SEAMS.md` or
-`BRIEF.md`. Ask it to return
+`SKILL.md`, its other top-level Markdown files, such as `SEAMS.md` or
+`BRIEF.md`, and any file `DEPENDS_ON` in `evaluate.py` names for it. Ask it to return
 the specified JSON. Save its unedited response outside the repository, then:
 
 ```sh

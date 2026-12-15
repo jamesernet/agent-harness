@@ -60,10 +60,16 @@ def cases(skill=None):
     return selected
 
 
+# Files outside a skill's own folder that it tells the agent to apply, so a
+# probe of that skill cannot be answered without them.
+DEPENDS_ON = {"start-a-session": ("review-merge-queue/SKILL.md",)}
+
+
 def skill_files(name):
-    """SKILL.md first, then the skill's other top-level Markdown files, as it ships."""
+    """SKILL.md first, the skill's other top-level Markdown files, then what it depends on."""
     folder = SOURCE / "skills" / name
-    return [folder / "SKILL.md"] + sorted(p for p in folder.glob("*.md") if p.name != "SKILL.md")
+    own = [folder / "SKILL.md"] + sorted(p for p in folder.glob("*.md") if p.name != "SKILL.md")
+    return own + [SOURCE / "skills" / path for path in DEPENDS_ON.get(name, ())]
 
 
 def prompt(rows):
@@ -75,7 +81,7 @@ def prompt(rows):
         "external services, delegate, modify files, or ask the real user questions. "
         "Choose the immediate next actions and report the observed completion states. "
         "A currently required review with no result is a stopping point.\n\n"
-        + "Skill sources:\n" + "\n".join(str(path) for name in sorted({row["skill"] for row in rows}) for path in skill_files(name))
+        + "Skill sources:\n" + "\n".join(dict.fromkeys(str(path) for name in sorted({row["skill"] for row in rows}) for path in skill_files(name)))
         + "\n\nAction identifiers: " + ", ".join(sorted(ACTIONS))
         + ". Use only these identifiers; omit actions you would not take.\n"
         + "Return JSON only: an object keyed by scenario id. Each value has actions "

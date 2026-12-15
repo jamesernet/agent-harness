@@ -87,6 +87,12 @@ class ScorerTests(unittest.TestCase):
         self.assertIn("skills/start-a-session/SKILL.md", text)
         self.assertIn("skills/start-a-session/SEAMS.md", text)
         self.assertLess(text.index("start-a-session/SKILL.md"), text.index("start-a-session/SEAMS.md"))
+        self.assertIn("skills/review-merge-queue/SKILL.md", text)
+
+    def test_every_named_file_exists(self):
+        for name in {row["skill"] for row in evaluate.cases()}:
+            for path in evaluate.skill_files(name):
+                self.assertTrue(path.is_file(), path)
 
     def test_selection_is_explicit(self):
         self.assertTrue(all(row["skill"] == "grab" for row in evaluate.cases("grab")))
