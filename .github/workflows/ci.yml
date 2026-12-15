@@ -17,12 +17,19 @@
 # pending run, and a newer pending run replaces the older one even without
 # cancel-in-progress, so a shared group would leave commits between quick
 # merges untested.
+#
+# The pr-body job fails a pull request whose body names no issue (R5). Editing
+# the body re-runs the whole workflow, not pr-body alone: `ci` is one check on
+# the head commit and needs every job, so a run of pr-body by itself could not
+# report it. A manual run on a branch with an open pull request checks that
+# pull request's body too, since its `ci` lands on the same head commit.
 name: ci
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
+    types: [opened, edited, synchronize, reopened]
   workflow_dispatch:
 
 concurrency:
@@ -93,12 +100,47 @@ jobs:
       - name: Run all quality hooks
         run: pre-commit run --all-files
 
+  pr-body:
+    name: pr-body
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # A push to main or a tag has no pull request, so the job passes there
+      # without checking: `ci` counts a skipped job as a failure.
+      - uses: actions/checkout@v7
+        if: github.event_name != 'push'
+      - name: Check the body
+        if: github.event_name != 'push'
+        env:
+          EVENT: ${{ github.event_name }}
+          # The body is untrusted input: pass it through the environment,
+          # never by interpolating it into the script.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD: ${{ github.repository_owner }}:${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            # A manual run's `ci` lands on the branch's head commit, as the
+            # pull request's does, so it checks that pull request's body.
+            # A branch with no open pull request has nothing to check.
+            count="$(gh api -X GET "repos/$REPOSITORY/pulls" -f state=open -f head="$HEAD" --jq length)"
+            if [[ "$count" -eq 0 ]]; then
+              echo "no open pull request for $HEAD; nothing to check"
+              exit 0
+            fi
+            PR_BODY="$(gh api -X GET "repos/$REPOSITORY/pulls" -f state=open -f head="$HEAD" --jq '.[0].body // ""')"
+          fi
+          printf '%s\n' "$PR_BODY" | bin/check-pr-body.sh "$REPOSITORY"
+
   ci:
     name: ci
     # always(), not !cancelled(): a skipped job satisfies a required check, so
     # a cancelled or failed run must still reach this job and fail it.
     if: always()
-    needs: [scope, portable, quality]
+    needs: [scope, portable, quality, pr-body]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to pass
