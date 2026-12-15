@@ -30,7 +30,8 @@ if [[ "$#" -ge 2 ]]; then
 fi
 base_dirs=""
 if [[ "$#" -eq 3 ]]; then
-  base_dirs="$(cat -- "$3")" || {
+  # git quotes a name with unusual characters; compare it unquoted.
+  base_dirs="$(sed 's/^"//; s/"$//' <"$3")" || {
     echo "cannot read the base-directories file: $3" >&2
     exit 2
   }

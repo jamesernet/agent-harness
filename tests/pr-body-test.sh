@@ -187,6 +187,8 @@ expect_decision pass $'Fixes #1\nADR-009 (#301) places agents at the top level' 
 expect_decision pass $'Fixes #1\nNo ADR: a scratch area the next change removes' "$base" agents/README.md
 expect_decision fail 'Fixes #1' "$base" '"agents/caf\303\251.md"'
 expect_decision pass 'Fixes #1' "$base" docs/new-topic/page.md NOTICE.md
+expect_decision fail 'Fixes #1' "$base" doc/x.md
+expect_decision pass 'Fixes #1' "$base \"caf\303\251\"" '"caf\303\251/x.md"'
 expect_decision pass 'Fixes #1' "$base" ''
 # Without the base's directories only the path triggers apply.
 expect_changed pass 'Fixes #1' agents/README.md
