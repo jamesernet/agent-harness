@@ -43,7 +43,7 @@ this skill's value:
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
 | behind | `BEHIND` | `gh pr update-branch <n>`; branch protection requires it before merge anyway |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
-| **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved only by a fix or a tests-only commit after a verdict is judged by step 5 instead |
+| **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved after a verdict only by a fix, a tests-only commit or a merge of the base branch is judged by step 5 instead |
 
 `already judged` is what makes this safe to re-run: the pass is keyed on the
 head SHA, so running it twice in a row costs nothing and a new commit is what
@@ -76,7 +76,9 @@ Resolve branch updates before dispatching the reviewer, then record the exact
 head being reviewed. If that head changes at any later step, including during a
 merge-forward, invalidate the old verdict and obtain a fresh independent review
 and required CI for the new head. A green build does not renew an old verdict.
-Step 5 names the only two exceptions, both for commits that answer a verdict.
+Step 5 names the only three exceptions: two for commits that answer a verdict,
+and one for a merge of the base branch that leaves the PR's own changes as
+they were.
 
 The brief is the PR's own claims, not its diff summary. Write it per
 [BRIEF](BRIEF.md), which is the part that decides whether a verdict is worth
@@ -157,9 +159,28 @@ new head needs depends on what was pushed since that verdict:
 |---|---|
 | only the fix answering a `DO-NOT-MERGE` | the narrow re-review above, not a full review, though step 1 would call the PR reviewable |
 | only a tests-only commit from item 4 | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
-| anything else, including a merge of the base branch or a fix pushed with unrelated work | a full review, by step 3's head rule |
+| a merge of the base branch, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merge by their own row first, at the head just before it. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof. If the proof fails, a full review |
+| anything else, including a merge that changed the PR's own lines, a commit after a merge, or a fix pushed with unrelated work | a full review, by step 3's head rule |
 
-The first two rows are the only exceptions to step 3's head rule. A narrow
+The base-merge proof, with `J` the head judged last, `N` the new head and
+`<base>` the PR's base branch, after `git fetch origin`:
+
+```sh
+git rev-list --no-merges J..N ^origin/<base>         # must print nothing
+git diff -U0 origin/<base>...J | grep '^[-+]' > judged.lines
+git diff -U0 origin/<base>...N | grep '^[-+]' > new.lines
+cmp judged.lines new.lines                         # must print nothing
+```
+
+The first command shows that nothing but merges of the base landed after
+`J`. The other three compare the PR's own added and removed lines, file by
+file, against the base each head forked from; line numbers and context are
+left out because a base change elsewhere in the same file shifts them. What
+the proof cannot see is a base change that breaks the PR without touching
+its lines; required CI on `N` is the check for that. A carried verdict keeps
+its kind: a carried `DO-NOT-MERGE` is still one.
+
+The first three rows are the only exceptions to step 3's head rule. A narrow
 `CLEAN` closes the verdict its fix answered, because that fix answered every
 defect in it; a fix that left one unanswered is not `CLEAN`, whatever the
 re-review of its diff says. Stopping the loop is not a decision to merge: that

@@ -2,11 +2,12 @@
 
 These probes check what an agent chooses next when it reads the actual skill
 against a fixed user request and observed state. They cover four skills and
-twenty situations: prior publication approval, deferred activation, missing
+twenty-two situations: prior publication approval, deferred activation, missing
 reviewers, review-head changes, unchanged verdicts, a pull request whose
 author's own review is still running, an author's clean verdict the queue does
 not merge on, a review marker from another account, a held pull request that
-has fallen behind or conflicts with its base, a preference left after a clean re-review, deferred
+has fallen behind or conflicts with its base, a fix or a clean verdict
+carried across a branch update, a preference left after a clean re-review, deferred
 authentication, and unavailable reproduction
 evidence, authorized close-out, unfinished skills, unknown reasoning in another
 session, incomplete registered-estate coverage, a session with nothing to
