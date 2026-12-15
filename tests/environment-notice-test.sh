@@ -61,6 +61,15 @@ git -C "$tmp/repo" config llmctx.contextProfile "$tmp/context.toml"
 fired "$(run)" || fail "missing profile was not reported"
 fired "$(run AWS_PROFILE=fixture-step-up)" || fail "step-up profile was not reported"
 fired "$(run AWS_PROFILE=fixture-read AWS_DEFAULT_PROFILE=elsewhere)" || fail "default-profile override escaped"
+# In a bound context both notices stand together: a production-shaped name
+# neither hides an AWS finding nor is hidden by a matching profile.
+out="$(run AWS_PROFILE=fixture-step-up A_LIVE_KEY=1)"
+fired "$out" || fail "a production-shaped name hid the AWS finding"
+[[ "$(jq -r .systemMessage <<<"$out")" == *AWS_PROFILE*A_LIVE_KEY* ]] || fail "AWS finding and production name were not both named: $out"
+out="$(run AWS_PROFILE=fixture-read AWS_SHARED_CREDENTIALS_FILE=/dev/null A_LIVE_KEY=1)"
+[[ "$out" == *A_LIVE_KEY* && "$out" != *"Stop work"* ]] || fail "bound context with a matching profile hid the production name: $out"
+if HOME="$tmp/home" AWS_PROFILE=fixture-step-up A_LIVE_KEY=1 "$SRC/bin/agent-harness" env session "$tmp/repo/pkg" >"$tmp/cli.log"; then fail "a production-shaped name let env session pass an AWS finding"; fi
+grep -q AWS_PROFILE "$tmp/cli.log" && grep -q A_LIVE_KEY "$tmp/cli.log" || fail "env session did not name both findings"
 
 # Values are inspected only for presence, never included in either message.
 for variable in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN AWS_ROLE_SESSION_NAME AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE; do

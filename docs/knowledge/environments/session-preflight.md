@@ -38,7 +38,7 @@ not change `agent-harness env session`'s exit status.[^lib]
 The same library is reached two ways. In Claude Code it is a
 [notice](../guardrails/notices.md), which tells the person and the agent and
 cannot block. From Codex or a shell it is `agent-harness env session`, which returns
-non-zero on a finding.[^cmd]
+non-zero on an AWS finding.[^cmd]
 
 It opens no credential file and calls no AWS command.[^lib] It does not verify
 permissions and is not a substitute for isolating credentials on the machine,
