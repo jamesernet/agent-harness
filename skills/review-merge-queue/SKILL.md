@@ -214,6 +214,14 @@ defect in it; a fix that left one unanswered is not `CLEAN`, whatever the
 re-review of its diff says. Stopping the loop is not a decision to merge: that
 is still `mergePolicy`, in step 4.
 
+A `DO-NOT-MERGE` stays open until a `CLEAN` closes it, whatever lands on the
+branch in between. When the head after one goes to a full review instead of
+the narrow one, because the fix came with a merge that resolved a conflict or
+with other work, the brief quotes the open verdict's findings and asks the
+reviewer to say of each whether it is answered, with evidence. The full
+review's verdict is not `CLEAN` while any of them is unanswered, the same rule
+as for a narrow re-review. [BRIEF](BRIEF.md) carries the line.
+
 ## Rules
 
 - Triage before reviewing. A review of a conflicted or held PR is waste.

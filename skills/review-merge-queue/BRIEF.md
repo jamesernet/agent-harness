@@ -30,6 +30,13 @@ coverage"*.
 **Ask for mutation evidence, not agreement.** "Revert the fix in a scratch
 copy and name the test that fails" is checkable. "Looks correct" is not.
 
+**Carry the open findings.** If the PR has a `DO-NOT-MERGE` that no later
+`CLEAN` has closed, quote its findings in the brief and ask of each:
+*answered or not, with evidence*. A verdict that leaves one unanswered is not
+`CLEAN`. A narrow re-review always does this. A full review needs it too when
+the fix arrived with other work, or a finding nobody answered leaves the PR
+because nobody told the reviewer it was there.
+
 **Say what is out of scope**, with the ticket that owns it, or the reviewer
 spends its budget on a known limitation and reports it as news.
 
@@ -42,6 +49,7 @@ $(mktemp -d) only. HARD BUDGET: 25 tool calls.
 
 The change: <two sentences>. `gh pr view <n>` has the claims table — falsify it.
 <The dangerous class for this subject, named.>
+<If a DO-NOT-MERGE is open: its findings, quoted. Say of each whether it is answered.>
 
 1. Run <the suite>.
 2. <The probe that would expose the dangerous class>, as a table of input → result.
