@@ -35,6 +35,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
 RULES_DIR="$SRC/rules"
 STANDARDS_DIR="$SRC/standards"
+# The command rules and skills tell an agent to run. They are read in every
+# repository, where neither `bin/agent-harness` nor a bare `agent-harness`
+# resolves, so the adapter names it by absolute path and they refer to that.
+HARNESS_COMMAND="$SRC/bin/agent-harness"
 # shellcheck source=bin/lib/accounts.sh
 source "$SCRIPT_DIR/lib/accounts.sh"
 
@@ -297,6 +301,11 @@ preflight_git_workflow() {
   [[ -r "$reference" ]] || die "unreadable Git workflow reference: $reference"
 }
 
+preflight_command() {
+  [[ -f "$HARNESS_COMMAND" && -x "$HARNESS_COMMAND" ]] ||
+    die "the agent-harness command is missing or not executable: $HARNESS_COMMAND"
+}
+
 # The adapter names each standard by path and never contains it, so a path this
 # script did not see is a link to nothing that no later check would report.
 preflight_standards() {
@@ -314,6 +323,7 @@ preflight_standards() {
 preflight_sources() {
   local f lib
   preflight_git_workflow
+  preflight_command
   preflight_standards
   for f in "${SHARED[@]}"; do
     [[ -f "$RULES_DIR/$f" ]] || die "missing source: $RULES_DIR/$f"
@@ -389,6 +399,12 @@ render_git_workflow() {
   printf 'Before changing Git state or cleaning up worktrees, read the required [Git workflow](<%s/git-workflow.md>). If it cannot be read, stop and report the missing reference.\n\n' "$RULES_DIR"
 }
 
+render_command() {
+  echo "## The agent-harness command"
+  echo
+  printf 'The agent-harness command on this machine is `%s`. Where a rule or skill says to run something with the agent-harness command, run it with this path, from any repository.\n\n' "$HARNESS_COMMAND"
+}
+
 # "Say so" rather than the Git workflow's "stop": drawing a chart without the
 # standard is recoverable, and the work should not halt on a missing reference.
 render_standards() {
@@ -412,6 +428,7 @@ render_claude() {
   for f in "${SHARED[@]}"; do echo "@$RULES_DIR/$f"; done
   echo
   render_git_workflow
+  render_command
   render_standards
   # WHICH ACCOUNT THIS IS. Claude Code loads ~/.claude/CLAUDE.md in addition to the
   # one for the active CLAUDE_CONFIG_DIR, so in a non-default account's session TWO
@@ -462,6 +479,7 @@ render_codex() {
     echo
   done
   render_git_workflow
+  render_command
   render_standards
   echo "## Codex specifics"
   echo
@@ -557,6 +575,7 @@ fi
 
 if [[ "$check_only" -eq 1 ]]; then
   preflight_git_workflow
+  preflight_command
   preflight_standards
   drift=0
   unresolved=0

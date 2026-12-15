@@ -30,7 +30,11 @@ adapter has the same files concatenated inline.[^builder]
 An adapter also names, by path, references that are read on demand and never
 loaded: the Git workflow under `rules/`, and each
 [deliverable standard](deliverable-standard.md) under `standards/`.[^standards]
-The builder, `bin/build-adapters.sh`, refuses to write a path it cannot read.
+It names the agent-harness command by absolute path too. Rules and skills refer
+to "the agent-harness command named in your tool adapter" because they are read
+in every repository, where neither `bin/agent-harness` nor a bare
+`agent-harness` resolves. The builder, `bin/build-adapters.sh`,
+refuses to write a path it cannot read, or a command it cannot run.
 
 An adapter is never edited in place. Change the source, rebuild with
 `agent-harness install`, and verify with `agent-harness doctor`.[^readme] Why the by-path form

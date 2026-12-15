@@ -3,7 +3,7 @@
 Copy the block below. Drop sections that have no findings rather than writing
 "none" under each — an empty audit should be short.
 
-Statuses come from `agent-harness repo diff` so drift findings read like every other
+Statuses come from the agent-harness `repo diff` command so drift findings read like every other
 finding in these repos. Severity is about consequence, not count.
 
 ---
@@ -106,4 +106,4 @@ How to confirm the fixes hold:
 python3 scripts/extract-refs.py            # broken should be 0
 ```
 
-[Plus any repo-specific check — lint, tests, `agent-harness repo diff .`]
+[Plus any repo-specific check — lint, tests, `repo diff .` with the agent-harness command named in your tool adapter]
