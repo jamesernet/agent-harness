@@ -53,6 +53,9 @@ if llmctx_policy_resolve "$root"; then
   add_finding profile "$profile_status" "resolved repository profile" "$LLMCTX_PROFILE" "$LLMCTX_PROFILE_SOURCE" ""
   add_finding branch-policy "$branch_status" "resolved branch policy" "$LLMCTX_BRANCH_POLICY" "$LLMCTX_BRANCH_POLICY_SOURCE" ""
   add_finding protected-branches "$protected_status" "resolved protected branches" "$LLMCTX_PROTECTED_BRANCHES" "$LLMCTX_PROTECTED_BRANCHES_SOURCE" ""
+  # Invalid gate-specific values do not fail branch resolution; report them.
+  [[ -z "$LLMCTX_IRREVERSIBLE_POLICY_ERROR" ]] ||
+    add_finding irreversible-policy CONFLICT "irreversiblePolicy of off, remind, ask or deny" "$LLMCTX_IRREVERSIBLE_POLICY_ERROR" "$LLMCTX_IRREVERSIBLE_POLICY_SOURCE" "fix llmctx.irreversiblePolicy in git config or $root/.llmctx.json"
   # A bad outwardPolicy does not fail the resolve, so it is reported here.
   [[ -z "$LLMCTX_OUTWARD_POLICY_ERROR" ]] ||
     add_finding outward-policy CONFLICT "outwardPolicy of off, remind, ask or deny" "$LLMCTX_OUTWARD_POLICY_ERROR" repo-policy "fix llmctx.outwardPolicy in git config or $root/.llmctx.json"

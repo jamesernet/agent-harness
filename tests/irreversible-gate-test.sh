@@ -484,11 +484,51 @@ JSON
 want deny "committed policy is read" "$repo" "$PF origin main"
 want deny "committed policy is read from a subdirectory" "$repo/sub" "$PF origin main"
 
-# An INVALID irreversiblePolicy fails OPEN, like the other two hooks.
-cat >"$repo/.llmctx.json" <<'JSON'
-{"schemaVersion": 1, "irreversiblePolicy": "sometimes"}
-JSON
-want allow "an invalid policy fails open" "$repo" "$PF origin main"
+# Every configurable tier uses the same diagnostic fallback; reads stay reads.
+for source in git-local repo-policy git-global; do
+  rm -f "$repo/.llmctx.json"
+  case "$source" in
+    git-local) git -C "$repo" config llmctx.irreversiblePolicy sometimes ;;
+    repo-policy) printf '%s\n' '{"schemaVersion":1,"irreversiblePolicy":"sometimes"}' >"$repo/.llmctx.json" ;;
+    git-global) git config --global llmctx.irreversiblePolicy sometimes ;;
+  esac
+  want ask "invalid $source policy asks" "$repo" "$PF origin main"
+  want allow "invalid $source policy does not prompt for reads" "$repo" 'git status'
+  invalid_reason="$(payload "$repo" "$PF origin main" | TMPDIR="$scratch_root" bash "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+  [[ "$invalid_reason" == *sometimes* && "$invalid_reason" == *"$source"* ]] ||
+    fail "invalid $source policy reason omitted its value or source: $invalid_reason"
+  [[ "$source" != git-local ]] || git -C "$repo" config --unset llmctx.irreversiblePolicy
+done
+# A valid higher tier still wins over the invalid global value.
+git -C "$repo" config llmctx.irreversiblePolicy off
+want allow "valid local off overrides invalid global policy" "$repo" "$PF origin main"
+git -C "$repo" config llmctx.irreversiblePolicy deny
+want deny "valid local deny overrides invalid global policy" "$repo" "$PF origin main"
+git -C "$repo" config --unset llmctx.irreversiblePolicy
+git config --global --unset llmctx.irreversiblePolicy
+
+# Explicit invalid committed values must not fall through to a global off.
+# null still means unset, so it retains that lower-priority value.
+git config --global llmctx.irreversiblePolicy off
+for encoded_value in false '""' null; do
+  printf '{"schemaVersion":1,"irreversiblePolicy":%s}\n' "$encoded_value" >"$repo/.llmctx.json"
+  expected=ask
+  [[ "$encoded_value" != null ]] || expected=allow
+  want "$expected" "committed $encoded_value preserves explicit-value precedence" "$repo" "$PF origin main"
+  if [[ "$encoded_value" != null ]]; then
+    invalid_reason="$(payload "$repo" "$PF origin main" | TMPDIR="$scratch_root" bash "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
+    [[ "$invalid_reason" == *"$encoded_value"* && "$invalid_reason" == *repo-policy* ]] ||
+      fail "committed $encoded_value reason omitted its value or source: $invalid_reason"
+  fi
+done
+rm -f "$repo/.llmctx.json"
+git config --global --unset llmctx.irreversiblePolicy
+
+# A genuinely missing tool still fails open before attempting policy parsing.
+mkdir -p "$tmp/no-jq"
+payload "$repo" "$PF origin main" >"$tmp/no-jq-input.json"
+without_jq="$(PATH="$tmp/no-jq" "$BASH" "$HOOK" <"$tmp/no-jq-input.json")"
+[[ -z "$without_jq" ]] || fail "missing jq no longer fails open"
 
 # ...but a typo in an UNRELATED key does not switch this gate off (finding 4).
 # llmctx_policy_resolve validates every key and returns 1 on a bad
