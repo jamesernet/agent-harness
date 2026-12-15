@@ -5,8 +5,8 @@ Version 1.1 · last revised 2026-12-14
 Telling an agent to be careful is better aim. A check that stops the action is a
 lane. This page is the thesis behind agent-harness: seven principles, eleven
 operating rules, and, for each rule, what stops a breach today. In
-agent-harness, two rules are enforced, two are gated for Claude Code, two are
-partial, and five are declared. The gaps are listed as work.
+agent-harness, three rules are enforced, two are gated for Claude Code, two are
+partial, and four are declared. The gaps are listed as work.
 
 **Bumpers, not better aim.** In bowling, bumpers do not make the throw; they
 keep a bad one out of the gutter. Agents throw a lot of balls. The leverage is
@@ -83,7 +83,7 @@ machine can.
 - **Partial:** a check covers part of the rule.
 - **Declared:** the rule is stated and reviewed for; nothing stops a breach.
 
-A rule with no mechanism is a principle in disguise. Five of these eleven still
+A rule with no mechanism is a principle in disguise. Four of these eleven still
 are, and the status line says which.
 
 *Tried once* on a declared rule means it was followed for one session on one
@@ -146,8 +146,12 @@ No orphan work. The issue tracker is the shared source of intent for people and
 agents: the brief is the issue, and a handoff is a comment on it. A build agent
 that finds a stale claim in its own ticket's body corrects it there, in place
 and dated, so the brief stays true for the next reader.
-*Declared:* `rules/handoff-and-briefs.md`. Nothing checks a pull request body
-for the link. The in-place correction was tried once.
+*Enforced:* CI's `pr-body` job (`bin/check-pr-body.sh`) fails a pull request
+whose body names no issue in this repository (a closing keyword, `Part of #N`
+or an issue URL) and has no `No issue: <reason>` line. The required `ci` check
+needs it, and editing the body runs it again
+([#236](https://github.com/jamesernet/agent-harness/issues/236)). The in-place
+correction stays *declared*, tried once.
 
 **R6. Decisions that would draw a "why?" get a decision record.**
 Architecture choices, new dependencies, schema changes, and anything that
