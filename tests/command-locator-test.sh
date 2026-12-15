@@ -127,4 +127,44 @@ for good in 'with the agent-harness command named in your tool adapter' \
   if grep -qE "$pattern" <<<"$good"; then fail "the guard flags wording that names no path: $good"; fi
 done
 
+# The worktree helper sits beside the command, so the same holds for it (#282):
+# a rule or skill names `bin/worktree.sh` only on a line scoped to
+# agent-harness, and never through a directory such as
+# `agent-harness/bin/worktree.sh`, which resolves only next to a checkout.
+# Elsewhere it says where the helper is: beside the agent-harness command named
+# in the tool adapter. audit-docs-drift's table uses the path as an example of a
+# literal reference, not as an instruction. "Scoped" means the two forms in use,
+# "(agent-harness;" and "in agent-harness,": a line that only mentions
+# agent-harness, as "beside the agent-harness command" does, is not scoped.
+wt_any='(^|[^-A-Za-z0-9_])bin/worktree\.sh'
+wt_prefixed='[^[:space:]`(]/bin/worktree\.sh'
+wt_scoped='(\(|(^|[^A-Za-z])in )agent-harness[;,)]'
+worktree_violations() {
+  local hit text
+  while IFS= read -r hit; do
+    text="${hit#*:*:}"
+    if grep -qE "$wt_prefixed" <<<"$text" || ! grep -qE "$wt_scoped" <<<"$text"; then
+      printf '%s\n' "$hit"
+    fi
+  done < <(grep -E "$wt_any" || true)
+}
+hits="$(cd "$SRC" && grep -rn 'worktree\.sh' rules skills |
+  grep -vE '^skills/(README\.md|bundles\.conf):' |
+  grep -vE '^skills/audit-docs-drift/SKILL\.md:[0-9]+:B  literal, from the repo root ' |
+  worktree_violations)" || true
+[[ -z "$hits" ]] || fail "these lines name a worktree.sh path that does not exist outside agent-harness; say it sits beside the agent-harness command named in your tool adapter instead:
+$hits"
+
+for bad in 'Fall back to `agent-harness/bin/worktree.sh new <branch>` only where' \
+  'run `bin/worktree.sh new fix/x` to start' 'in agent-harness, `../agent-harness/bin/worktree.sh status`' \
+  'fall back to `bin/worktree.sh new <branch>`, beside the agent-harness command' \
+  'run `bin/worktree.sh new x` (see the agent-harness docs)'; do
+  [[ -n "$(worktree_violations <<<"sample:1:$bad")" ]] || fail "the worktree guard misses: $bad"
+done
+for good in '`bin/worktree.sh status --json` (agent-harness; a repo' \
+  'worktree helper; in agent-harness, `bin/worktree.sh status --json`. Include' \
+  'the `worktree.sh` beside the agent-harness command named in your tool adapter'; do
+  [[ -z "$(worktree_violations <<<"sample:1:$good")" ]] || fail "the worktree guard flags a scoped or pathless line: $good"
+done
+
 echo "command locator: adapters name a runnable command, a stale one is drift, rules and skills use it: passed"

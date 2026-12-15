@@ -30,8 +30,10 @@ session per worktree.
    repo's CLAUDE.md/AGENTS.md otherwise). `scripts/new-worktree.sh <branch>` and
    its equivalents encode that repo's base branch, location convention and
    pre-flight, including fetching the base branch first, because a stale base is
-   how you author a migration chaining off a superseded head. Fall back to
-   `agent-harness/bin/worktree.sh new <branch>` only where the repo ships nothing.
+   how you author a migration chaining off a superseded head. Only where the
+   repo ships nothing, fall back to `worktree.sh new <branch>`, run from inside
+   this repo: `worktree.sh` is in the same directory as the agent-harness
+   command named in your tool adapter.
    All subsequent work happens inside that worktree, leaving the main checkout
    free for parallel grabs.
 
