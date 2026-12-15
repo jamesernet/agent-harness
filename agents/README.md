@@ -78,7 +78,10 @@ gets to a verdict inside them.
   a review of the skill that uses it are two briefs. The second reviewer on
   PR #95 covered in thirty calls what the first had not reached in forty,
   because it was asked for exactly that.
-- **A fresh reviewer for every merge decision, never the authoring context.**
+- **Fresh independent review, never the authoring context.**
+  A prior verdict may carry to a new head only when
+  [review-merge-queue, step 5](../skills/review-merge-queue/SKILL.md#5-fix-rounds-and-where-they-stop)
+  permits it.
   Four of today's PRs had a defect introduced by their own fix, and in every
   case it was a reviewer that had not written the fix that found it. The
   authoring session's verification is a claim to falsify, not evidence.
