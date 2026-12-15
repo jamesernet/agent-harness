@@ -4,9 +4,10 @@ Thanks for helping improve `agent-harness`. This repository contains portable,
 public defaults for coding agents. Keep changes focused on behavior that is
 safe and useful across machines and repositories.
 
-For a small fix, open a pull request directly. For a substantial behavior,
-policy, or interface change, start with an issue so the approach and ownership
-boundary can be agreed before implementation. Report vulnerabilities through
+For a small fix, open a pull request directly, with a line
+`No issue: <reason>` in its body. For a substantial behavior, policy, or
+interface change, start with an issue so the approach and ownership boundary
+can be agreed before implementation. Report vulnerabilities through
 the private process described in [SECURITY.md](SECURITY.md), not a public issue.
 
 ## Keep the public boundary intact
@@ -51,8 +52,12 @@ Also run `actionlint .github/workflows/ci.yml` after changing CI, and run
 `bin/agent-harness repo diff .` after changing repository-policy conventions.
 
 In the pull request, explain the user-visible effect, the ownership boundary
-affected, and the checks you ran. The required check is `ci`, which passes only
-when every CI job did. A pull request runs on Linux only; main, release tags
+affected, and the checks you ran. Name the issue in the body: `Closes #N`,
+`Fixes #N`, `Part of #N` or the issue's URL, or a line `No issue: <reason>`.
+CI's `pr-body` job fails the pull request without one; fix the body and save
+it, and the check runs again (a first-time contributor's run waits for a
+maintainer to approve it). The required check is `ci`, which passes only when
+every CI job did. A pull request runs on Linux only; main, release tags
 and a manual run of the `ci` workflow also run on macOS. A macOS-only break
 therefore shows up on main after the merge. When a change could behave
 differently on macOS, for example under `/bin/bash` 3.2 or BSD tools, run the
