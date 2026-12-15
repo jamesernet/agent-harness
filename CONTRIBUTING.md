@@ -56,7 +56,7 @@ affected, and the checks you ran. Name the issue in the body: `Closes #N`,
 `Fixes #N`, `Part of #N` or the issue's URL, or a line `No issue: <reason>`. A
 change under `bin/` or a skill's `scripts/` ships a change under `tests/`, or
 the body has a line `No test: <reason>`. A change to `vendor.lock.json` or a
-new top-level directory names its decision record (`ADR-NNN`), or the body has
+new top-level directory names an `ADR-NNN` decision record, or the body has
 a line `No ADR: <reason>`. CI's `pr-body` job fails the pull request without
 these; fix the body and save it, or push the test, and the check runs again (a
 first-time contributor's run waits for a maintainer to approve it). The

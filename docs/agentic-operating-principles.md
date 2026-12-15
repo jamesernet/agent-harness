@@ -164,7 +164,7 @@ locks in a future option. Each repository's policy says where the records live:
 here, an issue titled `ADR-NNN`; elsewhere, a file under `docs/adr/`. One home
 per repository, never both.
 *Partial:* CI's `pr-body` job fails a pull request that changes
-`vendor.lock.json` or adds a top-level directory, unless its body names the
+`vendor.lock.json` or adds a top-level directory, unless its body names an
 `ADR-NNN` or has a line `No ADR: <reason>`
 ([#237](https://github.com/jamesernet/agent-harness/issues/237)). Whether
 anything else would draw a "why?" stays the owner's call at review.
