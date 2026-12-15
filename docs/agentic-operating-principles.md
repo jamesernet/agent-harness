@@ -186,8 +186,9 @@ that the outward gate still asks before a change to its own grants or
 settings, since that prompt is the owner's yes (`docs/repository-policy.md`
 lists them). Under `off` the irreversible
 gate does not check, and the outward gate asks only where it cannot tell
-which policy applies. *Declared* for other agent tools, which rely on the
-rule text. The lane's grant timing is
+which policy applies. An invalid effective irreversible policy asks for a
+covered action and names the bad value and source. *Declared* for other agent
+tools, which rely on the rule text. The lane's grant timing is
 *declared, tried once*, and written into the `grab` skill's steps 4 and 6.
 
 **R9. Each piece of work defines its metrics before agents join it.**

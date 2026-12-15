@@ -24,6 +24,9 @@ sources:
   - id: account
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/claude-hooks/account-gate.sh
     title: "Account gate"
+  - id: invalid-irreversible
+    resource: https://github.com/jamesernet/agent-harness/issues/255
+    title: "Invalid irreversible policy values ask instead of disabling the gate"
   - id: expanded
     resource: https://github.com/jamesernet/agent-harness/issues/210
     title: "Additional GitHub writes after the pinned hook revision"
@@ -80,7 +83,10 @@ are the ones the branch gate reads.[^grants]
 The first three gates fail open. When one cannot decide, because a tool it needs
 is missing, a library is missing or the policy does not resolve, it allows the
 call; the account gate says so in its header, and says the branch gate does the
-same.[^account] The outward gate fails the other way on the commands it covers:
+same.[^account] An invalid effective `irreversiblePolicy` is a known configuration
+error rather than an execution failure: covered actions ask and name the bad
+value and source.[^invalid-irreversible] The outward gate fails the other way
+on the commands it covers:
 what it cannot read counts as no grant, so the command obeys `outwardPolicy`: it
 asks under `ask` and is refused under `deny`.[^adr4][^outward] The account gate
 can also be suspended on purpose with a marker file in the account
@@ -102,3 +108,5 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^outward]: Outward gate, header, `bin/claude-hooks/outward-gate.sh`.
 
 [^expanded]: Additional GitHub writes, issue 210.
+
+[^invalid-irreversible]: Invalid irreversible policy values, issue 255.

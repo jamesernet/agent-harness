@@ -41,12 +41,24 @@ trap 'rm -rf "$SUITE_TMP"' EXIT
 # xargs (BSD and GNU alike) bounds the concurrency without `wait -n`, which the
 # macOS /bin/bash 3.2 lacks. The child always exits 0: a failure is recorded as
 # a marker file, so xargs never stops early and every test reports.
-printf '%s\0' "$SCRIPT_DIR"/*-test.sh |
-  xargs -0 -n 1 -P "$jobs" bash -c '
-    name="$(basename "$1")"
-    home="$(mktemp -d "$SUITE_TMP/home.XXXXXX")"
-    HOME="$home" bash "$1" >"$SUITE_TMP/$name.log" 2>&1 || : >"$SUITE_TMP/$name.failed"
-  ' run-test
+run_test='
+  name="$(basename "$1")"
+  home="$(mktemp -d "$SUITE_TMP/home.XXXXXX")"
+  HOME="$home" bash "$1" >"$SUITE_TMP/$name.log" 2>&1 || : >"$SUITE_TMP/$name.failed"
+'
+
+# The headless-browser test measures layout, and on a CPU-starved runner the
+# other tests can make it measure before layout settles (#266). It runs alone,
+# after the batch, until extraction waits for a settled layout.
+alone="brand-tokens-test.sh"
+
+for test_file in "$SCRIPT_DIR"/*-test.sh; do
+  [[ "$(basename "$test_file")" == "$alone" ]] || printf '%s\0' "$test_file"
+done | xargs -0 -n 1 -P "$jobs" bash -c "$run_test" run-test
+
+if [[ -f "$SCRIPT_DIR/$alone" ]]; then
+  bash -c "$run_test" run-test "$SCRIPT_DIR/$alone"
+fi
 
 failed=""
 for test_file in "$SCRIPT_DIR"/*-test.sh; do
