@@ -16,7 +16,7 @@ It is not a rule, a skill or a template:
 |---|---|---|
 | [Visualization](visualization.md) | proposed, 1.3 | producing a chart, a diagram or other visual documentation |
 | [Findings and evidence](findings-and-evidence.md) | proposed, 1.1 | recording a finding, a severity, or a claim about how something is known |
-| [Written deliverables](written-deliverables.md) | proposed, 1.0 | writing a report, an audit, a review, a proposal or another document someone else will read |
+| [Written deliverables](written-deliverables.md) | proposed, 1.1 | writing a report, an audit, a review, a proposal or another document someone else will read |
 
 ## How an agent reaches a standard
 

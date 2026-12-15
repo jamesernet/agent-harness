@@ -1,6 +1,6 @@
 # Written deliverables standard
 
-**STATUS: proposed.** Version 1.0.
+**STATUS: proposed.** Version 1.1.
 
 How an agent makes a document someone else will read: an audit or review report,
 a diligence write-up, a decision memo or proposal, an internal review note. The
@@ -347,9 +347,16 @@ still applies to each visual in the document.
   - numbered drafts and lettered releases, which follow engineering drawing
     practice (ASME Y14.35), and the draft or revision suffix on exports;
   - the checklist items.
-- **Not yet tried on real work:** all of it, beyond worked examples on invented
-  data. The first real deliverable written to this standard should be recorded
-  on the tracker, as the visualization standard's first was.
+- **Tried on internal work:** On 12 Dec 2026, an agent wrote a working-tier
+  audit to both standards. A second agent ran the checklist and hard-failure
+  checks on that report. See the [public trial record][written-trial].
+- **Still unverified:** a client deliverable and its rendered export, and
+  out-of-sample owner calibration. The [initial owner ratings][owner-calibration]
+  informed findings and evidence 1.1; they were not an independent test of that
+  revision.
 - **Not built:** automated checks such as a style linter, and the migration of
   existing skill templates onto this structure. Skill templates keep their own
   shape until each is changed on its own.
+
+[written-trial]: https://github.com/jamesernet/agent-harness/issues/224#issuecomment-7664250721
+[owner-calibration]: https://github.com/jamesernet/agent-harness/pull/246

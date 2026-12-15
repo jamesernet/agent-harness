@@ -47,6 +47,7 @@ allow=(
   "skills/tech-due-diligence/SKILL.md"                            # points at the owner's website repository for playbook templates: a fork edits or drops it
   "rules/git-workflow.md"                                         # public squash-stack reproduction citation: a fork may keep it or substitute its own evidence
   "standards/README.md"                                           # links to the issues that track candidate standards: a fork retargets or drops them
+  "standards/written-deliverables.md"                             # public evidence for the upstream trial and owner calibration: a fork keeps the citations or substitutes its own evidence
   "targets/cloudflare-pages.conf"                                 # "modelled on" note: a fork may leave it
   "templates/prompts/worked-examples.md"                          # historical public harness cases: a fork keeps their source citations or substitutes its own examples
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
