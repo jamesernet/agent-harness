@@ -127,6 +127,11 @@ session per worktree.
    because the gate will not trust its reading of what follows a heredoc it has
    to read as shell.
 
+   The pull request body names this grab's ticket on a line of its own:
+   `Fixes #<N>` when the pull request finishes it, `Part of #<N>` when it does
+   not. Every pull request traces to an issue, and a repository's CI may fail
+   a body without the link.
+
    - **`hold`** — push, open the pull request, record the review on it, say it
      is ready, and stop. The merge is a person's, so no `merge:<N>` grant is
      written.
