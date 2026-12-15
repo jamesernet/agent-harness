@@ -43,7 +43,10 @@ this skill's value:
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
 | behind | `BEHIND` | `gh pr update-branch <n>`; branch protection requires it before merge anyway |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
-| **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved only by a fix or a tests-only commit after a verdict is judged by step 5 instead |
+| **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved after a verdict only by a fix, a tests-only commit or a merge of the base branch is judged by step 5 instead |
+
+A step 5 comment that carries a verdict to a head counts, in every bucket
+above and in step 4, as that verdict naming that head.
 
 `already judged` is what makes this safe to re-run: the pass is keyed on the
 head SHA, so running it twice in a row costs nothing and a new commit is what
@@ -76,7 +79,8 @@ Resolve branch updates before dispatching the reviewer, then record the exact
 head being reviewed. If that head changes at any later step, including during a
 merge-forward, invalidate the old verdict and obtain a fresh independent review
 and required CI for the new head. A green build does not renew an old verdict.
-Step 5 names the only two exceptions, both for commits that answer a verdict.
+Step 5 names the only three exceptions: two for commits that answer a verdict,
+and one for clean merges of the base branch.
 
 The brief is the PR's own claims, not its diff summary. Write it per
 [BRIEF](BRIEF.md), which is the part that decides whether a verdict is worth
@@ -98,7 +102,7 @@ adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
-  head, wait for required CI on that same head, merge, then clean up by the global guidelines' §5
+  head, or a step 5 comment carries it there, wait for required CI on that same head, merge, then clean up by the global guidelines' §5
   rules. A finding goes back to its author through fix → re-review, never a
   quiet patch; step 5 bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
   fall back to `hold` out loud; a refusal is not a verdict on the work.
@@ -157,9 +161,54 @@ new head needs depends on what was pushed since that verdict:
 |---|---|
 | only the fix answering a `DO-NOT-MERGE` | the narrow re-review above, not a full review, though step 1 would call the PR reviewable |
 | only a tests-only commit from item 4 | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
-| anything else, including a merge of the base branch or a fix pushed with unrelated work | a full review, by step 3's head rule |
+| one or more merges of the base branch, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or, on a marked PR the user did not name, its author). If the proof fails, a full review |
+| anything else, including a merge that resolved a conflict, a merge amended afterwards, a commit after a merge, or a fix pushed with unrelated work | a full review, by step 3's head rule |
 
-The first two rows are the only exceptions to step 3's head rule. A narrow
+The base-merge proof uses `J`, the head just before the merges (the verdict's
+head, or the last commit one of the two rows above covers, which is also the
+head the comment names as the one it carries from), `N` the new head, `<n>` the
+PR and `<base>` its base branch. Run it after `git fetch origin`, with git 2.40
+or later for `--attr-source`. The whole block must print nothing:
+
+```sh
+git merge-base --is-ancestor J N || echo "J is not in N's history"
+test -s "$(git rev-parse --git-path info/attributes)" && echo "info/attributes is set"
+git config --get merge.default >/dev/null && echo "merge.default is set"
+E=$(git hash-object -t tree /dev/null)   # an empty tree, so no attributes
+for m in $(git rev-list --first-parent J..N); do
+  ! git rev-parse -q --verify "$m^3" >/dev/null &&
+    git merge-base --is-ancestor "$m^2" origin/<base> 2>/dev/null &&
+    test "$(GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null --attr-source="$E" \
+      merge-tree --write-tree "$m^1" "$m^2" 2>/dev/null)" = "$(git rev-parse "$m^{tree}")" ||
+    echo "not a clean merge of the base: $m"
+done
+```
+
+Then the base must be the one the diff was judged against: the PR's timeline
+must show no retarget after the last full review's verdict, the one that judged
+the whole diff (a narrow or carried verdict judged only part of it).
+
+```sh
+gh api "repos/{owner}/{repo}/issues/<n>/timeline" --paginate \
+  --jq '.[] | select(.event == "base_ref_changed" or .event == "automatic_base_change_succeeded") | .created_at'
+```
+
+Every time it prints must be earlier than that verdict.
+
+Each commit on the first-parent path from `J` to `N` must be a two-parent merge
+whose second parent is on the base branch and whose tree is exactly what git
+makes of those two parents with no conflict, no attributes and no
+`merge.default`. That rules out a resolved conflict, including one a merge
+driver such as `merge=union` settled, since the merge is recomputed with nothing that names a driver; a
+merge amended afterwards (a mode change, an added, deleted or renamed file, a
+changed binary, a moved line); a merge of a branch not on the base; and any
+commit after a merge. A merge that GitHub computed differently from local
+git fails the proof, which errs toward a full review. What the proof cannot see
+is a base change that merges cleanly and still breaks the PR, in its own files
+or elsewhere; required CI on `N` is the check for that. A carried verdict keeps
+its kind: a carried `DO-NOT-MERGE` is still one.
+
+The first three rows are the only exceptions to step 3's head rule. A narrow
 `CLEAN` closes the verdict its fix answered, because that fix answered every
 defect in it; a fix that left one unanswered is not `CLEAN`, whatever the
 re-review of its diff says. Stopping the loop is not a decision to merge: that
