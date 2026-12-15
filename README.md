@@ -357,13 +357,18 @@ bin/agent-harness explain irreversiblePolicy
 git config llmctx.irreversiblePolicy deny
 ```
 
-Two things differ from `branchPolicy`, both deliberate. The default is `ask`
+The default is `ask`
 **everywhere** rather than derived from the repository profile, because branch
 strictness genuinely is a dial a client engagement turns up, while "stop and
 confirm before destroying something" is the same answer in every repository —
 and a default derived from the repository profile would have made the personal
 case `remind`, which for a destructive command means warning once and allowing
 every one after it. For the same reason `remind` is treated as `ask` here.
+
+An invalid effective value also makes covered actions ask, naming the bad value
+and its source, while independently valid branch protection stays active.
+[Repository policy](docs/repository-policy.md#schema) describes the precedence
+and diagnostic behavior.
 
 What it does not check matters as much. Database drops and migrations against a
 non-local environment are named in the guidelines and are not recognisable from
