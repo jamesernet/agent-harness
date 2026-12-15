@@ -127,6 +127,9 @@ expect_changed pass 'Fixes #1' binx/tool.sh skills/a/scripts.md
 expect_changed fail 'Fixes #1' bin/tool.sh testsuite/tool-test.sh
 expect_changed fail 'Fixes #1' bin/tool.sh skills/a/tests/tool-test.sh
 expect_changed pass 'Fixes #1' ''
+# Git quotes a path with unusual characters; the quote does not hide it.
+expect_changed fail 'Fixes #1' '"bin/caf\303\251.sh"'
+expect_changed pass 'Fixes #1' '"bin/caf\303\251.sh"' '"tests/caf\303\251-test.sh"'
 # R5 still applies, and a body that breaks both names both.
 expect_changed fail 'No test: docs' tests/pr-body-test.sh
 out="$(printf 'nothing' | {

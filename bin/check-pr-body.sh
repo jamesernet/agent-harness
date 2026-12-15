@@ -7,7 +7,7 @@
 #       a line `No test: <reason>`.
 # CI's pr-body job runs it; it runs locally the same way:
 #   gh pr view N --json body --jq .body |
-#     bin/check-pr-body.sh OWNER/REPO <(git diff --name-only origin/main...)
+#     bin/check-pr-body.sh OWNER/REPO <(git diff --name-only --no-renames origin/main...)
 set -euo pipefail
 
 [[ ("$#" -eq 1 || "$#" -eq 2) && "$1" == */* ]] || {
@@ -63,11 +63,13 @@ EOF
 fi
 
 # R3. Only the paths decide; documentation is exempt because it is neither.
+# Git quotes a path with unusual characters ("bin/caf\303\251.sh"), so a
+# leading quote is allowed.
 if [[ "$#" -eq 2 ]]; then
-  code="$(grep -E '^(bin/|skills/.*/scripts/)' <<<"$changed" || true)"
+  code="$(grep -E '^"?(bin/|skills/.*/scripts/)' <<<"$changed" || true)"
   if [[ -z "$code" ]]; then
     echo "no change under bin/ or a skill's scripts/"
-  elif grep -Eq '^tests/' <<<"$changed"; then
+  elif grep -Eq '^"?tests/' <<<"$changed"; then
     echo "the code change comes with a test change"
   elif way_out 'no test'; then
     echo "the body says why the code change has no test change"
