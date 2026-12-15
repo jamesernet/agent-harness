@@ -21,6 +21,7 @@ skimmed.
 | an installer | silently skipping a step, or overwriting what it does not own | refusing a machine that is actually fine |
 | a reporting tool | reporting success about a place it did not look | a finding a mature repository must learn to ignore |
 | a skill | a step that writes before the one yes; two agents reading it differently | — |
+| a statement it says should no longer appear anywhere | another copy left standing: another phrasing, another name for the subject, a phrase wrapped across lines, a generated or published copy | treating every prose edit as a claim's removal |
 
 **State the budget, in the brief.** About 25 tool calls. Put the
 verdict-bearing steps first and number them, so a reviewer that runs out has
@@ -38,6 +39,22 @@ review after an open `DO-NOT-MERGE` does this, narrow or full, whatever was
 pushed since, or a finding nobody answered leaves the PR because nobody told
 the reviewer it was there.
 
+**A claim's removal carries its search.** A PR removes a claim when its point
+is that a statement should no longer appear anywhere: a retired name, a
+withdrawn figure, an instruction that is no longer true, however small the edit
+that corrects it. Rewording a sentence whose old meaning was still true is
+not that. For such a PR, quote the search pattern its body gives and tell the
+reviewer to search wider than it: other phrasings and
+other names for the subject; multi-line, with `rg -U` or with newlines
+normalised first, since a single-line search misses a phrase wrapped across
+lines; and generated or published copies of the text. The author's pattern is
+the floor, not the probe: rerunning it finds only what the author already
+found. A copy left standing is a defect. A body that quotes no pattern is a
+note, not a defect, since the author answers it with a body edit and no
+commit; the orchestrator does not invent one, and the reviewer runs its own
+wider search all the same. A narrow re-review of a fix that removes a
+leftover copy runs the wider search again.
+
 **Say what is out of scope**, with the ticket that owns it, or the reviewer
 spends its budget on a known limitation and reports it as news.
 
@@ -51,6 +68,7 @@ $(mktemp -d) only. HARD BUDGET: 25 tool calls.
 The change: <two sentences>. `gh pr view <n>` has the claims table — falsify it.
 <The dangerous class for this subject, named.>
 <If a DO-NOT-MERGE is open: its findings, quoted. Say of each whether it is answered.>
+<If it removes a claim: the body's search pattern, quoted, or "none given". Search wider either way.>
 
 1. Run <the suite>.
 2. <The probe that would expose the dangerous class>, as a table of input → result.
