@@ -20,6 +20,30 @@ Each kind of asset has exactly one master, and everything else is a copy of it.
 
 "What's correct for this iteration?" is then always answerable. For approved materials, it's the latest release tag of the materials repo. For anything else, it's whatever the project's index of masters points to.
 
+## Standard kit
+
+A project that adopts this pattern can copy this list into its asset index,
+adding or dropping rows to fit its needs. Where a project says otherwise, the
+project wins. Each retained item is `current` with its registered files, or
+`missing` with a note. This remains a pattern, not an instruction to create
+assets or set up a materials repo.
+
+| Item | Notes |
+|---|---|
+| Brand guidelines and logo sheet | PDF, generated from the project's guidelines source where possible rather than maintained as a second copy. |
+| Logo files | Mark, wordmark, horizontal and stacked lockups, and compact icon. Primary colorway, mono dark and mono light; SVG, PNG at 1×/2×/4×, and PDF. Prefer designer exports; a composition records which exports it uses. |
+| Palette sheet | Generated from the project's tokens. |
+| Fonts | Desktop fonts and, where self-hosted, web subsets, with each license alongside. |
+| Icons | Screen and print sets, with each set's license recorded. Permission to use icons in documents may differ from permission to redistribute their files. |
+| Motifs | Recurring brand graphics as standalone files. |
+| Favicon set and OG image | Usually generated in the site. Register them as copies of the mark, or record why not. |
+| Social set | Profile image, banners, a post template and the registered static OG image. |
+| Email kit | HTML and plain-text signature, header and footer. |
+| Video-call backgrounds | Dark and light, 1920×1080, with the logo inside the 4:3 crop. |
+| Intro video or animation | A loading or intro screen, or a short brand reel. Register only the approved final export; iterations stay in the working tool. Record the tool or model, prompt, date and provider's license terms in `origin`. Composite the registered mark file into any frame that shows it; do not use a generative rendering of the mark. For loading screens, weigh video's load time against a CSS or SVG animation of the real mark. |
+| Letterhead and memo templates | Formats the project uses, such as `.dotx`/`.docx` or HTML for its renderer. |
+| Deck template | `.key` and `.pptx`. |
+
 ## The flow
 
 1. **Draft** in the working tool. Reviews and revisions happen there, in comments or on a review page, never in the materials repo.
