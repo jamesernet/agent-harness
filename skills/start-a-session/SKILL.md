@@ -49,8 +49,10 @@ that gets a skill abandoned.
    of its own, so when the queue's buckets change, this probe changes with
    them. It adds one reading the queue does not need: a PR is **ready but
    unmerged** when it sits in `already judged` with a `CLEAN` verdict at its
-   head. A GitHub approval (`reviewDecision` `APPROVED`) is not a verdict: it is
-   named in that PR's question, and the PR stays in the bucket step 1 gave it. If the survey or the login lookup fails,
+   head. A GitHub approval (`reviewDecision` `APPROVED`) is neither a verdict
+   nor a signal: the PR stays in the bucket step 1 gave it, and where that PR
+   already has a question, the approval is named in it. An approved PR that
+   raises no seam is not surfaced. If the survey or the login lookup fails,
    the merge queue is *unknown*: say so, and offer no merge-queue or
    sensitive-code seam on a guess.
    What this session may do with those PRs is the repository's call: resolve
