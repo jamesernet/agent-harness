@@ -49,8 +49,8 @@ that gets a skill abandoned.
    of its own, so when the queue's buckets change, this probe changes with
    them. It adds one reading the queue does not need: a PR is **ready but
    unmerged** when it sits in `already judged` with a `CLEAN` verdict, or when
-   step 1 sorted it as `already judged` or `reviewable` and its
-   `reviewDecision` is `APPROVED`. If the survey or the login lookup fails,
+   step 1 sorted it as `reviewable`, or as `already judged` with no
+   `DO-NOT-MERGE` at its head, and its `reviewDecision` is `APPROVED`. If the survey or the login lookup fails,
    the merge queue is *unknown*: say so, and offer no merge-queue or
    sensitive-code seam on a guess.
    What this session may do with those PRs is the repository's call: resolve
@@ -109,7 +109,8 @@ three. Each question is a decision the evidence raises, not a menu of seams:
 
 For example, from a tracker row: "#281 is `ready`, unassigned, and its
 premise still holds (grabbable work). Grab it this session?" The options are
-"Grab #281: creates the worktree `feature/281-…` (Recommended: the disk it
+"Grab #281: creates the worktree `feature/281-…` and marks #281 grabbed on the
+tracker (Recommended: the disk it
 fixes is at 97%; the case against is that it is a whole session's work)" and
 "Not this session". A merge-queue question offers only what `mergePolicy`
 allows: under `hold`, a PR with a `CLEAN` verdict is reported as yours to
@@ -120,9 +121,9 @@ answers **in the same turn**, in the order the questions were asked, through
 the dispatch table in [SEAMS](SEAMS.md); every destination is an existing
 skill or a documented command. A seam whose answer is "not this session" is
 listed as seen, not proposed. A seam whose only destination is a report, such
-as another account's conflicted PR, is reported in one line, not asked about.
-If step 2 found one seam, it is one question; if it found none, there is no
-question. An "Other" answer is a new instruction, not a chosen option: restate
+as another account's conflicted PR, is reported in one line, not asked about,
+and does not count toward the three. If step 2 found one seam that can be asked
+about, it is one question; if it found none, there is no question. An "Other" answer is a new instruction, not a chosen option: restate
 it, and ask once more before any outward step it implies.
 
 Two rules on the hand-off:
@@ -137,9 +138,10 @@ Two rules on the hand-off:
   and every one of them named in an option the person chose. The one call is
   the one yes. Nothing in step 1 or 2 has written anything, and nothing in
   step 3 writes what a chosen option did not say. A pick that creates a
-  worktree is a session's work. When answers pick more than one, the first
-  asked runs here and each later one becomes a `<repo> @ <branch>` line to
-  open, its worktree created only if its option said so.
+  worktree is a session's work. When answers pick more than one session's work,
+  the first of those asked runs here and each later one becomes a
+  `<repo> @ <branch>` line to open, its worktree created only if its option said
+  so. Every other pick applies in this turn.
   Under Claude Code the outward gate still asks before each push and `gh` write
   no grant covers: the one yes is not a grant ([grab](../grab/) step 6), and on
   `main`, where a session normally opens, no grant counts because the branch is
