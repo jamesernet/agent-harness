@@ -112,13 +112,12 @@ adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
 A `DO-NOT-MERGE` verdict is never merged under any policy.
 
 Under Claude Code the outward gate asks before each verdict comment, PR edit,
-merge and follow-up issue, and before a push no grant covers. Write no grant
+branch update, merge and follow-up issue, and before a push no grant covers. Write no grant
 for any of them, whichever tool is running this, not even the `merge:<N>` that
 [grab](../grab/) step 6 writes under `review-and-merge`: the queue is normally
 reviewed from `main`, no grant counts on a protected branch, and the merge's
 own prompt is the yes. Run each `gh` write as a command of its own; if one is
-declined or refused, say so and stop. The gate does not judge
-`gh pr update-branch`, so a branch update runs without a prompt.
+declined or refused, say so and stop.
 
 ### 5. Fix rounds, and where they stop
 
