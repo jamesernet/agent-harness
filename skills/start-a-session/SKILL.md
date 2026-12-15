@@ -48,9 +48,9 @@ that gets a skill abandoned.
    says to do; step 1 writes nothing. This skill keeps no merge-queue signals
    of its own, so when the queue's buckets change, this probe changes with
    them. It adds one reading the queue does not need: a PR is **ready but
-   unmerged** when it sits in `already judged` with a `CLEAN` verdict, or when
-   step 1 sorted it as `reviewable`, or as `already judged` with no
-   `DO-NOT-MERGE` at its head, and its `reviewDecision` is `APPROVED`. If the survey or the login lookup fails,
+   unmerged** when it sits in `already judged` with a `CLEAN` verdict at its
+   head. A GitHub approval (`reviewDecision` `APPROVED`) is not a verdict: it is
+   named in that PR's question, and the PR stays in the bucket step 1 gave it. If the survey or the login lookup fails,
    the merge queue is *unknown*: say so, and offer no merge-queue or
    sensitive-code seam on a guess.
    What this session may do with those PRs is the repository's call: resolve
@@ -138,7 +138,7 @@ Two rules on the hand-off:
   and every one of them named in an option the person chose. The one call is
   the one yes. Nothing in step 1 or 2 has written anything, and nothing in
   step 3 writes what a chosen option did not say. A pick that creates a
-  worktree is a session's work. When answers pick more than one session's work,
+  worktree, or resumes work in one, is a session's work. When answers pick more than one session's work,
   the first of those asked runs here and each later one becomes a
   `<repo> @ <branch>` line to open, its worktree created only if its option said
   so. Every other pick applies in this turn.
