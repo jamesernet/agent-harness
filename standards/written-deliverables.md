@@ -348,11 +348,9 @@ still applies to each visual in the document.
   - numbered drafts and lettered releases, which follow engineering drawing
     practice (ASME Y14.35), and the draft or revision suffix on exports;
   - the checklist items.
-- **Tried once on real work, on 2026-12-12:** an internal documentation audit
-  at the working tier, written to this standard and to findings and evidence
-  and recorded on issue #224. Not yet tried on real work: the deliverable
-  tier, a rendered export and the independent checklist. The first real
-  deliverable at that tier should be recorded there too.
+- **Not yet tried on real work:** all of it, beyond worked examples on invented
+  data. The first real deliverable written to this standard should be recorded
+  on the tracker, as the visualization standard's first was.
 - **Not built:** automated checks such as a style linter, and the migration of
   existing skill templates onto this structure. Skill templates keep their own
   shape until each is changed on its own.
