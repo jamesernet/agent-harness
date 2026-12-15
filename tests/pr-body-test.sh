@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # bin/check-pr-body.sh: a pull request body names an issue in this repository,
-# or says why there is none (R5, #236).
+# or says why there is none (R5, #236), and a change to code ships a test
+# change, or says why not (R3, #234).
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$SCRIPT_DIR/../bin/check-pr-body.sh"
@@ -85,6 +86,64 @@ rc=0
 printf 'Closes #1' | "$CHECK" >/dev/null 2>&1 || rc=$?
 [[ "$rc" -eq 2 ]] || {
   echo "expected rc=2 without a repository, got $rc" >&2
+  fail=1
+}
+
+# R3: with the changed paths, a change under bin/ or a skill's scripts/ needs
+# a change under tests/, or a line `No test: <reason>`.
+paths="$(mktemp)"
+trap 'rm -f "$paths"' EXIT
+expect_changed() {
+  local want="$1" body="$2" out rc=0
+  shift 2
+  printf '%s\n' "$@" >"$paths"
+  out="$(printf '%s' "$body" | "$CHECK" "$REPO" "$paths" 2>&1)" || rc=$?
+  if [[ "$want" == pass && "$rc" -ne 0 ]]; then
+    printf 'expected pass, got rc=%s for body %q and paths %s\n%s\n' "$rc" "$body" "$*" "$out" >&2
+    fail=1
+  elif [[ "$want" == fail && "$rc" -ne 1 ]]; then
+    printf 'expected rc=1, got rc=%s for body %q and paths %s\n' "$rc" "$body" "$*" >&2
+    fail=1
+  fi
+}
+
+# A code change with a test change passes.
+expect_changed pass 'Fixes #1' bin/check-pr-body.sh tests/pr-body-test.sh
+expect_changed pass 'Fixes #1' skills/grab/scripts/x.sh tests/grab-test.sh
+# A code change with no test change fails, at any depth under a skill.
+expect_changed fail 'Fixes #1' bin/check-pr-body.sh
+expect_changed fail 'Fixes #1' bin/lib/policy.sh README.md
+expect_changed fail 'Fixes #1' skills/site-visual-baseline/scripts/brand-tokens.mjs
+expect_changed fail 'Fixes #1' skills/a/references/scripts/b.py
+# The same with a `No test:` line passes; the line needs a reason.
+expect_changed pass $'Fixes #1\nNo test: a comment-only change' bin/check-pr-body.sh
+expect_changed pass $'Fixes #1\r\n  no test: rename only\r\n' bin/lib/policy.sh
+expect_changed fail $'Fixes #1\nNo test:' bin/check-pr-body.sh
+expect_changed fail $'Fixes #1\nThere is No test: here' bin/check-pr-body.sh
+# Documentation and other paths need no test; near-miss names are not code or
+# tests.
+expect_changed pass 'Fixes #1' skills/grab/SKILL.md docs/agentic-operating-principles.md
+expect_changed pass 'Fixes #1' binx/tool.sh skills/a/scripts.md
+expect_changed fail 'Fixes #1' bin/tool.sh testsuite/tool-test.sh
+expect_changed fail 'Fixes #1' bin/tool.sh skills/a/tests/tool-test.sh
+expect_changed pass 'Fixes #1' ''
+# R5 still applies, and a body that breaks both names both.
+expect_changed fail 'No test: docs' tests/pr-body-test.sh
+out="$(printf 'nothing' | {
+  printf '%s\n' bin/tool.sh >"$paths"
+  "$CHECK" "$REPO" "$paths"
+} 2>&1)" || true
+for want in '(R5)' '(R3)' 'bin/tool.sh' 'No test: <reason>'; do
+  grep -qF "$want" <<<"$out" || {
+    printf 'a body breaking R5 and R3 does not name %s:\n%s\n' "$want" "$out" >&2
+    fail=1
+  }
+done
+# A path list that cannot be read is a usage error, not a pass.
+rc=0
+printf 'Fixes #1' | "$CHECK" "$REPO" "$paths.missing" >/dev/null 2>&1 || rc=$?
+[[ "$rc" -eq 2 ]] || {
+  echo "expected rc=2 for an unreadable path list, got $rc" >&2
   fail=1
 }
 
