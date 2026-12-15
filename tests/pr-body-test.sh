@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # bin/check-pr-body.sh: a pull request body names an issue in this repository,
-# or says why there is none (R5, #236), and a change to code ships a test
-# change, or says why not (R3, #234).
+# or says why there is none (R5, #236), a change to code ships a test
+# change, or says why not (R3, #234), and a change that trips a decision-record
+# trigger names its ADR, or says why there is none (R6, #237).
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$SCRIPT_DIR/../bin/check-pr-body.sh"
@@ -147,6 +148,66 @@ rc=0
 printf 'Fixes #1' | "$CHECK" "$REPO" "$paths.missing" >/dev/null 2>&1 || rc=$?
 [[ "$rc" -eq 2 ]] || {
   echo "expected rc=2 for an unreadable path list, got $rc" >&2
+  fail=1
+}
+
+# R6: with the base's top-level directories as well, a change to
+# vendor.lock.json or a new top-level directory needs the body to name an
+# ADR-NNN, or a line `No ADR: <reason>`.
+dirs="$(mktemp)"
+trap 'rm -f "$paths" "$dirs"' EXIT
+expect_decision() {
+  local want="$1" body="$2" base="$3" out rc=0
+  shift 3
+  tr ' ' '\n' <<<"$base" >"$dirs"
+  printf '%s\n' "$@" >"$paths"
+  out="$(printf '%s' "$body" | "$CHECK" "$REPO" "$paths" "$dirs" 2>&1)" || rc=$?
+  if [[ "$want" == pass && "$rc" -ne 0 ]]; then
+    printf 'expected pass, got rc=%s for body %q, base %s and paths %s\n%s\n' "$rc" "$body" "$base" "$*" "$out" >&2
+    fail=1
+  elif [[ "$want" == fail && "$rc" -ne 1 ]]; then
+    printf 'expected rc=1, got rc=%s for body %q, base %s and paths %s\n' "$rc" "$body" "$base" "$*" >&2
+    fail=1
+  fi
+}
+base='bin docs skills tests vendor'
+
+# Trigger: any change to vendor.lock.json, with and without the escape.
+expect_decision fail 'Fixes #1' "$base" vendor.lock.json
+expect_decision pass $'Fixes #1\nRecords ADR-007 (#300).' "$base" vendor.lock.json
+expect_decision pass 'Fixes #1, per adr-12' "$base" vendor.lock.json
+expect_decision pass $'Fixes #1\nNo ADR: a patch bump inside the pinned major' "$base" vendor.lock.json
+expect_decision fail $'Fixes #1\nNo ADR:' "$base" vendor.lock.json
+expect_decision fail $'Fixes #1\nAn ADR-NNN will follow' "$base" vendor.lock.json
+expect_decision fail $'Fixes #1\nsee ADR-007x' "$base" vendor.lock.json
+expect_decision pass 'Fixes #1' "$base" vendor/upstream/vendor.lock.json
+# Trigger: a new top-level directory, with and without the escape.
+expect_decision fail 'Fixes #1' "$base" agents/README.md
+expect_decision pass $'Fixes #1\nADR-009 (#301) places agents at the top level' "$base" agents/README.md
+expect_decision pass $'Fixes #1\nNo ADR: a scratch area the next change removes' "$base" agents/README.md
+expect_decision fail 'Fixes #1' "$base" '"agents/caf\303\251.md"'
+expect_decision pass 'Fixes #1' "$base" docs/new-topic/page.md NOTICE.md
+expect_decision pass 'Fixes #1' "$base" ''
+# Without the base's directories only the path triggers apply.
+expect_changed pass 'Fixes #1' agents/README.md
+expect_changed fail 'Fixes #1' vendor.lock.json
+# A body that breaks R6 says which trigger.
+out="$(printf 'Fixes #1' | {
+  printf '%s\n' vendor.lock.json agents/x.md >"$paths"
+  tr ' ' '\n' <<<"$base" >"$dirs"
+  "$CHECK" "$REPO" "$paths" "$dirs"
+} 2>&1)" || true
+for want in '(R6)' 'vendor.lock.json' 'new top-level directory: agents' 'No ADR: <reason>'; do
+  grep -qF "$want" <<<"$out" || {
+    printf 'an R6 failure does not name %s:\n%s\n' "$want" "$out" >&2
+    fail=1
+  }
+done
+# A base-directory list that cannot be read is a usage error.
+rc=0
+printf 'Fixes #1' | "$CHECK" "$REPO" "$paths" "$dirs.missing" >/dev/null 2>&1 || rc=$?
+[[ "$rc" -eq 2 ]] || {
+  echo "expected rc=2 for an unreadable directory list, got $rc" >&2
   fail=1
 }
 
