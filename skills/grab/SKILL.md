@@ -135,8 +135,8 @@ session per worktree.
      **fresh** reviewer, never this session's own context, briefed to falsify
      the claims the PR body makes (see [the agents README](../../agents/README.md)
      on sizing that brief), and post its verdict on the pull request naming
-     the head it judged and, after a `DO-NOT-MERGE`, each of that verdict's
-     findings marked answered or not.
+     the head it judged and each finding of every open `DO-NOT-MERGE`
+     marked answered or not.
      Update a behind branch before dispatching that reviewer. Merge only on a
      clean verdict and green required CI for the same current head, and write
      `merge:<N>` only then, in its own command: that prompt is the yes for the

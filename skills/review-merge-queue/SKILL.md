@@ -95,8 +95,8 @@ to falsify, not evidence.
 ### 4. Post the verdict, then let the policy decide the ending
 
 One comment per verdict: the verdict, the head it judged, each finding with its
-evidence, each finding of an open `DO-NOT-MERGE` marked answered or not (step
-5), and what the reviewer did not reach. Then resolve `mergePolicy` once
+evidence, each finding of every open `DO-NOT-MERGE` marked answered or not
+(step 5), and what the reviewer did not reach. Then resolve `mergePolicy` once
 (`explain mergePolicy` with the agent-harness command named in your tool
 adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
 [grab](../grab/) does, except that no grant is written (below):
