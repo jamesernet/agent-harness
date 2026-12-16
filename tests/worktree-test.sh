@@ -311,6 +311,17 @@ for task in task-a task-b; do
   rc_age "$rc_tasks/$task/rc"
 done
 echo capture >"$rc_tasks/task-a/captures.sqlite"
+# a task folder whose own parent is read-only: rmdir is refused, and the run
+# must still report the removal and carry on
+git -C "$rc_repo" worktree add -q -b agent/ro "$tmp/ro/p/a" main
+echo ro >"$tmp/ro/p/a/work.txt"
+git -C "$tmp/ro/p/a" add work.txt
+git -C "$tmp/ro/p/a" -c user.email=t@example.com -c user.name=t commit -q -m ro
+rc_age "$tmp/ro/p/a"
+# merged and idle when the report is read, then committed to mid-run: a thread
+# that finished a turn while reclaim was working through earlier rows
+rc_new feature/touched
+rc_age "$rc_wts/feature-touched"
 
 # A process whose working directory is inside a merged worktree: a dev server,
 # or another agent session.
@@ -321,7 +332,7 @@ rc_live_pid=$!
 rc_new "feature/café"
 (cd "$rc_wts/feature-café" && exec sleep 300) &
 rc_live_pid2=$!
-trap 'kill "$rc_live_pid" "$rc_live_pid2" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+trap 'kill "$rc_live_pid" "$rc_live_pid2" 2>/dev/null || true; chmod -R u+w "$tmp/ro" 2>/dev/null; rm -rf "$tmp"' EXIT
 
 tip() { git -C "$rc_repo" rev-parse "refs/heads/$1"; }
 cat >"$tmp/prs.json" <<JSON
@@ -336,6 +347,9 @@ cat >"$tmp/prs.json" <<JSON
  {"headRefName":"feature/recent-merged","number":20,"state":"MERGED","headRefOid":"$(tip feature/recent-merged)"},
  {"headRefName":"agent/task-a","number":21,"state":"MERGED","headRefOid":"$(tip agent/task-a)"},
  {"headRefName":"agent/task-b","number":22,"state":"MERGED","headRefOid":"$(tip agent/task-b)"},
+ {"headRefName":"agent/ro","number":23,"state":"MERGED","headRefOid":"$(tip agent/ro)"},
+ {"headRefName":"feature/touched","number":24,"state":"MERGED","headRefOid":"$(tip feature/touched)"},
+ {"headRefName":"feature/solo","number":25,"state":"MERGED","headRefOid":"$(git -C "$tmp/org/solo" rev-parse refs/heads/feature/solo 2>/dev/null || echo none)"},
  {"headRefName":"feature/café","number":15,"state":"MERGED","headRefOid":"$(tip "feature/café")"}]
 JSON
 cat >"$tmp/fakebin/gh" <<SHIM
@@ -344,6 +358,18 @@ cat >"$tmp/fakebin/gh" <<SHIM
 cat "$tmp/prs.json"
 SHIM
 chmod +x "$tmp/fakebin/gh"
+# du runs just before each row is acted on; with RC_TOUCH=1 it commits in
+# feature-touched first, as an agent ending a turn mid-run would
+cat >"$tmp/fakebin/du" <<'SHIM'
+#!/usr/bin/env bash
+if [[ "${RC_TOUCH:-}" == 1 ]]; then
+  for a; do
+    case "$a" in */feature-touched) git -C "$a" -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m touch ;; esac
+  done
+fi
+exec /usr/bin/du "$@"
+SHIM
+chmod +x "$tmp/fakebin/du"
 
 rc_run() { # rc_run <dir> <reclaim args...>
   local dir="$1"
@@ -434,7 +460,11 @@ if [[ ! -L /proc/self/cwd ]]; then
 fi
 
 local_tip="$(tip feature/local)"
-out="$(rc_run "$rc_repo" --apply)"
+chmod a-w "$tmp/ro"
+status=0
+out="$(RC_TOUCH=1 rc_run "$rc_repo" --apply)" || status=$?
+chmod u+w "$tmp/ro"
+[[ "$status" -eq 0 ]] || fail "--apply exited $status with no failed row expected: $out"
 
 # a squash-merged worktree is removed; -d refuses its branch (no upstream, not
 # merged to HEAD), and the refusal is reported, never forced
@@ -494,12 +524,36 @@ kill "$rc_live_pid" "$rc_live_pid2" 2>/dev/null || true
 # emptied one goes
 [[ ! -e "$rc_tasks/task-a/rc" && -f "$rc_tasks/task-a/captures.sqlite" ]] ||
   fail "--apply did not remove task-a's checkout, or took the data beside it: $out"
-grep -q "1 entries left in $rc_tasks/task-a" <<<"$(rc_line "$out" removed agent/task-a)" ||
+grep -q "1 entry left in $rc_tasks/task-a" <<<"$(rc_line "$out" removed agent/task-a)" ||
   fail "--apply did not name what was left in task-a's folder: $out"
 [[ ! -e "$rc_tasks/task-b" ]] || fail "--apply left task-b's emptied folder: $out"
 grep -q "empty folder $rc_tasks/task-b removed" <<<"$(rc_line "$out" removed agent/task-b)" ||
   fail "--apply did not report removing task-b's empty folder: $out"
-[[ -d "$rc_wts" ]] || fail "--apply removed the shared <repo>-worktrees folder"
+# an rmdir the filesystem refuses is reported, and the run goes on to its total
+[[ ! -e "$tmp/ro/p/a" && -d "$tmp/ro/p" ]] || fail "--apply did not remove the read-only-parent worktree: $out"
+grep -q "empty folder $tmp/ro/p kept: rmdir refused" <<<"$(rc_line "$out" removed agent/ro)" ||
+  fail "a refused rmdir was not reported on its row: $out"
+grep -q '^reclaimed: ' <<<"$out" || fail "a refused rmdir stopped the run before its total: $out"
+# touched between the report and the action
+grep -q "touched since the report was read" <<<"$(rc_line "$out" skip feature/touched)" ||
+  fail "--apply removed a worktree committed to after the report was read: $out"
+[[ -d "$rc_wts/feature-touched" ]] || fail "--apply removed feature-touched"
+
+# The shared <repo>-worktrees folder survives even when its last worktree goes.
+solo="$tmp/org/solo"
+mkdir -p "$solo"
+git -C "$solo" init -q -b main
+git -C "$solo" -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m root
+(cd "$solo" && "$WT" new feature/solo >/dev/null 2>&1)
+git -C "$tmp/org/solo-worktrees/feature-solo" -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m solo
+rc_age "$tmp/org/solo-worktrees/feature-solo"
+sed -i.bak "s/\"feature\/solo\",\"number\":25,\"state\":\"MERGED\",\"headRefOid\":\"[^\"]*\"/\"feature\/solo\",\"number\":25,\"state\":\"MERGED\",\"headRefOid\":\"$(git -C "$solo" rev-parse refs/heads/feature/solo)\"/" "$tmp/prs.json"
+out_solo="$(rc_run "$solo" --apply)"
+[[ ! -e "$tmp/org/solo-worktrees/feature-solo" ]] || fail "--apply did not remove the solo worktree: $out_solo"
+[[ -d "$tmp/org/solo-worktrees" ]] || fail "--apply removed the shared <repo>-worktrees folder: $out_solo"
+if grep -q "empty folder" <<<"$out_solo"; then
+  fail "--apply reported removing the shared <repo>-worktrees folder: $out_solo"
+fi
 
 # never forced: neither flag appears in the reclaim code
 if sed -n '/^# --- reclaim/,/^case "\$cmd"/p' "$WT" | grep -nE -- 'branch -D|--force|remove -f'; then

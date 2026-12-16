@@ -678,7 +678,7 @@ reclaim_ignored_extra() {
 # before a row is acted on, its tree is read again: a file written since, or a
 # process that has moved in, stops it. `git worktree remove` cannot be relied
 # on for this -- its own clean check honours status.showUntrackedFiles.
-reclaim_changed() { # reclaim_changed <path>: sets RECLAIM_CHANGED when it has
+reclaim_changed() { # reclaim_changed <path> <days>: sets RECLAIM_CHANGED when it has
   RECLAIM_CHANGED=""
   status_dirty_counts "$1"
   if [[ "$STATUS_DIRTY" != 0 ]]; then
@@ -687,6 +687,9 @@ reclaim_changed() { # reclaim_changed <path>: sets RECLAIM_CHANGED when it has
     RECLAIM_CHANGED="cannot check for live processes"
   elif reclaim_in_use "$1" "$RECLAIM_CWDS"; then
     RECLAIM_CHANGED="in use since the report was read"
+  elif ! reclaim_idle "$1" "$2"; then
+    # A thread that committed and ended its turn mid-run (#311).
+    RECLAIM_CHANGED="touched since the report was read"
   fi
   [[ -n "$RECLAIM_CHANGED" ]]
 }
@@ -700,9 +703,17 @@ reclaim_tidy_parent() {
   RECLAIM_PARENT_NOTE=""
   parent="$(dirname "$1")"
   [[ "$parent" != "$wt_root" && "$parent" != "$wt_root_legacy" && -d "$parent" ]] || return 0
-  n="$(find "$parent" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
+  # Never fatal: the removal before it has happened, and its row and the
+  # rest of the run must still be reported.
+  n="$(find "$parent" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ')" || true
   if [[ "$n" -eq 0 ]]; then
-    rmdir "$parent" 2>/dev/null && RECLAIM_PARENT_NOTE="empty folder $parent removed"
+    if rmdir "$parent" 2>/dev/null; then
+      RECLAIM_PARENT_NOTE="empty folder $parent removed"
+    else
+      RECLAIM_PARENT_NOTE="empty folder $parent kept: rmdir refused"
+    fi
+  elif [[ "$n" -eq 1 ]]; then
+    RECLAIM_PARENT_NOTE="1 entry left in $parent"
   else
     RECLAIM_PARENT_NOTE="$n entries left in $parent"
   fi
@@ -801,7 +812,7 @@ reclaim_report() {
     case "$action" in
       remove)
         kb="$(reclaim_kb "$path")"
-        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path"; then
+        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path" "$days"; then
           action=skip kb=0 note="$RECLAIM_CHANGED"
         elif [[ "$apply" -eq 1 ]]; then
           lock_reason=""
@@ -833,7 +844,7 @@ reclaim_report() {
         ;;
       strip)
         kb="$(cd "$path" && reclaim_kb "${RECLAIM_STRIP[@]}")"
-        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path"; then
+        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path" "$days"; then
           action=skip kb=0 note="$RECLAIM_CHANGED"
         elif [[ "$apply" -eq 1 ]]; then
           if (cd "$path" && rm -rf -- "${RECLAIM_STRIP[@]}"); then
