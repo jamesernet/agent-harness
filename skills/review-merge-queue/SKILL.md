@@ -71,8 +71,11 @@ one. Each hold stands until a later comment with a line starting
 an `Agent:` line lifts only the holds that ended with that same line, and an
 unsigned release lifts only unsigned holds, so one session cannot lift
 another's, even by forgetting to sign. Only a line reading exactly
-`Merge hold released: all` lifts every hold, and it is the owner's to post. A
-held PR keeps its bucket and is still reviewed, but step 4 never merges it.
+`Merge hold released: all` lifts every hold, and it is the owner's to post, so
+it lifts every hold only in a comment with no `Agent:` line. Agents often post
+as the owner's account, and a signed one is an agent's: it lifts only that
+agent's own holds, like any other signed release. A held PR keeps its bucket
+and is still reviewed, but step 4 never merges it.
 Report it as held, with each standing hold's reason and its `Agent:` line.
 
 **The author's session** is the one named on the `Agent:` line in the PR body
