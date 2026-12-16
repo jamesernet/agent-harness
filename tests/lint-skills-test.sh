@@ -205,24 +205,141 @@ grep -q 'lint: owned: agents/openai.yaml sets policy.allow_implicit_invocation: 
   fail "the Codex sidecar on a skill that is not slash-only was not reported by name: $out"
 rm -rf -- "${fixture:?}/skills/owned/agents"
 
-# 16. What counts is whether the sidecar turns implicit invocation off, not
-#     whether the file exists. Codex reads the key under policy: only, so a
-#     sidecar that sets it anywhere else, or to true, hides nothing: a skill
-#     that is not slash-only passes with it, and a slash-only skill fails.
+# 16. The lint does not interpret the sidecar. Codex parses the whole file and
+#     drops it, without a message, when anything in it is wrong, and then
+#     offers the skill to the model. Each shape below was either read as
+#     hiding by a line matcher while Codex 0.177.0 listed the skill, or the
+#     reverse (the review of #350). So a sidecar that carries the key is
+#     accepted in one shape only, the two canonical lines with blank lines and
+#     whole-line comments aside, and every other shape fails by name, on a
+#     slash-only skill and on one that is not.
 reset_bundles
 mkdir -p "$fixture/skills/owned/agents"
-printf '%s\n' 'interface:' '  display_name: Owned' 'allow_implicit_invocation: false' >"$fixture/skills/owned/agents/openai.yaml"
+sidecar="$fixture/skills/owned/agents/openai.yaml"
+plain_skill() {
+  printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+}
+slash_only_skill() {
+  printf '%s\n' '---' 'name: owned' 'description: An owned skill.' 'disable-model-invocation: true' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+}
+canonical=$'policy:\n  allow_implicit_invocation: false'
+refused_sidecars=(
+  $'interface:\n  display_name: Owned\nallow_implicit_invocation: false'
+  $'allow_implicit_invocation: false'
+  $'policy:\n  allow_implicit_invocation: true'
+  $'policy:\n  allow_implicit_invocation: "false"'
+  $'policy:\ninterface:\n  allow_implicit_invocation: false'
+  $'policy:\n  allow_implicit_invocation: false # why'
+  $'policy: # why\n  allow_implicit_invocation: false'
+  $'---\npolicy:\n  allow_implicit_invocation: false'
+  $'policy:\n    allow_implicit_invocation: false'
+  $'policy:\n  allow_implicit_invocation: False'
+  $'policy:\n  allow_implicit_invocation: FALSE'
+  $'policy: {allow_implicit_invocation: false}'
+  $'policy:\r\n  allow_implicit_invocation: false\r'
+  $'policy:\n\tallow_implicit_invocation: false'
+  $'policy:\n  other:\n    allow_implicit_invocation: false'
+  $'policy:\n  allow_implicit_invocation: false\npolicy:\n  allow_implicit_invocation: true'
+  $'policy:\n  allow_implicit_invocation: true\npolicy:\n  allow_implicit_invocation: false'
+  $'policy:\n  allow_implicit_invocation: false\n  allow_implicit_invocation: true'
+  $'policy:\n  allow_implicit_invocation: false#x'
+  "$canonical"$'\n---\ninterface:\n  display_name: Owned'
+  "$canonical"$'\ninterface:\n  display_name: "unclosed'
+  "$canonical"$'\ninterface: 5'
+  "$canonical"$'\ninterface:\n  short_description: Review: the queue'
+  "$canonical"$'\ninterface:\n  display_name:\n    - a'
+  "$canonical"$'\ndependencies:\n  tools: nope'
+  "$canonical"$'\n interface:'
+  "$canonical"$'\ninterface:\n  display_name: Owned'
+  "$canonical"$'\n\t'
+)
+for body in "${refused_sidecars[@]}"; do
+  printf '%s\n' "$body" >"$sidecar"
+  plain_skill
+  lint
+  [ "$rc" -ne 0 ] || fail "a sidecar the lint cannot vouch for passed on a skill that is not slash-only: $body"
+  grep -q 'lint: owned: agents/openai.yaml carries allow_implicit_invocation in a shape' <<<"$out" ||
+    fail "the sidecar shape was not reported by name on a skill that is not slash-only: $body: $out"
+  slash_only_skill
+  lint
+  [ "$rc" -ne 0 ] || fail "a sidecar the lint cannot vouch for passed on a slash-only skill: $body"
+  grep -q 'lint: owned: agents/openai.yaml carries allow_implicit_invocation in a shape' <<<"$out" ||
+    fail "the sidecar shape was not reported by name on a slash-only skill: $body: $out"
+  # One error, the true one: the lint does not know what Codex does with it.
+  ! grep -q 'so Codex offers it to the model' <<<"$out" ||
+    fail "a sidecar the lint cannot vouch for was also reported as offered by Codex: $body: $out"
+done
+# Blank lines and whole-line comments are all the canonical shape may add.
+printf '%s\n' '# Slash-only: typed, never inferred.' '' 'policy:' '    # the one key Codex reads here' '  allow_implicit_invocation: false' '' >"$sidecar"
+slash_only_skill
 lint
-[ "$rc" -eq 0 ] || fail "a sidecar with the key outside policy: failed a skill that is not slash-only: $out"
-printf '%s\n' '---' 'name: owned' 'description: An owned skill.' 'disable-model-invocation: true' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+[ "$rc" -eq 0 ] || fail "the canonical sidecar with comments and blank lines did not pass on a slash-only skill: $out"
+plain_skill
 lint
-[ "$rc" -ne 0 ] || fail "a slash-only skill whose sidecar sets the key outside policy: passed lint: $out"
-grep -q 'lint: owned: slash-only ' <<<"$out" || fail "the key outside policy: was not reported as no sidecar: $out"
-printf '%s\n' 'policy:' '  allow_implicit_invocation: true' >"$fixture/skills/owned/agents/openai.yaml"
+[ "$rc" -ne 0 ] || fail "the canonical sidecar with comments passed on a skill that is not slash-only: $out"
+grep -q 'lint: owned: agents/openai.yaml sets policy.allow_implicit_invocation: false but ' <<<"$out" ||
+  fail "the canonical sidecar with comments was not read as hiding the skill: $out"
+# A sidecar without the key hides nothing, whatever else it holds: a skill
+# that is not slash-only passes with it, and a slash-only skill fails.
+printf '%s\n' 'interface:' '  display_name: Owned' >"$sidecar"
 lint
-[ "$rc" -ne 0 ] || fail "a slash-only skill whose sidecar leaves implicit invocation on passed lint: $out"
-grep -q 'lint: owned: slash-only ' <<<"$out" || fail "the sidecar leaving implicit invocation on was not reported: $out"
+[ "$rc" -eq 0 ] || fail "a sidecar without the key failed a skill that is not slash-only: $out"
+slash_only_skill
+lint
+[ "$rc" -ne 0 ] || fail "a slash-only skill whose sidecar lacks the key passed lint: $out"
+grep -q 'lint: owned: slash-only .*so Codex offers it to the model' <<<"$out" ||
+  fail "a slash-only skill whose sidecar lacks the key was not reported: $out"
 rm -rf -- "${fixture:?}/skills/owned/agents"
-printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+plain_skill
+
+# 17. The frontmatter key is read in one spelling too. Whether Claude Code
+#     takes True, yes or a quoted value as slash-only is not something the lint
+#     can know, so any value but a bare true or false fails by name, with or
+#     without a sidecar, and so does the key written twice.
+reset_bundles
+refused_keys=(
+  'disable-model-invocation: True'
+  'disable-model-invocation: TRUE'
+  'disable-model-invocation: yes'
+  'disable-model-invocation: "true"'
+  "disable-model-invocation: 'true'"
+  'disable-model-invocation: trueish'
+  'disable-model-invocation: true#x'
+  'disable-model-invocation:true'
+  $'disable-model-invocation:\ttrue'
+  'disable-model-invocation : true'
+  'disable-model-invocation:'
+  $'disable-model-invocation: false\ndisable-model-invocation: true'
+)
+for key in "${refused_keys[@]}"; do
+  printf '%s\n' '---' 'name: owned' 'description: An owned skill.' "$key" '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+  lint
+  [ "$rc" -ne 0 ] || fail "a slash-only key the lint cannot vouch for passed with no sidecar: $key"
+  grep -q 'lint: owned: disable-model-invocation must be written once, as a bare true or false' <<<"$out" ||
+    fail "the slash-only key was not reported by name: $key: $out"
+  mkdir -p "$fixture/skills/owned/agents"
+  printf '%s\n' "$canonical" >"$fixture/skills/owned/agents/openai.yaml"
+  lint
+  [ "$rc" -ne 0 ] || fail "a slash-only key the lint cannot vouch for passed with a sidecar: $key"
+  grep -q 'lint: owned: disable-model-invocation must be written once, as a bare true or false' <<<"$out" ||
+    fail "the slash-only key was not reported by name beside a sidecar: $key: $out"
+  rm -rf -- "${fixture:?}/skills/owned/agents"
+done
+# A bare false is the other accepted value: not slash-only, so no sidecar is
+# owed, and one that hides the skill disagrees with it.
+printf '%s\n' '---' 'name: owned' 'description: An owned skill.' 'disable-model-invocation: false' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+lint
+[ "$rc" -eq 0 ] || fail "a skill that says it is not slash-only failed lint: $out"
+# An indented key belongs to another key, so the skill is not slash-only and
+# the sidecar beside it disagrees.
+mkdir -p "$fixture/skills/owned/agents"
+printf '%s\n' "$canonical" >"$fixture/skills/owned/agents/openai.yaml"
+printf '%s\n' '---' 'name: owned' 'description: An owned skill.' 'metadata:' '  disable-model-invocation: true' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+lint
+[ "$rc" -ne 0 ] || fail "a key nested under another key was read as slash-only: $out"
+grep -q 'lint: owned: agents/openai.yaml sets policy.allow_implicit_invocation: false but ' <<<"$out" ||
+  fail "a key nested under another key was not reported as a disagreement: $out"
+rm -rf -- "${fixture:?}/skills/owned/agents"
+plain_skill
 
 echo "lint-skills tests: passed"

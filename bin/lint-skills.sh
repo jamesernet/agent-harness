@@ -95,15 +95,37 @@ for dir in "$SRC"/skills/*/; do
   # policy.allow_implicit_invocation: false, so the two must say the same
   # thing: a slash-only skill without it is offered to the model in every
   # Codex session.
+  #
+  # Neither side is interpreted. Codex parses the whole sidecar and drops it,
+  # without a message, when anything in it is wrong, and then lists the skill;
+  # a line matcher cannot see that. So each side is accepted in one spelling,
+  # and any other spelling is an error instead of a guess.
   slash_only=no
-  grep -q '^disable-model-invocation:[[:space:]]*true' <<<"$fm" && slash_only=yes
+  case "$(grep -Ec '^disable-model-invocation[[:space:]]*:' <<<"$fm" || true)" in
+    0) ;;
+    1)
+      if grep -Eqx 'disable-model-invocation: +true( +#.*)? *' <<<"$fm"; then
+        slash_only=yes
+      elif ! grep -Eqx 'disable-model-invocation: +false( +#.*)? *' <<<"$fm"; then
+        slash_only=unknown
+      fi
+      ;;
+    *) slash_only=unknown ;;
+  esac
+  if [ "$slash_only" = unknown ]; then
+    err "$name" "disable-model-invocation must be written once, as a bare true or false; the lint does not guess how Claude Code reads any other value"
+  fi
   codex_hidden=no
   if [ -f "$dir/agents/openai.yaml" ]; then
-    codex_hidden="$(awk '
-      /^[^ \t#]/ { in_policy = ($0 ~ /^policy:[ \t]*(#.*)?$/); next }
-      in_policy && /^[ \t]+allow_implicit_invocation:[ \t]*false[ \t]*(#.*)?$/ { hidden = 1 }
-      END { print(hidden ? "yes" : "no") }
-    ' "$dir/agents/openai.yaml")"
+    # Blank lines and whole-line comments aside; a tab or a carriage return
+    # makes a line neither.
+    case "$(grep -Ev '^ *(#.*)?$' "$dir/agents/openai.yaml" || true)" in
+      $'policy:\n  allow_implicit_invocation: false') codex_hidden=yes ;;
+      *allow_implicit_invocation*)
+        codex_hidden=unknown
+        err "$name" "agents/openai.yaml carries allow_implicit_invocation in a shape the lint does not accept: apart from blank lines and whole-line comments it must be exactly \"policy:\" then \"  allow_implicit_invocation: false\". Codex drops a sidecar it cannot read without a message, and the lint does not guess which ones it can"
+        ;;
+    esac
   fi
   if [ "$slash_only" = yes ] && [ "$codex_hidden" = no ]; then
     err "$name" "slash-only (disable-model-invocation: true) but agents/openai.yaml does not set policy.allow_implicit_invocation: false, so Codex offers it to the model"

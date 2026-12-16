@@ -64,6 +64,13 @@ Codex keeps a skill out of the model's list only when the skill ships
 slash-only skill carries that file beside its `SKILL.md`. `bin/lint-skills.sh`
 fails when a skill has one without the other.
 
+The lint reads each side in one spelling: the frontmatter value as a bare
+`true` or `false`, and a sidecar that carries the key as exactly those two
+lines, blank lines and whole-line comments aside. Codex drops a sidecar it
+cannot read without a message and then offers the skill, so the lint refuses
+any other shape instead of guessing. A slash-only skill's sidecar therefore
+holds nothing else.
+
 Five skills pin an `effort` level. It is an override, not a floor: the skill
 runs at that level whatever the session is set to, up or down. `threat-model`,
 `tech-due-diligence`, `review-money-movement` and `review-shopify-storefront`
