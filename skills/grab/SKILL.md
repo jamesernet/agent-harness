@@ -72,7 +72,8 @@ session per worktree.
      where `$CLAUDE_CODE_ENTRYPOINT` is `cli`, ask the owner to type
      `/rename <name>`. Anywhere else, `/rename` may not take: in the VS Code
      extension it does not (#319). There, say that the session keeps its
-     current name, and that a session started from a terminal with
+     current name, that `msg` cannot reach it until it has `<name>`, and that
+     a session started from a terminal with
      `claude -n "<its name>"`, run in that session's worktree, is named from
      the start.
    - **If you stop before step 5 after claiming**, comment why on the ticket.
