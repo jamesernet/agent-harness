@@ -90,7 +90,7 @@ Also run `actionlint .github/workflows/ci.yml` after changing CI, and run
 For tests that snapshot this source checkout, use
 [`copy_source_tree`](tests/fixtures/copy-source-tree.sh). It selects tracked
 files and nonignored new files, copying their current working-tree contents.
-Generated environments and build output stay out unless tracked. Keep full
+Ignored environments and build output stay out unless tracked. Keep full
 copies between constructed fixtures when they carry their own ignored files.
 
 In the pull request, explain the user-visible effect, the ownership boundary
