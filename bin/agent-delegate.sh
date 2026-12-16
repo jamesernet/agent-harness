@@ -10,11 +10,11 @@ set -euo pipefail
 # irreversible action is taken by an agent whose gates the parent cannot see.
 #
 #   codex   codex exec --sandbox workspace-write, network off, without the
-#           account's config.toml or execpolicy rules, and with the features
-#           that act outside the sandbox turned off: ChatGPT apps (which can
-#           deploy a site), plugins, browser and computer use, automations,
-#           memories, image generation and web search. Its MCP servers would also run outside the sandbox; they
-#           live in config.toml. Its writable roots are the worktree
+#           account's config.toml (its MCP servers) or execpolicy rules, and
+#           with the features that act outside the sandbox turned off:
+#           ChatGPT apps (which can deploy a site), plugins, browser and
+#           computer use, automations, memories, image generation and web
+#           search. Its writable roots are the worktree
 #           and a private temporary directory: /tmp and $TMPDIR are excluded.
 #           A linked worktree's git metadata lives in the main .git, outside
 #           those roots, so the child cannot stage, commit or move a ref.
@@ -23,13 +23,18 @@ set -euo pipefail
 #           account's hooks. The repository's .git, and the worktree's .git
 #           pointer, are denied to the sandbox and to the edit tools.
 #
-# Afterwards the helper fails a child that changed the .git pointer or the
-# repository's git config, staged, committed or switched branch, before it
-# runs any git command that could read what the child wrote.
+# A repository with submodules is refused: a child could point a submodule's
+# .git file at a directory it controls, and git status would run a filter
+# planted there. Afterwards the helper fails a child that changed the .git
+# pointer or the repository's git config, before it runs any git command that
+# could read what the child wrote, and then one that staged, committed or
+# switched branch. The child's process group is killed when it returns, so
+# nothing it started goes on changing the worktree.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCHEMA="$SCRIPT_DIR/agent-delegate-report.schema.json"
 DEPTH_VAR=AGENT_HARNESS_DELEGATION_DEPTH
+GRACE=5 # seconds between asking a timed-out child to stop and killing it
 # Codex features whose tools act outside its command sandbox, measured on #317.
 CODEX_OFF="apps plugins remote_plugin browser_use browser_use_external computer_use in_app_browser in_app_local_automation memories image_generation"
 
@@ -125,6 +130,8 @@ for p in $LLMCTX_PROTECTED_BRANCHES; do
 done
 [[ -z "$(git -C "$wt" status --porcelain --untracked-files=all)" ]] ||
   refuse "'$wt' is not clean; the child's changes must be all that is there"
+[[ -z "$(git -C "$wt" ls-files -s | awk '$1 == "160000"')" ]] ||
+  refuse "'$wt' has submodules; a child could plant a command in one that git would run outside its sandbox, so delegation does not support them"
 
 [[ -f "$brief" && -s "$brief" ]] || refuse "brief '$brief' is missing or empty"
 
@@ -161,19 +168,36 @@ trap 'rm -rf "$work"' EXIT
 report="$work/report.json"
 
 # run_child <command...>: runs it in the worktree as a child, with stdin
-# closed, and stops it after $timeout seconds.
+# closed, in a process group of its own. After $timeout seconds the group is
+# asked to stop, and killed $GRACE seconds later. When the child returns, the
+# group is killed anyway, so nothing it left running changes the worktree after
+# the helper has read it.
+child=""
+stop_child() { [[ -z "$child" ]] || kill "-$1" -- "-$child" 2>/dev/null || true; }
 run_child() {
+  set -m
   (cd "$wt" && exec env "$DEPTH_VAR=1" "$@") </dev/null >"$work/out" 2>"$work/child.log" &
-  local pid=$! deadline=$((SECONDS + timeout)) rc=0
-  while kill -0 "$pid" 2>/dev/null; do
+  child=$!
+  set +m
+  # A group of its own does not get the terminal's Ctrl-C, so pass it on.
+  trap 'stop_child KILL; exit 130' INT TERM HUP
+  local deadline=$((SECONDS + timeout)) rc=0 waited=0
+  while kill -0 "$child" 2>/dev/null; do
     if [[ $SECONDS -ge $deadline ]]; then
-      kill -TERM "$pid" 2>/dev/null || true
       : >"$work/timed-out"
+      stop_child TERM
+      while kill -0 "$child" 2>/dev/null && [[ $waited -lt $GRACE ]]; do
+        sleep 1
+        waited=$((waited + 1))
+      done
+      stop_child KILL
       break
     fi
     sleep 1
   done
-  wait "$pid" || rc=$?
+  { wait "$child"; } 2>/dev/null || rc=$?
+  stop_child KILL
+  trap - INT TERM HUP
   [[ ! -f "$work/timed-out" ]] ||
     failed "the $agent child ran past $timeout seconds and was stopped; the worktree holds whatever it had done"
   if [[ $rc != 0 ]]; then
@@ -258,7 +282,8 @@ jq -e '
 ' "$report" >/dev/null 2>&1 || failed "the $agent child's report does not match the schema: $(head -c 300 "$report")"
 
 # The report is the child's claim; the worktree is what it did.
-actual="$(g status --porcelain -z --no-renames --untracked-files=all | tr '\0' '\n' | cut -c4- | sort -u)"
+actual="$(g status --porcelain -z --no-renames --untracked-files=all | tr '\0' '\n' | cut -c4- | sort -u)" ||
+  failed "cannot list the changes in $wt after the child ran"
 claimed="$(jq -r '.files_changed[]' "$report" | sort -u)"
 if [[ -n "$actual" ]]; then
   printf 'agent-harness delegate: changes in the worktree:\n%s\n' "$actual" | sed '2,$s/^/  /' >&2

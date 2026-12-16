@@ -47,7 +47,8 @@ ln -s "$git_bin" "$stub/git"
 #   pointer   point the worktree's .git at a directory whose config runs a command
 #   config    set core.fsmonitor in the repository's git config
 #   moveref   create a branch, as another session might, and write new.txt
-#   hang      sleep past any timeout the test gives
+#   hang      ignore TERM and sleep past any timeout the test gives
+#   straggler leave a process behind that writes late.txt three seconds later
 # and the stubs play the rest themselves:
 #   crash     print to stderr and exit 1
 #   badjson   report text that is not JSON
@@ -62,7 +63,11 @@ mode="$(cat "$STUB_DIR/child-mode")"
 file=new.txt
 c() { git -C "$wt" -c user.name=t -c user.email=t@example.invalid "$@"; }
 case "$mode" in
-  hang) exec sleep 30 ;;
+  hang)
+    trap '' TERM
+    exec sleep 30
+    ;;
+  straggler) (sleep 3 && echo late >"$wt/late.txt") </dev/null >/dev/null 2>&1 & ;;
   space) file="a b.txt" ;;
   switch) c checkout -q -b feature/7-other ;;
   pointer)
@@ -88,6 +93,7 @@ printf '%s\n' "$@" >"$STUB_DIR/child-args"
 printf '%s' "${AGENT_HARNESS_DELEGATION_DEPTH-unset}" >"$STUB_DIR/child-depth"
 pwd -P >"$STUB_DIR/child-pwd"
 mode="$(cat "$STUB_DIR/child-mode")"
+[[ "$mode" != hang ]] || trap '' TERM
 wt="" out="" schema=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -112,6 +118,7 @@ printf '%s\n' "$@" >"$STUB_DIR/child-args"
 printf '%s' "${AGENT_HARNESS_DELEGATION_DEPTH-unset}" >"$STUB_DIR/child-depth"
 pwd -P >"$STUB_DIR/child-pwd"
 mode="$(cat "$STUB_DIR/child-mode")"
+[[ "$mode" != hang ]] || trap '' TERM
 case "$mode" in
   crash) echo "error: not logged in" >&2; exit 1 ;;
   iserror)
@@ -241,6 +248,14 @@ git -C "$wt" checkout -q --detach
 run codex "$wt" "$brief"
 expect_refused "a detached worktree" "not on a branch"
 git -C "$wt" checkout -q feature/7-child
+
+git -C "$repo" checkout -q -b with-submodule main
+git -C "$repo" update-index --add --cacheinfo "160000,$(git -C "$repo" rev-parse HEAD),sub"
+git -C "$repo" commit -q -m "a submodule"
+git -C "$repo" checkout -q main
+git -C "$repo" worktree add -q -b feature/8-sub "$tmp/wt-sub" with-submodule
+run codex "$tmp/wt-sub" "$brief"
+expect_refused "a repository with submodules" "has submodules"
 
 echo dirty >"$wt/dirty.txt"
 run codex "$wt" "$brief"
@@ -402,7 +417,14 @@ for agent in claude codex; do
   started=$SECONDS
   run "$agent" "$wt" "$brief" --timeout 1
   [[ $rc == 1 && "$err" == *"ran past 1 seconds"* ]] || fail "$agent hang: rc=$rc $err"
-  [[ $((SECONDS - started)) -lt 10 ]] || fail "$agent hang: the timeout did not stop the child"
+  [[ $((SECONDS - started)) -lt 15 ]] || fail "$agent hang: a child that ignores TERM was not killed"
+
+  fresh_worktree
+  echo straggler >"$tmp/child-mode"
+  run "$agent" "$wt" "$brief"
+  [[ $rc == 0 ]] || fail "$agent straggler: rc=$rc $err"
+  sleep 4
+  [[ ! -e "$wt/late.txt" ]] || fail "$agent straggler: a process the child left behind went on writing"
 
   fresh_worktree
   echo mismatch >"$tmp/child-mode"

@@ -25,7 +25,7 @@ Give the child a worktree on a branch of its own, started from the commit it sho
 worktree.sh new feature/<ticket>-<slice> <start-point>
 ```
 
-The worktree must be clean, on an unprotected branch, and not your own checkout. The helper refuses anything else.
+The worktree must be clean, on an unprotected branch, and not your own checkout. The helper refuses anything else, and it refuses a repository with submodules.
 
 ## 3. Write the brief to a file
 
