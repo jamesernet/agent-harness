@@ -14,7 +14,7 @@ usage:
   agent-harness account add [--provider claude|codex] <name> <dir>
   agent-harness account remove [--provider claude|codex] <name>
   agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
-  agent-harness agents install [--dev] [--account <name>]
+  agent-harness agents install [--dev] [--provider claude|codex] [--account <name>]
   agent-harness client apply <work-context.toml> [--check]
   agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
   agent-harness vendor check

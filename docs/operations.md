@@ -33,7 +33,7 @@ bin/agent-harness account list [--provider claude|codex] [--json]
 bin/agent-harness account add [--provider claude|codex] <name> <dir>
 bin/agent-harness account remove [--provider claude|codex] <name>
 bin/agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
-bin/agent-harness agents install [--dev] [--account <name>]
+bin/agent-harness agents install [--dev] [--provider claude|codex] [--account <name>]
 bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
@@ -379,7 +379,19 @@ bin/agent-harness vendor check
 
 Floating `main`, `master`, and `HEAD` are rejected.
 
-Managed subagent definitions live in `agents/` and install into every Claude account's `agents/` with the same ownership contract, recorded in a sidecar `.llmctx-managed.json` because an agent is one file rather than a directory. They give the subagents skills spawn a default model, effort and turn budget that travels with the work, which no hook can set after the fact; a caller can still override per invocation. See [`agents/README.md`](../agents/README.md) for the set and the tiering. Codex has no subagent format and gets none.
+Managed subagent definitions live in `agents/`. Registered Claude accounts receive
+canonical Markdown; registered Codex accounts receive native TOML for `reviewer`
+and `scout`, rendered from the same instruction bodies. The ownership contract
+uses a sidecar `.llmctx-managed.json` because an agent is one file rather than a
+directory. Claude frontmatter supplies model, effort and turn defaults. Codex
+files pin neither model nor effort: native configured defaults apply, otherwise
+parent settings are inherited. Permissions come from the parent; a read-only
+prompt does not create a separate sandbox. See [`agents/README.md`](../agents/README.md)
+for the role set and provider differences.
+
+A normal `agents install` covers both providers. `--provider codex --account <name>`
+selects one Codex home; the existing `--account <name>` without a provider stays
+Claude-only. Unmanaged role files are preserved as conflicts.
 
 ## Safe multi-agent work
 
@@ -524,7 +536,7 @@ Fetch tags, deliberately check out the desired release, run `install.sh`, then r
 
 ## Develop skills
 
-Run `bin/agent-harness skills install --dev` to replace managed copies with links into the current checkout. Return to release-like behavior with `bin/agent-harness skills install`. Both modes preserve unrelated real directories and fail on name conflicts. `bin/agent-harness agents install --dev` does the same for `agents/`, linking single files; an agent file the installer did not write is preserved, and a source name colliding with one is a conflict.
+Run `bin/agent-harness skills install --dev` to replace managed copies with links into the current checkout. Return to release-like behavior with `bin/agent-harness skills install`. Both modes preserve unrelated real directories and fail on name conflicts. `bin/agent-harness agents install --dev` links single canonical files for Claude accounts. Codex roles remain rendered TOML copies in either mode. An agent file the installer did not write is preserved, and a source name colliding with one is a conflict.
 
 ## Publish
 
