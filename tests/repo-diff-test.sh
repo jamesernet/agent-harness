@@ -138,9 +138,10 @@ jq -e 'any(.findings[]; .id == "git-hook" and .status == "UNKNOWN")' "$tmp/hp-de
   fail "git-hook claimed an override over a hooks directory that does not exist"
 
 # A misspelt or non-string value is a hooks-owner CONFLICT from repo diff
-# itself, never a failed policy resolve: the managed hooks skip their branch
-# check when policy does not resolve, so a key only this checker reads must not
-# be able to switch the guard off. Both rows stay UNKNOWN, as if undeclared.
+# itself, never a failed policy resolve: the outward and Codex gates and
+# agent-delegate read the protected list through the whole-file resolver, so a
+# key only this checker reads must not be able to change their answer. Both
+# rows stay UNKNOWN, as if undeclared.
 mkdir -p "$hp/.githooks" && printf '%s\n' '#!/bin/sh' 'git symbolic-ref --short HEAD' >"$hp/.githooks/pre-commit"
 for bad in '"repo-ownd"' 'false'; do
   printf '{"schemaVersion":1,"profile":"personal","hooks":%s}\n' "$bad" >"$hp/.llmctx.json"

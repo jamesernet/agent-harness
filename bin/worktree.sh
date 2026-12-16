@@ -1076,8 +1076,16 @@ case "$cmd" in
         current="${current#refs/heads/}"
         # shellcheck source=lib/policy.sh
         source "$SCRIPT_DIR/lib/policy.sh"
-        if [[ -n "$current" ]] && llmctx_policy_resolve "$toplevel"; then
-          for protected in $LLMCTX_PROTECTED_BRANCHES; do
+        # Only the branch keys, so a bad value elsewhere in the policy file
+        # cannot skip this check (#369); when they do not resolve, say so.
+        if [[ -n "$current" ]]; then
+          if llmctx_policy_resolve_branch "$toplevel"; then
+            protected_list="$LLMCTX_PROTECTED_BRANCHES"
+          else
+            echo "worktree.sh new: ${LLMCTX_POLICY_ERROR:-repository policy did not resolve}; treating main master as protected" >&2
+            protected_list="main master"
+          fi
+          for protected in $protected_list; do
             [[ "$current" == "$protected" ]] || continue
             upstream="$(git for-each-ref --format='%(upstream)' "refs/heads/$current")"
             remote="$(git for-each-ref --format='%(upstream:remotename)' "refs/heads/$current")"
