@@ -3,7 +3,7 @@ type: Concept
 title: External services
 description: The outside services and tools the skills and hooks reach for, and what each needs from the machine.
 tags: [integrations, skills]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+generated: { by: process:codex-voice-ownership-update, at: 2026-12-16T06:07:36Z }
 status: draft
 sources:
   - id: catalogue
@@ -38,7 +38,7 @@ outside, and the catalogue keeps the list for skills.[^catalogue]
 | `site-visual-baseline` | a browser | the Site Snapshot Explorer, an Emergent Labs tool, by preference; otherwise Playwright[^catalogue] |
 | `review-product-ux` | a browser | whatever page-driving tool the agent has; in Claude Code, the Chrome extension[^ux] |
 | `web-perf` | Chrome's developer tools | the Chrome DevTools MCP server, which the skill checks for first[^perf] |
-| `review-prose` | the author's voice guide | a file; here `brand/voice-and-style.md`[^catalogue] |
+| `review-prose` | the applicable author or organization voice guide | a file supplied with the project or task[^catalogue] |
 | the Git backstop | `gitleaks`, a secret scanner | optional; skipped when absent[^hook] |
 | account routing | `direnv` | it carries the account variable into the session[^readme] |
 

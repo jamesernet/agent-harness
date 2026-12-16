@@ -1,9 +1,9 @@
 # Emergent Labs
 
-Every persona reads this before it reads the news. People wrote all of it.
-Everything here is already public: the sources are `brand/about-me.md` and
-`brand/voice-and-style.md` in the agent-harness repository, and the phrases
-quoted below are quoted from there under the same reservation.
+Every persona reads this before it reads the news. This public example draws
+on the founder profile in `brand/about-me.md` and the organization voice in
+`brand/voice-and-style.md` in the agent-harness repository. Their reserved
+terms still apply.
 
 ## What the org does
 
@@ -34,14 +34,6 @@ design, open systems and decentralised coordination.
 
 Stated values: clarity, transparency, radical ownership, continuous learning,
 simplification, pragmatism, experimentation.
-
-Published positions a persona may build on and must not contradict:
-
-- Reduce uncertainty before increasing investment.
-- Build evidence. Not software.
-- The most expensive technical decisions are often made too early.
-- Architecture is a business decision.
-- Understand before you rebuild.
 
 ## What the org will and will not say in public
 
@@ -79,10 +71,13 @@ verb, solutions, thought leadership.
 
 ## Voice
 
-`brand/voice-and-style.md` in the agent-harness repository. Short declarative
-sentences. Lead with the idea, not the technology. Options with tradeoffs,
-then a recommended path. Name uncertainty rather than smoothing it. Each
-persona's voice sits on top of that floor.
+Use “we” for lab work. Attribute an individual’s experience or opinion
+to that person. Claims about outcomes need evidence and permission to publish.
+Each persona adds its own voice within the lab’s positioning above.
+
+Editors add a named human author’s personal guidance to this contract’s
+instructions when commissioning a piece under that person’s byline. The
+lab’s voice does not stand in for the author’s personal voice.
 
 ## Who reviews
 
