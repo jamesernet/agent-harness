@@ -119,7 +119,8 @@ on_protected_branch() {
   # shellcheck source=lib/policy.sh
   source "$SCRIPT_DIR/lib/policy.sh"
   protected="main master"
-  if llmctx_policy_resolve "$root" 2>/dev/null; then
+  # Only the branch keys, so a bad value in another key keeps the list (#369).
+  if llmctx_policy_resolve_branch "$root" 2>/dev/null; then
     protected="$LLMCTX_PROTECTED_BRANCHES"
   fi
   for b in $protected; do
