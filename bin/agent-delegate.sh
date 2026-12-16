@@ -329,10 +329,11 @@ jq -e '
 patch="$wt.patch"
 idx="$work/index"
 nofilter=()
-for name in $(git -C "$wt" config --name-only --get-regexp '^filter\..*\.(clean|process)$' 2>/dev/null |
-  sed -E 's/^filter\.(.*)\.(clean|process)$/\1/' | sort -u); do
-  nofilter+=(-c "filter.$name.clean=" -c "filter.$name.process=" -c "filter.$name.required=false")
-done
+# Read line by line: a filter name may hold spaces or glob characters.
+while IFS= read -r name; do
+  [[ -z "$name" ]] || nofilter+=(-c "filter.$name.clean=" -c "filter.$name.process=" -c "filter.$name.required=false")
+done < <(git -C "$wt" config --name-only --get-regexp '^filter\..*\.(clean|process)$' 2>/dev/null |
+  sed -E 's/^filter\.(.*)\.(clean|process)$/\1/' | sort -u)
 gi() { GIT_INDEX_FILE="$idx" git -c core.fsmonitor=false ${nofilter[@]+"${nofilter[@]}"} -C "$wt" "$@"; }
 gi read-tree HEAD && gi add -A ||
   failed "cannot collect the child's changes in $wt"
