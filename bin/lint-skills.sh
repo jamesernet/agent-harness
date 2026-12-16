@@ -96,7 +96,7 @@ for dir in "$SRC"/skills/*/; do
   # thing: a slash-only skill without it is offered to the model in every
   # Codex session.
   slash_only=no
-  grep -q '^disable-model-invocation:[[:space:]]*true[[:space:]]*$' <<<"$fm" && slash_only=yes
+  grep -q '^disable-model-invocation:[[:space:]]*true' <<<"$fm" && slash_only=yes
   codex_hidden=no
   if [ -f "$dir/agents/openai.yaml" ]; then
     codex_hidden="$(awk '

@@ -182,6 +182,10 @@ lint
 [ "$rc" -ne 0 ] || fail "a slash-only skill with no Codex sidecar passed lint: $out"
 grep -q 'lint: owned: slash-only .*agents/openai.yaml does not set policy.allow_implicit_invocation: false' <<<"$out" ||
   fail "the slash-only skill with no Codex sidecar was not reported by name: $out"
+# A comment after the value leaves the skill just as slash-only.
+printf '%s\n' '---' 'name: owned' 'description: An owned skill.' 'disable-model-invocation: true # typed, never inferred' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+lint
+[ "$rc" -ne 0 ] || fail "a slash-only skill whose key carries a comment passed lint with no Codex sidecar: $out"
 mkdir -p "$fixture/skills/owned/agents"
 printf '%s\n' 'policy:' '  allow_implicit_invocation: false' >"$fixture/skills/owned/agents/openai.yaml"
 lint
