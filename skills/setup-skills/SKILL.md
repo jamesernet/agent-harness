@@ -22,7 +22,7 @@ This is a prompt-driven skill, not a deterministic script. Explore, present what
 Look at the current repo to understand its starting state. Read whatever exists; don't assume:
 
 - `git remote -v` and `.git/config` — is this a GitHub repo? Which one?
-- `AGENTS.md` and `CLAUDE.md` at the repo root — does either exist? Are they one file (either a symlink to the other)? Does `CLAUDE.md` import `AGENTS.md` (a line reading `@AGENTS.md` or `@./AGENTS.md`)? Is there already an `## Agent skills` section in either?
+- `AGENTS.md` and `CLAUDE.md` at the repo root — does either exist? Do the two names resolve to one file (through a symlink, for example)? Does `CLAUDE.md` import `AGENTS.md` (a line reading `@AGENTS.md` or `@./AGENTS.md`)? Is there already an `## Agent skills` section in either?
 - `CONTEXT.md` and `CONTEXT-MAP.md` at the repo root
 - Existing knowledge roots named by project instructions (often `docs/knowledge/`), especially an `index.md` with `okf_version` frontmatter — signs of an OKF layout; an existing entity map is optional
 - `docs/adr/` and any `src/*/docs/adr/` directories
@@ -122,12 +122,12 @@ Let them edit before writing.
 
 Never create `AGENTS.md` when only `CLAUDE.md` exists (or vice versa) — always edit a file that's already there.
 
-**Say what the result leaves unread.** These go by where the block ends up, not by which files exist. Give them with the draft in step 3; where the result depends on a question below, say with the question what each answer leaves unread.
+**Say what the result leaves unread.** These go by where the block ends up, not by which files exist. Give them with the draft in step 3; where the result depends on a question this step asks, say with the question what each answer leaves unread.
 
 - No block ends up in `AGENTS.md`: Codex will not read it.
 - No block ends up in `CLAUDE.md`, and `CLAUDE.md` exists as a separate file that does not import `AGENTS.md`: Claude Code will not read it until `CLAUDE.md` imports `AGENTS.md`. Don't add the import yourself.
 
-**If a block already exists,** update its contents in-place rather than appending a duplicate, and don't overwrite user edits to the surrounding sections. One case needs a question first, asked with the draft in step 3: `CLAUDE.md` and `AGENTS.md` are separate files, and `CLAUDE.md` already holds a block.
+**If a block already exists,** update its contents in-place rather than appending a duplicate, and don't overwrite user edits to the surrounding sections. One case needs a question first, asked with the draft in step 3: `AGENTS.md` and `CLAUDE.md` both exist as two separate files, and `CLAUDE.md` already holds a block.
 
 - Only `CLAUDE.md` holds one: ask whether to move it. On yes, write the block to `AGENTS.md` and remove it from `CLAUDE.md`. On no, update it where it is and write nothing to `AGENTS.md`.
 - Both hold one: ask whether to remove the copy in `CLAUDE.md`. Then update the block in `AGENTS.md`, and either remove the copy or, if the user keeps it, update it too, so the two do not disagree.
