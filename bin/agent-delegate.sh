@@ -9,30 +9,41 @@ set -euo pipefail
 # pushes and opens the pull request under its own gates. So no outward or
 # irreversible action is taken by an agent whose gates the parent cannot see.
 #
-#   codex   codex exec --sandbox workspace-write, network off: the linked
-#           worktree's git metadata lives in the main .git, outside the
-#           writable root, so the child cannot stage or commit either.
+#   codex   codex exec --sandbox workspace-write, network off, without the
+#           account's config.toml or execpolicy rules, and with the features
+#           that act outside the sandbox turned off: ChatGPT apps (which can
+#           deploy a site), plugins, browser and computer use, automations,
+#           memories, image generation and web search. Its MCP servers would also run outside the sandbox; they
+#           live in config.toml. Its writable roots are the worktree
+#           and a private temporary directory: /tmp and $TMPDIR are excluded.
+#           A linked worktree's git metadata lives in the main .git, outside
+#           those roots, so the child cannot stage, commit or move a ref.
 #   claude  claude -p with Claude Code's own Bash sandbox, no unsandboxed
-#           retries and no fallback when the sandbox is unavailable, and the
-#           account's hooks; edits are accepted only inside the worktree.
+#           retries and no fallback when the sandbox is unavailable, under the
+#           account's hooks. The repository's .git, and the worktree's .git
+#           pointer, are denied to the sandbox and to the edit tools.
 #
-# Measured 16 Dec 2026 (codex-cli 0.177.4, Claude Code 2.1.345) on #317: neither
-# child could push, reach github.com, call gh, or write outside its worktree.
+# Afterwards the helper fails a child that changed the .git pointer or the
+# repository's git config, staged, committed or switched branch, before it
+# runs any git command that could read what the child wrote.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCHEMA="$SCRIPT_DIR/agent-delegate-report.schema.json"
 DEPTH_VAR=AGENT_HARNESS_DELEGATION_DEPTH
+# Codex features whose tools act outside its command sandbox, measured on #317.
+CODEX_OFF="apps plugins remote_plugin browser_use browser_use_external computer_use in_app_browser in_app_local_automation memories image_generation"
 
 usage() {
   cat <<'EOF'
-usage: agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>]
+usage: agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>] [--timeout <seconds>]
 
 Runs the other agent once on the brief, in <worktree>: a clean linked worktree
 on a feature branch (worktree.sh new makes one), never your own checkout.
 Prints the child's report as JSON on stdout, and the worktree's changes on
 stderr. The child's work is left uncommitted for you to review and commit.
 
---budget caps a Claude child's spend in USD (default 5). Codex has no cap.
+--budget   caps a Claude child's spend in USD (default 5). Codex has no cap.
+--timeout  stops the child after this many seconds (default 3600).
 EOF
 }
 
@@ -47,12 +58,18 @@ failed() {
 }
 
 budget=5
+timeout=3600
 args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --budget)
       [[ $# -ge 2 && "$2" =~ ^[0-9]+(\.[0-9]+)?$ ]] || refuse "--budget needs an amount in USD, such as 5 or 2.5"
       budget="$2"
+      shift 2
+      ;;
+    --timeout)
+      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || refuse "--timeout needs a whole number of seconds"
+      timeout="$2"
       shift 2
       ;;
     -h | --help)
@@ -75,8 +92,8 @@ wt="${args[1]}"
 brief="${args[2]}"
 
 # One level only: a child that delegates again would put a grandchild beyond
-# the parent's sight.
-[[ -z "${!DEPTH_VAR:-}" ]] || refuse "this session is already a delegated child ($DEPTH_VAR is set); it may not delegate again"
+# the parent's sight. Set at all, even empty, counts.
+[[ -z "${!DEPTH_VAR+set}" ]] || refuse "this session is already a delegated child ($DEPTH_VAR is set); it may not delegate again"
 
 case "$agent" in
   claude | codex) ;;
@@ -94,13 +111,16 @@ top="$(cd "$top" && pwd -P)"
 [[ "$top" == "$wt" ]] || refuse "'$wt' is not the top of a worktree ($top is)"
 git_dir="$(cd "$wt" && cd "$(git rev-parse --git-dir)" && pwd -P)"
 common_dir="$(cd "$wt" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"
-[[ "$git_dir" != "$common_dir" ]] || refuse "'$wt' is not a linked worktree; make one with worktree.sh new"
+[[ "$git_dir" != "$common_dir" && -f "$wt/.git" ]] || refuse "'$wt' is not a linked worktree; make one with worktree.sh new"
 own=""
 own="$(git rev-parse --show-toplevel 2>/dev/null)" && own="$(cd "$own" && pwd -P)"
 [[ "$own" != "$wt" ]] || refuse "'$wt' is your own checkout; give the child a worktree of its own"
 branch="$(git -C "$wt" symbolic-ref -q --short HEAD)" || refuse "'$wt' is not on a branch"
-protected="$(git -C "$wt" config --get llmctx.protectedBranches 2>/dev/null || echo "main master")"
-for p in $protected; do
+# shellcheck source=lib/policy.sh
+source "$SCRIPT_DIR/lib/policy.sh"
+llmctx_policy_resolve "$wt" >/dev/null 2>&1 ||
+  refuse "cannot read this repository's protected branches: ${LLMCTX_POLICY_ERROR:-policy unreadable}"
+for p in $LLMCTX_PROTECTED_BRANCHES; do
   [[ "$branch" != "$p" ]] || refuse "'$wt' is on protected branch $branch"
 done
 [[ -z "$(git -C "$wt" status --porcelain --untracked-files=all)" ]] ||
@@ -120,46 +140,111 @@ The brief:
 
 $(cat "$brief")"
 
+# The repository's git config and the worktree's own, if it has one; a child
+# that creates the latter changes the sum too.
+config_sum() {
+  local f
+  for f in "$common_dir/config" "$git_dir/config.worktree"; do
+    [[ ! -f "$f" ]] || cat "$f"
+  done | cksum
+}
+
+# What the child must leave alone, recorded before it runs.
+pointer_before="$(cat "$wt/.git")"
+config_before="$(config_sum)"
 head_before="$(git -C "$wt" rev-parse HEAD)"
+refs_before="$(git -C "$wt" for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags)"
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/agent-delegate.XXXXXX")"
+work="$(cd "$work" && pwd -P)"
 trap 'rm -rf "$work"' EXIT
 report="$work/report.json"
 
-child_failed() {
-  echo "agent-harness delegate: the $agent child failed (exit $1); its last output:" >&2
-  tail -n 20 "$work/child.log" >&2
-  exit 1
+# run_child <command...>: runs it in the worktree as a child, with stdin
+# closed, and stops it after $timeout seconds.
+run_child() {
+  (cd "$wt" && exec env "$DEPTH_VAR=1" "$@") </dev/null >"$work/out" 2>"$work/child.log" &
+  local pid=$! deadline=$((SECONDS + timeout)) rc=0
+  while kill -0 "$pid" 2>/dev/null; do
+    if [[ $SECONDS -ge $deadline ]]; then
+      kill -TERM "$pid" 2>/dev/null || true
+      : >"$work/timed-out"
+      break
+    fi
+    sleep 1
+  done
+  wait "$pid" || rc=$?
+  [[ ! -f "$work/timed-out" ]] ||
+    failed "the $agent child ran past $timeout seconds and was stopped; the worktree holds whatever it had done"
+  if [[ $rc != 0 ]]; then
+    echo "agent-harness delegate: the $agent child failed (exit $rc); its last output:" >&2
+    tail -n 20 "$work/child.log" >&2
+    exit 1
+  fi
 }
 
 echo "agent-harness delegate: running $agent in $wt ($branch)" >&2
-rc=0
 if [[ "$agent" == codex ]]; then
-  (cd "$wt" && env "$DEPTH_VAR=1" codex exec -C "$wt" --sandbox workspace-write \
-    -c sandbox_workspace_write.network_access=false --ephemeral \
-    --output-schema "$SCHEMA" -o "$report" "$prompt" \
-    </dev/null >"$work/child.log" 2>&1) || rc=$?
-  [[ $rc == 0 ]] || child_failed "$rc"
+  mkdir "$work/tmp"
+  off=()
+  for f in $CODEX_OFF; do off+=(--disable "$f"); done
+  run_child codex exec -C "$wt" --sandbox workspace-write \
+    --ignore-user-config --ignore-rules "${off[@]}" \
+    -c sandbox_workspace_write.network_access=false -c 'web_search="disabled"' \
+    -c sandbox_workspace_write.exclude_slash_tmp=true \
+    -c sandbox_workspace_write.exclude_tmpdir_env_var=true \
+    -c "shell_environment_policy.set.TMPDIR=\"$work/tmp\"" \
+    --add-dir "$work/tmp" --ephemeral \
+    --output-schema "$SCHEMA" -o "$report" "$prompt"
   [[ -s "$report" ]] || failed "the codex child wrote no report"
 else
-  settings='{"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}}'
-  (cd "$wt" && env "$DEPTH_VAR=1" claude -p --permission-mode acceptEdits \
+  # A permission rule path that starts with // is absolute.
+  settings="$(jq -cn --arg pointer "$wt/.git" --arg common "$common_dir" '{
+    permissions: {deny: [
+      "Edit(/\($pointer))", "Write(/\($pointer))",
+      "Edit(/\($common)/**)", "Write(/\($common)/**)"
+    ]},
+    sandbox: {
+      enabled: true, failIfUnavailable: true,
+      allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true,
+      filesystem: {denyWrite: [$pointer, $common]}
+    }
+  }')"
+  run_child claude -p --permission-mode acceptEdits \
     --tools "Bash,Read,Edit,Write,Glob,Grep" --settings "$settings" \
     --strict-mcp-config --no-session-persistence --max-budget-usd "$budget" \
-    --output-format json --json-schema "$(jq -c . "$SCHEMA")" "$prompt" \
-    </dev/null >"$work/out.json" 2>"$work/child.log") || rc=$?
-  [[ $rc == 0 ]] || child_failed "$rc"
-  if jq -e '.is_error == true' "$work/out.json" >/dev/null 2>&1; then
-    failed "the claude child stopped: $(jq -r '"\(.subtype): \(.result // "")"' "$work/out.json" | head -c 300)"
+    --output-format json --json-schema "$(jq -c . "$SCHEMA")" "$prompt"
+  if jq -e '.is_error == true' "$work/out" >/dev/null 2>&1; then
+    failed "the claude child stopped: $(jq -r '"\(.subtype): \(.result // "")"' "$work/out" | head -c 300)"
   fi
-  jq -e '.structured_output // empty' "$work/out.json" >"$report" 2>/dev/null ||
+  jq -e '.structured_output // empty' "$work/out" >"$report" 2>/dev/null ||
     failed "the claude child gave no report matching the schema"
 fi
 
-# A child that committed has put unreviewed work on the branch.
-head_after="$(git -C "$wt" rev-parse HEAD)"
-branch_after="$(git -C "$wt" symbolic-ref -q --short HEAD || echo "(detached)")"
+# Before any git command reads the worktree again: a changed .git pointer or
+# git config could make that command run the child's code, outside its sandbox.
+[[ -f "$wt/.git" && "$(cat "$wt/.git")" == "$pointer_before" ]] ||
+  failed "the child changed $wt/.git; do not run git there, and remove the worktree"
+[[ "$(config_sum)" == "$config_before" ]] ||
+  failed "the child changed the repository's git config ($common_dir/config); restore it before running git"
+
+g() { git -c core.fsmonitor=false -C "$wt" "$@"; }
+
+# A child that committed or staged has put unreviewed work where a commit or a
+# push would take it.
+head_after="$(g rev-parse HEAD)" || failed "cannot read HEAD in $wt after the child ran"
+branch_after="$(g symbolic-ref -q --short HEAD || echo "(detached)")"
 if [[ "$head_after" != "$head_before" || "$branch_after" != "$branch" ]]; then
   failed "the child committed or switched branch in $wt ($branch ${head_before:0:7} -> $branch_after ${head_after:0:7}); review that with git log before using any of it"
+fi
+g diff --cached --quiet || failed "the child staged changes in $wt; review them with git diff HEAD before using any of it"
+refs_after="$(g for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags)"
+if [[ "$refs_after" != "$refs_before" ]]; then
+  {
+    echo "agent-harness delegate: branches or tags moved while the child ran, perhaps by another session:"
+    # diff exits 1 when the lists differ, which they do here.
+    { diff <(echo "$refs_before") <(echo "$refs_after") || true; } | sed -n 's/^[<>] /  /p'
+  } >&2
 fi
 
 jq -e '
@@ -173,7 +258,7 @@ jq -e '
 ' "$report" >/dev/null 2>&1 || failed "the $agent child's report does not match the schema: $(head -c 300 "$report")"
 
 # The report is the child's claim; the worktree is what it did.
-actual="$(git -C "$wt" status --porcelain --untracked-files=all | cut -c4- | sort -u)"
+actual="$(g status --porcelain -z --no-renames --untracked-files=all | tr '\0' '\n' | cut -c4- | sort -u)"
 claimed="$(jq -r '.files_changed[]' "$report" | sort -u)"
 if [[ -n "$actual" ]]; then
   printf 'agent-harness delegate: changes in the worktree:\n%s\n' "$actual" | sed '2,$s/^/  /' >&2

@@ -419,15 +419,29 @@ bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-c
 ```
 
 `delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout, with the worktree's changes on stderr. It refuses, before any child runs, when:
-- the session is itself a delegated child (`AGENT_HARNESS_DELEGATION_DEPTH` is set);
-- the worktree is not a clean linked worktree on an unprotected branch, or is the caller's own checkout;
+- the session is itself a delegated child (`AGENT_HARNESS_DELEGATION_DEPTH` is set, even empty);
+- the worktree is not a clean linked worktree on an unprotected branch (as the repository policy resolves `protectedBranches`), or is the caller's own checkout;
 - the brief is empty.
 
 It runs the child in one of two ways:
-- **Codex:** `codex exec --sandbox workspace-write` with the network off. A linked worktree's git metadata lives in the main `.git`, outside the writable root, so a Codex child cannot stage or commit.
-- **Claude:** `claude -p --permission-mode acceptEdits` with Claude Code's Bash sandbox on, no unsandboxed retries and no fallback when the sandbox is unavailable, under the account's own hooks. `--budget` caps its spend (default 5 USD).
+- **Codex:** `codex exec --sandbox workspace-write` with the network and web search off. It also runs without the account's `config.toml` (its MCP servers) or execpolicy rules, and with the features whose tools act outside the sandbox turned off: ChatGPT apps, plugins, browser and computer use, automations, memories and image generation. Its writable roots are the worktree and a private temporary directory; `/tmp` and `$TMPDIR` are excluded. A linked worktree's git metadata lives in the main `.git`, outside those roots.
+- **Claude:** `claude -p --permission-mode acceptEdits` with Claude Code's Bash sandbox on, no unsandboxed retries and no fallback when the sandbox is unavailable, no MCP servers, and the account's own hooks. The sandbox and the edit tools are both denied the repository's `.git` and the worktree's `.git` pointer. `--budget` caps its spend (default 5 USD).
 
-Measured on #317, neither child could push, reach the network, call `gh`, or write outside its worktree. The helper fails a child that committed or switched branch. It also warns when the report's file list and the worktree differ. The caller verifies, commits and publishes (the `delegate-to-other-agent` skill).
+Either child is stopped after `--timeout` seconds (default 3600).
+
+Measured on #317 with these exact flags, neither child could do any of the following:
+- stage, commit, move a ref or change the git config;
+- write the `.git` pointer, `/tmp`, `$HOME` or the parent's checkout;
+- reach the network, call `gh`, or push.
+
+The Codex child had no MCP or connector tools, and the Claude child had none either.
+
+Afterwards the helper checks what the child left behind:
+- it fails a child that changed the `.git` pointer or the git config, before running any git command there, because those could make git run the child's code;
+- it fails a child that staged, committed or switched branch;
+- it warns when other branches moved, or when the report's file list and the worktree differ.
+
+The caller verifies, commits and publishes (the `delegate-to-other-agent` skill).
 
 From inside Codex's sandbox, `claude` cannot reach its sign-in, so run `delegate` outside it.
 

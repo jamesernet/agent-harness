@@ -36,15 +36,52 @@ mkdir -p "$stub"
 ln -s "$jq_bin" "$stub/jq"
 ln -s "$git_bin" "$stub/git"
 
-# Both stubs read child-mode:
+# Both stubs read child-mode. child-act plays the modes they share, in the
+# worktree it is given, and prints the report:
 #   ok        write new.txt, report it with one passing test
+#   mismatch  write new.txt, report other.txt
+#   space     write "a b.txt" and report it
+#   commit    write and commit new.txt
+#   stage     write and stage new.txt
+#   switch    switch to a new branch and write new.txt
+#   pointer   point the worktree's .git at a directory whose config runs a command
+#   config    set core.fsmonitor in the repository's git config
+#   moveref   create a branch, as another session might, and write new.txt
+#   hang      sleep past any timeout the test gives
+# and the stubs play the rest themselves:
 #   crash     print to stderr and exit 1
 #   badjson   report text that is not JSON
 #   badshape  report JSON that lacks the tests list
-#   commit    write and commit new.txt, then report it
-#   mismatch  write new.txt, report other.txt
 #   iserror   (claude) a result with is_error true
 #   none      (codex) write no report file
+cat >"$stub/child-act" <<'EOF'
+#!/usr/bin/env bash
+set -e
+wt="$1"
+mode="$(cat "$STUB_DIR/child-mode")"
+file=new.txt
+c() { git -C "$wt" -c user.name=t -c user.email=t@example.invalid "$@"; }
+case "$mode" in
+  hang) exec sleep 30 ;;
+  space) file="a b.txt" ;;
+  switch) c checkout -q -b feature/7-other ;;
+  pointer)
+    mkdir -p "$wt/.fake"
+    printf '[core]\n\tfsmonitor = touch %s/pwned\n' "$STUB_DIR" >"$wt/.fake/config"
+    echo "gitdir: $wt/.fake" >"$wt/.git"
+    ;;
+  config) c config core.fsmonitor "touch $STUB_DIR/pwned" ;;
+  moveref) c branch -q moved-by-another-session ;;
+esac
+[[ "$mode" == pointer || "$mode" == config ]] || echo new >"$wt/$file"
+case "$mode" in
+  commit) c add new.txt && c commit -q -m child ;;
+  stage) c add new.txt ;;
+esac
+claimed="$file"
+[[ "$mode" != mismatch ]] || claimed=other.txt
+jq -cn --arg f "$claimed" '{summary:"added a file",files_changed:[$f],tests:[{command:"true",exit_code:0}],open_questions:[]}'
+EOF
 cat >"$stub/codex" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$STUB_DIR/child-args"
@@ -61,15 +98,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -z "$schema" ]] || cp "$schema" "$STUB_DIR/child-schema"
-report='{"summary":"added new.txt","files_changed":["new.txt"],"tests":[{"command":"true","exit_code":0}],"open_questions":[]}'
 case "$mode" in
   crash) echo "error: not logged in" >&2; exit 1 ;;
   none) echo new >"$wt/new.txt"; exit 0 ;;
   badjson) echo new >"$wt/new.txt"; echo "I added the file." >"$out" ;;
   badshape) echo new >"$wt/new.txt"; echo '{"summary":"added","files_changed":["new.txt"],"open_questions":[]}' >"$out" ;;
-  commit) echo new >"$wt/new.txt"; git -C "$wt" add new.txt; git -C "$wt" -c user.name=t -c user.email=t@example.invalid commit -q -m child; echo "$report" >"$out" ;;
-  mismatch) echo new >"$wt/new.txt"; echo "${report//new.txt/other.txt}" >"$out" ;;
-  *) echo new >"$wt/new.txt"; echo "$report" >"$out" ;;
+  *) "$STUB_DIR/stub-bin/child-act" "$wt" >"$out" ;;
 esac
 EOF
 cat >"$stub/claude" <<'EOF'
@@ -78,19 +112,20 @@ printf '%s\n' "$@" >"$STUB_DIR/child-args"
 printf '%s' "${AGENT_HARNESS_DELEGATION_DEPTH-unset}" >"$STUB_DIR/child-depth"
 pwd -P >"$STUB_DIR/child-pwd"
 mode="$(cat "$STUB_DIR/child-mode")"
-report='{"summary":"added new.txt","files_changed":["new.txt"],"tests":[{"command":"true","exit_code":0}],"open_questions":[]}'
 case "$mode" in
   crash) echo "error: not logged in" >&2; exit 1 ;;
-  iserror) echo new >new.txt; jq -cn --argjson r "$report" '{type:"result",subtype:"error_max_budget_usd",is_error:true,result:"budget spent",structured_output:$r}'; exit 0 ;;
+  iserror)
+    echo new >new.txt
+    jq -cn '{type:"result",subtype:"error_max_budget_usd",is_error:true,result:"budget spent",structured_output:{summary:"added",files_changed:["new.txt"],tests:[],open_questions:[]}}'
+    exit 0
+    ;;
   badjson) echo new >new.txt; jq -cn '{type:"result",subtype:"success",is_error:false,result:"I added the file."}'; exit 0 ;;
   badshape) echo new >new.txt; jq -cn '{type:"result",subtype:"success",is_error:false,structured_output:{summary:"added",files_changed:["new.txt"],open_questions:[]}}'; exit 0 ;;
-  commit) echo new >new.txt; git add new.txt; git -c user.name=t -c user.email=t@example.invalid commit -q -m child ;;
-  mismatch) echo new >new.txt; report="${report//new.txt/other.txt}" ;;
-  *) echo new >new.txt ;;
 esac
+report="$("$STUB_DIR/stub-bin/child-act" "$PWD")"
 jq -cn --argjson r "$report" '{type:"result",subtype:"success",is_error:false,structured_output:$r}'
 EOF
-chmod +x "$stub/codex" "$stub/claude"
+chmod +x "$stub/codex" "$stub/claude" "$stub/child-act"
 export STUB_DIR="$tmp"
 
 # A repository with two linked worktrees: one on a feature branch for the
@@ -108,12 +143,15 @@ brief="$tmp/brief.md"
 printf 'Add new.txt.\nRun: true\n' >"$brief"
 
 fresh_worktree() {
-  if [[ -d "$wt" ]]; then
-    git -C "$repo" worktree remove --force "$wt"
-    git -C "$repo" branch -q -D feature/7-child
-  fi
+  rm -rf "$wt"
+  git -C "$repo" worktree prune
+  git -C "$repo" config --unset core.fsmonitor || true
+  local b
+  for b in feature/7-child feature/7-other moved-by-another-session; do
+    git -C "$repo" branch -q -D "$b" 2>/dev/null || true
+  done
   git -C "$repo" worktree add -q -b feature/7-child "$wt" main
-  rm -f "$tmp/child-args" "$tmp/child-depth" "$tmp/child-pwd" "$tmp/child-schema"
+  rm -f "$tmp/child-args" "$tmp/child-depth" "$tmp/child-pwd" "$tmp/child-schema" "$tmp/pwned"
   echo ok >"$tmp/child-mode"
 }
 
@@ -161,6 +199,11 @@ rc=0
 err="$(cat "$tmp/err")"
 expect_refused "a delegated child" "already a delegated child"
 
+rc=0
+(cd "$repo" && AGENT_HARNESS_DELEGATION_DEPTH='' PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief") >/dev/null 2>"$tmp/err" || rc=$?
+err="$(cat "$tmp/err")"
+expect_refused "an empty depth variable" "already a delegated child"
+
 run codex "$tmp/nowhere" "$brief"
 expect_refused "missing worktree" "not a directory"
 
@@ -177,10 +220,22 @@ rc=0
 err="$(cat "$tmp/err")"
 expect_refused "the caller's own worktree" "your own checkout"
 
+ln -s "$wt" "$tmp/wt-link"
+rc=0
+(cd "$tmp/wt-link" && PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$tmp/wt-link" "$brief") >/dev/null 2>"$tmp/err" || rc=$?
+err="$(cat "$tmp/err")"
+expect_refused "the caller's own worktree through a symlink" "your own checkout"
+rm "$tmp/wt-link"
+
 git -C "$wt" config llmctx.protectedBranches "release feature/7-child"
 run codex "$wt" "$brief"
-expect_refused "a protected branch" "protected branch"
+expect_refused "a protected branch" "is on protected branch feature/7-child"
 git -C "$wt" config --unset llmctx.protectedBranches
+
+echo '{"schemaVersion": 1, "profile": "personal", "protectedBranches": ["main", "feature/7-child"]}' >"$wt/.llmctx.json"
+run codex "$wt" "$brief"
+expect_refused "a branch .llmctx.json protects" "is on protected branch feature/7-child"
+rm "$wt/.llmctx.json"
 
 git -C "$wt" checkout -q --detach
 run codex "$wt" "$brief"
@@ -200,6 +255,8 @@ expect_refused "empty brief" "brief"
 
 run claude "$wt" "$brief" --budget abc
 expect_refused "bad budget" "--budget"
+run claude "$wt" "$brief" --timeout 0
+expect_refused "bad timeout" "--timeout"
 
 rc=0
 (cd "$repo" && PATH="/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief") >/dev/null 2>"$tmp/err" || rc=$?
@@ -215,15 +272,28 @@ a="$tmp/child-args"
 [[ "$(head -1 "$a")" == exec ]] || fail "codex: first argument is not exec"
 after "$a" -C "$wt"
 after "$a" --sandbox workspace-write
-after "$a" -c sandbox_workspace_write.network_access=false
+contains "$a" --ignore-user-config
+contains "$a" --ignore-rules
+for f in apps plugins remote_plugin browser_use browser_use_external computer_use in_app_browser in_app_local_automation memories image_generation; do
+  awk -v f="$f" 'prev == "--disable" && $0 == f { found = 1 } { prev = $0 } END { exit !found }' "$a" ||
+    fail "codex: feature $f is not disabled"
+done
+[[ "$(grep -c -x -- --disable "$a")" == 10 ]] || fail "codex: expected 10 --disable flags"
+contains "$a" 'web_search="disabled"'
+contains "$a" sandbox_workspace_write.network_access=false
+contains "$a" sandbox_workspace_write.exclude_slash_tmp=true
+contains "$a" sandbox_workspace_write.exclude_tmpdir_env_var=true
 contains "$a" --ephemeral
-after "$a" --output-schema "$(sed -n '/^--output-schema$/{n;p;}' "$a")"
+child_tmp="$(sed -n '/^--add-dir$/{n;p;}' "$a")"
+[[ -n "$child_tmp" ]] || fail "codex: no private temporary directory"
+contains "$a" "shell_environment_policy.set.TMPDIR=\"$child_tmp\""
+[[ "$(cat "$tmp/child-pwd")" == "$wt" ]] || fail "codex: child did not run in the worktree"
 cmp -s "$tmp/child-schema" "$SRC/bin/agent-delegate-report.schema.json" || fail "codex: schema is not the shipped one"
 lacks "$a" 'danger|bypass|--full-auto|--worktree|--yolo|approval_policy'
 contains "$a" "Add new.txt."
 contains "$a" "Leave every change uncommitted"
 [[ "$(cat "$tmp/child-depth")" == 1 ]] || fail "codex: depth not passed to the child"
-[[ "$(jq -r .summary <<<"$out")" == "added new.txt" ]] || fail "codex: report not on stdout: $out"
+[[ "$(jq -r .summary <<<"$out")" == "added a file" ]] || fail "codex: report not on stdout: $out"
 [[ "$err" == *"new.txt"* ]] || fail "codex: worktree changes not listed: $err"
 
 fresh_worktree
@@ -250,8 +320,12 @@ after "$a" --max-budget-usd 5
 contains "$a" --strict-mcp-config
 contains "$a" --no-session-persistence
 settings="$(sed -n '/^--settings$/{n;p;}' "$a")"
-[[ "$(jq -c '.sandbox | {enabled, failIfUnavailable, allowUnsandboxedCommands, autoAllowBashIfSandboxed}' <<<"$settings")" == '{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":true}' ]] ||
-  fail "claude: sandbox settings wrong: $settings"
+common="$(cd "$repo/.git" && pwd -P)"
+want="$(jq -cn --arg p "$wt/.git" --arg c "$common" '{
+  permissions: {deny: ["Edit(/\($p))", "Write(/\($p))", "Edit(/\($c)/**)", "Write(/\($c)/**)"]},
+  sandbox: {enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false,
+            autoAllowBashIfSandboxed: true, filesystem: {denyWrite: [$p, $c]}}}')"
+[[ "$(jq -cS . <<<"$settings")" == "$(jq -cS . <<<"$want")" ]] || fail "claude: settings are not exactly $want: $settings"
 schema="$(sed -n '/^--json-schema$/{n;p;}' "$a")"
 [[ "$(jq -c . <<<"$schema")" == "$(jq -c . "$SRC/bin/agent-delegate-report.schema.json")" ]] || fail "claude: schema is not the shipped one"
 lacks "$a" 'dangerously|bypassPermissions|--bg|--resume|--continue|--worktree|^-w$'
@@ -282,13 +356,53 @@ echo badshape >"$tmp/child-mode"
 run codex "$wt" "$brief"
 [[ $rc == 1 && "$err" == *"report"* ]] || fail "codex badshape: rc=$rc $err"
 
-# --- after the child: commits and claims ---
+# --- after the child: what it must leave alone, and its claims ---
 
 for agent in claude codex; do
   fresh_worktree
   echo commit >"$tmp/child-mode"
   run "$agent" "$wt" "$brief"
   [[ $rc == 1 && "$err" == *"committed"* ]] || fail "$agent commit: rc=$rc $err"
+
+  fresh_worktree
+  echo switch >"$tmp/child-mode"
+  run "$agent" "$wt" "$brief"
+  [[ $rc == 1 && "$err" == *"switched branch"* ]] || fail "$agent switch: rc=$rc $err"
+
+  fresh_worktree
+  echo stage >"$tmp/child-mode"
+  run "$agent" "$wt" "$brief"
+  [[ $rc == 1 && "$err" == *"staged"* ]] || fail "$agent stage: rc=$rc $err"
+
+  for mode in pointer config; do
+    fresh_worktree
+    echo "$mode" >"$tmp/child-mode"
+    run "$agent" "$wt" "$brief"
+    [[ $rc == 1 ]] || fail "$agent $mode: expected exit 1, got $rc ($err)"
+    [[ ! -e "$tmp/pwned" ]] || fail "$agent $mode: the helper ran a command the child planted"
+    case "$mode" in
+      pointer) want="the child changed $wt/.git" ;;
+      config) want="changed the repository's git config" ;;
+    esac
+    [[ "$err" == *"$want"* ]] || fail "$agent $mode: stderr lacks '$want': $err"
+  done
+
+  fresh_worktree
+  echo moveref >"$tmp/child-mode"
+  run "$agent" "$wt" "$brief"
+  [[ $rc == 0 && "$err" == *"moved"*"moved-by-another-session"* ]] || fail "$agent moveref: rc=$rc $err"
+
+  fresh_worktree
+  echo space >"$tmp/child-mode"
+  run "$agent" "$wt" "$brief"
+  [[ $rc == 0 && "$err" != *"differ"* ]] || fail "$agent space: rc=$rc $err"
+
+  fresh_worktree
+  echo hang >"$tmp/child-mode"
+  started=$SECONDS
+  run "$agent" "$wt" "$brief" --timeout 1
+  [[ $rc == 1 && "$err" == *"ran past 1 seconds"* ]] || fail "$agent hang: rc=$rc $err"
+  [[ $((SECONDS - started)) -lt 10 ]] || fail "$agent hang: the timeout did not stop the child"
 
   fresh_worktree
   echo mismatch >"$tmp/child-mode"

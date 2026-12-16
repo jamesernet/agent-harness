@@ -22,16 +22,22 @@ under its own gates, following the `delegate-to-other-agent` skill
 
 The child cannot take an outward or irreversible action, because the caller's
 gates would not see it.[^issue] A Codex child runs in Codex's `workspace-write`
-sandbox with the network off. A Claude child runs with Claude Code's own Bash
-sandbox, with no unsandboxed retries, and under the account's hooks. Measured
-on the issue, neither child could push, reach the network, call `gh`, or write
-outside its worktree.[^issue] A child cannot delegate again:
-`AGENT_HARNESS_DELEGATION_DEPTH` is set in it, and the helper refuses when it
-is set.[^issue]
+sandbox with the network off. It runs without the account's config, MCP servers
+or rules, and without the features whose tools act outside that sandbox, such
+as ChatGPT apps and browser use. A Claude child runs with Claude Code's own
+Bash sandbox and no unsandboxed retries. Both the sandbox and the edit tools
+are denied the repository's `.git`. Measured with the shipped flags, neither
+child could push, reach the network, call `gh`, stage, commit, move a ref, or
+write outside its worktree and a temporary directory.[^issue] A child cannot
+delegate again: `AGENT_HARNESS_DELEGATION_DEPTH` is set in it, and the helper
+refuses when it is set.[^issue]
 
 The child's report follows a fixed schema: a summary, the files changed, each
-check with its exit status, and open questions. The helper checks it against
-that schema and against the worktree. It refuses a child that committed.[^issue]
+check with its exit status, and open questions. Afterwards the helper fails a
+child that touched the `.git` pointer, the git config, the index or the
+branch. It checks the report against the schema and against the
+worktree.[^issue] Running the child's checks, or committing its work, runs its
+code with the caller's access, so the caller reads the diff first.
 
 Not to be confused with a [session message](session-messages.md), which reaches
 a session that is already running and hands it no work. Nor with
