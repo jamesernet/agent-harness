@@ -449,10 +449,13 @@ Never build directly on `main` or `master`. A single session may use a feature b
 bin/worktree.sh new feature/example
 bin/worktree.sh ls
 bin/worktree.sh status          # what is in flight: dirty, unlanded, PR, merge proof
+bin/worktree.sh reclaim         # finished worktrees and idle build folders, with sizes; --apply acts
 bin/worktree.sh rm feature/example
 ```
 
 `status` is read-only and exists because finished work was invisible: it reports, per worktree and per branch with commits not yet on a protected branch, the dirty state, the commits, the upstream, the pull request for the branch and — when that PR has merged — whether this tip is what merged (`merged-exact`, `merged-ancestor`) or has moved past it (`diverged`). The line that matters is `STRANDED`: commits and no pull request. `--json` gives a skill the same report. It deletes nothing and suggests nothing.
+
+`reclaim` acts on that proof and nothing weaker. It lists for removal each worktree whose tip `status` proves merged, that has been idle (14 days by default, `--idle-days N`) and that holds no other worktree or repository, and for idle worktrees that stay it lists ignored `node_modules`, `.next`, `.open-next`, `.turbo` and `.venv` folders to delete, unless one holds a git repository. Each row has its size, and a removal names any other ignored file it would take with the worktree, such as a `.env.local`. It changes nothing without `--apply`. It skips a worktree with any uncommitted or untracked file, or one a process has its working directory in, and says why; it sees only this user's processes, and when it cannot read them it skips everything. The idle period covers an agent thread between turns, such as a Codex task, which has no process to see. After a removal, the folder the worktree sat in is removed if it is now empty, unless it is `<repo>-worktrees`; otherwise the row says what is left. A locked worktree is unlocked to be removed. It never uses `--force` or `-D`: a branch `git branch -d` refuses is kept and reported. `--registered` runs it in every `llmctx.repo` entry that is an absolute path to the top of a work tree.
 
 Briefs and handoffs live on the issue tracker, which is the source of truth: the brief is the issue, and a mid-flight handoff is a comment on it. A repository that wants a committed mirror keeps `docs/briefs/README.md`, which is what the policy checker expects by default; one that does not declares `"briefs": "tracker"` in `.llmctx.json`, as this repository does. Commits should be logically scoped, with a one-line subject that follows the repository's observed convention (see `rules/behavioral-guidelines.md`), and omit `Co-authored-by` trailers. Nothing pushes or opens a PR without an explicit request.
 

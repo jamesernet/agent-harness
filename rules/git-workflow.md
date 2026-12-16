@@ -34,6 +34,25 @@ pruning helper (e.g. `scripts/prune-worktrees.sh`), use it: the workable proof t
 matching the branch tip against the merged PR's `headRefOid`, which also catches commits
 pushed after the merge.
 
+**Across many worktrees, or every registered repository, use `worktree.sh reclaim`**,
+which is in the same directory as the agent-harness command named in your tool adapter.
+Run it from inside the repository, or pass `--registered` to walk every `llmctx.repo`
+entry. It is a dry run unless given `--apply`. It removes a worktree only when all of
+these hold: the worktree has no uncommitted or untracked file; its tip is what a merged
+PR merged; no tracked or unignored file in it, nor its HEAD, has changed for
+`--idle-days` (14 by default); no other
+worktree or repository sits inside it; and no process it can see has its working
+directory inside it. The idle period matters because an agent thread between turns, such
+as a Codex task, has no process to see. The process check sees only this user's
+processes, and not the files they hold open. Removal also deletes the worktree's ignored files, and the dry run
+names any outside the build folders, such as a `.env.local`. The folder the worktree sat
+in is removed if that leaves it empty, unless it is the shared `<repo>-worktrees`
+folder; otherwise the row says what is left there. A locked worktree is unlocked to be
+removed. A worktree that stays and has been idle loses only its ignored dependency and
+build folders (`node_modules`, `.next`, `.open-next`, `.turbo`, `.venv`), and never one
+that holds a git repository. It never uses `--force` or `-D`, and reports each worktree
+it skips with the reason.
+
 **That does not mean you are left with `git branch -D`.** `-d` checks *merged to its
 upstream*, not only *merged to HEAD*, so a branch you **pushed** — whose remote-tracking
 ref still points at the same commit — deletes cleanly with no force, warning that it was
