@@ -46,12 +46,26 @@ if (cd "$repo" && "$hook" >/dev/null 2>&1); then
   fail "client policy did not block main"
 fi
 
+# A misspelt mergePolicy is a key this hook never reads. It must not turn the
+# backstop into "branch check skipped" (#323): the commit on main is refused.
+printf '%s\n' '{"schemaVersion":1,"profile":"client","mergePolicy":"review_and_merge"}' >"$repo/.llmctx.json"
+status=0
+out="$(cd "$repo" && "$hook" 2>&1)" || status=$?
+[[ "$status" == 1 && "$out" == *'blocked: on protected branch "main"'* ]] ||
+  fail "an invalid mergePolicy let a commit on main through (exit $status): $out"
+printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
+
 git -C "$repo" config --local llmctx.branchPolicy off
 (cd "$repo" && "$hook" >/dev/null 2>&1) || fail "local off override did not allow"
 git -C "$repo" config --local --unset llmctx.branchPolicy
 
 printf '%s\n' '{"schemaVersion":99,"profile":"client"}' >"$repo/.llmctx.json"
 (cd "$repo" && "$hook" >/dev/null 2>&1) || fail "invalid policy did not fail open"
+# So does a bad value in a key this hook does read (#323 left that as it was).
+printf '%s\n' '{"schemaVersion":1,"profile":"client","branchPolicy":"stirct"}' >"$repo/.llmctx.json"
+(cd "$repo" && "$hook" >/dev/null 2>&1) || fail "an invalid branchPolicy did not fail open"
+printf '%s\n' '{"schemaVersion":1,"profile":"client","protectedBranches":[]}' >"$repo/.llmctx.json"
+(cd "$repo" && "$hook" >/dev/null 2>&1) || fail "an empty protectedBranches did not fail open"
 
 printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
 git -C "$repo" symbolic-ref HEAD refs/heads/feature/test

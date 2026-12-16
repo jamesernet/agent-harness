@@ -17,6 +17,9 @@ branch="${branch#refs/heads/}"
 
 # Resolve the same committed/local/global policy as the Claude PreToolUse hook,
 # so one setting governs every committer rather than the two guards disagreeing.
+# Both resolve it from the keys that decide the branch rule: a bad value in a
+# key neither reads, a misspelt mergePolicy say, used to fail the whole-file
+# resolve and skip this check in a `client` repository (#323).
 #
 # A git hook cannot prompt — stdin is not a terminal during commit — so `ask`
 # and `remind` both degrade to a warning that lets the commit through. Only
@@ -29,7 +32,7 @@ if [ -f "$POLICY_LIB" ]; then
   # shellcheck source=../lib/policy.sh
   source "$POLICY_LIB"
   root="$(llmctx_policy_root 2>/dev/null || true)"
-  if [ -n "$root" ] && llmctx_policy_resolve "$root"; then
+  if [ -n "$root" ] && llmctx_policy_resolve_branch "$root"; then
     policy="$LLMCTX_BRANCH_POLICY"
     protected="$LLMCTX_PROTECTED_BRANCHES"
   else

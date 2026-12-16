@@ -3,7 +3,7 @@ type: Concept
 title: Gates
 description: The four Claude hooks and the one Codex hook that run before a tool call and can refuse it, and what each one judges.
 tags: [guardrails, claude-hooks, codex-hooks]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-16T05:00:00Z }
 status: draft
 sources:
   - id: adr4
@@ -36,6 +36,9 @@ sources:
   - id: codex
     resource: https://github.com/jamesernet/agent-harness/issues/239
     title: "R8 in Codex: refuse only what cannot be undone"
+  - id: branch-keys
+    resource: https://github.com/jamesernet/agent-harness/issues/323
+    title: "A bad value in an unrelated policy key switches off the branch gate and the git backstop"
 ---
 
 # Gates
@@ -86,7 +89,10 @@ are the ones the branch gate reads.[^grants]
 The first three gates fail open. When one cannot decide, because a tool it needs
 is missing, a library is missing or the policy does not resolve, it allows the
 call; the account gate says so in its header, and says the branch gate does the
-same.[^account] An invalid effective `irreversiblePolicy` is a known configuration
+same.[^account] For the branch gate the policy is the keys that decide the branch
+rule and no others, so an invalid value in a key it does not read does not make
+it allow; [Policy resolution](policy-resolution.md) names
+them.[^branch-keys] An invalid effective `irreversiblePolicy` is a known configuration
 error rather than an execution failure: covered actions ask and name the bad
 value and source.[^invalid-irreversible] The outward gate fails the other way
 on the commands it covers:
@@ -124,3 +130,5 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^invalid-irreversible]: Invalid irreversible policy values, issue 255.
 
 [^codex]: R8 in Codex, issue 239, and the header of `bin/codex-hooks/codex-gate.sh`.
+
+[^branch-keys]: A bad value in an unrelated policy key, issue 323.
