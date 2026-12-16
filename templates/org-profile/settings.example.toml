@@ -12,6 +12,13 @@
 # hand, so they drift. This file holds the settings and says which registered
 # file each published file is copied from; the publish step does the copying.
 #
+# VERSIONS
+#
+# Values name an exact registered version, so a copy change is a new vNN of
+# the README and a new vNN of this file pointing at it; both old ones move to
+# the archive folder. The settings file at each release tag then records
+# exactly what was published.
+#
 # STATUS: schema only. The publish script belongs to the org's materials repo,
 # written and tested against that real repo.
 
@@ -76,6 +83,14 @@ alternatives = [
   "spreadsheets and a dispatcher",
   "an in-house build",
 ]
+
+# Once the product is live, replace the beliefs below with the claims the
+# page makes, each true today and attributed to whoever does the step, and
+# delete [stealth]. Use README.live.skeleton.md for that page.
+# claims = [
+#   "Acme schedules the jobs; the customer's dispatcher approves the day",
+#   "Acme never stores customers' payment details",
+# ]
 
 # Ordered: the entry ticket first, the outcome last. Until the product is
 # live, a claim says what you're building and why, never what the product
