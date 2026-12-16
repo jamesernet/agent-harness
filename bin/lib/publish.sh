@@ -10,13 +10,13 @@
 #
 # source | consumer repo root | target path relative to consumer root
 # shellcheck disable=SC2034 # read by the executable and fixture tests
+# Jamesernet owns its author/site voice. Only the organization voice is
+# published from brand/voice-and-style.md, to the Emergent Labs consumer.
 SYNC_MAP=(
   "brand/about-me.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|docs/knowledge/profile/about-me.md"
-  "brand/voice-and-style.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|docs/knowledge/principles/voice-and-style.md"
   "brand/about-me.md|$HOME/repos/github.com/emergentlabs/emergentlabs.xyz|docs/context/about-me.md"
   "brand/voice-and-style.md|$HOME/repos/github.com/emergentlabs/emergentlabs.xyz|docs/context/voice-and-style.md"
   "brand/about-me.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/personal-context.md"
-  "brand/voice-and-style.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/voice-and-style.md"
   "rules/behavioral-guidelines.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-behavioral.md"
   "rules/communication-style.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-communication.md"
   "rules/handoff-and-briefs.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-handoff.md"
