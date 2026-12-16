@@ -403,10 +403,12 @@ refused_link() { # <the link the lint names> <the lines in SKILL.md>
     fail "the link that leaves skills/ was not reported by skill and link: $*: $out"
 }
 refused_link '../../agents/README.md' 'Size the brief per [the agents README](../../agents/README.md).'
-# An anchor, a title, a space before the path or angle brackets around it do
-# not hide it, and neither does a "." or an empty segment, which go nowhere.
-# The link is named as written, with its anchor and without its title.
+# An anchor, a query, a title, a space before the path or angle brackets
+# around it do not hide it, and neither does a "." or an empty segment, which
+# go nowhere. The link is named as written, with its anchor or query and
+# without its title.
 refused_link '../../agents/README.md#sizing-a-brief' 'See [sizing](../../agents/README.md#sizing-a-brief "Sizing a brief").'
+refused_link '../../agents/README.md?plain=1' 'See [the raw file](../../agents/README.md?plain=1).'
 refused_link '../../agents/README.md' 'See [the agents README]( ../../agents/README.md ).'
 refused_link '../../agents/README.md' 'See [the agents README](<../../agents/README.md>).'
 refused_link './/../../agents/README.md' 'See [the agents README](.//../../agents/README.md).'
@@ -414,6 +416,13 @@ refused_link './/../../agents/README.md' 'See [the agents README](.//../../agent
 # comes back in by the name of the checkout, which an install does not have.
 refused_link '../..' 'See [the repository](../..).'
 refused_link '../../../source/skills/owned/SKILL.md' 'See [this skill](../../../source/skills/owned/SKILL.md).'
+# Every link on a line is read, not only the first, and a link written twice
+# in one skill is reported once.
+refused_link '../../agents/README.md' 'See [BRIEF](BRIEF.md) and then [the agents README](../../agents/README.md).'
+linking_skill 'See [the agents README](../../agents/README.md).' 'Again, see [it](../../agents/README.md).'
+lint
+[ "$(grep -cF 'lint: owned: link ../../agents/README.md resolves outside' <<<"$out")" -eq 1 ] ||
+  fail "a link that leaves skills/ twice was not reported once: $out"
 
 # 19. What the check leaves alone. It reads the path as written and never the
 #     disk, so a link that stays under skills/ passes whether or not its file
@@ -427,17 +436,25 @@ allowed_link() { # <the lines in SKILL.md>
 allowed_link 'See [BRIEF](BRIEF.md), [a file](./references/nope.md) and [the other skill](../owned/NOPE.md#top).'
 allowed_link 'See [the vendored skill](../../vendor/vendored/SKILL.md) and [the skills directory](..).'
 allowed_link 'See [the site](https://example.com/a/../../../../../b), [a path](/a/../../../../b) and [a step](#a/../../..).'
+# A query and an anchor are not part of the path.
+allowed_link 'See [a search](x.md?next=../../../../agents) and [a step](x.md#../../../../agents).'
 
-# 20. Text in a fenced code block or an inline code span is an example, not a
-#     link a reader follows, so it passes. The block ends at its closing
-#     fence, a line that only starts with code does not open one, and a span
-#     ends at its closing backticks: the prose after each is still checked.
-allowed_link 'Record the decision as:' '```md' '[ADR-001](../../docs/adr/0001.md)' '```' \
-  'or as:' '~~~' '[ADR-002](../../docs/adr/0002.md)' '~~~'
-refused_link '../../agents/README.md' '```sh' 'ls' '```' 'See [the agents README](../../agents/README.md).'
-refused_link '../../agents/README.md' '```ls``` lists the directory.' 'See [the agents README](../../agents/README.md).'
-allowed_link 'Write it as `[ADR-001](../../docs/adr/0001.md)`, or as ``[`0001`](../../docs/adr/0001.md)``.'
-refused_link '../../agents/README.md' 'Run `ls`, then see [the agents README](../../agents/README.md) and `pwd`.'
+# 20. Code is not set apart. Telling a code block or a code span from prose
+#     means parsing Markdown, and each way of guessing it hid a link that a
+#     renderer shows (the first review of #327): a span wrapped over two
+#     lines, an odd or escaped backtick before the link, a fence line of one
+#     kind inside a block of the other. So the same text fails wherever it
+#     stands, and an example of such a link is written with a path that
+#     stays inside.
+refused_link '../../docs/adr/0001.md' 'Record the decision as:' '```md' '[ADR-001](../../docs/adr/0001.md)' '```'
+refused_link '../../docs/adr/0002.md' 'or as:' '~~~' '[ADR-002](../../docs/adr/0002.md)' '~~~'
+refused_link '../../docs/adr/0001.md' 'Write it as `[ADR-001](../../docs/adr/0001.md)`.'
+refused_link '../../agents/README.md' 'Run `git status' '--short` and then see [the agents README](../../agents/README.md) or run `pwd`.'
+refused_link '../../agents/README.md' 'Fences use ``` and see [the agents README](../../agents/README.md) or `code`.'
+refused_link '../../agents/README.md' 'Wrap it in \` marks: [the agents README](../../agents/README.md) then \` again.'
+refused_link '../../agents/README.md' '```' '~~~' '```' 'See [the agents README](../../agents/README.md).'
+refused_link '../../agents/README.md' '~~~' '~~~ still code' '~~~' 'See [the agents README](../../agents/README.md).'
+refused_link '../../agents/README.md' '````' '```' '````' 'See [the agents README](../../agents/README.md).'
 rm -rf -- "${fixture:?}/agents"
 plain_skill
 

@@ -19,7 +19,8 @@ Codex reads `~/.codex/skills/<name>/SKILL.md`. Nothing else in this repository
 is required, and a skill that names another one works without it — the link
 is a suggestion, not an import. A relative link in a `SKILL.md` stays inside
 `skills/` and `vendor/`, which is all a skills install copies;
-`bin/lint-skills.sh` fails on one that resolves anywhere else.
+`bin/lint-skills.sh` fails on one that resolves anywhere else, including one
+written as an example in a code block or a code span.
 
 ```sh
 git clone https://github.com/jamesernet/agent-harness.git

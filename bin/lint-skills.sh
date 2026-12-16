@@ -90,8 +90,11 @@ for dir in "$SRC"/skills/*/; do
   # skills and nothing else from this repository, so a relative link that
   # climbs out of skills/ resolves in a checkout and names a file no skills
   # install carries. The path is read as written, from the skill's own
-  # directory, and the disk is not consulted. A fenced code block and an
-  # inline code span are examples, not links, and are skipped.
+  # directory, and the disk is not consulted. Code is not set apart: the same
+  # text in a fenced block or a code span fails too, because telling code
+  # from prose means parsing Markdown, and each guess at that hid a link a
+  # renderer shows. A destination spelled with a backslash escape, a
+  # character entity or a percent-encoded dot is not seen.
   while IFS= read -r target; do
     err "$name" "link $target resolves outside skills/ and vendor/, which is all a skills install copies"
   done < <(awk '
@@ -107,12 +110,8 @@ for dir in "$SRC"/skills/*/; do
       }
       return depth == 0 || (top != "skills" && top != "vendor")
     }
-    /^[ \t]*(```+[^`]*$|~~~)/ { fenced = !fenced; next }
-    fenced { next }
     {
       line = $0
-      gsub(/``([^`]|`[^`])*``/, "", line)
-      gsub(/`[^`]*`/, "", line)
       while ((i = index(line, "](")) > 0) {
         line = substr(line, i + 2)
         dest = line
