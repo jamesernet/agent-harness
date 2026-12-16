@@ -244,9 +244,8 @@ Everything below lives in git history if ever needed.
 
 ## Attribution and licence
 
-The design, pipeline, tdd and domain-modeling families were seeded from
-[mattpocock/skills](https://github.com/mattpocock/skills) (MIT, © 2026 Matt
-Pocock; notice in [LICENSE.upstream](LICENSE.upstream)) and have been adapted
-since. The website-audit, security and fintech families are original. Original
-material is Apache-2.0; see [`../LICENSING.md`](../LICENSING.md) for the exact
+The design, pipeline, tdd and domain-modeling families include adapted
+third-party material under the MIT License; its notice is in
+[LICENSE.upstream](LICENSE.upstream). The website-audit, security and fintech
+families are original. Original material is Apache-2.0; see [`../LICENSING.md`](../LICENSING.md) for the exact
 boundary.

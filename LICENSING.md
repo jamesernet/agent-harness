@@ -6,10 +6,13 @@ documentation in this repository are licensed under the Apache License 2.0 in
 
 The following exceptions keep their own terms:
 
-- `brand/` is personal profile and voice material. Copyright 2026 James Erne;
-  all rights reserved. No license is granted beyond viewing its published form.
-- `skills/` includes material seeded from `mattpocock/skills` under the MIT
-  License. Its notice is preserved in `skills/LICENSE.upstream`.
+- `brand/` is the personal profile and voice material of
+  [jamesernet](https://github.com/jamesernet). All rights reserved. No license
+  is granted beyond viewing its published form.
+- `skills/` includes adapted third-party material under the MIT License, in
+  `codebase-design`, `diagnose-bugs`, `domain-modeling`, `handoff`,
+  `improve-codebase-architecture`, `setup-skills`, `tdd`, `to-issues` and
+  `triage`. Its notice is preserved in `skills/LICENSE.upstream`.
 - `vendor/` contains unmodified third-party skills. Copyright remains with the
   respective authors and each source keeps its upstream terms. Provenance,
   immutable revisions, and content hashes are recorded in `vendor/README.md`

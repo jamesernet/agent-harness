@@ -228,6 +228,11 @@ the test suite and all-file pre-commit checks. [Contributing](CONTRIBUTING.md)
 covers PR requirements and platform coverage. [Release operations](docs/operations.md#release)
 cover signed tags, verification and updates; releases are not created by installation.
 
+## Maintainer
+
+Maintained by [jamesernet](https://github.com/jamesernet) of
+[Emergent Labs](https://emergentlabs.xyz).
+
 ## License
 
 Original code, skills and documentation are Apache-2.0. Personal content under
