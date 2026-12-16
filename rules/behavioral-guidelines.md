@@ -90,6 +90,20 @@ argument boundaries, and activate project runtimes without relying on interactiv
 shell hooks. Shell syntax errors and approval-parser decisions need separate
 fixes; a shell wrapper does not replace required approvals.
 
+**Subagent models:** Launch every subagent on the smallest model that can do
+the work, named explicitly and smaller than your own. Never let one inherit your
+model silently.
+- Before launching a subagent on a model equal to or larger than yours, ask the
+  user. Say what the task is, why a smaller model is not enough, which model you
+  propose and how many agents.
+- If you cannot select a smaller model, or cannot tell which model is smaller,
+  ask. Do not fall back to your own model.
+- An approval covers only the scope you stated. A missing tool or browser access
+  is not a reason to upgrade the model without asking.
+- The one standing exception is an agent definition or skill that keeps the
+  session model on purpose and records why, such as `reviewer` and the
+  design-it-twice subagents. Launching one of those is explicit, not silent.
+
 **Secrets:** Never commit secrets or print credential/env values. If you spot a hardcoded secret or key, stop and flag it — don't "fix" it silently.
 
 **Irreversible actions:** Before `rm -rf`, dropping DBs/tables, running migrations against non-local environments, force-push, history rewrite, or deleting branches — stop and confirm. The only standing exception is deleting a clean local worktree and local branch after the merged-work cleanup checks above prove the branch is fully merged.
