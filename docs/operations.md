@@ -38,6 +38,7 @@ bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
+bin/agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>]
 ```
 
 Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health (`bin/llmctx`, because that runtime may predate the rename to `agent-harness`). Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks change nothing they check and return non-zero when required attention is found. One side effect: to ask Codex whether its hook is trusted, `doctor` starts `codex app-server` in each Codex account, and Codex creates its own state there (an installation id, its databases) if it is not there yet, as opening Codex would. JSON output is intended for workstation automation.
@@ -409,6 +410,26 @@ bin/agent-harness msg ah-7-queue hold 316 "release notes not written yet"
 The set is fixed: `ping`, `status`, `doorbell`, `hold`, `release`, `handoff-offer`, `handoff-accept` and `handoff-decline`. Anything else is refused before a message is sent, and so is a malformed number, SHA or text (one line, at most 200 characters). A message is a doorbell, not the record. The verdict, merge hold or handoff it points at is a comment on the PR or ticket, which carries an `Agent: claude-code|codex <session>` line, because both agents usually post as one GitHub account. `review-merge-queue` rings a PR's author after each verdict and never merges a PR under a `Merge hold:` comment; `grab` honours the same hold. The rules a receiver follows are in `rules/handoff-and-briefs.md`.
 
 Claude Code has no command that delivers into a running session, and `claude --bg --resume` would start a second copy of one. So a message to a Claude session, which `claude agents --json` lists, goes through a one-shot `claude -p` relay on haiku. `--tools` gives it only `ToolSearch` and `SendMessage`, so no other tool exists in it whatever the message says, and it has no MCP servers and a $0.25 cap. It runs under the account's own hooks and settings and takes a few seconds. It counts as delivered only when its `stream-json` output shows one `SendMessage` call, to that name, with that exact text, and that call's own result reports success; the relay model's account of it is not consulted. Message text may not contain `<<<` or `>>>`, which fence it in the relay's prompt. If `claude agents --json` fails, the message is not sent. A name Claude does not list goes to `codex queue --thread <name> --resume`. Codex finds a thread by name only while it is loaded on its local daemon, so when it refuses the name, the helper looks it up among the unarchived threads in Codex's newest `state_*.sqlite` (under `CODEX_HOME`, default `~/.codex`) and queues by the thread's id, which `--resume` loads; two threads with the name are refused. Only that refusal is retried by id; any other failure is reported as it is, since a send that failed late may already have been delivered. Both agents' CLIs need the machine's sign-ins and sockets, so run the helper outside a sandbox: inside Codex's, neither CLI can see the other's sessions. The helper names the sandbox when Codex reports "Operation not permitted"; a Claude listing that fails there is reported only as a failed listing. A thread open in a Codex client with its own app-server, such as the VS Code extension, is not on the daemon, so it is reached only through the id; whether `--resume` then runs it a second time beside that client is unverified. The receiver sees the relay's name as the sender, so the `from=` field in the message is the address to answer.
+
+An orchestrator can hand one slice of a ticket to the other agent, in a worktree of its own:
+
+```sh
+bin/worktree.sh new feature/317-schema-check
+bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-check brief.md
+```
+
+`delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout, with the worktree's changes on stderr. It refuses, before any child runs, when:
+- the session is itself a delegated child (`AGENT_HARNESS_DELEGATION_DEPTH` is set);
+- the worktree is not a clean linked worktree on an unprotected branch, or is the caller's own checkout;
+- the brief is empty.
+
+It runs the child in one of two ways:
+- **Codex:** `codex exec --sandbox workspace-write` with the network off. A linked worktree's git metadata lives in the main `.git`, outside the writable root, so a Codex child cannot stage or commit.
+- **Claude:** `claude -p --permission-mode acceptEdits` with Claude Code's Bash sandbox on, no unsandboxed retries and no fallback when the sandbox is unavailable, under the account's own hooks. `--budget` caps its spend (default 5 USD).
+
+Measured on #317, neither child could push, reach the network, call `gh`, or write outside its worktree. The helper fails a child that committed or switched branch. It also warns when the report's file list and the worktree differ. The caller verifies, commits and publishes (the `delegate-to-other-agent` skill).
+
+From inside Codex's sandbox, `claude` cannot reach its sign-in, so run `delegate` outside it.
 
 `sessions` joins `claude agents --json`, `status --json` and each unit's ticket into one row per live session in this repository, taken by working directory or by a name that starts with the scope. Its state is derived, never stored in the name: `planning` (a name with no unit), `active` (its ticket open), `parked` (its ticket open, the session idle, and the latest claim-or-handoff comment one that starts `Handed off:`, as the handoff skill writes it), `done` (the ticket closed or the pull request merged), `unmatched` (a session here whose name does not follow the convention) or `unknown` (a lookup failed). A missing or failing `claude` or `gh`, or a failed worktree read, is reported as unknown, never as an empty list. `--json` gives close-out the same report. It reads only.
 

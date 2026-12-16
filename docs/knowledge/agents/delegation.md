@@ -1,0 +1,41 @@
+---
+type: Concept
+title: Delegation to the other agent
+description: How a Claude Code or Codex session hands one slice of a ticket to the other agent's CLI, sandboxed in a worktree of its own, and keeps every commit, push and PR for itself.
+tags: [agents, delegation, guardrails]
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-16T12:00:00Z }
+status: draft
+sources:
+  - id: issue
+    resource: https://github.com/jamesernet/agent-harness/issues/317
+    title: "An orchestrator can delegate one slice to the other agent (Claude ⇄ Codex) without widening its access"
+---
+
+# Delegation to the other agent
+
+Delegation runs the other coding agent's CLI once, on one slice of a ticket
+the caller has claimed, through `agent-harness delegate` (`bin/agent-delegate.sh`).[^issue] The child
+works in a linked worktree of its own and leaves its work uncommitted. The
+caller verifies the report and the diff, then commits, pushes and opens the PR
+under its own gates, following the `delegate-to-other-agent` skill
+(`skills/delegate-to-other-agent/SKILL.md`).[^issue]
+
+The child cannot take an outward or irreversible action, because the caller's
+gates would not see it.[^issue] A Codex child runs in Codex's `workspace-write`
+sandbox with the network off. A Claude child runs with Claude Code's own Bash
+sandbox, with no unsandboxed retries, and under the account's hooks. Measured
+on the issue, neither child could push, reach the network, call `gh`, or write
+outside its worktree.[^issue] A child cannot delegate again:
+`AGENT_HARNESS_DELEGATION_DEPTH` is set in it, and the helper refuses when it
+is set.[^issue]
+
+The child's report follows a fixed schema: a summary, the files changed, each
+check with its exit status, and open questions. The helper checks it against
+that schema and against the worktree. It refuses a child that committed.[^issue]
+
+Not to be confused with a [session message](session-messages.md), which reaches
+a session that is already running and hands it no work. Nor with
+`get-second-opinion`, which asks the other agent to read and never to write.
+Nor with a handoff, which passes a whole ticket to another session to own.
+
+[^issue]: Issue #317, the design and the sandbox spike.
