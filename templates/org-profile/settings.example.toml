@@ -19,8 +19,9 @@
 # pointing at it; both old ones move to the archive folder. The settings file at each release tag then records
 # exactly what was published.
 #
-# STATUS: schema only. The publish script belongs to the org's materials repo,
-# written and tested against that real repo.
+# THE PUBLISH STEP: publish_org_profile.py beside this file is the reference.
+# Copy it and test_publish_org_profile.py into the materials repo, adapt its
+# marked block, and run the tests in that repo's CI. Each org owns its copy.
 
 # ---------------------------------------------------------------------------
 [org]
