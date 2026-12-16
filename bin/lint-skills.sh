@@ -215,7 +215,7 @@ for f in "$SRC"/agents/*.md; do
   while IFS= read -r key; do
     [ -n "$key" ] || continue
     case "$key" in
-      name | description | model | effort | tools | disallowedTools | maxTurns | permissionMode | skills | memory | hooks | isolation | mcpServers | background | autoCompactWindow | color) ;;
+      name | description | model | effort | tools | disallowedTools | maxTurns | permissionMode | skills | memory | hooks | isolation | mcpServers | background | autoCompactWindow | color | codex-model | codex-effort) ;;
       *) err "agents/$name" "unknown frontmatter key \"$key\" (silently ignored by Claude Code)" ;;
     esac
   done < <(printf '%s\n' "$fm" | sed -n 's/^\([A-Za-z][A-Za-z0-9_-]*\):.*/\1/p')
@@ -227,6 +227,19 @@ for f in "$SRC"/agents/*.md; do
   model="$(printf '%s\n' "$fm" | sed -n 's/^model:[[:space:]]*//p' | head -1)"
   effort="$(printf '%s\n' "$fm" | sed -n 's/^effort:[[:space:]]*//p' | head -1)"
   turns="$(printf '%s\n' "$fm" | sed -n 's/^maxTurns:[[:space:]]*//p' | head -1)"
+  # codex-model and codex-effort pin the native Codex role (model and
+  # model_reasoning_effort); Claude Code ignores both.
+  if printf '%s\n' "$fm" | grep -q '^codex-model:'; then
+    codex_model="$(printf '%s\n' "$fm" | sed -n 's/^codex-model:[[:space:]]*//p' | head -1 | sed 's/[[:space:]]*$//')"
+    [ -n "$codex_model" ] || err "agents/$name" "codex-model is empty: give a Codex model name or remove the key"
+  fi
+  if printf '%s\n' "$fm" | grep -q '^codex-effort:'; then
+    codex_effort="$(printf '%s\n' "$fm" | sed -n 's/^codex-effort:[[:space:]]*//p' | head -1 | sed 's/[[:space:]]*$//')"
+    case "$codex_effort" in
+      minimal | low | medium | high | xhigh) ;;
+      *) err "agents/$name" "codex-effort \"$codex_effort\" is not minimal|low|medium|high|xhigh" ;;
+    esac
+  fi
   [ "$fm_name" = "$name" ] || err "agents/$name" "name \"$fm_name\" does not match file name"
   [ -n "$desc" ] || err "agents/$name" "frontmatter has no description"
   [ -n "$model" ] || err "agents/$name" "no model: pinning the model is the point of shipping an agent"

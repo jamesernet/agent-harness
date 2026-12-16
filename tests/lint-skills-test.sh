@@ -382,4 +382,31 @@ grep -q 'lint: owned: agents/openai.yaml sets policy.allow_implicit_invocation: 
 rm -rf -- "${fixture:?}/skills/owned/agents"
 plain_skill
 
+# Codex pins on an agent: codex-model is a non-empty single-line value and
+# codex-effort is one of Codex's reasoning efforts. Claude-side keys are
+# unaffected.
+mkdir -p "$fixture/agents"
+agent_file="$fixture/agents/pin.md"
+write_agent() { printf '%s\n' '---' 'name: pin' 'description: A pinned agent.' 'model: haiku' "$@" '---' 'Body.' >"$agent_file"; }
+write_agent 'codex-model: gpt-6-luna' 'codex-effort: xhigh'
+lint
+[ "$rc" -eq 0 ] || fail "a valid codex pin did not pass lint: $out"
+for effort in minimal low medium high xhigh; do
+  write_agent "codex-effort: $effort"
+  lint
+  [ "$rc" -eq 0 ] || fail "codex-effort $effort did not pass lint: $out"
+done
+write_agent 'codex-effort: max'
+lint
+[ "$rc" -ne 0 ] || fail "codex-effort max passed lint"
+grep -q 'codex-effort "max" is not minimal|low|medium|high|xhigh' <<<"$out" || fail "bad codex-effort not reported: $out"
+write_agent 'codex-model:'
+lint
+[ "$rc" -ne 0 ] || fail "an empty codex-model passed lint"
+grep -q 'codex-model is empty' <<<"$out" || fail "empty codex-model not reported: $out"
+write_agent 'codex-model: gpt-6-luna' 'codex-model: other'
+lint
+[ "$rc" -ne 0 ] || fail "a repeated codex-model passed lint"
+rm -rf -- "${fixture:?}/agents"
+
 echo "lint-skills tests: passed"
