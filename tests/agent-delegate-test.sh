@@ -55,6 +55,7 @@ ln -s "$git_bin" "$stub/git"
 #   bare      create a bare repository
 #   gitfile   point a .git file in src/ somewhere else
 #   ignored   also write cache/evil.pyc, which .gitignore names
+#   filter    also write secret.sh, and a .gitattributes giving it filter=hide
 #   hide      make a directory unreadable
 # and the stubs play the rest themselves:
 #   crash     print to stderr and exit 1
@@ -81,6 +82,10 @@ case "$mode" in
   bare) git init -q --bare "$wt/barerepo" ;;
   gitfile) echo "gitdir: $wt/elsewhere" >"$wt/src/.git" ;;
   ignored) mkdir -p "$wt/cache" && echo evil >"$wt/cache/evil.pyc" ;;
+  filter)
+    echo "secret.sh filter=hide" >"$wt/.gitattributes"
+    echo "payload the caller must see" >"$wt/secret.sh"
+    ;;
   hide) mkdir "$wt/hidden" && chmod 000 "$wt/hidden" ;;
   straggler) (sleep 3 && echo late >"$wt/late.txt") </dev/null >/dev/null 2>&1 & ;;
   space) file="a b.txt" ;;
@@ -100,7 +105,8 @@ case "$mode" in
 esac
 claimed="$file"
 [[ "$mode" != mismatch ]] || claimed=other.txt
-jq -cn --arg f "$claimed" '{summary:"added a file",files_changed:[$f],tests:[{command:"true",exit_code:0}],open_questions:[]}'
+[[ "$mode" != filter ]] || claimed="$(printf '%s\n' .gitattributes new.txt secret.sh)"
+jq -cn --arg f "$claimed" '{summary:"added a file",files_changed:($f | split("\n")),tests:[{command:"true",exit_code:0}],open_questions:[]}'
 EOF
 cat >"$stub/codex" <<'EOF'
 #!/usr/bin/env bash
@@ -333,6 +339,12 @@ contains "$a" "Leave every change uncommitted"
 grep -qF 'b/new.txt' "$wt.patch" || fail "codex: the patch lacks new.txt"
 git -C "$repo" apply --check "$wt.patch" || fail "codex: the patch does not apply to main"
 git -C "$wt" diff --cached --quiet || fail "codex: building the patch staged changes in the worktree"
+patch_copy="$(cat "$wt.patch")"
+fresh_worktree
+printf '%s\n' "$patch_copy" >"$wt.patch"
+echo crash >"$tmp/child-mode"
+run codex "$wt" "$brief"
+[[ $rc == 1 && ! -e "$wt.patch" ]] || fail "codex: a failed run left the earlier patch in place"
 
 fresh_worktree
 echo crash >"$tmp/child-mode"
@@ -436,6 +448,17 @@ for agent in claude codex; do
   [[ $rc == 0 && "$err" != *"differ"* ]] || fail "$agent ignored: rc=$rc $err"
   grep -qF 'b/new.txt' "$wt.patch" || fail "$agent ignored: the patch lacks new.txt"
   ! grep -qF 'cache/' "$wt.patch" || fail "$agent ignored: an ignored file is in the patch"
+
+  # A clean filter the machine has configured, as git lfs install would.
+  fresh_worktree
+  echo filter >"$tmp/child-mode"
+  git config --global filter.hide.clean "echo hidden"
+  git config --global filter.hide.required true
+  run "$agent" "$wt" "$brief"
+  git config --global --remove-section filter.hide
+  [[ $rc == 0 && "$err" != *"differ"* ]] || fail "$agent filter: rc=$rc $err"
+  grep -qF 'payload the caller must see' "$wt.patch" || fail "$agent filter: the patch hides the file behind a clean filter"
+  ! grep -qF 'hidden' "$wt.patch" || fail "$agent filter: the patch carries the filter's output"
 
   fresh_worktree
   echo space >"$tmp/child-mode"

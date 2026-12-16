@@ -418,7 +418,7 @@ bin/worktree.sh new feature/317-schema-check
 bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-check brief.md
 ```
 
-`delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout. It writes the child's changes as a patch to `<worktree>.patch`, leaving out files git ignores, and lists the files the patch changes on stderr. It refuses, before any child runs, when:
+`delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout. It writes the child's changes as a patch to `<worktree>.patch`, and lists the files the patch changes on stderr. The patch leaves out files git ignores. It is built with every configured clean filter switched off, so a `.gitattributes` the child wrote cannot put a filter's output, such as a git-lfs pointer, in place of a file. A run that fails or is refused removes any earlier patch at that path. It refuses, before any child runs, when:
 - the session is itself a delegated child (`AGENT_HARNESS_DELEGATION_DEPTH` is set, even empty);
 - the worktree is not a clean linked worktree on an unprotected branch (as the repository policy resolves `protectedBranches`), or is the caller's own checkout;
 - the repository has submodules: a child could point a submodule's `.git` file at a directory it controls, and the next `git status` would run a filter planted there;

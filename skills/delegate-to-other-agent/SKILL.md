@@ -55,7 +55,7 @@ The report is printed as JSON on stdout. The child's changes are written as a pa
 What each exit status means:
 
 - **2:** refused before any child ran. Fix the cause, for example by giving the child a clean worktree. Do not work around it.
-- **1:** the child failed, ran out of time, or gave no valid report. Or it changed the worktree's `.git` pointer or the git config, staged, committed, switched branch, or created a git repository of its own in the worktree. Read the message, then remove the child's worktree without running anything in it.
+- **1:** the child failed, ran out of time, or gave no valid report. Or it changed the worktree's `.git` pointer or the git config, staged, committed, switched branch, or created a git repository of its own in the worktree. Read the message, then remove the child's worktree without running anything in it. A failed or refused run leaves no patch.
 - **0:** there is a report to verify.
 
 Never run the other CLI directly with a writable sandbox, `--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox`, `danger-full-access` or `bypassPermissions`. Those give the child more access than you have.
@@ -65,7 +65,7 @@ Never run the other CLI directly with a writable sandbox, `--dangerously-skip-pe
 The report is the child's claim, not a result.
 
 - **Compare the files.** The helper warns when `files_changed` and the patch differ.
-- **Read the whole patch** (`<worktree>.patch`) before you run anything with it. Running the checks, or committing where a hook runs tests, executes what the patch adds with your access, and your gates see only the outer command. Look for changes to test scripts, hooks, build files and anything those commands run. A binary file (`GIT binary patch`) cannot be read, so reject it unless the brief asked for it. Reject a new symlink too, unless you can see where it points and why.
+- **Read the whole patch** (`<worktree>.patch`) before you run anything with it. Running the checks, or committing where a hook runs tests, executes what the patch adds with your access, and your gates see only the outer command. Look for changes to test scripts, hooks, build files and anything those commands run. A binary file (`GIT binary patch`) cannot be read, so reject it unless the brief asked for it. Reject a new symlink too, unless you can see where it points and why. Check any mode change (`new mode 100755`), any `Subproject commit` line, and any change to `.gitattributes`, which decides how git treats files on later checkouts. The patch carries each file's real content: the helper builds it with every configured clean filter, such as git-lfs, switched off.
 - **Read every open question.** A child that stopped short says so there.
 
 Do not run anything in the child's worktree, not even `git status`: what it left there outside the patch has not been checked. If the work is wrong or incomplete, fix it yourself after applying it, or write a new brief for a new run in a fresh worktree.

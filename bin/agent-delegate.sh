@@ -124,6 +124,9 @@ top="$(cd "$top" && pwd -P)"
 git_dir="$(cd "$wt" && cd "$(git rev-parse --git-dir)" && pwd -P)"
 common_dir="$(cd "$wt" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"
 [[ "$git_dir" != "$common_dir" && -f "$wt/.git" ]] || refuse "'$wt' is not a linked worktree; make one with worktree.sh new"
+# A patch from an earlier run must not be mistaken for this one's, even when
+# this run is refused.
+rm -f "$wt.patch"
 own=""
 own="$(git rev-parse --show-toplevel 2>/dev/null)" && own="$(cd "$own" && pwd -P)"
 [[ "$own" != "$wt" ]] || refuse "'$wt' is your own checkout; give the child a worktree of its own"
@@ -320,10 +323,17 @@ jq -e '
 
 # The patch: the child's tracked and new files against HEAD, built in an index
 # of the helper's own so the worktree's stays as it was. git add leaves out
-# what .gitignore names, so ignored files stay behind.
+# what .gitignore names, so ignored files stay behind. Every configured clean
+# filter is switched off for it: the child writes .gitattributes, and a filter
+# such as git-lfs would put its own output in the patch, not the file.
 patch="$wt.patch"
 idx="$work/index"
-gi() { GIT_INDEX_FILE="$idx" git -c core.fsmonitor=false -C "$wt" "$@"; }
+nofilter=()
+for name in $(git -C "$wt" config --name-only --get-regexp '^filter\..*\.(clean|process)$' 2>/dev/null |
+  sed -E 's/^filter\.(.*)\.(clean|process)$/\1/' | sort -u); do
+  nofilter+=(-c "filter.$name.clean=" -c "filter.$name.process=" -c "filter.$name.required=false")
+done
+gi() { GIT_INDEX_FILE="$idx" git -c core.fsmonitor=false ${nofilter[@]+"${nofilter[@]}"} -C "$wt" "$@"; }
 gi read-tree HEAD && gi add -A ||
   failed "cannot collect the child's changes in $wt"
 gi diff --cached --binary --no-renames --no-ext-diff --no-textconv HEAD >"$patch" ||
