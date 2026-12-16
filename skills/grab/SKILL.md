@@ -45,10 +45,11 @@ session per worktree.
      agent session, branch `<branch>`". Keep the comment URL that `gh` prints.
      It is how you tell your claim from another session's.
    - **Then re-read** with the same command. Comments come back in the order
-     they were posted. If another claim comes before yours, comment that yours
-     is withdrawn, citing its URL, and ask the owner.
-   - **If you stop before step 5**, comment why on the ticket. Unassign it
-     unless another claim has been posted since yours.
+     they were posted. If a claim you did not see at the check comes before
+     yours, comment that yours is withdrawn, citing its URL, and ask the
+     owner. A claim the owner already told you to go past does not count.
+   - **If you stop before step 5 after claiming**, comment why on the ticket.
+     Unassign it only if yours is the only claim on it.
 
    Under Claude Code the outward gate asks before each of these `gh` writes,
    or refuses them under `outwardPolicy = deny`. They run before step 3
@@ -97,7 +98,7 @@ session per worktree.
    that counts is the owner's ask to publish, so write step 6's grants now,
    with `issue:<N>` chained for this ticket where
    there is one. That grant lets the lane edit, comment on and close the
-   ticket without asking for as long as the branch exists; a stale claim found
+   ticket without asking for as long as the branch exists; a stale statement found
    in the ticket's body is corrected there, in place and dated. Otherwise
    step 6 writes grants, and only once the owner asks to publish.
 
