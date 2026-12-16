@@ -71,10 +71,13 @@ verb, solutions, thought leadership.
 
 ## Voice
 
-Use `brand/voice-and-style.md` in the agent-harness repository for the lab’s
-organization voice, positioning and attribution rules. Each persona adds its
-own voice within those boundaries. A bylined piece also needs the named
-author’s personal guide, supplied separately.
+Use “we” for lab work. Attribute an individual’s experience or opinion
+to that person. Claims about outcomes need evidence and permission to publish.
+Each persona adds its own voice within the lab’s positioning above.
+
+Editors add a named human author’s personal guidance to this contract’s
+instructions when commissioning a piece under that person’s byline. The
+lab’s voice does not stand in for the author’s personal voice.
 
 ## Who reviews
 
