@@ -218,7 +218,7 @@ remain in its materials repository; see [the operating reference](docs/operation
 Start with `rules/`, `standards/`, `skills/`, `agents/` and `templates/` for
 portable content; `bin/` and `tests/` implement and verify the behavior.
 `docs/` contains adoption and operating references. `brand/` is reserved public
-personal material. [Installation ownership](docs/knowledge/install/ownership.md)
+profile and brand material. [Installation ownership](docs/knowledge/install/ownership.md)
 and [licensing](LICENSING.md) explain reuse boundaries. The
 [full source map](docs/operations.md#layout) names the remaining directories.
 

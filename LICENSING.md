@@ -6,7 +6,7 @@ documentation in this repository are licensed under the Apache License 2.0 in
 
 The following exceptions keep their own terms:
 
-- `brand/` is personal profile and voice material. Copyright 2026 James Erne;
+- `brand/` is profile and brand voice material. Copyright 2026 James Erne;
   all rights reserved. No license is granted beyond viewing its published form.
 - `skills/` includes material seeded from `mattpocock/skills` under the MIT
   License. Its notice is preserved in `skills/LICENSE.upstream`.

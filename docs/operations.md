@@ -490,7 +490,7 @@ skills/           owned skills
 agents/           managed subagent definitions (model, effort, turn budget)
 vendor/           pinned third-party skills
 templates/        copyable starters: prompts, agents, work contexts, teams
-brand/            intentionally public personal-brand text
+brand/            intentionally public profile and brand text
 bin/              stable CLI, installers, checks, hooks, and libraries
 tests/            deterministic shell tests and portable runner
 docs/             detailed operating references, and the knowledge tree
