@@ -43,11 +43,15 @@ session per worktree.
      unassigned ready list that every session reads.
    - **Comment** with the branch you expect step 3 to create (or, if this
      session was started in a worktree already on a branch for this issue,
-     that branch), and the session name that `worktree.sh session-name
+     that branch), and the work label that `worktree.sh session-name
      <branch>` prints for it (step 3 says where `worktree.sh` is): "Claimed by
      session `<name>`, branch `<branch>`", ending with the `Agent:` line that
-     the global handoff-and-briefs rules ask of every comment. Keep the
-     comment URL that `gh` prints.
+     the global handoff-and-briefs rules ask of every comment. The label
+     identifies the claim; it is a message address only once the native client
+     confirms that name or thread id. Include the native address when it is
+     exposed; otherwise say "native address unverified" on its own line in the
+     comment body, never on the `Agent:` line. Do not invent the address from
+     the branch. Keep the comment URL that `gh` prints.
      It is how you tell your claim from another session's. Where
      `worktree.sh` is missing, build the name by hand: `<scope>-<unit>-<slug>`,
      lowercase. The scope is the repository's local

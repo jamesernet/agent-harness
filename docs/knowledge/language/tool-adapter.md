@@ -23,6 +23,11 @@ A **tool adapter** is the instruction file generated into an account for one
 tool: `CLAUDE.md` for Claude Code and `AGENTS.md` for Codex. Both come from the
 files under `rules/`.[^readme]
 
+Shared rules let either supported coding tool own implementation, orchestration
+and review. Tool-specific mechanics, including hooks, approvals and session
+addressing, belong in the active adapter. A missing integration is stated as a
+limitation of the harness rather than a claim that the tool lacks the capability.
+
 The two are built differently because the tools differ. Claude Code supports
 `@import`, so its adapter names the rules files by path. Codex does not, so its
 adapter has the same files concatenated inline.[^builder]
