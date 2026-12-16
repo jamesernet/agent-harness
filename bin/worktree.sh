@@ -648,7 +648,8 @@ reclaim_strip_candidates() {
 # Ignored paths outside RECLAIM_DIRS, which `git worktree remove` deletes with
 # the tree: a .env.local, a local database. Named in the row, at most three,
 # so a dry run shows them before --apply takes them. RECLAIM_NESTED is the
-# first of them holding a `.git` -- a repository or worktree of its own, whose
+# first ignored path, build folders included, holding a `.git` -- a
+# repository or worktree of its own, whose
 # uncommitted work would go with the tree (an agent worktree under an ignored
 # .claude/worktrees/), so the caller refuses the removal.
 reclaim_ignored_extra() {
@@ -659,12 +660,14 @@ reclaim_ignored_extra() {
     for name in "${RECLAIM_DIRS[@]}"; do
       case "/$rel" in */"$name" | */"$name"/*) skip=1 ;; esac
     done
-    [[ "$skip" -eq 0 ]] || continue
-    n=$((n + 1))
-    [[ "$n" -gt 3 ]] || RECLAIM_EXTRA="${RECLAIM_EXTRA:+$RECLAIM_EXTRA, }${rel%/}"
+    # Build folders too: an editable install under .venv/src is a repository,
+    # and removal takes it as surely as a .env.local.
     if [[ -z "$RECLAIM_NESTED" && -n "$(find "$1/$rel" -name .git -print 2>/dev/null | head -n 1)" ]]; then
       RECLAIM_NESTED="${rel%/}"
     fi
+    [[ "$skip" -eq 0 ]] || continue
+    n=$((n + 1))
+    [[ "$n" -gt 3 ]] || RECLAIM_EXTRA="${RECLAIM_EXTRA:+$RECLAIM_EXTRA, }${rel%/}"
   done < <(git -C "$1" ls-files -z -o -i --exclude-standard --directory 2>/dev/null)
   [[ "$n" -le 3 ]] || RECLAIM_EXTRA="$RECLAIM_EXTRA and $((n - 3)) more"
 }

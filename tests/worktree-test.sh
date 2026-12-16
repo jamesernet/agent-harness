@@ -279,6 +279,10 @@ rc_build "$rc_wts/feature-venvrepo"
 git init -q "$rc_wts/feature-venvrepo/.venv/src/pkg"
 echo notes >"$rc_wts/feature-venvrepo/.venv/src/pkg/notes.txt"
 rc_age "$rc_wts/feature-venvrepo"
+# merged, the same editable checkout under its .venv: removal would take it
+rc_new feature/venvmerged
+git init -q "$rc_wts/feature-venvmerged/.venv/src/pkg"
+echo notes >"$rc_wts/feature-venvmerged/.venv/src/pkg/notes.txt"
 # merged, with a submodule: git worktree remove always refuses it
 rc_new feature/sub
 git -C "$rc_wts/feature-sub" -c protocol.file.allow=always submodule add -q "$sub_origin" sub
@@ -305,6 +309,7 @@ cat >"$tmp/prs.json" <<JSON
  {"headRefName":"feature/locked","number":12,"state":"MERGED","headRefOid":"$(tip feature/locked)"},
  {"headRefName":"feature/live","number":13,"state":"MERGED","headRefOid":"$(tip feature/live)"},
  {"headRefName":"feature/hidden","number":14,"state":"MERGED","headRefOid":"$(tip feature/hidden)"},
+ {"headRefName":"feature/venvmerged","number":19,"state":"MERGED","headRefOid":"$(tip feature/venvmerged)"},
  {"headRefName":"feature/sub","number":18,"state":"MERGED","headRefOid":"$(tip feature/sub)"},
  {"headRefName":"feature/outer","number":16,"state":"MERGED","headRefOid":"$(tip feature/outer)"},
  {"headRefName":"feature/outer-repo","number":17,"state":"MERGED","headRefOid":"$(tip feature/outer-repo)"},
@@ -378,6 +383,8 @@ grep -q "holds a repository in ignored .claude" <<<"$(rc_line "$out" skip featur
   fail "dry run offered to remove a worktree holding a nested repository: $out"
 grep -q "kept .venv: holds a git repository" <<<"$(rc_line "$out" strip feature/venvrepo)" ||
   fail "dry run offered to strip a folder holding a repository: $out"
+grep -q "holds a repository in ignored .venv" <<<"$(rc_line "$out" skip feature/venvmerged)" ||
+  fail "dry run offered to remove a worktree whose .venv holds a repository: $out"
 grep -q "holds a submodule" <<<"$(rc_line "$out" skip feature/sub)" ||
   fail "dry run offered a removal git refuses for a submodule: $out"
 if grep -q "worktrees/n/node_modules" <<<"$out"; then
@@ -444,6 +451,8 @@ git -C "$rc_repo" show-ref --verify --quiet refs/heads/feature/squashed ||
   fail "--apply deleted a repository nested in a merged one: $out"
 [[ -f "$rc_wts/feature-venvrepo/.venv/src/pkg/notes.txt" && ! -e "$rc_wts/feature-venvrepo/node_modules" ]] ||
   fail "--apply took the repository in .venv, or left node_modules beside it: $out"
+[[ -f "$rc_wts/feature-venvmerged/.venv/src/pkg/notes.txt" ]] ||
+  fail "--apply deleted a repository under a merged worktree's .venv: $out"
 [[ -d "$rc_wts/feature-sub" ]] || fail "--apply removed a worktree with a submodule: $out"
 [[ -f "$rc_wts/detached-idle/.env.local" ]] ||
   fail "--apply deleted an ignored file in use, on idleness alone: $out"
