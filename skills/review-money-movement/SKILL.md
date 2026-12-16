@@ -36,10 +36,14 @@ column or a ledger schema needs just the matching one.
 
 Draw it as a Mermaid `stateDiagram-v2`, labelling every transition with its
 trigger. It renders on the tracker, it diffs, and an illegal transition is
-visible by its absence — which is the point of drawing it at all.
+visible by its absence — which is the point of drawing it at all. Give it an
+`accTitle` and an `accDescr` that names the states and the main path, so a
+reader who cannot see the rendered diagram still gets it.
 
 ```mermaid
 stateDiagram-v2
+  accTitle: Payment state machine
+  accDescr: A payment is created, then authorized or failed on PSP decline. An authorization is captured, voided before capture, or expires. A capture settles via the settlement file. A settled payment can be refunded or disputed by chargeback webhook; a dispute returns to settled if won and ends charged back if lost.
   [*] --> created
   created --> authorized: POST /payments
   created --> failed: PSP decline

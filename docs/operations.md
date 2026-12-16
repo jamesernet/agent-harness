@@ -132,17 +132,16 @@ secret or change the environment. They do not verify IAM permissions or replace
 
 ## Data flow
 
-```text
-rules/ ────────────────> <claude-account>/CLAUDE.md
-       └───────────────> <codex-account>/AGENTS.md
-standards/ ── by path ─> a link in both adapters; read on demand, nothing copied
-claude/settings.json ──> <claude-account>/settings.json (portable keys merged)
-bin/claude-hooks/ ─────> <claude-account>/hooks/
-bin/codex-hooks/ ──────> <codex-account>/hooks/ and one entry in <codex-account>/hooks.json
-skills/ + vendor/ ─────> <claude-account>/skills/ and <codex-account>/skills/
-agents/ ──────────────> <claude-account>/agents/
-brand/ ── explicit ────> existing publication repositories
-```
+| Source | Installed as |
+|---|---|
+| `rules/` | `<claude-account>/CLAUDE.md` and `<codex-account>/AGENTS.md` |
+| `standards/` | a link by path in both adapters; read on demand, nothing copied |
+| `claude/settings.json` | `<claude-account>/settings.json` (portable keys merged) |
+| `bin/claude-hooks/` | `<claude-account>/hooks/` |
+| `bin/codex-hooks/` | `<codex-account>/hooks/` and one entry in `<codex-account>/hooks.json` |
+| `skills/` and `vendor/` | `<claude-account>/skills/` and `<codex-account>/skills/` |
+| `agents/` | `<claude-account>/agents/` |
+| `brand/` | existing publication repositories, only when published explicitly |
 
 The default accounts and every registered account are covered by a normal install.
 
