@@ -52,8 +52,8 @@ covers a shorter window than the others.
 trigger phrases in the skill's description, so how that description is worded
 does most of the work of making a skill fire. Skills marked
 `disable-model-invocation` are slash-only on purpose. For `triage`, `to-issues`,
-`grab`, `start-a-session` and `review-merge-queue` the reason is that they write
-to a tracker or start a branch, and that should not happen because a sentence sounded like it;
+`grab`, `start-a-session`, `review-merge-queue` and `setup-org-profile` the reason is that they write
+to a tracker, start a branch or prepare a public page, and that should not happen because a sentence sounded like it;
 `setup-skills`, `handoff`, `close-out` and `improve-codebase-architecture` are slash-only
 because each is a deliberate session-level act rather than a reaction to a
 phrase (`start-a-session` is both).
@@ -169,6 +169,15 @@ the video path has no free tier.
 |---|---|---|---|
 | [create-motion](create-motion/) | `/create-motion` · auto | short rendered video, longer videos storyboarded shot by shot, and code animations that ship inside a page | three paths behind one setup — Omni Flash renders mp4 with audio, a storyboard renders a plan of shots through the same gate and stitches them, Gemini 3.8 Flash writes self-contained HTML/CSS/SVG/Lottie; the effort goes into the brief and the review, and a render refuses until the price it will bill, seconds and resolution both, is confirmed back to it |
 
+### Materials
+
+For an organization that keeps approved files in a materials repo, as
+`rules/materials-flow.md` describes.
+
+| skill | invoke | focus | what it adds |
+|---|---|---|---|
+| [setup-org-profile](setup-org-profile/) | `/setup-org-profile` | a GitHub org's profile page, mastered in its materials repo and published to `.github` | surveys the org before asking, so a hand-published page is adopted as it is rather than rewritten; asks only the decisions the rule leaves open; copies the tested reference publish script and changes only its marked block; a scratch-tag dry run before anything is pushed |
+
 ## What depends on things outside this repository
 
 Everything else is self-contained.
@@ -186,6 +195,11 @@ Everything else is self-contained.
   Emergent Labs tool. `audit-metadata` and `web-perf` cover the same ground.
 - **tech-due-diligence** also names the repository those playbooks live in; the
   name is the owner's own site, not a client.
+- **setup-org-profile** needs `gh` with access to the org, and works in the
+  org's materials repo; where there is none, it asks whether to create a
+  minimal one. It also reads `rules/materials-flow.md` and
+  `templates/org-profile/` from the harness, or from this repository when
+  copied on its own.
 - **The intake pipeline** assumes a tracker the `gh` or `glab` CLI can reach, or
   local markdown; `/setup-skills` asks which.
 
@@ -197,7 +211,7 @@ harness installs one per Claude account and prunes the rest.
 | bundle | a project that is | adds |
 |---|---|---|
 | `core` | any codebase | design and engineering, the intake pipeline, plus audit-metadata because every project here ships a page somewhere and tech-due-diligence because it is the owner's first deliverable on any engagement |
-| `website` | something people look at | core + the website audit family + review-data-privacy |
+| `website` | something people look at | core + the website audit family + review-data-privacy + setup-org-profile |
 | `webapp` | a website that holds user data | website + threat-model |
 | `platform` | a backend other things depend on | core + threat-model, review-data-privacy |
 | `fintech` | somewhere money moves (additive) | the payments and fintech family |
