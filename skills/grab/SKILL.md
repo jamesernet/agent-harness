@@ -49,9 +49,9 @@ session per worktree.
      the global handoff-and-briefs rules ask of every comment. The label
      identifies the claim; it is a message address only once the native client
      confirms that name or thread id. Include the native address when it is
-     exposed; otherwise say "native address unverified". Do not invent it from
-     the branch. Keep the
-     comment URL that `gh` prints.
+     exposed; otherwise say "native address unverified" on its own line in the
+     comment body, never on the `Agent:` line. Do not invent the address from
+     the branch. Keep the comment URL that `gh` prints.
      It is how you tell your claim from another session's. Where
      `worktree.sh` is missing, build the name by hand: `<scope>-<unit>-<slug>`,
      lowercase. The scope is the repository's local

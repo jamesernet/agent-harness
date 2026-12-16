@@ -86,7 +86,7 @@ cmd="$(printf '%s' "$input" | jq -r '
 [[ -n "$cmd" ]] || exit 0
 cwd="$(printf '%s' "$input" | jq -r '.cwd // "."' 2>/dev/null)"
 
-REFUSED="This harness hook cannot request approval, so it refuses where Claude Code would ask. Native Codex sandbox and approval prompts still apply. Do not work around it: stop, and tell the person what you meant to run and why. They can run it themselves."
+REFUSED="This harness hook cannot request approval, so it refuses where Claude Code would ask. Native Codex sandbox rules still apply; native approval prompts are available only when the approval policy permits them. Do not work around it: stop, and tell the person what you meant to run and why. They can run it themselves."
 
 deny() { # <reason>
   jq -nc --arg r "$1" \

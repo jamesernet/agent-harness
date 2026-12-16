@@ -99,7 +99,7 @@ case "$reason" in
   *) fail "the refusal does not name the finding: $reason" ;;
 esac
 case "$reason" in
-  *"hook cannot request approval"*"Native Codex sandbox and approval prompts still apply"*) ;;
+  *"hook cannot request approval"*"native approval prompts are available only when the approval policy permits them"*) ;;
   *) fail "the refusal does not distinguish hook limitations from native approvals: $reason" ;;
 esac
 case "$reason" in
