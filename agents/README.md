@@ -21,7 +21,7 @@ hard cap belongs in managed settings and is a follow-up.
 | `scout` | haiku | — | 25 | enumeration, read-only; lists not judgments |
 | `reviewer` | inherit | high | 40 | unanchored read of code or a diff, evidence per finding |
 | `prose-reviewer` | sonnet | high | 10 | one lens of review-prose's three; fixed output contract |
-| `implementer` | inherit | inherit | 150 | one slice from a brief in its own worktree, test-first |
+| `implementer` | sonnet | inherit | 150 | one slice from a brief in its own worktree, test-first |
 
 This table is the routing record: which model and effort each kind of
 delegated work gets. Two kinds of work are not in it because no file here sets
@@ -34,6 +34,13 @@ them:
   two accounts differ.
 - **A ceiling**, where one applies, is written per account by
   `agent-harness context apply` (`availableModels`, `maxEffortLevel`).
+
+The shared rule (`rules/behavioral-guidelines.md`, Subagent models, #376) is
+the default for any subagent: the smallest capable model, named explicitly and
+smaller than the session's, with the user asked before an equal or larger one.
+`implementer` runs on `sonnet` because execution is where most delegated
+tokens go. A caller that needs more for a slice asks first. The two exceptions
+below keep the session model, and each records why.
 
 `reviewer` inherits the session model on purpose (decided 2026-11-25, #153).
 Its verdict is what gates a merge, so it gets the model the person chose for
