@@ -45,8 +45,10 @@ session per worktree.
      session was started in a worktree already on a branch for this issue,
      that branch), and the work label that `worktree.sh session-name
      <branch>` prints for it (step 3 says where `worktree.sh` is): "Claimed by
-     session `<name>`, branch `<branch>`". The label identifies the claim; it
-     is a message address only once the native client confirms that name or
+     session `<name>`, branch `<branch>`", ending with the `Agent:` line that
+     the global handoff-and-briefs rules ask of every comment, naming that same
+     `<name>` before the session is renamed. The label identifies the claim;
+     it is a message address only once the native client confirms that name or
      thread id. Include the native address when it is exposed; otherwise say
      "native address unverified". Do not invent it from the branch. Keep the
      comment URL that `gh` prints.
@@ -63,15 +65,18 @@ session per worktree.
      they were posted. If a claim you did not see at the check comes before
      yours, comment that yours is withdrawn, citing its URL, and ask the
      owner. A claim the owner already told you to go past does not count.
-   - **If your claim stands, under Claude Code, get the session named**
-     `<name>`, unless you can see it already has that name (a session an
-     orchestrator launched with `claude -n` has), and go on without waiting.
-     Only the owner can rename a running session, and the name is how other
-     sessions and the owner's shell find it by its ticket. In a terminal
-     session, where `$CLAUDE_CODE_ENTRYPOINT` is `cli`, ask the owner to type
+   - **If your claim stands, get the session named** `<name>`, unless you
+     can see it already has that name (a session an orchestrator launched with
+     `claude -n` has), and go on without waiting. Only the owner can rename a
+     running session, and the name is how other sessions (`msg <name> …`,
+     global handoff-and-briefs rules) and the owner's shell find it by its
+     ticket. Under Codex, ask the owner to rename the thread to `<name>` with
+     Codex's rename-thread command. Under Claude Code, in a terminal session,
+     where `$CLAUDE_CODE_ENTRYPOINT` is `cli`, ask the owner to type
      `/rename <name>`. Anywhere else, `/rename` may not take: in the VS Code
      extension it does not (#319). There, say that the session keeps its
-     current name, and that a session started from a terminal with
+     current name, that `msg` cannot reach it until it has `<name>`, and that
+     a session started from a terminal with
      `claude -n "<its name>"`, run in that session's worktree, is named from
      the start.
    - **If you stop before step 5 after claiming**, comment why on the ticket.
@@ -199,7 +204,8 @@ session per worktree.
    The pull request body names this grab's ticket on a line of its own:
    `Fixes #<N>` when the pull request finishes it, `Part of #<N>` when it does
    not. Every pull request traces to an issue, and a repository's CI may fail
-   a body without the link.
+   a body without the link. It also carries this session's `Agent:` line, so a
+   queue run by the other agent knows the author and can ring it.
 
    - **`hold`** — push, open the pull request, record the review on it, say it
      is ready, and stop. The merge is a person's, so no `merge:<N>` grant is
@@ -214,7 +220,10 @@ session per worktree.
      the head it judged and each finding of every open `DO-NOT-MERGE`
      marked answered or not.
      Update a behind branch before dispatching that reviewer. Merge only on a
-     clean verdict and green required CI for the same current head, and write
+     clean verdict and green required CI for the same current head, with no
+     merge hold standing on the pull request (a `Merge hold:` comment that no
+     later `Merge hold released:` has lifted, counted as
+     [review-merge-queue](../review-merge-queue/) step 1 says), and write
      `merge:<N>` only then, in its own command: that prompt is the yes for the
      merge, and this is the one policy under which it is written. If any
      commit or merge-forward changes that head afterwards, the verdict is
