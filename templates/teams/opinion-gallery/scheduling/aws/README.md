@@ -124,6 +124,8 @@ history are still absent; retain human review during the pilot.
 
 ```mermaid
 flowchart LR
+  accTitle: Opinion gallery trust boundaries on AWS
+  accDescr: RSS publishers on the internet send untrusted story text to a Lambda worker in AWS. A morning schedule starts the worker. The worker calls the configured Bedrock model, whose output is also untrusted, and writes to private snapshots and checkpoints, a DynamoDB worker lease, a private draft queue, and logs with a failure queue. An authenticated human reviewer reads the draft queue.
   subgraph Internet
     Feeds[RSS publishers]
   end

@@ -6,9 +6,9 @@ documentation in this repository are licensed under the Apache License 2.0 in
 
 The following exceptions keep their own terms:
 
-- `brand/` is the personal profile and voice material of
-  [jamesernet](https://github.com/jamesernet). All rights reserved. No license
-  is granted beyond viewing its published form.
+- `brand/` is the profile of [jamesernet](https://github.com/jamesernet) and the
+  brand voice of [Emergent Labs](https://emergentlabs.xyz). All rights reserved.
+  No license is granted beyond viewing its published form.
 - `skills/` includes adapted third-party material under the MIT License, in
   `codebase-design`, `diagnose-bugs`, `domain-modeling`, `handoff`,
   `improve-codebase-architecture`, `setup-skills`, `tdd`, `to-issues` and

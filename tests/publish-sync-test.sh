@@ -134,6 +134,13 @@ new_site() {
 
 # 4a. --consumer and --root sync that consumer's entries into the given root.
 site="$(new_site site-worktree)"
+# Author voice is owned by the website, even when its other context is synced.
+owned_voice="$tmp/owned-voice.md"
+printf 'Website-owned personal voice; preserve byte for byte.\n' >"$owned_voice"
+for owned_target in lib/voice-and-style.md docs/knowledge/principles/voice-and-style.md; do
+  mkdir -p "$site/$(dirname "$owned_target")"
+  cp "$owned_voice" "$site/$owned_target"
+done
 status=0
 out="$(run_sync --consumer "$consumer" --root "$site" 2>&1)" || status=$?
 [[ "$status" == 0 ]] || fail "sync into --root exited $status: $out"
@@ -145,6 +152,10 @@ for target_rel in "${consumer_targets[@]}"; do
 done
 [[ -z "$(find "$fixture_home" -mindepth 1)" ]] ||
   fail "sync into --root wrote under HOME, the default consumer roots"
+for owned_target in lib/voice-and-style.md docs/knowledge/principles/voice-and-style.md; do
+  cmp "$owned_voice" "$site/$owned_target" >/dev/null ||
+    fail "sync overwrote the website-owned voice guide: $owned_target"
+done
 
 # 4b. --check against the same root is clean, then reports drift.
 status=0
