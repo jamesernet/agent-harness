@@ -90,6 +90,49 @@ for dir in "$SRC"/skills/*/; do
     err "$name" "marked STUB but model invocation is enabled"
   fi
 
+  # Slash-only is a Claude Code key that Codex does not read. Codex hides a
+  # skill from the model only when the skill ships agents/openai.yaml with
+  # policy.allow_implicit_invocation: false, so the two must say the same
+  # thing: a slash-only skill without it is offered to the model in every
+  # Codex session.
+  #
+  # Neither side is interpreted. Codex parses the whole sidecar and drops it,
+  # without a message, when anything in it is wrong, and then lists the skill:
+  # a carriage return or a control byte inside a comment is enough. So each
+  # side is accepted in one spelling, compared as bytes, and any other mention
+  # of either key, in any letter case, is an error instead of a guess. A key
+  # spelled with a YAML escape is not a mention, and the lint does not see it.
+  slash_only=no
+  case "$(LC_ALL=C grep -aic 'disable-model-invocation' <<<"$fm" || true)" in
+    0) ;;
+    1)
+      if LC_ALL=C grep -aFxq 'disable-model-invocation: true' <<<"$fm"; then
+        slash_only=yes
+      elif ! LC_ALL=C grep -aFxq 'disable-model-invocation: false' <<<"$fm"; then
+        slash_only=unknown
+      fi
+      ;;
+    *) slash_only=unknown ;;
+  esac
+  if [ "$slash_only" = unknown ]; then
+    err "$name" "the frontmatter may mention disable-model-invocation on one line only, written exactly \"disable-model-invocation: true\" or \"disable-model-invocation: false\"; the lint does not guess how Claude Code reads any other spelling"
+  fi
+  codex_hidden=no
+  if [ -f "$dir/agents/openai.yaml" ]; then
+    if cmp -s "$dir/agents/openai.yaml" <(printf 'policy:\n  allow_implicit_invocation: false\n'); then
+      codex_hidden=yes
+    elif LC_ALL=C grep -aiq 'allow_implicit_invocation' "$dir/agents/openai.yaml"; then
+      codex_hidden=unknown
+      err "$name" "agents/openai.yaml mentions allow_implicit_invocation but is not byte for byte the two lines \"policy:\" and \"  allow_implicit_invocation: false\". Codex drops a sidecar it cannot read without a message, and the lint does not guess which ones it can"
+    fi
+  fi
+  if [ "$slash_only" = yes ] && [ "$codex_hidden" = no ]; then
+    err "$name" "slash-only (disable-model-invocation: true) but agents/openai.yaml does not set policy.allow_implicit_invocation: false, so Codex offers it to the model"
+  fi
+  if [ "$slash_only" = no ] && [ "$codex_hidden" = yes ]; then
+    err "$name" "agents/openai.yaml sets policy.allow_implicit_invocation: false but the frontmatter has no disable-model-invocation: true, so Claude Code offers it to the model"
+  fi
+
   # "$0", "$1"... are argument slots to the skill loader: invoked with
   # arguments, "~$0.023/s" reached the model as "~Animate.023/s".
   while IFS=: read -r line hit; do
