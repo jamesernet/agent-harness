@@ -6,6 +6,9 @@ tags: [agents, install]
 generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
 sources:
+  - id: codex-native
+    resource: https://learn.chatgpt.com/docs/agent-configuration/subagents
+    title: "Native Codex agent defaults and inherited permissions"
   - id: agents
     resource: https://github.com/jamesernet/agent-harness/blob/47342a049f7d0665061fec69c4270bd0bea10df9/agents/README.md
     title: "Agents reference"
@@ -32,8 +35,10 @@ They are `scout` for read-only enumeration, `reviewer` for an independent
 read of code or a diff, `prose-reviewer` for one pass of a prose review, and
 `implementer` for one slice built from a brief. The table in `agents/README.md`
 is the routing record and the authority for each one's model, effort and turn
-budget in Claude Code. Codex roles inherit the parent model, effort and
-permissions; their read-only instructions do not create another sandbox.[^agents]
+budget in Claude Code. The harness leaves Codex model and effort settings
+unset: native subagent defaults apply, with parent inheritance otherwise.
+Permissions come from the parent; read-only instructions do not create another
+sandbox.[^agents][^codex-native]
 
 The same file records what was learned about briefing them, including that a
 reviewer brief should state its budget and that a merge decision gets a fresh
@@ -48,3 +53,5 @@ copied out and never installed.
 
 [^agents]: Agents reference, `agents/README.md`.
 [^readme]: README, Skills and provenance, `README.md`.
+
+[^codex-native]: Codex custom-agent configuration and precedence.
