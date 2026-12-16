@@ -5,12 +5,15 @@ set -euo pipefail
 # standard on disk is linked, that shared policy agrees across the standards,
 # and that the build refuses one it cannot read.
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
 generator="${1:-$SRC/bin/build-adapters.sh}"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-standards.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 fixture="$tmp/source with spaces"
 mkdir -p "$fixture" "$tmp/home"
-cp -R "$SRC/bin" "$SRC/rules" "$SRC/standards" "$SRC/claude" "$fixture/"
+copy_source_tree "$SRC" "$fixture" bin rules standards claude
 cp "$generator" "$fixture/bin/build-adapters.sh"
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"

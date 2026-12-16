@@ -3,7 +3,7 @@ type: Concept
 title: Gates
 description: The four Claude hooks and the one Codex hook that run before a tool call and can refuse it, and what each one judges.
 tags: [guardrails, claude-hooks, codex-hooks]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-16T05:00:00Z }
 status: draft
 sources:
   - id: adr4
@@ -36,6 +36,12 @@ sources:
   - id: codex
     resource: https://github.com/jamesernet/agent-harness/issues/239
     title: "R8 in Codex: refuse only what cannot be undone"
+  - id: native-approval
+    resource: https://github.com/jamesernet/agent-harness/blob/52fcf1456b1f2d1bff5ef7640da340ae2c7d9a4b/bin/build-adapters.sh
+    title: "Native approval availability follows the approval policy"
+  - id: branch-keys
+    resource: https://github.com/jamesernet/agent-harness/issues/323
+    title: "A bad value in an unrelated policy key switches off the branch gate and the git backstop"
 ---
 
 # Gates
@@ -86,7 +92,10 @@ are the ones the branch gate reads.[^grants]
 The first three gates fail open. When one cannot decide, because a tool it needs
 is missing, a library is missing or the policy does not resolve, it allows the
 call; the account gate says so in its header, and says the branch gate does the
-same.[^account] An invalid effective `irreversiblePolicy` is a known configuration
+same.[^account] For the branch gate the policy is the keys that decide the branch
+rule and no others, so an invalid value in a key it does not read does not make
+it allow; [Policy resolution](policy-resolution.md) names
+them.[^branch-keys] An invalid effective `irreversiblePolicy` is a known configuration
 error rather than an execution failure: covered actions ask and name the bad
 value and source.[^invalid-irreversible] The outward gate fails the other way
 on the commands it covers:
@@ -99,7 +108,8 @@ Codex has one gate, `bin/codex-hooks/codex-gate.sh`, installed into each
 Codex account's `hooks/` and registered in its `hooks.json`. This hook cannot
 request approval, so it refuses where the irreversible gate would ask: it runs
 that gate on the same command, under the same `irreversiblePolicy`. Native Codex
-sandbox and approval prompts still apply. It also refuses a
+sandbox rules still apply; native approval prompts are available only when its
+approval policy permits them.[^native-approval] It also refuses a
 `git push` to a protected branch, and no policy or grant lets that through. It
 does not judge outward writes. Codex runs it only after the owner has trusted it
 in `/hooks`, and a hook that errors or times out lets the command
@@ -125,3 +135,7 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^invalid-irreversible]: Invalid irreversible policy values, issue 255.
 
 [^codex]: R8 in Codex, issue 239, and the header of `bin/codex-hooks/codex-gate.sh`.
+
+[^branch-keys]: A bad value in an unrelated policy key, issue 323.
+
+[^native-approval]: The Codex adapter states the native approval-policy condition.

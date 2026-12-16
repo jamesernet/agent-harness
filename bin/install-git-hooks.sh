@@ -207,10 +207,13 @@ for repo in "${REPOS[@]}"; do
     continue
   fi
 
-  cp "$HOOK_SRC" "$existing"
-  chmod +x "$existing"
+  # The library first. A hook newer than the library beside it calls a
+  # function the library does not have, and then allows (#323); an older hook
+  # beside a newer library still finds the function it calls.
   cp "$POLICY_LIB_SRC" "$hooks_dir/llmctx-policy.sh"
   chmod 0644 "$hooks_dir/llmctx-policy.sh"
+  cp "$HOOK_SRC" "$existing"
+  chmod +x "$existing"
   case "$outcome" in
     installed)
       echo "installed pre-commit -> $repo"

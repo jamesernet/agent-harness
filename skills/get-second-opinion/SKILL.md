@@ -1,6 +1,6 @@
 ---
 name: get-second-opinion
-description: Ask the other coding agent on this machine (Codex from Claude Code, Claude Code from Codex) for an independent, read-only second opinion on a diff, a design or a diagnosis, then report where the two agree and disagree. Use when the user asks for a second opinion or a cross-check, says "ask Codex", "ask Claude", or "what would Codex/Claude say", or wants another model to review a change before it ships. Not for handing work to another agent to own (that is a brief on the ticket), and never a way to make changes through the other agent.
+description: Ask the other coding agent on this machine (Codex from Claude Code, Claude Code from Codex) for an independent, read-only second opinion on a diff, a design or a diagnosis, then report where the two agree and disagree. Use when the user asks for a second opinion or a cross-check, says "ask Codex", "ask Claude", or "what would Codex/Claude say", or wants another model to review a change before it ships. Not for handing work to another agent (delegate-to-other-agent hands it one slice; a whole ticket is a handoff on the ticket), and never a way to make changes through the other agent.
 ---
 
 # Get a second opinion

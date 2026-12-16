@@ -8,6 +8,9 @@ set -euo pipefail
 # reports drift in what is managed and nothing else.
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
 unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME CODEX_HOME
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-codex-hooks.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
@@ -20,7 +23,7 @@ fail() {
 
 fixture="$tmp/source"
 mkdir -p "$fixture" "$tmp/home"
-cp -R "$SRC/bin" "$SRC/rules" "$SRC/standards" "$SRC/claude" "$fixture/"
+copy_source_tree "$SRC" "$fixture" bin rules standards claude
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"
 git init -q "$fixture"

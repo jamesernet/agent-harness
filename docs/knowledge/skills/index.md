@@ -12,3 +12,4 @@ its own procedure; these concepts add how the skills relate.
 - [Security and compliance skills](family-security-and-compliance.md): Three skills for systems that hold user data, and for the diligence that comes before an engagement.
 - [Payments and fintech skills](family-payments-and-fintech.md): Three additive skills for systems where money moves, each a rule set with a review procedure.
 - [Media skills](family-media.md): The one family that spends money, installed only when its bundle is named.
+- [Materials skills](family-materials.md): The skill that puts an organization's public GitHub page under a master in its materials repo.

@@ -65,6 +65,58 @@ printf '\n# edited\n' >>"$target/reviewer.toml"
 jq -e 'any(.checks[]; .id == "codex-agents" and .status == "FAIL" and (.detail | contains("reviewer")))' "$tmp/doctor.json" >/dev/null || fail "native drift was not reported"
 "$fixture/bin/agent-harness" agents install --provider codex >/dev/null
 
+# Ownership records must describe real entries, not merely parse as JSON.
+cp "$target/.llmctx-managed.json" "$tmp/ownership-good.json"
+cp "$target/reviewer.toml" "$tmp/reviewer-valid.toml"
+for mutation in '.agents.reviewer = null' '.agents.reviewer = {}' \
+  '.agents.reviewer.contentHash = 7' '.agents.reviewer.contentHash = "short"' \
+  '.agents.retired = {}' '.agents["invalid/name"] = .agents.reviewer' '. , .'; do
+  jq "$mutation" "$tmp/ownership-good.json" >"$target/.llmctx-managed.json"
+  cp "$target/.llmctx-managed.json" "$tmp/ownership-bad.json"
+  printf 'mine\n' >"$target/reviewer.toml"
+  printf 'retired mine\n' >"$target/retired.toml"
+  if "$fixture/bin/agent-harness" agents install --provider codex --account default >/dev/null 2>&1; then fail "malformed ownership entries were accepted: $mutation"; fi
+  cmp -s "$target/.llmctx-managed.json" "$tmp/ownership-bad.json" || fail "malformed ownership was rewritten"
+  [[ "$(cat "$target/reviewer.toml")" == mine ]] || fail "malformed ownership overwrote a role"
+  [[ "$(cat "$target/retired.toml")" == 'retired mine' ]] || fail "malformed ownership pruned a role"
+done
+rm "$target/retired.toml"
+cp "$tmp/reviewer-valid.toml" "$target/reviewer.toml"
+jq '.agents.reviewer = null' "$tmp/ownership-good.json" >"$target/.llmctx-managed.json"
+"$fixture/bin/doctor.sh" --json >"$tmp/doctor.json" 2>/dev/null || true
+jq -e 'any(.checks[]; .id == "codex-agents" and .status == "FAIL" and (.detail | contains("ownership metadata")))' "$tmp/doctor.json" >/dev/null || fail "doctor accepted malformed ownership entries"
+cp "$tmp/ownership-good.json" "$target/.llmctx-managed.json"
+
+# An unsupported marker node must fail before any role or marker target changes.
+for marker_kind in directory dangling linked; do
+  marker_home="$tmp/marker-$marker_kind"
+  marker="$marker_home/agents/.llmctx-managed.json"
+  backing="$tmp/backing-$marker_kind.json"
+  mkdir -p "$marker_home/agents"
+  git config --global --add llmctx.codexAccount "marker-$marker_kind=$marker_home"
+  case "$marker_kind" in
+    directory) mkdir "$marker" ;;
+    dangling) ln -s "$backing" "$marker" ;;
+    linked)
+      cp "$tmp/ownership-good.json" "$backing"
+      ln -s "$backing" "$marker"
+      ;;
+  esac
+  if "$fixture/bin/agent-harness" agents install --provider codex --account "marker-$marker_kind" >/dev/null 2>&1; then fail "unsupported ownership node was accepted: $marker_kind"; fi
+  [[ ! -e "$marker_home/agents/reviewer.toml" && ! -e "$marker_home/agents/scout.toml" ]] || fail "unsupported marker left unowned role files"
+  if [[ "$marker_kind" == directory ]]; then
+    [[ -d "$marker" && ! -L "$marker" && -z "$(ls -A "$marker")" ]] || fail "marker directory changed"
+  else
+    [[ -L "$marker" && "$(readlink "$marker")" == "$backing" ]] || fail "marker link changed"
+    if [[ "$marker_kind" == dangling ]]; then
+      [[ ! -e "$backing" && ! -L "$backing" ]] || fail "dangling marker target was created"
+    else
+      cmp -s "$backing" "$tmp/ownership-good.json" || fail "linked marker target changed"
+    fi
+  fi
+done
+git config --global --unset-all llmctx.codexAccount '^marker-'
+
 # A provider-qualified account selection does not touch other accounts.
 selected="$tmp/selected"
 git config --global --add llmctx.codexAccount "selected=$selected"

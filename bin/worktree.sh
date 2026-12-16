@@ -5,8 +5,9 @@ set -euo pipefail
 # one Claude Code / Codex session per worktree, no branch-switching collisions.
 #
 #   worktree.sh new <branch> [start-point]   create <repo>-worktrees/<slug> for <branch>
-#                                            (branch is created from start-point,
-#                                            default HEAD, if it doesn't exist)
+#                                            (default: current protected branch's
+#                                            fetched upstream, otherwise HEAD;
+#                                            offline/local-ahead keeps HEAD)
 #   worktree.sh ls                           list this repo's worktrees
 #   worktree.sh rm <branch>                  remove the worktree (branch is kept)
 #   worktree.sh path <branch>                print the worktree path and exit
@@ -918,43 +919,12 @@ reclaim_report() {
 
 # --- session-name -------------------------------------------------------------
 
-# The scope every session name in this repository starts with: the local
-# llmctx.sessionCode, else the main checkout's directory name, letters and
-# digits only. Empty when neither leaves anything.
-session_scope() {
-  local code
-  code="$(git config --local --get llmctx.sessionCode || true)"
-  [[ -n "$code" ]] || code="$repo"
-  printf '%s' "$code" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9'
-}
-
-session_name() { # session_name <branch> [<unit>]
-  local code leaf name unit="${2:-}"
-  code="$(session_scope)"
-  leaf="$(printf '%s' "${1#*/}" | LC_ALL=C tr '[:upper:]' '[:lower:]' |
-    LC_ALL=C sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-//' -e 's/-$//')"
-  if [[ -z "$code" ]]; then
-    echo "worktree.sh session-name: llmctx.sessionCode or the directory name leaves no scope; set one: git config llmctx.sessionCode <code>" >&2
-    return 1
-  fi
-  if [[ -z "$leaf" ]]; then
-    echo "worktree.sh session-name: \"$1\" leaves nothing to name a session after" >&2
-    return 1
-  fi
-  if [[ -n "$unit" ]]; then
-    case "$leaf" in
-      *[!0-9]*) [[ "${leaf%%-*}" == *[!0-9]* ]] || leaf="${leaf#*-}" ;;
-      *) leaf="" ;;
-    esac
-    leaf="$unit${leaf:+-$leaf}"
-  fi
-  name="$code-$leaf"
-  while [[ "${#name}" -gt 32 && "$leaf" == *-*-* ]]; do
-    leaf="${leaf%-*}"
-    name="$code-$leaf"
-  done
-  echo "$name"
-}
+# The naming rules live in lib/session-name.sh, which the session-title hook
+# also sources once installed (#333).
+# shellcheck source=lib/session-name.sh
+source "$SCRIPT_DIR/lib/session-name.sh"
+session_scope() { llmctx_session_scope "$root"; }
+session_name() { llmctx_session_name "$root" "$@"; } # session_name <branch> [<unit>]
 
 # --- sessions -----------------------------------------------------------------
 
@@ -1100,7 +1070,35 @@ case "$cmd" in
     if git show-ref --verify --quiet "refs/heads/$branch"; then
       git worktree add "$path" "$branch"
     else
-      git worktree add -b "$branch" "$path" "${3:-HEAD}"
+      start="${3:-HEAD}"
+      if [[ "$#" -lt 3 ]]; then
+        current="$(git symbolic-ref --quiet HEAD || true)"
+        current="${current#refs/heads/}"
+        # shellcheck source=lib/policy.sh
+        source "$SCRIPT_DIR/lib/policy.sh"
+        if [[ -n "$current" ]] && llmctx_policy_resolve "$toplevel"; then
+          for protected in $LLMCTX_PROTECTED_BRANCHES; do
+            [[ "$current" == "$protected" ]] || continue
+            upstream="$(git for-each-ref --format='%(upstream)' "refs/heads/$current")"
+            remote="$(git for-each-ref --format='%(upstream:remotename)' "refs/heads/$current")"
+            remote_branch="$(git for-each-ref --format='%(upstream:remoteref)' "refs/heads/$current")"
+            if [[ -n "$upstream" && -n "$remote" && -n "$remote_branch" ]]; then
+              if ! git -c fetch.prune=false -c fetch.pruneTags=false fetch \
+                --no-prune --no-tags --no-recurse-submodules \
+                -- "$remote" "$remote_branch:$upstream" >/dev/null 2>&1; then
+                echo "worktree.sh new: start point was not checked against the remote; using local HEAD." >&2
+              elif git merge-base --is-ancestor HEAD "$upstream"; then
+                # A commit ID avoids implicitly tracking the protected branch.
+                start="$(git rev-parse --verify "$upstream^{commit}")"
+              else
+                echo "worktree.sh new: local $current has commits its upstream lacks; using local HEAD." >&2
+              fi
+            fi
+            break
+          done
+        fi
+      fi
+      git worktree add -b "$branch" "$path" "$start"
     fi
     echo
     echo "worktree ready: $path"

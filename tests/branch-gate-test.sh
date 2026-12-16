@@ -62,12 +62,39 @@ printf '%s\n' '{"schemaVersion":1,"profile":"client","outwardPolicy":"sometimes"
   fail "an invalid committed outwardPolicy switched the branch gate off"
 printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
 
+# Nor may a bad value in a key no gate reads (#323). mergePolicy is read by
+# skills, and `review_and_merge` for `review-and-merge` is an ordinary typo;
+# the environment block is read by `agent-harness env`. This gate decides from
+# schemaVersion, profile, branchPolicy and protectedBranches, and goes on
+# denying whatever else is declared, from every tier the value can sit in.
+printf '%s\n' '{"schemaVersion":1,"profile":"client","mergePolicy":"review_and_merge"}' >"$repo/.llmctx.json"
+[[ "$(run_hook)" == *'"permissionDecision": "deny"'* ]] ||
+  fail "an invalid committed mergePolicy switched the branch gate off"
+printf '%s\n' '{"schemaVersion":1,"profile":"client","environment":{"target":"Other"}}' >"$repo/.llmctx.json"
+[[ "$(run_hook)" == *'"permissionDecision": "deny"'* ]] ||
+  fail "an invalid committed environment.target switched the branch gate off"
+printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
+git -C "$repo" config --local llmctx.mergePolicy review_and_merge
+[[ "$(run_hook)" == *'"permissionDecision": "deny"'* ]] ||
+  fail "an invalid repo-local mergePolicy switched the branch gate off"
+git -C "$repo" config --local --unset llmctx.mergePolicy
+git config --global llmctx.mergePolicy review_and_merge
+[[ "$(run_hook)" == *'"permissionDecision": "deny"'* ]] ||
+  fail "an invalid global mergePolicy switched the branch gate off"
+git config --global --unset llmctx.mergePolicy
+
 git -C "$repo" config --local llmctx.branchPolicy off
 [[ -z "$(run_hook)" ]] || fail "local off override did not allow"
 git -C "$repo" config --local --unset llmctx.branchPolicy
 
 printf '%s\n' '{"schemaVersion":99,"profile":"client"}' >"$repo/.llmctx.json"
 [[ -z "$(run_hook)" ]] || fail "invalid policy did not fail open"
+# So does a bad value in a key this gate does read. #323 narrowed which keys
+# can switch the gate off; it did not change what its own keys do.
+printf '%s\n' '{"schemaVersion":1,"profile":"client","branchPolicy":"stirct"}' >"$repo/.llmctx.json"
+[[ -z "$(run_hook)" ]] || fail "an invalid branchPolicy did not fail open"
+printf '%s\n' '{"schemaVersion":1,"profile":"client","protectedBranches":[]}' >"$repo/.llmctx.json"
+[[ -z "$(run_hook)" ]] || fail "an empty protectedBranches did not fail open"
 
 printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
 git -C "$repo" symbolic-ref HEAD refs/heads/feature/test

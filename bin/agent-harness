@@ -14,7 +14,7 @@ usage:
   agent-harness account add [--provider claude|codex] <name> <dir>
   agent-harness account remove [--provider claude|codex] <name>
   agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
-  agent-harness agents install [--dev] [--account <name>]
+  agent-harness agents install [--dev] [--provider claude|codex] [--account <name>]
   agent-harness client apply <work-context.toml> [--check]
   agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
   agent-harness vendor check
@@ -24,6 +24,8 @@ usage:
   agent-harness env session [directory]
   agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
   agent-harness msg <session> <type> [args] [--from <name>]
+  agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>]
+  agent-harness session-title <name>
 
 `profile` is the REPOSITORY profile (personal|client). A work `context` is an
 identity and security boundary. A provider `account` is one Claude or Codex
@@ -129,6 +131,14 @@ case "$command_name" in
   msg)
     shift
     exec "$SCRIPT_DIR/agent-msg.sh" "$@"
+    ;;
+  delegate)
+    shift
+    exec "$SCRIPT_DIR/agent-delegate.sh" "$@"
+    ;;
+  session-title)
+    shift
+    exec "$SCRIPT_DIR/session-title.sh" "$@"
     ;;
   -h | --help | help)
     usage

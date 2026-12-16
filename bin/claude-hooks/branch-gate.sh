@@ -141,7 +141,11 @@ repo="$(git -C "$scope_dir" rev-parse --show-toplevel 2>/dev/null || true)"
 # business, and previously the single most common false denial.
 [[ -n "$repo" ]] || exit 0
 # Invalid policy must not wedge every edit. doctor/repo diff reports the error.
-llmctx_policy_resolve "$repo" || exit 0
+# Resolved from the keys that decide the branch rule, not through
+# llmctx_policy_resolve: that one validates every key first, and this hook
+# fails open on a non-zero return -- so a misspelt mergePolicy, which no hook
+# reads, used to switch this gate off in a `client` repository (#323).
+llmctx_policy_resolve_branch "$repo" || exit 0
 policy="$LLMCTX_BRANCH_POLICY"
 [[ "$policy" == "off" ]] && exit 0
 

@@ -3,6 +3,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
 CHECK="$SRC/bin/env-check.sh"
 # An absolute bash, so a test that narrows PATH can still launch the script.
 BASH="${BASH:-$(command -v bash)}"
@@ -443,7 +446,7 @@ done
 # The checker reads targets beside its own bin/, so a copy carries a fixture.
 fixture_src="$tmp/fixture-src"
 mkdir -p "$fixture_src/bin" "$fixture_src/targets"
-cp -R "$SRC/bin/env-check.sh" "$SRC/bin/lib" "$fixture_src/bin/"
+copy_source_tree "$SRC" "$fixture_src" bin/env-check.sh bin/lib
 printf 'description=Fixture target requiring an unmapped name\nrequires_env=VERCEL_ORG_ID\n' >"$fixture_src/targets/unmapped.conf"
 d="$(repo unmapped '{"schemaVersion":1,"environment":{"target":"unmapped"}}')"
 set +e

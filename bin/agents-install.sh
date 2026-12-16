@@ -133,10 +133,8 @@ for i in "${!targets[@]}"; do
   # manifest with no entries, so one truncated write de-owned the whole set
   # permanently; repairing the JSON afterwards could not undo it.
   current='{}'
-  if [[ -f "$manifest" ]]; then
-    if ! current="$(jq -ce --arg owner "$LLMCTX_SKILL_MANAGED_BY" '
-      select(type == "object" and .schemaVersion == 1 and .managedBy == $owner)
-      | .agents | select(type == "object")' "$manifest" 2>/dev/null)"; then
+  if [[ -e "$manifest" || -L "$manifest" ]]; then
+    if ! current="$(llmctx_agent_manifest_entries "$manifest" 2>/dev/null)"; then
       echo "error: $manifest is not valid agent-harness ownership metadata; fix or remove it, nothing in $target was touched" >&2
       failures=$((failures + 1))
       continue
@@ -180,8 +178,8 @@ for i in "${!targets[@]}"; do
       echo "pruned: $retired"
     elif [[ -f "$retired" ]]; then
       recorded="$(jq -r --arg n "$name" '.[$n].contentHash // ""' <<<"$current")"
-      if [[ -n "$recorded" && "$(llmctx_skill_hash_file "$retired")" != "$recorded" ]]; then
-        echo "warning: $retired was edited after install; its source is retired, so it is left in place and no longer managed" >&2
+      if [[ -z "$recorded" || "$(llmctx_skill_hash_file "$retired")" != "$recorded" ]]; then
+        echo "warning: $retired does not match its recorded content; its source is retired, so it is left in place and no longer managed" >&2
       else
         rm -f "$retired"
         echo "pruned: $retired"

@@ -7,11 +7,14 @@ set -euo pipefail
 # local-checks hook over the same path, unconditionally (#57). Both steps
 # printed reassuring output.
 #
-# Built on the doctor test's copy idiom: tar without .git, then git init, so
-# the real repository's hooks are never touched.
+# The shared source snapshot excludes generated output and Git metadata; git
+# init then gives the fixture its own hooks, leaving the real repository alone.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-bootstrap-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
@@ -27,7 +30,7 @@ fail() {
 fresh_copy() { # fresh_copy <name> -> path
   local copy="$tmp/$1"
   mkdir -p "$copy"
-  tar -C "$SRC" --exclude=.git -cf - . | tar -C "$copy" -xf -
+  copy_source_tree "$SRC" "$copy" || return
   git -C "$copy" init -q
   printf '%s' "$copy"
 }
