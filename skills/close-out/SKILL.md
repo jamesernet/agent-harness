@@ -123,6 +123,16 @@ publication. Planned actions and an unverified check are not completed actions.
 Report the capture list: what was written and where, what was proposed and
 not approved, and what was dropped as already recorded.
 
+Where `worktree.sh sessions --json` is available, run it inside each swept
+repository (`worktree.sh` is beside the agent-harness command named in your
+tool adapter): it does the matching below and gives each session a state. A
+`done` session has finished its unit, and a `parked` one has handed it off:
+either is one to close, but only once its disk state is preserved and its
+reasoning captured, as the paragraph on sessions ready to close says.
+`unmatched` and `unknown` are reported by name, not guessed at. A
+`sessionSource`, `ticketSource` or `worktreeSource` other than `claude`, `gh`
+and `status` is a coverage gap to name. Otherwise, match by hand.
+
 Where the tool lists its live sessions (Claude Code: `claude agents --json`,
 with each one's name and working directory), match each to its work. The list
 covers every repository on the machine, so take only the sessions whose
@@ -132,10 +142,10 @@ the first hyphen of what `worktree.sh session-name <any-branch>` prints when run
 inside that repository; `worktree.sh` is beside the agent-harness command named
 in your tool adapter. A name of the form `<scope>-<unit>-<slug>` carries the
 unit: a ticket (`305`), a pull request (`pr309`), or a batch's parent issue
-(`b300`, or `b300w2` for one wave). Look the unit up on the tracker before judging it. A session whose
-ticket is closed, or whose pull request has merged, has finished its unit: name
-it as one to close, on the terms of the next paragraph. Report a session that
-matches nothing by name, without guessing.
+(`b300`, or `b300w2` for one wave). Look the unit up on the tracker before
+judging it. A session whose ticket is closed, or whose pull request has merged,
+has finished its unit: name it as one to close, on the terms of the next
+paragraph. Report a session that matches nothing by name, without guessing.
 
 Name the sessions ready to close only when their disk state is preserved and
 their current reasoning is captured or confirmed by the owner. For other
