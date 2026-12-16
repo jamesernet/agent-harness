@@ -210,8 +210,9 @@ describe the boundary between the starter and a real organization.
 ## Org profiles
 
 [Organization-profile templates](templates/org-profile/) provide a settings
-shape and README skeletons. The real organization's master and publication
-remain in its materials repository; see [the operating reference](docs/operations.md#org-profiles).
+shape, README skeletons and a reference publish script. The real
+organization's master and publication remain in its materials repository; see
+[the operating reference](docs/operations.md#org-profiles).
 
 ## Layout
 

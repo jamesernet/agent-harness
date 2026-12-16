@@ -10,6 +10,9 @@ set -euo pipefail
 # rule or skill goes back to a relative or bare form.
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
 unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-command-locator.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
@@ -24,7 +27,7 @@ fail() {
 # install from a path like this is where a quoting slip would show.
 fixture="$tmp/source with spaces"
 mkdir -p "$fixture" "$tmp/home"
-cp -R "$SRC/bin" "$SRC/rules" "$SRC/standards" "$SRC/claude" "$fixture/"
+copy_source_tree "$SRC" "$fixture" bin rules standards claude
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"
 git init -q "$fixture"
