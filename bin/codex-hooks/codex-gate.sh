@@ -101,8 +101,8 @@ decision="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision /
 case "$decision" in
   ask | deny)
     reason="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null || true)"
-    # The gate ends by telling Claude to confirm and run it again, which Codex
-    # cannot do; everything above that line is the finding and the policy.
+    # The gate ends with Claude's confirmation-and-retry flow, which this hook
+    # cannot request; everything above that line is the finding and the policy.
     marker=$'\n\nIf this is what you meant'
     reason="${reason%%"$marker"*}"
     deny "$reason
