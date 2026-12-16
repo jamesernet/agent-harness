@@ -36,6 +36,9 @@ seam, adapter, depth, leverage and locality.[^design] The rest apply it:
   tree.
 - `get-second-opinion` asks the other coding agent on the machine for a
   read-only, unanchored second opinion and reports where the two disagree.[^catalogue]
+- `delegate-to-other-agent` hands one slice of a claimed ticket to the other
+  agent, sandboxed in a worktree of its own, and leaves committing and
+  publishing to the caller.[^catalogue]
 
 The catalogue row for each says what it adds over asking the model cold, and
 each `SKILL.md` is the authority for its own procedure.[^catalogue]
