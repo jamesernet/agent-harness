@@ -27,10 +27,14 @@ input (uploads, webhooks, LLM output). Boundaries are where threats live.
 Draw it as a Mermaid `flowchart`, one `subgraph` per trust zone. The artifact
 lands on the tracker, where Mermaid renders natively, and it stays text — so
 it diffs, and the next pass edits it instead of redrawing it. A crossing you
-cannot place in a subgraph is a boundary you have not named yet.
+cannot place in a subgraph is a boundary you have not named yet. Give it an
+`accTitle` and an `accDescr` that says the same in a sentence or two, so a
+reader who cannot see the rendered diagram still gets it.
 
 ```mermaid
 flowchart LR
+  accTitle: Checkout data flow across three trust zones
+  accDescr: A cardholder on the untrusted internet sends card details to checkout-api in the public DMZ, and a PSP webhook sends signed events to it. checkout-api writes authorized amounts to the ledger in the trusted internal zone, where settlement-worker also writes.
   subgraph untrusted[Untrusted — internet]
     U[Cardholder]
     PSP[[PSP webhook]]
