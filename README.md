@@ -110,6 +110,7 @@ and [publication boundary](docs/publication-boundary.md).
 | Inspect one project's policy and conventions | `bin/agent-harness repo diff /path/to/repo` |
 | Check a project's declared environment | `bin/agent-harness env check /path/to/repo` |
 | Run session preflight from Codex or a shell | `bin/agent-harness env session /path/to/repo` |
+| Message another Claude Code or Codex session | `bin/agent-harness msg <session> <type>` |
 
 [The full command reference](docs/operations.md#daily-commands) includes account
 registration, bundle selection, context application and explicit publication.

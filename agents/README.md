@@ -109,8 +109,9 @@ provider stays Claude-only. Codex files are rendered copies even with `--dev`;
 development links remain available for Claude's canonical Markdown.
 
 Native Codex roles contain only `name`, `description` and
-`developer_instructions`. They inherit the parent's model, effort and
-permissions. Claude model aliases, tool lists and turn limits are not copied
+`developer_instructions`. The harness pins neither model nor effort: Codex uses
+its configured subagent defaults and otherwise inherits the parent's settings.
+Permissions come from the parent. Claude model aliases, tool lists and turn limits are not copied
 into unsupported Codex fields. Caller briefs still set the scope and budget.
 Read-only role instructions are a behavior contract, not a separate sandbox;
 use a read-only parent session when that boundary must be enforced.

@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Canonical role bodies and their native representations. Claude metadata stays
-# in the Markdown source; Codex inherits its parent's model and permissions.
+# in the Markdown source; Codex resolves native model defaults and inherits
+# parent permissions. No model or permission override is emitted here.
 
 llmctx_agent_names() { # <source root> <provider>
   local root="$1" provider="$2" file name
