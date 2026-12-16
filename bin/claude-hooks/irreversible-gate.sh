@@ -57,8 +57,8 @@ set -euo pipefail
 #     which connection string points where, and the false positives would land
 #     on ordinary local work.
 #   * `git rebase` and `git commit --amend`. Both rewrite history and both are
-#     the normal way to tidy a feature branch before review. The guidelines'
-#     concern is rewriting what has been published, which this cannot see.
+#     the normal way to tidy a feature branch before review. The shared
+#     guidelines still require confirmation; this hook leaves it to prose.
 #   * A push or a pull request made without being asked. That §6 rule is
 #     outward-gate.sh's, which asks before a push or a `gh` write no grant on
 #     the branch covers. This hook judges a push only for being forced.

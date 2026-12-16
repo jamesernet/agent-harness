@@ -19,7 +19,7 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/git-hooks/pre-commit
     title: "Git pre-commit backstop"
   - id: rules
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/rules/behavioral-guidelines.md
+    resource: https://github.com/jamesernet/agent-harness/blob/a0b3e19c5a436177e4d919fd8e95350706db6ab8/rules/behavioral-guidelines.md
     title: "Behavioral guidelines, Operating safety"
 ---
 
@@ -56,8 +56,9 @@ Prose covers part of what the hooks do not. The rules every session loads ask an
 agent to stop and confirm before dropping a database or migrating a non-local
 environment.[^rules] They also say never to push or open a pull request without
 being asked: under Claude Code the outward gate stands behind that rule, and
-under any other tool only the prose does.[^rules][^adr4] They place no
-restriction on rebase or amend. The hooks are the
+under any other tool only the prose does.[^rules][^adr4] The shared rules also
+require confirmation before history rewrites, including rebase and amend,
+although these hooks do not judge either command.[^rules] The hooks are the
 part that does not depend on an agent having read the rules; the actions they
 do check are in [Gates](gates.md).
 

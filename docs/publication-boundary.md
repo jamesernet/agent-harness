@@ -44,10 +44,17 @@ overlays merged with public defaults.
 | Threat | Boundary | Class | Risk | Mitigation | Status |
 |---|---|---|---|---|---|
 | Credential or client data enters Git history | private to public | Information disclosure | High | pre-commit secret scanning, CI, narrow examples, private workstation overlay | Mitigated |
-| Malicious skill or installer change reaches a privileged machine | contributor to install | Tampering / elevation of privilege | High | reviewed changes, pinned releases, tests, vendor hashes; protect `main` when visibility changes | Pending GitHub control |
+| Malicious skill or installer change reaches a privileged machine | contributor to install | Tampering / elevation of privilege | High | reviewed changes, pinned releases, tests, vendor hashes; protected `main` with required `ci` | Branch protection enabled |
 | A mutable upstream silently changes installed guidance | upstream to vendor | Tampering | High | immutable upstream commit plus verified content digest | Mitigated |
 | Public defaults overwrite private local configuration | public to private overlay | Tampering | Medium | recursive merge owns only declared top-level keys; tests preserve private keys | Mitigated |
 | Documentation exposes the names or controls of private client systems | private context to public docs | Information disclosure | Medium | generic examples and publication review | Mitigated |
+
+As of 15 Dec 2026, this repository is public. Its
+[main-branch protection](https://api.github.com/repos/jamesernet/agent-harness/branches/main/protection)
+requires the aggregate `ci` check, applies to administrators, and disallows force
+pushes and branch deletion. The aggregate includes the portable suite and
+quality checks. These controls reduce the risk of a malicious change; they do
+not establish that every reviewed change is safe.
 
 Revisit this boundary when a new source can write agent configuration, a new
 publication target is added, or a release begins executing code from another
