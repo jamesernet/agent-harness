@@ -209,6 +209,7 @@ contains "$args" "queue"
 after "$args" "--thread" "ah-7-queue"
 contains "$args" "--resume"
 contains "$args" "[agent-msg v1] type=hold from=ah-12-author ref=#41 :: Merge hold on #41: CI is red on main."
+contains "$args" 'until the session that placed it releases it, or the owner posts "Merge hold released: all".'
 
 reset_stubs
 echo 1 >"$tmp/codex-rc"

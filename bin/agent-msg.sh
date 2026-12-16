@@ -134,7 +134,7 @@ case "$type" in
     max_args 2
     need_number
     need_text "$extra"
-    body="$head ref=#$n :: Merge hold on #$n: $extra. The \"Merge hold:\" comment on the PR is the record; do not merge until the session that placed it releases it."
+    body="$head ref=#$n :: Merge hold on #$n: $extra. The \"Merge hold:\" comment on the PR is the record; do not merge until the session that placed it releases it, or the owner posts \"Merge hold released: all\"."
     ;;
   release)
     max_args 2
