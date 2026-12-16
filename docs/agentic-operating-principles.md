@@ -187,8 +187,8 @@ and knowledge path check (`tests/knowledge-test.sh`) catch stale copies and
 dead references. The `audit-docs-drift` skill audits the rest on request.
 
 **R8. Destructive and outward actions stop and ask.**
-Force pushes, hard resets and other history rewrites (rebase and amend
-excepted), force or remote branch deletions, and recursive deletes outside the
+Force pushes, hard resets and other history rewrites, including rebase and
+amend, force or remote branch deletions, and recursive deletes outside the
 repository need the owner's yes each time. A push or a pull request write gets
 the outward policy, `ask` by default, unless the branch holds a grant for it:
 the owner's yes for one branch and one kind of action, which lasts as long as
@@ -202,7 +202,8 @@ ask to publish: it writes
 request that names no number. A merge is covered only by a `merge:N` grant,
 and otherwise gets the outward policy, `ask` by default.
 *Gated for Claude Code:* `bin/claude-hooks/irreversible-gate.sh` and the
-outward gate, with grants held in `branch.<branch>.llmctxGrant`. Both ask
+outward gate, with grants held in `branch.<branch>.llmctxGrant`. Rebase and
+amend rely on the shared confirmation rule; neither hook judges them. Both ask
 under their default policy, `ask`. Under `deny` they refuse instead, except
 that the outward gate still asks before a change to its own grants or
 settings, since that prompt is the owner's yes (`docs/repository-policy.md`
@@ -345,5 +346,5 @@ placement and the identities are untested.
   Dropping a database and migrating a non-local environment cannot be told
   apart from ordinary commands without guessing which connection points where.
   `git rebase` and `git commit --amend` are the ordinary way to tidy a branch.
-  The rules ask an agent to stop before the first two; no hook judges any of
-  them. The full list is in `docs/knowledge/guardrails/not-checked.md`.
+  The shared rules require confirmation for these actions; the hooks leave
+  them unchecked. The full list is in `docs/knowledge/guardrails/not-checked.md`.
