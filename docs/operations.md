@@ -6,7 +6,7 @@ For a first installation, start with the [adoption guide](adoption.md).
 
 ## Install and verify
 
-Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, and unmarked skill directories are preserved.
+Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hook's entry in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unmarked skill directories are preserved.
 
 `doctor --json` is the stable machine-readable health interface. `doctor --quiet` emits nothing and communicates health only through its exit code.
 
@@ -39,7 +39,7 @@ bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 ```
 
-Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health (`bin/llmctx`, because that runtime may predate the rename to `agent-harness`). Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks are read-only and return non-zero when required attention is found. JSON output is intended for workstation automation.
+Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health (`bin/llmctx`, because that runtime may predate the rename to `agent-harness`). Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks change nothing they check and return non-zero when required attention is found. One side effect: to ask Codex whether its hook is trusted, `doctor` starts `codex app-server` in each Codex account, and Codex creates its own state there (an installation id, its databases) if it is not there yet, as opening Codex would. JSON output is intended for workstation automation.
 
 Projects can declare hook ownership as `managed` (default), `repo-owned`, or
 `unmanaged` in `.llmctx.json`. The installer respects that choice, and the audit
@@ -138,6 +138,7 @@ rules/ ────────────────> <claude-account>/CLAUDE
 standards/ ── by path ─> a link in both adapters; read on demand, nothing copied
 claude/settings.json ──> <claude-account>/settings.json (portable keys merged)
 bin/claude-hooks/ ─────> <claude-account>/hooks/
+bin/codex-hooks/ ──────> <codex-account>/hooks/ and one entry in <codex-account>/hooks.json
 skills/ + vendor/ ─────> <claude-account>/skills/ and <codex-account>/skills/
 agents/ ──────────────> <claude-account>/agents/
 brand/ ── explicit ────> existing publication repositories
@@ -321,6 +322,19 @@ a command string without guessing which connection string points where.
 review. A guard that is wrong on ordinary work gets switched off, and then it
 protects nothing.
 
+Codex gets one hook, `<codex-account>/hooks/codex-gate.sh`, registered in that
+account's `hooks.json` beside any hooks of your own. Codex cannot stop and ask:
+a hook's "ask" is not supported, and a command rule's prompt is refused when
+Codex runs with `approval_policy = "never"`. So the hook refuses where the
+Claude Code gate would ask. It runs the irreversible gate on the command, under
+the same `irreversiblePolicy`, and it also refuses a `git push` to a protected
+branch, which no policy or grant lets through. It does not judge outward
+writes; that was decided in
+[#239](https://github.com/jamesernet/agent-harness/issues/239). Codex runs a
+hook only once you have trusted it in `/hooks`, and asks again when its
+`hooks.json` entry changes. `bin/agent-harness doctor` reports whether it is
+trusted.
+
 `outwardPolicy` is the third key a hook reads, with the same values, the same
 tiers and the same `ask` default. It governs what leaves the machine: `git
 push`, `gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert`,
@@ -442,6 +456,27 @@ against. A real one lives in the org's materials repo, which publishes it to
 `.github` from a release tag. See "The org profile is
 a public subset" in `rules/materials-flow.md`.
 
+## Layout
+
+```text
+install.sh        entry point; runs bin/agent-harness install
+.llmctx.json      the repository policy this repository declares for itself
+vendor.lock.json  the pin for vendor/
+.github/          the CI workflow
+rules/            portable behavioral, communication, and handoff rules
+standards/        deliverable standards, read on demand: how a kind of deliverable is made
+claude/           portable Claude safety settings
+targets/          hosting-target descriptions for environment declarations
+skills/           owned skills
+agents/           managed subagent definitions (model, effort, turn budget)
+vendor/           pinned third-party skills
+templates/        copyable starters: prompts, agents, work contexts, teams
+brand/            intentionally public personal-brand text
+bin/              stable CLI, installers, checks, hooks, and libraries
+tests/            deterministic shell tests and portable runner
+docs/             detailed operating references, and the knowledge tree
+```
+
 ## Why the configuration is still called `llmctx`
 
 This repository was named `llm-context` until [ADR-001](https://github.com/jamesernet/agent-harness/issues/21). The name under-described
@@ -464,27 +499,6 @@ The same reasoning keeps `LLMCTX_SKILL_MANAGED_BY` at `jamesernet/llm-context`;
 
 Architecture decisions are recorded as issues titled `ADR-NNN`, not as files
 here — see [ADR-001](https://github.com/jamesernet/agent-harness/issues/21) and [ADR-002](https://github.com/jamesernet/agent-harness/issues/22). `AGENTS.md` says why.
-
-## Layout
-
-```text
-install.sh        entry point; runs bin/agent-harness install
-.llmctx.json      the repository policy this repository declares for itself
-vendor.lock.json  the pin for vendor/
-.github/          the CI workflow
-rules/            portable behavioral, communication, and handoff rules
-standards/        deliverable standards, read on demand: how a kind of deliverable is made
-claude/           portable Claude safety settings
-targets/          hosting-target descriptions for environment declarations
-skills/           owned skills
-agents/           managed subagent definitions (model, effort, turn budget)
-vendor/           pinned third-party skills
-templates/        copyable starters: prompts, agents, work contexts, teams
-brand/            intentionally public personal-brand text
-bin/              stable CLI, installers, checks, hooks, and libraries
-tests/            deterministic shell tests and portable runner
-docs/             detailed operating references, and the knowledge tree
-```
 
 ## Update
 

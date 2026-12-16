@@ -28,7 +28,7 @@ flowchart LR
     W["Private workstation"] -->|"Bindings"| A
 ```
 
-*Ownership model, as designed; for review, 15 Dec 2026. Baseline: `123b57d`,
+*Ownership model, as designed; for review, 15 Dec 2026. Baseline: `66989d8`,
 [project instructions](AGENTS.md) and [work contexts](docs/operations.md#work-contexts).
 Arrows describe inputs, not an authentication or isolation guarantee.*
 
@@ -42,7 +42,8 @@ Arrows describe inputs, not an authentication or isolation guarantee.*
 
 macOS and Linux are supported. Install Git, Bash, jq, and either `shasum` or
 `sha256sum` first. Keep the checkout at a stable path: some installed adapters
-refer back to its source files.
+refer back to its source files. `doctor` queries Codex hook trust through
+`codex app-server`, which can initialize Codex-owned state in account homes.
 
 ```sh
 git clone https://github.com/jamesernet/agent-harness.git
@@ -62,10 +63,12 @@ git checkout --detach "refs/tags/$HARNESS_RELEASE" &&
   bin/agent-harness doctor
 ```
 
-Installation changes managed agent configuration and this checkout's Git hooks.
+Installation changes managed agent configuration, including the Codex hook,
+and this checkout's Git hooks.
 It preserves unmanaged settings and unmarked skill directories. Review the
 [adoption guide](docs/adoption.md) for scope, account selection, conflicts and
-what to check before using it in another repository.
+what to check before using it in another repository. Codex users review and
+trust the managed hook in `/hooks`; `doctor` reports its state.
 
 ## What this gives you
 
@@ -88,7 +91,9 @@ promise that every agent tool enforces the same rules.
 | Shared rules and standards | generated adapter; standards read on demand | generated Codex adapter; standards read on demand |
 | Managed skill copies | default and registered accounts | default and registered Codex accounts |
 | Managed subagent definitions | installed per account | no Codex subagent format installed |
-| Account, branch and action hooks | managed Claude hooks for covered tool calls | shared prose and explicit CLI preflight; see current [R8 status](docs/agentic-operating-principles.md#part-ii--operating-rules) |
+| Account routing and session notices | managed account/environment checks and notices | explicit CLI environment preflight; routing remains machine-owned |
+| Covered destructive actions and protected pushes | policy-controlled Claude gates | trusted managed hook for irreversible checks and protected-push refusal; [R8 limits](docs/agentic-operating-principles.md#part-ii--operating-rules) apply |
+| Outward-write authorization | outward gate and branch grants | shared authorization rules; no general outward gate |
 | Git pre-commit backstop | applies to commits in a repository where installed | the same Git hook, independent of the agent |
 
 `doctor` checks the installation and registered accounts; `repo diff` checks

@@ -28,6 +28,9 @@ fail() {
   exit 1
 }
 
+# shellcheck source=fixtures/codex-stub-path.sh
+source "$SCRIPT_DIR/fixtures/codex-stub-path.sh"
+
 if HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/missing.json"; then
   fail "unconfigured machine was reported healthy"
 fi

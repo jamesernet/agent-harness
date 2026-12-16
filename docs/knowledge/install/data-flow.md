@@ -3,17 +3,17 @@ type: Concept
 title: Source to installed
 description: Which directory in this repository becomes which file in an account, and the one path that can fail without an error.
 tags: [install, data-flow]
-generated: { by: process:codex-docs-update, at: 2026-12-16T02:02:42Z }
+generated: { by: process:codex-docs-update, at: 2026-12-16T02:55:22Z }
 status: draft
 sources:
   - id: readme
-    resource: https://github.com/jamesernet/agent-harness/blob/123b57d4672f8c98244a1823c0394cfdbac7d0fe/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/66989d84ae201dcf2b72ef5953d483866110f31a/README.md
     title: "Original README data-flow mapping, now in the operations reference"
   - id: builder
-    resource: https://github.com/jamesernet/agent-harness/blob/123b57d4672f8c98244a1823c0394cfdbac7d0fe/bin/build-adapters.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/66989d84ae201dcf2b72ef5953d483866110f31a/bin/build-adapters.sh
     title: "Adapter builder"
   - id: ops
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/operations.md
+    resource: https://github.com/jamesernet/agent-harness/blob/66989d84ae201dcf2b72ef5953d483866110f31a/docs/operations.md
     title: "Operations reference"
   - id: adr
     resource: https://github.com/jamesernet/agent-harness/issues/159
@@ -28,7 +28,8 @@ sources:
 Installation maps the following into registered provider
 [accounts](../language/account.md), with provider-specific destinations. The
 [operations reference](../../operations.md#data-flow) carries the full mapping
-moved from the README.[^readme]
+moved from the README.[^readme] The adapter builder owns the provider-specific
+installation steps.[^builder]
 
 | Source here | Becomes | How |
 |---|---|---|
@@ -36,6 +37,7 @@ moved from the README.[^readme]
 | `standards/` | a link in the account's tool adapter | named by path, nothing copied |
 | `claude/settings.json` | a Claude account's `settings.json` | portable keys merged in |
 | `bin/claude-hooks/` | a Claude account's `hooks/` | copied |
+| `bin/codex-hooks/` | a Codex account's `hooks/` and one entry in `hooks.json` | copied and registered; Codex requires trust |
 | `skills/` and `vendor/` | the account's `skills/` | copied with an ownership marker |
 | `agents/` | a Claude account's `agents/` | copied with an ownership marker |
 

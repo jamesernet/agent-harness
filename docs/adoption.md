@@ -33,7 +33,7 @@ flowchart LR
     G3["Reviewable changes"] -->|"Uses"| M3["Isolated work and review"]
 ```
 
-*Design intent, for review, 15 Dec 2026; baseline `123b57d`,
+*Design intent, for review, 15 Dec 2026; baseline `66989d8`,
 [principles 1–5](agentic-operating-principles.md#part-i--principles).
 This maps goals to mechanisms, not measured productivity or complete enforcement.*
 
@@ -61,9 +61,10 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path, as designed; for review, 15 Dec 2026. Baseline: `123b57d`,
+*Successful adoption path, as designed; for review, 15 Dec 2026. Baseline: `66989d8`,
 [installation entry point](../bin/bootstrap.sh) and [diagnostics](operations.md#install-and-verify).
-Verification is a separate command run by the adopter.*
+Verification is a separate command run by the adopter. Codex hook trust is a
+separate per-account step, described below.*
 
 From the selected checkout, installation creates the managed components for
 both default provider accounts and any registered accounts. It does not log
@@ -76,6 +77,7 @@ in to providers for you. Account registration and routing are explained in
 |---|---|
 | Global Claude/Codex adapters | generated from canonical source; some references remain paths into the checkout |
 | Claude settings and shipped hooks | declared portable keys and managed entries; personal settings survive |
+| Codex shipped hooks and managed `hooks.json` entry | account-specific scripts and one managed entry; owner hooks survive, and Codex requires trust |
 | Selected skills and Claude subagent definitions | managed copies or explicit development links; unmarked directories are preserved |
 | This checkout's Git hooks | branch backstop and local checks; other projects need separate hook adoption |
 
@@ -84,6 +86,27 @@ The [file-level data flow](operations.md#data-flow) and
 Independent installation steps can succeed even when another step fails;
 inspect the installer summary and resolve conflicts before treating the
 installation as complete.
+
+### Review Codex hook trust
+
+When using Codex, open each intended Codex account and use `/hooks` to review
+and trust its managed `hooks/codex-gate.sh`. Codex asks for trust again when
+that hook's `hooks.json` entry changes. Installation registers the hook;
+trust is the owner's separate decision.
+
+`doctor` reports per-account trust details. If the Codex CLI is unavailable or
+cannot answer, trust is reported as not checked. A trusted but disabled hook
+refuses nothing. Read those individual results when deciding whether the
+controls you intend to use are active.
+
+To query trust, `doctor` starts `codex app-server` in each Codex account. Codex
+can create its own installation id and databases there, as opening Codex would.
+This check does not grant trust for you.
+
+The managed Codex hook covers irreversible actions and protected-branch pushes;
+ordinary outward writes remain governed by shared prose. Errors can leave actions
+unchecked. Read the current [R8 coverage and limits](agentic-operating-principles.md#part-ii--operating-rules)
+before relying on it as a guardrail.
 
 ### Choose a skill bundle
 
