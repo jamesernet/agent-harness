@@ -213,7 +213,7 @@ session per worktree.
      session holds it rather than sending a second reviewer to the same head
      ([review-merge-queue](../review-merge-queue/) step 1). Then dispatch a
      **fresh** reviewer, never this session's own context, briefed to falsify
-     the claims the PR body makes (see [the agents README](../../agents/README.md)
+     the claims the PR body makes (see review-merge-queue's [BRIEF](../review-merge-queue/BRIEF.md)
      on sizing that brief), and post its verdict on the pull request naming
      the head it judged and each finding of every open `DO-NOT-MERGE`
      marked answered or not.
