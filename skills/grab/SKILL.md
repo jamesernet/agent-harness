@@ -46,9 +46,8 @@ session per worktree.
      that branch), and the session name that `worktree.sh session-name
      <branch>` prints for it (step 3 says where `worktree.sh` is): "Claimed by
      session `<name>`, branch `<branch>`", ending with the `Agent:` line that
-     the global handoff-and-briefs rules ask of every comment, naming that same
-     `<name>` before the session is renamed. Keep the comment URL that `gh`
-     prints.
+     the global handoff-and-briefs rules ask of every comment. Keep the
+     comment URL that `gh` prints.
      It is how you tell your claim from another session's. Where
      `worktree.sh` is missing, build the name by hand: `<scope>-<unit>-<slug>`,
      lowercase. The scope is the repository's local

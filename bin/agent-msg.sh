@@ -34,7 +34,10 @@ types:
   handoff-accept <issue>
   handoff-decline <issue> [<reason>]
 
---from defaults to this branch's session name (worktree.sh session-name).
+--from defaults to this session's name: under Claude Code, the one
+`claude agents --json` lists for $CLAUDE_CODE_SESSION_ID; else the branch's
+(worktree.sh session-name). On a protected branch, or with no branch, every
+session would share that name, so pass --from there.
 Text is one line of at most 200 characters.
 EOF
 }
@@ -93,9 +96,47 @@ count=$((${#args[@]} - 2))
 
 valid_name "$target" || refuse "'$target' is not a session name (letters, digits, '.', '_', '-')"
 
+# The sender's name is where a reply goes, so it is the session's own listed
+# name where Claude Code lists one (a name msg can address), and the branch's
+# otherwise (#346). Every session on a protected branch, or on none, would get
+# the same branch name, and a reply to it would reach no one or the wrong
+# session: there the sender has to say who it is.
+listed_name() {
+  [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && command -v claude >/dev/null 2>&1 || return 1
+  claude agents --json 2>/dev/null | jq -r --arg id "$CLAUDE_CODE_SESSION_ID" '
+    if type == "array" then [.[] | select(.sessionId? == $id) | .name? | strings] else [] end
+    | if length == 1 then .[0] else empty end' 2>/dev/null
+}
+
+# True with no branch too (detached HEAD, or not a repository). The full
+# symbolic ref, as branch-gate.sh reads it, does not become heads/main when a
+# tag or remote is also called main.
+on_protected_branch() {
+  local root branch protected b
+  root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
+  branch="$(git -C "$root" symbolic-ref --quiet HEAD 2>/dev/null)" || return 0
+  branch="${branch#refs/heads/}"
+  # shellcheck source=lib/policy.sh
+  source "$SCRIPT_DIR/lib/policy.sh"
+  protected="main master"
+  if llmctx_policy_resolve "$root" 2>/dev/null; then
+    protected="$LLMCTX_PROTECTED_BRANCHES"
+  fi
+  for b in $protected; do
+    [[ "$branch" == "$b" ]] && return 0
+  done
+  return 1
+}
+
 if [[ -z "$from" ]]; then
-  from="$("$SCRIPT_DIR/worktree.sh" session-name 2>/dev/null)" ||
-    refuse "cannot name this session from its branch; pass --from <name>"
+  from="$(listed_name || true)"
+  if [[ -z "$from" ]] || ! valid_name "$from"; then
+    if on_protected_branch; then
+      refuse "on a protected branch, or none, the branch does not name this session; pass --from <this session's name>"
+    fi
+    from="$("$SCRIPT_DIR/worktree.sh" session-name 2>/dev/null)" ||
+      refuse "cannot name this session from its branch; pass --from <name>"
+  fi
 fi
 valid_name "$from" || refuse "'$from' is not a session name (letters, digits, '.', '_', '-')"
 

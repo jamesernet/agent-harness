@@ -1,5 +1,6 @@
 <!--
-  SKELETON: replace every <...>. Keep the shape; the wording is yours.
+  SKELETON for an org in stealth: replace every <...>. Keep the shape; the
+  wording is yours. Once the product is live, use README.live.skeleton.md.
   Facts come from the settings file's [story]; check the draft against
   [stealth].omit and the project's claims rule. The publish step adds the
   generated-from line, so the source never carries it.
