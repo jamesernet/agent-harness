@@ -22,6 +22,11 @@ The following exceptions keep their own terms:
   remains with its authors. Its license text is kept beside it, and its source,
   immutable revision, and content hashes are recorded in
   `skills/repo-knowledge/assets/validation/upstream.json`.
+- `tests/fixtures/brand-tokens/variable-subset.ttf` is a modified subset of
+  Raleway, under the SIL Open Font License 1.1. Its license and copyright notice
+  are in `tests/fixtures/brand-tokens/font-license.txt`; the pinned source,
+  hashes, subsetting and renaming are recorded in
+  `tests/fixtures/brand-tokens/font-provenance.json`.
 
 The repository name and personal or company names are not licensed as
 trademarks.

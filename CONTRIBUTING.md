@@ -50,10 +50,12 @@ private client details, or workstation configuration. Those values belong in a
 private machine-configuration repository. Project-specific instructions belong
 in the project that owns them.
 
-Content under `brand/` is intentionally public but remains reserved personal
-material. Original code, skills, and documentation are Apache-2.0; vendored
-content retains its upstream terms. Read [LICENSING.md](LICENSING.md) before
-changing or reusing content across those boundaries.
+Content under `brand/` is intentionally public but remains reserved profile
+and brand material, including Emergent Labs' organization voice. Personal
+author voice and other brands' guides stay with their own sources. Original
+code, skills, and documentation are Apache-2.0; third-party content retains
+its upstream terms. Read [LICENSING.md](LICENSING.md) before changing or reusing
+content across those boundaries.
 
 ## Make changes at the source
 
@@ -72,7 +74,8 @@ changing or reusing content across those boundaries.
 
 ## Verify the change
 
-Run the full local checks before opening a pull request:
+Run `just check` (requires just and uv) before opening a pull request. It
+runs these checks; the opinion-gallery suite must run, and a skip is not a pass:
 
 ```sh
 bin/lint-skills.sh
@@ -83,6 +86,12 @@ pre-commit run --all-files
 
 Also run `actionlint .github/workflows/ci.yml` after changing CI, and run
 `bin/agent-harness repo diff .` after changing repository-policy conventions.
+
+For tests that snapshot this source checkout, use
+[`copy_source_tree`](tests/fixtures/copy-source-tree.sh). It selects tracked
+files and nonignored new files, copying their current working-tree contents.
+Generated environments and build output stay out unless tracked. Keep full
+copies between constructed fixtures when they carry their own ignored files.
 
 In the pull request, explain the user-visible effect, the ownership boundary
 affected, and the checks you ran. Name the issue in the body: `Closes #N`,
