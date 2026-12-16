@@ -58,6 +58,11 @@ to a tracker or start a branch, and that should not happen because a sentence so
 because each is a deliberate session-level act rather than a reaction to a
 phrase (`start-a-session` is both).
 
+`disable-model-invocation` is a Claude Code key, and Codex does not read it.
+Codex keeps a skill out of the model's list only when the skill ships
+`agents/openai.yaml` with `policy.allow_implicit_invocation: false`, so every
+slash-only skill carries that file beside its `SKILL.md`.
+
 Five skills pin an `effort` level. It is an override, not a floor: the skill
 runs at that level whatever the session is set to, up or down. `threat-model`,
 `tech-due-diligence`, `review-money-movement` and `review-shopify-storefront`
@@ -102,7 +107,7 @@ writes, so they never hardcode where a repo keeps its tracker, labels or briefs.
 | [to-issues](to-issues/) | `/to-issues` | a plan into tracer-bullet vertical-slice issues | writes the parent PRD issue from the conversation first when none exists, without interviewing |
 | [grab](grab/) | `/grab` | issue → worktree → brief → implement → handoff in one motion | built for several sessions in parallel; verifies each acceptance criterion with evidence, not claims |
 | [handoff](handoff/) | `/handoff` | compact the session for the next agent | puts the handoff where this repo keeps them, which differs per repo; redacts; points at artifacts rather than copying them |
-| [close-out](close-out/) | `/close-out` | inspect worktrees before sessions close | preserves authorized commits and ticket handoffs, lists what the current session learned that is recorded nowhere and proposes one home for each, exposes unknown session state, and leaves worktree/branch cleanup to its own workflow; Codex invocation policy also ships in `agents/openai.yaml` |
+| [close-out](close-out/) | `/close-out` | inspect worktrees before sessions close | preserves authorized commits and ticket handoffs, lists what the current session learned that is recorded nowhere and proposes one home for each, exposes unknown session state, and leaves worktree/branch cleanup to its own workflow |
 | [start-a-session](start-a-session/) | `/start-a-session` | open a session: stranded work, tracker, merge queue → at most three seams → one evidence-built question each, with a recommended answer → the skill each answer picks | the squash-merge-correct stranded-work proof via `worktree.sh status`; the merge queue read through review-merge-queue's own triage; each question names its evidence and its case against; a fan-out is a batch of sessions, never a batch inside one; supporting [SEAMS](start-a-session/SEAMS.md) |
 | [review-merge-queue](review-merge-queue/) | `/review-merge-queue` | the open PRs: triage, then one fresh adversarial reviewer per reviewable PR, then the verdict | triages before spending — a conflicted, held or stacked PR needs something other than a review; keyed on the head SHA so a re-run costs nothing; the brief is the PR's own claims, not its diff; `mergePolicy` decides the ending and a DO-NOT-MERGE never merges; supporting [BRIEF](review-merge-queue/BRIEF.md) |
 
