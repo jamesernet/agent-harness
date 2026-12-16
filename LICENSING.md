@@ -14,6 +14,11 @@ The following exceptions keep their own terms:
   respective authors and each source keeps its upstream terms. Provenance,
   immutable revisions, and content hashes are recorded in `vendor/README.md`
   and `vendor.lock.json`.
+- `skills/repo-knowledge/assets/validation/upstream/` is an unmodified copy of
+  the Open Knowledge Format validator, under the Apache License 2.0. Copyright
+  remains with its authors. Its license text is kept beside it, and its source,
+  immutable revision, and content hashes are recorded in
+  `skills/repo-knowledge/assets/validation/upstream.json`.
 
 The repository name and personal or company names are not licensed as
 trademarks.

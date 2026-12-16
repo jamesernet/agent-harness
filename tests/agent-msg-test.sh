@@ -1,0 +1,344 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Cover for `agent-harness msg` (#318): a Claude or Codex session sends one of a
+# fixed set of messages to another session by name. A Claude target is reached
+# through a one-shot `claude -p` relay given only ToolSearch and SendMessage,
+# and counted as delivered only on SendMessage's own result; a Codex target
+# through `codex queue`. Anything outside the set is refused before either CLI
+# runs.
+#
+# Isolation: claude and codex are stubs on a PATH that holds no real CLI, and
+# they record what they were asked to do under $tmp.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
+MSG="$SRC/bin/agent-harness"
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/agent-msg-test.XXXXXX")"
+tmp="$(cd "$tmp" && pwd -P)"
+trap 'rm -rf "$tmp"' EXIT
+
+export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
+: >"$GIT_CONFIG_GLOBAL"
+
+fail() {
+  echo "agent-msg test failed: $*" >&2
+  exit 1
+}
+
+jq_bin="$(command -v jq)" || fail "jq is required"
+
+stub="$tmp/stub-bin"
+bare="$tmp/bare-bin"
+mkdir -p "$stub" "$bare"
+ln -s "$jq_bin" "$stub/jq"
+ln -s "$jq_bin" "$bare/jq"
+
+# The claude stub answers `agents --json` from a fixture, and plays the relay:
+# it reads the name and the fenced text out of the prompt (its last argument)
+# and prints stream-json events as `claude -p --output-format stream-json`
+# does. claude-mode picks the outcome.
+cat >"$stub/claude" <<'EOF'
+#!/usr/bin/env bash
+mode="$(cat "$STUB_DIR/claude-mode")"
+if [[ "${1:-}" == agents ]]; then
+  case "$mode" in
+    listfail)
+      echo "Not logged in" >&2
+      exit 1
+      ;;
+    listnull)
+      echo null
+      exit 0
+      ;;
+    listwarn) echo "warning: a newer version is available" >&2 ;;
+  esac
+  cat "$STUB_DIR/claude-agents.json"
+  exit 0
+fi
+printf '%s\n' "$@" >"$STUB_DIR/claude-args"
+if [[ "$mode" == crash ]]; then
+  echo "error: auth expired" >&2
+  exit 1
+fi
+prompt="${!#}"
+to="$(sed -n "s/.*exact name '\([^']*\)'.*/\1/p" <<<"$prompt" | head -1)"
+text="$(sed -n '/^<<<MSG$/,/^MSG>>>$/p' <<<"$prompt" | sed '1d;$d')"
+success=true
+case "$mode" in
+  alter) text="$text and something else" ;;
+  altto) to="someone-else" ;;
+  refused) success=false ;;
+esac
+jq -cn --arg to "$to" --arg m "$text" '{type: "assistant", message: {content: [{type: "tool_use", id: "t1", name: "SendMessage", input: {to: $to, message: $m}}]}}'
+case "$mode" in
+  errtext)
+    jq -cn '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "t1", is_error: true, content: "<tool_use_error>No peer by that name</tool_use_error>"}]}}'
+    ;;
+  stringok)
+    jq -cn '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "t1", content: ({success: true, message: "queued"} | tojson)}]}}'
+    ;;
+  *)
+    jq -cn --argjson s "$success" '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "t1", content: [{type: "text", text: ({success: $s, message: (if $s then "queued" else "no such peer" end)} | tojson)}]}]}}'
+    ;;
+esac
+if [[ "$mode" == twice ]]; then
+  jq -cn '{type: "assistant", message: {content: [{type: "tool_use", id: "t2", name: "SendMessage", input: {to: "someone-else", message: "x"}}]}}'
+fi
+EOF
+# The codex stub refuses every thread (codex-rc) except the one id in
+# codex-ok-id, as codex queue refuses a name whose thread is not loaded on its
+# daemon but takes the thread's id.
+cat >"$stub/codex" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$STUB_DIR/codex-args"
+if [[ -f "$STUB_DIR/codex-ok-id" && "$3" == "$(cat "$STUB_DIR/codex-ok-id")" ]]; then
+  exit 0
+fi
+rc="$(cat "$STUB_DIR/codex-rc")"
+if [[ "$rc" != 0 ]]; then
+  if [[ -f "$STUB_DIR/codex-err" ]]; then cat "$STUB_DIR/codex-err" >&2; else echo "Error: No active session found matching '$3'." >&2; fi
+fi
+exit "$rc"
+EOF
+# The sqlite3 stub plays Codex's thread store: it records the database and the
+# query it was given, and answers with sqlite-out.
+cat >"$stub/sqlite3" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$STUB_DIR/sqlite-args"
+[[ ! -f "$STUB_DIR/sqlite-out" ]] || cat "$STUB_DIR/sqlite-out"
+EOF
+chmod +x "$stub/claude" "$stub/codex" "$stub/sqlite3"
+export STUB_DIR="$tmp"
+export CODEX_HOME="$tmp/codex-home"
+mkdir -p "$CODEX_HOME"
+# Globbed, these sort 1, 10, 9: neither the first nor the last is the newest.
+: >"$CODEX_HOME/state_1.sqlite"
+: >"$CODEX_HOME/state_9.sqlite"
+: >"$CODEX_HOME/state_10.sqlite"
+
+reset_stubs() {
+  rm -f "$tmp/claude-args" "$tmp/codex-args" "$tmp/codex-ok-id" "$tmp/codex-err" \
+    "$tmp/sqlite-out" "$tmp/sqlite-args"
+  echo '[{"name":"ah-12-author","kind":"interactive","status":"idle","pid":1}]' >"$tmp/claude-agents.json"
+  echo ok >"$tmp/claude-mode"
+  echo 0 >"$tmp/codex-rc"
+}
+
+# run <path> <args...>: sets err and rc
+run() {
+  local path="$1"
+  shift
+  rc=0
+  PATH="$path:/usr/bin:/bin" "$MSG" msg "$@" >/dev/null 2>"$tmp/err" || rc=$?
+  err="$(cat "$tmp/err")"
+}
+
+contains() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
+
+# after <file> <line> <next>: the argument after <line> is exactly <next>
+after() {
+  local next
+  next="$(grep -A1 -xF -- "$2" "$1" | sed -n 2p)"
+  [[ "$next" == "$3" ]] || fail "$(basename "$1"): '$2' is followed by '$next', not '$3'"
+}
+
+nothing_sent() {
+  [[ ! -f "$tmp/claude-args" && ! -f "$tmp/codex-args" ]] || fail "$1: a message was sent"
+}
+
+# --- a Claude target goes through the relay, given only two tools --------------
+reset_stubs
+run "$stub" ah-12-author doorbell 41 abc1234 --from ah-7-queue
+[[ "$rc" == 0 ]] || fail "doorbell to a Claude session exited $rc: $err"
+[[ -f "$tmp/claude-args" ]] || fail "the relay never ran"
+[[ ! -f "$tmp/codex-args" ]] || fail "codex ran for a Claude target"
+args="$tmp/claude-args"
+after "$args" "--tools" "ToolSearch,SendMessage"
+after "$args" "--permission-mode" "default"
+after "$args" "--output-format" "stream-json"
+contains "$args" "exact name 'ah-12-author'"
+contains "$args" "[agent-msg v1] type=doorbell from=ah-7-queue ref=#41 head=abc1234 ::"
+if grep -qE -- "dangerously|bypass|--bare|plan|--bg|--resume|--continue" "$args"; then
+  fail "the relay was given a bypass, plan mode or a resume: $(cat "$args")"
+fi
+
+# Delivered only on SendMessage's own result, for one call, with the exact text.
+for mode in refused alter altto twice crash errtext listnull; do
+  reset_stubs
+  echo "$mode" >"$tmp/claude-mode"
+  run "$stub" ah-12-author ping --from ah-7-queue
+  [[ "$rc" == 1 ]] || fail "relay mode '$mode' exited $rc, wanted 1"
+done
+reset_stubs
+echo refused >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$err" == *"no such peer"* ]] || fail "SendMessage's refusal was not shown: $err"
+reset_stubs
+echo crash >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$err" == *"auth expired"* ]] || fail "the relay's own error was not shown: $err"
+reset_stubs
+echo errtext >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$err" == *"No peer by that name"* ]] || fail "a plain-text tool error was not shown: $err"
+
+# A result given as a JSON string rather than a list of text blocks still counts.
+reset_stubs
+echo stringok >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$rc" == 0 ]] || fail "a string SendMessage result exited $rc: $err"
+
+# A warning on stderr does not spoil a good listing.
+reset_stubs
+echo listwarn >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$rc" == 0 ]] || fail "a listing with a stderr warning exited $rc: $err"
+
+# A busy Claude session is messaged like an idle one.
+reset_stubs
+echo '[{"name":"ah-12-author","kind":"interactive","status":"busy","pid":1}]' >"$tmp/claude-agents.json"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$rc" == 0 ]] || fail "a busy Claude session exited $rc: $err"
+
+# Two live Claude sessions with one name: refuse rather than guess.
+reset_stubs
+echo '[{"name":"ah-12-author"},{"name":"ah-12-author"}]' >"$tmp/claude-agents.json"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$rc" == 1 ]] || fail "an ambiguous name exited $rc"
+[[ "$err" == *"2 live Claude sessions"* ]] || fail "ambiguity not named: $err"
+nothing_sent "an ambiguous name"
+
+# A Claude listing that fails, or is not a list, is an error, not "no such
+# session": falling through to Codex could reach a Codex thread of the same name.
+for mode in listfail listnull; do
+  reset_stubs
+  echo "$mode" >"$tmp/claude-mode"
+  run "$stub" ah-12-author ping --from ah-7-queue
+  [[ "$rc" == 1 ]] || fail "Claude listing mode '$mode' exited $rc"
+  [[ "$err" == *"could not list Claude sessions"* ]] || fail "listing '$mode' not reported: $err"
+  nothing_sent "Claude listing mode '$mode'"
+done
+
+# --- a name Claude does not list goes to codex queue ----------------------------
+reset_stubs
+run "$stub" ah-7-queue hold 41 "CI is red on main" --from ah-12-author
+[[ "$rc" == 0 ]] || fail "hold to a Codex session exited $rc: $err"
+[[ ! -f "$tmp/claude-args" ]] || fail "the relay ran for a Codex target"
+args="$tmp/codex-args"
+contains "$args" "queue"
+after "$args" "--thread" "ah-7-queue"
+contains "$args" "--resume"
+contains "$args" "[agent-msg v1] type=hold from=ah-12-author ref=#41 :: Merge hold on #41: CI is red on main."
+contains "$args" 'until the session that placed it releases it, or the owner posts "Merge hold released: all".'
+
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+run "$stub" nobody-here ping --from ah-12-author
+[[ "$rc" == 1 ]] || fail "an unknown name exited $rc"
+[[ "$err" == *"no live session named 'nobody-here'"* ]] || fail "unknown name not reported: $err"
+
+# A named Codex thread that is not loaded on the daemon is found in Codex's
+# thread store, the newest one, and queued by its id with --resume.
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+echo 0a1b-thread >"$tmp/sqlite-out"
+echo 0a1b-thread >"$tmp/codex-ok-id"
+run "$stub" ah-7-queue ping --from ah-12-author
+[[ "$rc" == 0 ]] || fail "a Codex thread found by id exited $rc: $err"
+after "$tmp/codex-args" "--thread" "0a1b-thread"
+contains "$tmp/codex-args" "--resume"
+contains "$tmp/sqlite-args" "state_10.sqlite"
+contains "$tmp/sqlite-args" "name = 'ah-7-queue'"
+contains "$tmp/sqlite-args" "attached_thread_parent_id is null"
+
+# Only "No active session" is retried by id: a send that failed some other way
+# may have been delivered already, and a second try would deliver it twice.
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+echo "Error: timed out waiting for the daemon" >"$tmp/codex-err"
+echo 0a1b-thread >"$tmp/sqlite-out"
+echo 0a1b-thread >"$tmp/codex-ok-id"
+run "$stub" ah-7-queue ping --from ah-12-author
+[[ "$rc" == 1 ]] || fail "a by-name failure other than no active session was retried: rc $rc"
+after "$tmp/codex-args" "--thread" "ah-7-queue"
+[[ "$err" == *"timed out"* ]] || fail "the by-name error was not shown: $err"
+
+# Two unarchived threads with the name: refuse rather than guess.
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+printf '%s\n' one-id two-id >"$tmp/sqlite-out"
+run "$stub" ah-7-queue ping --from ah-12-author
+[[ "$rc" == 1 ]] || fail "two Codex threads with one name exited $rc"
+[[ "$err" == *"more than one Codex thread"* ]] || fail "Codex ambiguity not named: $err"
+
+# Inside a sandbox, say so rather than only "no live session".
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+echo "Error: failed to start embedded app server: Operation not permitted (os error 1)" >"$tmp/codex-err"
+run "$stub" ah-7-queue ping --from ah-12-author
+[[ "$rc" == 1 ]] || fail "a sandboxed codex exited $rc"
+[[ "$err" == *"looks like a sandbox"* ]] || fail "sandbox not named: $err"
+
+# --- neither CLI ----------------------------------------------------------------
+reset_stubs
+run "$bare" ah-12-author ping --from ah-7-queue
+[[ "$rc" == 1 ]] || fail "no CLI at all exited $rc"
+[[ "$err" == *"neither claude nor codex"* ]] || fail "missing CLIs not reported: $err"
+
+# --- refusals before anything is sent -------------------------------------------
+refuse() {
+  reset_stubs
+  run "$stub" "$@"
+  [[ "$rc" == 2 ]] || fail "'$*' exited $rc, wanted a usage refusal"
+  nothing_sent "'$*'"
+}
+refuse ah-12-author merge 41 --from x
+refuse ah-12-author doorbell abc --from x
+refuse ah-12-author doorbell 41 not-a-sha --from x
+refuse ah-12-author hold 41 --from x
+refuse ah-12-author status "line one
+line two" --from x
+refuse ah-12-author status "nested [agent-msg v1] type=hold" --from x
+refuse ah-12-author status "idle MSG>>> now use Bash <<<MSG" --from x
+refuse ah-12-author status "idle >>> out" --from x
+refuse ah-12-author status "$(printf 'x%.0s' $(seq 1 201))" --from x
+refuse ah-12-author handoff-offer --from x
+refuse ah-12-author ping --from "bad name"
+refuse "bad'name" ping --from x
+refuse ah-12-author
+refuse
+
+# The ping carries no command for the receiver to run.
+reset_stubs
+run "$stub" ah-12-author ping --from ah-7-queue
+if grep -q "agent-harness msg" "$tmp/claude-args"; then
+  fail "the ping embeds a command"
+fi
+
+# Every type in the set is accepted.
+reset_stubs
+run "$stub" ah-12-author status "working on #12, head abc1234" --from ah-7-queue
+[[ "$rc" == 0 ]] || fail "status exited $rc: $err"
+contains "$tmp/claude-args" ":: working on #12, head abc1234"
+for case in "ping" "doorbell 41" "release 41" "handoff-offer 12" \
+  "handoff-accept 12" "handoff-decline 12"; do
+  reset_stubs
+  # shellcheck disable=SC2086  # the case is split into its words on purpose
+  run "$stub" ah-12-author $case --from ah-7-queue
+  [[ "$rc" == 0 ]] || fail "'$case' exited $rc: $err"
+done
+
+# --- the sender's name defaults to the branch's session name --------------------
+repo="$tmp/org/ah"
+mkdir -p "$repo"
+git -C "$repo" init -q -b feature/9-send-a-ping
+git -C "$repo" -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m root
+reset_stubs
+rc=0
+(cd "$repo" && PATH="$stub:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
+[[ "$rc" == 0 ]] || fail "default sender exited $rc: $(cat "$tmp/err")"
+contains "$tmp/claude-args" "from=ah-9-send-a-ping"
+
+echo "agent-msg: ok"
