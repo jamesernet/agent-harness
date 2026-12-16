@@ -46,6 +46,15 @@ if (cd "$repo" && "$hook" >/dev/null 2>&1); then
   fail "client policy did not block main"
 fi
 
+# A misspelt mergePolicy is a key this hook never reads. It must not turn the
+# backstop into "branch check skipped" (#323): the commit on main is refused.
+printf '%s\n' '{"schemaVersion":1,"profile":"client","mergePolicy":"review_and_merge"}' >"$repo/.llmctx.json"
+status=0
+out="$(cd "$repo" && "$hook" 2>&1)" || status=$?
+[[ "$status" == 1 && "$out" == *'blocked: on protected branch "main"'* ]] ||
+  fail "an invalid mergePolicy let a commit on main through (exit $status): $out"
+printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
+
 git -C "$repo" config --local llmctx.branchPolicy off
 (cd "$repo" && "$hook" >/dev/null 2>&1) || fail "local off override did not allow"
 git -C "$repo" config --local --unset llmctx.branchPolicy

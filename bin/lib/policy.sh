@@ -20,8 +20,13 @@ llmctx_policy_file() {
   printf '%s/.llmctx.json\n' "$1"
 }
 
-llmctx_policy_validate() {
-  local root="$1" file schema profile branch_policy irreversible_policy outward_policy merge_policy invalid_branch invalid_environment
+# The part of the file the branch rule is decided from: that it parses, its
+# schemaVersion, and profile, branchPolicy and protectedBranches. Nothing else
+# belongs here. llmctx_policy_resolve_branch validates this much and no more,
+# so a key added to the file later cannot switch the branch gate off (#323);
+# every other key is checked by llmctx_policy_validate below.
+llmctx_policy_validate_branch() {
+  local root="$1" file schema profile branch_policy invalid_branch
   file="$(llmctx_policy_file "$root")"
   LLMCTX_POLICY_ERROR=""
   [[ -f "$file" ]] || return 0
@@ -59,6 +64,25 @@ llmctx_policy_validate() {
       ;;
   esac
 
+  invalid_branch="$(jq -r '
+    if has("protectedBranches") and
+       ((.protectedBranches | type) != "array" or
+        (.protectedBranches | length) == 0 or
+        any(.protectedBranches[]; type != "string" or length == 0))
+    then "invalid" else "" end
+  ' "$file")"
+  [[ -z "$invalid_branch" ]] || {
+    llmctx_policy_error "protectedBranches must be a non-empty string array in $file"
+    return 1
+  }
+}
+
+llmctx_policy_validate() {
+  local root="$1" file irreversible_policy outward_policy merge_policy invalid_environment
+  llmctx_policy_validate_branch "$root" || return 1
+  file="$(llmctx_policy_file "$root")"
+  [[ -f "$file" ]] || return 0
+
   irreversible_policy="$(jq -r '.irreversiblePolicy // empty' "$file")"
   # Composite resolution defers this key, like outwardPolicy, so invalid
   # irreversible settings cannot disable an independently valid branch rule.
@@ -71,7 +95,7 @@ llmctx_policy_validate() {
   esac
 
   # llmctx_policy_resolve skips this one check (see there): a bad outwardPolicy
-  # must not fail the resolve the branch gate depends on.
+  # must not fail the composite resolve.
   outward_policy="$(jq -r '.outwardPolicy // empty' "$file")"
   case "${LLMCTX_POLICY_OUTWARD_LATER:-}:$outward_policy" in
     1:* | : | :off | :remind | :ask | :deny) ;;
@@ -162,18 +186,6 @@ llmctx_policy_validate() {
   ' "$file" 2>/dev/null)"
   [[ -z "$invalid_environment" ]] || {
     llmctx_policy_error "$invalid_environment in $file"
-    return 1
-  }
-
-  invalid_branch="$(jq -r '
-    if has("protectedBranches") and
-       ((.protectedBranches | type) != "array" or
-        (.protectedBranches | length) == 0 or
-        any(.protectedBranches[]; type != "string" or length == 0))
-    then "invalid" else "" end
-  ' "$file")"
-  [[ -z "$invalid_branch" ]] || {
-    llmctx_policy_error "protectedBranches must be a non-empty string array in $file"
     return 1
   }
 }
@@ -292,9 +304,23 @@ llmctx_policy_resolve_merge() {
   esac
 }
 
-llmctx_policy_resolve() {
+# branchPolicy and protectedBranches, with the profile that sets the default:
+# the branch rule, resolved ON ITS OWN like the three tenants above. The branch
+# gate and the pre-commit backstop both fail open on a non-zero return, and
+# they used to come through llmctx_policy_resolve, which validates every key
+# first -- so `mergePolicy: review_and_merge`, or an environment block that did
+# not validate, switched the branch rule off in a `client` repository (#323).
+#
+# One thing differs from those three, on purpose. They treat a file they cannot
+# read as "nothing declared here" and carry on to the next tier. This one fails
+# on its own keys, as the whole-file resolver always did: a file that does not
+# parse, an unsupported schemaVersion, or an invalid profile, branchPolicy or
+# protectedBranches at any tier returns 1, both callers then allow, and
+# `repo diff` reports the value. #323 kept that as it was and narrowed which
+# keys can cause it.
+llmctx_policy_resolve_branch() {
   local root="$1" file value profile_default
-  LLMCTX_POLICY_IRREVERSIBLE_LATER=1 LLMCTX_POLICY_OUTWARD_LATER=1 llmctx_policy_validate "$root" || return 1
+  llmctx_policy_validate_branch "$root" || return 1
   file="$(llmctx_policy_file "$root")"
 
   if value="$(git -C "$root" config --local --get llmctx.profile 2>/dev/null)"; then
@@ -331,31 +357,6 @@ llmctx_policy_resolve() {
     *) llmctx_policy_error "invalid resolved branchPolicy: $LLMCTX_BRANCH_POLICY" || return 1 ;;
   esac
 
-  # Keep the invalid irreversible value for inspection, without failing the
-  # branch gate or commit backstop that use this composite resolver.
-  LLMCTX_IRREVERSIBLE_POLICY_ERROR=""
-  if ! llmctx_policy_resolve_irreversible "$root"; then
-    case "$LLMCTX_POLICY_ERROR" in
-      "invalid resolved irreversiblePolicy: "*)
-        LLMCTX_IRREVERSIBLE_POLICY_ERROR="$LLMCTX_POLICY_ERROR"
-        LLMCTX_POLICY_ERROR=""
-        ;;
-      *) return 1 ;;
-    esac
-  fi
-  # An invalid outwardPolicy does not fail this function. branch-gate.sh and
-  # the pre-commit backstop fail OPEN when it fails, so one bad value for the
-  # outward gate's key would switch the branch rule off -- and the outward gate
-  # is the one caller that fails the other way and asks on a bad value, so
-  # nothing is lost by leaving the answer to it. The error is kept beside the
-  # value for `llmctx explain` and `repo diff` to report.
-  LLMCTX_OUTWARD_POLICY_ERROR=""
-  if ! llmctx_policy_resolve_outward "$root"; then
-    LLMCTX_OUTWARD_POLICY_ERROR="$LLMCTX_POLICY_ERROR"
-    LLMCTX_POLICY_ERROR=""
-  fi
-  llmctx_policy_resolve_merge "$root" || return 1
-
   if value="$(git -C "$root" config --local --get llmctx.protectedBranches 2>/dev/null)"; then
     LLMCTX_PROTECTED_BRANCHES="$value"
     LLMCTX_PROTECTED_BRANCHES_SOURCE="git-local"
@@ -371,4 +372,41 @@ llmctx_policy_resolve() {
   fi
   [[ -n "$LLMCTX_PROTECTED_BRANCHES" ]] ||
     llmctx_policy_error "resolved protectedBranches is empty"
+}
+
+# Every key, for the callers that report or inspect: `explain`, `repo diff`,
+# `worktree.sh status`, and the outward and Codex gates' read of the protected
+# list. It validates the whole file first, so unlike the resolver above it
+# fails on an invalid value in any key, bar the two it records below. The
+# branch keys are checked again inside llmctx_policy_resolve_branch; that
+# costs a few jq calls and keeps one way to read them.
+llmctx_policy_resolve() {
+  local root="$1"
+  LLMCTX_POLICY_IRREVERSIBLE_LATER=1 LLMCTX_POLICY_OUTWARD_LATER=1 llmctx_policy_validate "$root" || return 1
+  llmctx_policy_resolve_branch "$root" || return 1
+
+  # Keep the invalid irreversible value for inspection, without failing the
+  # callers of this composite resolver.
+  LLMCTX_IRREVERSIBLE_POLICY_ERROR=""
+  if ! llmctx_policy_resolve_irreversible "$root"; then
+    case "$LLMCTX_POLICY_ERROR" in
+      "invalid resolved irreversiblePolicy: "*)
+        LLMCTX_IRREVERSIBLE_POLICY_ERROR="$LLMCTX_POLICY_ERROR"
+        LLMCTX_POLICY_ERROR=""
+        ;;
+      *) return 1 ;;
+    esac
+  fi
+  # An invalid outwardPolicy does not fail this function. It was first kept out
+  # for branch-gate.sh and the pre-commit backstop, which fail OPEN and have
+  # since moved to llmctx_policy_resolve_branch (#323). It stays out because
+  # the outward gate is the one caller that fails the other way and asks on a
+  # bad value, so nothing is lost by leaving the answer to it. The error is
+  # kept beside the value for `llmctx explain` and `repo diff` to report.
+  LLMCTX_OUTWARD_POLICY_ERROR=""
+  if ! llmctx_policy_resolve_outward "$root"; then
+    LLMCTX_OUTWARD_POLICY_ERROR="$LLMCTX_POLICY_ERROR"
+    LLMCTX_POLICY_ERROR=""
+  fi
+  llmctx_policy_resolve_merge "$root" || return 1
 }
