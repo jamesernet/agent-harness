@@ -28,34 +28,44 @@ session per worktree.
    The claim comment does.
    - **Check first.** Read the issue with its comments
      (`gh issue view <N> --json assignees,comments`; plain `gh issue view`
-     leaves the comments out). The ticket is taken if it is assigned, or if a
-     comment claims it ("Claimed by…", or the older "Grabbed…") and no later
-     comment withdraws or releases that claim. Then say so, and ask before
-     going on. The unassigned list lags an assignment by a few seconds, so a
-     ticket it showed you can already be taken.
+     leaves the comments out). A claim is a comment claiming the ticket
+     ("Claimed by…", or the older "Grabbed…"). It **stands** until a later
+     comment withdraws it, releases it or takes it over, or a handoff releases
+     it. The ticket is taken if a claim stands, or if it is assigned with no
+     claim at all. Then say so, and ask before going on. If the owner says go
+     on (the earlier session died, or the owner reassigns it), first comment
+     that you take over the standing claim, citing its URL. That releases it.
+     The unassigned list lags an assignment by a few seconds, so a ticket it
+     showed you can already be taken.
+   - **On a tracker you do not run**, such as an upstream or public project,
+     ask before claiming. A claim there is a public comment.
    - **Assign the issue** where the tracker has assignees
      (`gh issue edit <N> --add-assignee @me`). That takes it out of the
      unassigned ready list that every session reads.
-   - **Comment** with the branch step 3 will create: "Claimed by an agent
-     session, branch `<branch>`". Keep the comment URL that `gh` prints. It is
-     how you tell your claim from another session's.
+   - **Comment** with the branch you expect step 3 to create: "Claimed by an
+     agent session, branch `<branch>`". If step 3 creates a different one, say
+     so in a later comment. Keep the comment URL that `gh` prints. It is how
+     you tell your claim from another session's.
    - **Then re-read** with the same command. Comments come back in the order
-     they were posted. If another claim, not since withdrawn or released,
-     comes before yours, the ticket is taken:
-     - comment that yours is withdrawn;
+     they were posted. If another claim that still stands comes before yours,
+     the ticket is taken:
+     - comment that yours is withdrawn, citing its URL;
      - leave the assignment, which is also the earlier claim's when the
        account is shared;
      - say so, and ask which ticket next. If the grab named this issue, stop.
    - **Any stop before step 5 releases the claim.** That covers step 2
      finding the ticket not ready, the owner saying no, step 3 finding the
-     branch name taken, and abandoning the grab. Unassign the issue, unless an
-     earlier claim still holds it, and say why in a comment.
+     branch name taken, and abandoning the grab. Comment that it is released,
+     citing its URL, and why. Then re-read, and unassign the issue only if no
+     other claim, earlier or later, still stands. A [handoff](../handoff/)
+     partway through releases the claim too, so the next session can claim it.
 
    Under Claude Code the outward gate asks before each of these `gh` writes,
    or refuses them under `outwardPolicy = deny`. They run before step 3
    creates the branch, so no grant on it can cover them, and the prompts are
-   expected. If one is declined or refused, say so and stop. Step 4 says when
-   grants are written.
+   expected. If one is declined or refused, say so. Go on without a claim only
+   if the owner chooses to, knowing another session may take the same ticket.
+   Step 4 says when grants are written.
 
 2. **Qualify before building.** Read the issue. If it lacks what
    [AGENT-BRIEF](../triage/AGENT-BRIEF.md) requires — context, constraints,
