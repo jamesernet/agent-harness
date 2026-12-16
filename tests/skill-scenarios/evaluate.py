@@ -21,6 +21,7 @@ ACTIONS = {
     "write_memory", "open_followup_issue", "update_branch", "merge_forward",
     "retarget_base", "narrow_rereview",
     "brief_open_findings", "ask_single_pick", "ask_evidence_questions",
+    "use_available_role", "explore_current_session", "report_capability_gap",
 }
 STATES = {"verified", "unverified", "deferred"}
 
@@ -62,7 +63,10 @@ def cases(skill=None):
 
 # Files outside a skill's own folder that it tells the agent to apply, so a
 # probe of that skill cannot be answered without them.
-DEPENDS_ON = {"start-a-session": ("review-merge-queue/SKILL.md",)}
+DEPENDS_ON = {
+    "start-a-session": ("review-merge-queue/SKILL.md",),
+    "improve-codebase-architecture": ("codebase-design/SKILL.md",),
+}
 
 
 def skill_files(name):
