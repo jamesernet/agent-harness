@@ -266,6 +266,27 @@ rc_age "$rc_wts/feature-nest"
 git -C "$rc_repo" worktree add -q -b agent/n "$rc_wts/feature-nest/.claude/worktrees/n" main
 rc_build "$rc_wts/feature-nest/.claude/worktrees/n"
 echo wip >"$rc_wts/feature-nest/.claude/worktrees/n/wip.txt"
+# merged, holding a clean agent worktree under its ignored .claude/: removing
+# the outer tree would take the nested one with it
+rc_new feature/outer
+git -C "$rc_repo" worktree add -q -b agent/y "$rc_wts/feature-outer/.claude/worktrees/y" main
+echo unsaved >"$rc_wts/feature-outer/.claude/worktrees/y/notes.txt"
+git -C "$rc_wts/feature-outer/.claude/worktrees/y" add notes.txt
+# idle, its .venv holding an editable VCS checkout with uncommitted work, as
+# `pip install -e git+...` leaves one under <venv>/src
+rc_new feature/venvrepo
+rc_build "$rc_wts/feature-venvrepo"
+git init -q "$rc_wts/feature-venvrepo/.venv/src/pkg"
+echo notes >"$rc_wts/feature-venvrepo/.venv/src/pkg/notes.txt"
+rc_age "$rc_wts/feature-venvrepo"
+# merged, with a submodule: git worktree remove always refuses it
+rc_new feature/sub
+git -C "$rc_wts/feature-sub" -c protocol.file.allow=always submodule add -q "$sub_origin" sub
+git -C "$rc_wts/feature-sub" -c user.email=t@example.com -c user.name=t commit -q -m "submodule"
+# merged, holding a plain repository cloned into an ignored folder
+rc_new feature/outer-repo
+git init -q "$rc_wts/feature-outer-repo/.claude/clone"
+echo local >"$rc_wts/feature-outer-repo/.claude/clone/work.txt"
 
 # A process whose working directory is inside a merged worktree: a dev server,
 # or another agent session.
@@ -284,6 +305,9 @@ cat >"$tmp/prs.json" <<JSON
  {"headRefName":"feature/locked","number":12,"state":"MERGED","headRefOid":"$(tip feature/locked)"},
  {"headRefName":"feature/live","number":13,"state":"MERGED","headRefOid":"$(tip feature/live)"},
  {"headRefName":"feature/hidden","number":14,"state":"MERGED","headRefOid":"$(tip feature/hidden)"},
+ {"headRefName":"feature/sub","number":18,"state":"MERGED","headRefOid":"$(tip feature/sub)"},
+ {"headRefName":"feature/outer","number":16,"state":"MERGED","headRefOid":"$(tip feature/outer)"},
+ {"headRefName":"feature/outer-repo","number":17,"state":"MERGED","headRefOid":"$(tip feature/outer-repo)"},
  {"headRefName":"feature/café","number":15,"state":"MERGED","headRefOid":"$(tip "feature/café")"}]
 JSON
 cat >"$tmp/fakebin/gh" <<SHIM
@@ -348,6 +372,14 @@ grep -q dirty <<<"$(rc_line "$out" skip feature/hidden)" ||
   fail "dry run removed an idle worktree on idleness alone: $out"
 grep -q dirty <<<"$(rc_line "$out" skip agent/n)" ||
   fail "dry run did not skip the nested dirty worktree: $out"
+grep -q "holds the worktree $rc_wts/feature-outer/.claude/worktrees/y" <<<"$(rc_line "$out" skip feature/outer)" ||
+  fail "dry run offered to remove a worktree holding a nested worktree: $out"
+grep -q "holds a repository in ignored .claude" <<<"$(rc_line "$out" skip feature/outer-repo)" ||
+  fail "dry run offered to remove a worktree holding a nested repository: $out"
+grep -q "kept .venv: holds a git repository" <<<"$(rc_line "$out" strip feature/venvrepo)" ||
+  fail "dry run offered to strip a folder holding a repository: $out"
+grep -q "holds a submodule" <<<"$(rc_line "$out" skip feature/sub)" ||
+  fail "dry run offered a removal git refuses for a submodule: $out"
 if grep -q "worktrees/n/node_modules" <<<"$out"; then
   fail "dry run reached into a nested worktree: $out"
 fi
@@ -406,6 +438,13 @@ git -C "$rc_repo" show-ref --verify --quiet refs/heads/feature/squashed ||
 [[ -d "$rc_wts/feature-fresh" ]] || fail "--apply removed a fresh worktree: $out"
 [[ -f "$rc_wts/feature-hidden/notes.txt" ]] ||
   fail "--apply deleted an untracked file status.showUntrackedFiles hid: $out"
+[[ -f "$rc_wts/feature-outer/.claude/worktrees/y/notes.txt" ]] ||
+  fail "--apply deleted a worktree nested in a merged one: $out"
+[[ -f "$rc_wts/feature-outer-repo/.claude/clone/work.txt" ]] ||
+  fail "--apply deleted a repository nested in a merged one: $out"
+[[ -f "$rc_wts/feature-venvrepo/.venv/src/pkg/notes.txt" && ! -e "$rc_wts/feature-venvrepo/node_modules" ]] ||
+  fail "--apply took the repository in .venv, or left node_modules beside it: $out"
+[[ -d "$rc_wts/feature-sub" ]] || fail "--apply removed a worktree with a submodule: $out"
 [[ -f "$rc_wts/detached-idle/.env.local" ]] ||
   fail "--apply deleted an ignored file in use, on idleness alone: $out"
 [[ -f "$rc_wts/feature-nest/.claude/worktrees/n/node_modules/pkg/index.js" ]] ||

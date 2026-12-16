@@ -50,7 +50,8 @@ set -euo pipefail
 # merged weeks before. It acts on `status`'s proof and nothing weaker. A
 # worktree is REMOVED only when it is clean, no live process has its working
 # directory inside it, its branch is not protected, and its tip is what a
-# merged PR merged (merged-exact or merged-ancestor); the row names any ignored
+# merged PR merged (merged-exact or merged-ancestor), and no other worktree or
+# repository is nested inside it; the row names any ignored
 # file outside RECLAIM_DIRS that goes with it. Idleness never removes a
 # worktree: removal deletes every ignored file, and the idle check does not
 # look at ignored files. A worktree that stays, clean and idle, loses only
@@ -550,15 +551,16 @@ RECLAIM_DIRS=(node_modules .next .open-next .turbo .venv)
 # Not seen: other users' processes, and files a process holds open (`lsof +D`
 # over a node_modules is too slow to run per worktree).
 reclaim_live_cwds() {
-  local out="$1" p
+  local out="$1" p lsof_bin
   : >"$out"
   if [[ -L /proc/self/cwd ]]; then
     for p in /proc/[0-9]*; do
       readlink "$p/cwd" 2>/dev/null || true
     done >"$out"
-  elif command -v lsof >/dev/null 2>&1; then
+  elif lsof_bin="$(command -v lsof || { [[ -x /usr/sbin/lsof ]] && echo /usr/sbin/lsof; })"; then
+    # /usr/sbin is where macOS keeps it, and a minimal PATH often lacks it.
     RECLAIM_LIVE_SOURCE=lsof
-    { lsof -n -P -w -d cwd -Fn 2>/dev/null || true; } | sed -n 's/^n//p' >"$out"
+    { "$lsof_bin" -n -P -w -d cwd -Fn 2>/dev/null || true; } | sed -n 's/^n//p' >"$out"
   else
     return 1
   fi
@@ -634,6 +636,9 @@ reclaim_strip_candidates() {
       RECLAIM_REFUSED+=("$rel: not ignored")
     elif [[ -n "$(git -C "$path" ls-files -- "$rel" | head -n 1)" ]]; then
       RECLAIM_REFUSED+=("$rel: holds tracked files")
+    elif [[ -n "$(find "$dir" -name .git -print 2>/dev/null | head -n 1)" ]]; then
+      # An editable VCS install (pip's <venv>/src) or a clone: not rebuildable.
+      RECLAIM_REFUSED+=("$rel: holds a git repository")
     else
       RECLAIM_STRIP+=("$rel")
     fi
@@ -642,10 +647,13 @@ reclaim_strip_candidates() {
 
 # Ignored paths outside RECLAIM_DIRS, which `git worktree remove` deletes with
 # the tree: a .env.local, a local database. Named in the row, at most three,
-# so a dry run shows them before --apply takes them.
+# so a dry run shows them before --apply takes them. RECLAIM_NESTED is the
+# first of them holding a `.git` -- a repository or worktree of its own, whose
+# uncommitted work would go with the tree (an agent worktree under an ignored
+# .claude/worktrees/), so the caller refuses the removal.
 reclaim_ignored_extra() {
   local rel name n=0 skip
-  RECLAIM_EXTRA=""
+  RECLAIM_EXTRA="" RECLAIM_NESTED=""
   while IFS= read -r -d '' rel; do
     skip=0
     for name in "${RECLAIM_DIRS[@]}"; do
@@ -654,8 +662,28 @@ reclaim_ignored_extra() {
     [[ "$skip" -eq 0 ]] || continue
     n=$((n + 1))
     [[ "$n" -gt 3 ]] || RECLAIM_EXTRA="${RECLAIM_EXTRA:+$RECLAIM_EXTRA, }${rel%/}"
+    if [[ -z "$RECLAIM_NESTED" && -n "$(find "$1/$rel" -name .git -print 2>/dev/null | head -n 1)" ]]; then
+      RECLAIM_NESTED="${rel%/}"
+    fi
   done < <(git -C "$1" ls-files -z -o -i --exclude-standard --directory 2>/dev/null)
   [[ "$n" -le 3 ]] || RECLAIM_EXTRA="$RECLAIM_EXTRA and $((n - 3)) more"
+}
+
+# The report is read once, at the start, and a run can take minutes. Just
+# before a row is acted on, its tree is read again: a file written since, or a
+# process that has moved in, stops it. `git worktree remove` cannot be relied
+# on for this -- its own clean check honours status.showUntrackedFiles.
+reclaim_changed() { # reclaim_changed <path>: sets RECLAIM_CHANGED when it has
+  RECLAIM_CHANGED=""
+  status_dirty_counts "$1"
+  if [[ "$STATUS_DIRTY" != 0 ]]; then
+    RECLAIM_CHANGED="dirty since the report was read: $STATUS_DIRTY uncommitted or untracked"
+  elif ! reclaim_live_cwds "$RECLAIM_CWDS"; then
+    RECLAIM_CHANGED="cannot check for live processes"
+  elif reclaim_in_use "$1" "$RECLAIM_CWDS"; then
+    RECLAIM_CHANGED="in use since the report was read"
+  fi
+  [[ -n "$RECLAIM_CHANGED" ]]
 }
 
 reclaim_row() { # ACTION SIZE BRANCH NOTE, then the path
@@ -665,7 +693,7 @@ reclaim_row() { # ACTION SIZE BRANCH NOTE, then the path
 reclaim_report() {
   local apply="$1" days="$2" status_json live=1 protected
   local path branch ahead dirty locked prunable proof pr_state pr_number
-  local action note kb total_kb=0 lock_reason is_protected
+  local action note kb total_kb=0 lock_reason is_protected nested failed=0
 
   command -v jq >/dev/null 2>&1 || {
     echo "worktree.sh reclaim: jq is required" >&2
@@ -704,9 +732,20 @@ reclaim_report() {
     elif reclaim_in_use "$path" "$RECLAIM_CWDS"; then
       action=skip note="in use: a live process has its working directory here"
     elif [[ "$is_protected" == false && ("$proof" == merged-exact || "$proof" == merged-ancestor) ]]; then
-      action=remove note="merged as PR #$pr_number ($proof)"
+      # `git worktree remove` takes everything under the tree, so a worktree
+      # or repository nested inside it would go too, uncommitted work and all.
       reclaim_ignored_extra "$path"
-      [[ -z "$RECLAIM_EXTRA" ]] || note="$note; also deletes ignored $RECLAIM_EXTRA"
+      nested="$(P="$path/" jq -r 'first(.worktrees[].path | select(startswith(env.P))) // empty' <<<"$status_json")"
+      if [[ -n "$(git -C "$path" ls-files -s 2>/dev/null | awk '$1 == "160000" { print; exit }')" ]]; then
+        action=skip note="holds a submodule, which git worktree remove refuses"
+      elif [[ -n "$nested" ]]; then
+        action=skip note="holds the worktree $nested; deal with that first"
+      elif [[ -n "$RECLAIM_NESTED" ]]; then
+        action=skip note="holds a repository in ignored $RECLAIM_NESTED; deal with that first"
+      else
+        action=remove note="merged as PR #$pr_number ($proof)"
+        [[ -z "$RECLAIM_EXTRA" ]] || note="$note; also deletes ignored $RECLAIM_EXTRA"
+      fi
     elif ! reclaim_idle "$path" "$days"; then
       note="active within $days days"
     else
@@ -734,7 +773,9 @@ reclaim_report() {
     case "$action" in
       remove)
         kb="$(reclaim_kb "$path")"
-        if [[ "$apply" -eq 1 ]]; then
+        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path"; then
+          action=skip kb=0 note="$RECLAIM_CHANGED"
+        elif [[ "$apply" -eq 1 ]]; then
           lock_reason=""
           if [[ "$locked" == true ]]; then
             lock_reason="$(git -C "$root" worktree list --porcelain | P="$path" awk '
@@ -752,7 +793,7 @@ reclaim_report() {
               fi
             fi
           else
-            action=failed kb=0
+            action=failed kb=0 failed=1
             note="git worktree remove: $(head -n 1 "$RECLAIM_ERR")"
             if [[ "$locked" == true ]]; then
               git -C "$root" worktree lock ${lock_reason:+--reason "$lock_reason"} "$path" || true
@@ -762,11 +803,13 @@ reclaim_report() {
         ;;
       strip)
         kb="$(cd "$path" && reclaim_kb "${RECLAIM_STRIP[@]}")"
-        if [[ "$apply" -eq 1 ]]; then
+        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path"; then
+          action=skip kb=0 note="$RECLAIM_CHANGED"
+        elif [[ "$apply" -eq 1 ]]; then
           if (cd "$path" && rm -rf -- "${RECLAIM_STRIP[@]}"); then
             action=stripped
           else
-            action=failed kb=0
+            action=failed kb=0 failed=1
             note="could not delete: $note"
           fi
         fi
@@ -787,6 +830,10 @@ reclaim_report() {
   else
     echo "reclaimable: $(reclaim_human "$total_kb")"
   fi
+  [[ "$failed" -eq 0 ]] || {
+    echo "reclaim: at least one row failed; see above" >&2
+    return 1
+  }
 }
 
 case "$cmd" in

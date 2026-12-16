@@ -38,13 +38,14 @@ pushed after the merge.
 which is in the same directory as the agent-harness command named in your tool adapter.
 Run it from inside the repository, or pass `--registered` to walk every `llmctx.repo`
 entry. It is a dry run unless given `--apply`. It removes a worktree only when the
-worktree has no uncommitted or untracked file, its tip is what a merged PR merged, and
-no process it can see has its working directory inside it. It sees only this user's
+worktree has no uncommitted or untracked file, its tip is what a merged PR merged, no
+other worktree or repository sits inside it, and no process it can see has its working
+directory inside it. It sees only this user's
 processes, and not the files they hold open. Removal also deletes the worktree's ignored
 files, and the dry run names any outside the build folders, such as a `.env.local`. A
 locked worktree is unlocked to be removed. A worktree that stays and has been idle loses
 only its ignored dependency and build folders (`node_modules`, `.next`, `.open-next`,
-`.turbo`, `.venv`). It never uses `--force` or `-D`, and reports each worktree it skips
+`.turbo`, `.venv`), and never one that holds a git repository. It never uses `--force` or `-D`, and reports each worktree it skips
 with the reason.
 
 **That does not mean you are left with `git branch -D`.** `-d` checks *merged to its
