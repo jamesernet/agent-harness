@@ -194,4 +194,283 @@ got="$(cd "$repo" && GIT_DIR="$repo/.git" GIT_WORK_TREE="$repo" "$WT" path featu
 [[ "$got" = "$tmp/org/demo-worktrees/feature-other" ]] ||
   fail "path inside the repository with GIT_DIR exported was wrong: $got"
 
+# --- reclaim (#281) -------------------------------------------------------------
+#
+# One repository, one worktree per case in #281's "done means", and a gh shim
+# that reports which branches merged. A dry run across the registry first, which
+# must change nothing; then --apply, checked case by case.
+
+rc_repo="$tmp/org/rc"
+rc_wts="$tmp/org/rc-worktrees"
+mkdir -p "$rc_repo" "$tmp/fakebin"
+git -C "$rc_repo" init -q -b main
+printf 'node_modules/\n.next/\n.venv/\n.env.local\n.claude/\n' >"$rc_repo/.gitignore"
+echo app >"$rc_repo/app.txt"
+git -C "$rc_repo" add .gitignore app.txt
+git -C "$rc_repo" -c user.email=t@example.com -c user.name=t commit -q -m "root"
+# Untracked files hidden from a plain `git status`: "clean" must not trust it.
+git -C "$rc_repo" config status.showUntrackedFiles no
+
+rc_new() { # rc_new <branch>: a worktree with one commit of its own
+  local w="$rc_wts/${1//\//-}"
+  (cd "$rc_repo" && "$WT" new "$1" >/dev/null 2>&1)
+  echo "$1" >"$w/work.txt"
+  git -C "$w" add work.txt
+  git -C "$w" -c user.email=t@example.com -c user.name=t commit -q -m "$1"
+}
+rc_build() { # rc_build <worktree>: ignored build output, as an install leaves it
+  mkdir -p "$1/node_modules/pkg" "$1/.next/cache"
+  echo dep >"$1/node_modules/pkg/index.js"
+  echo out >"$1/.next/cache/page"
+}
+rc_age() { # rc_age <worktree>: nothing in it, nor its HEAD or reflog, changed lately
+  local gd
+  gd="$(git -C "$1" rev-parse --absolute-git-dir)"
+  find "$1" -exec touch -t 202001010000 {} +
+  touch -t 202001010000 "$gd/HEAD" "$gd/logs/HEAD"
+}
+
+rc_new feature/squashed
+rc_build "$rc_wts/feature-squashed"
+echo SECRET=1 >"$rc_wts/feature-squashed/.env.local"
+rc_new feature/local
+rc_build "$rc_wts/feature-local"
+rc_age "$rc_wts/feature-local"
+rc_new feature/dirty
+rc_build "$rc_wts/feature-dirty"
+echo draft >"$rc_wts/feature-dirty/draft.txt"
+rc_age "$rc_wts/feature-dirty"
+rc_new feature/notign
+rc_build "$rc_wts/feature-notign"
+mkdir -p "$rc_wts/feature-notign/.venv"
+echo keep >"$rc_wts/feature-notign/.venv/keep"
+git -C "$rc_wts/feature-notign" add -f .venv/keep
+git -C "$rc_wts/feature-notign" -c user.email=t@example.com -c user.name=t commit -q -m "tracked under an ignored name"
+rc_age "$rc_wts/feature-notign"
+rc_new feature/locked
+git -C "$rc_repo" worktree lock --reason "agent worktree" "$rc_wts/feature-locked"
+rc_new feature/live
+(cd "$rc_repo" && "$WT" new feature/fresh >/dev/null 2>&1)
+# merged, but holding an untracked file the repository's config hides
+rc_new feature/hidden
+echo notes >"$rc_wts/feature-hidden/notes.txt"
+# detached at main, nothing tracked changed lately, an ignored file written today:
+# idleness must never remove it, because removal takes ignored files with it
+git -C "$rc_repo" worktree add -q --detach "$rc_wts/detached-idle" main
+rc_age "$rc_wts/detached-idle"
+echo DB=1 >"$rc_wts/detached-idle/.env.local"
+# idle, with a fresh dirty agent worktree nested under its ignored .claude/
+rc_new feature/nest
+rc_build "$rc_wts/feature-nest"
+rc_age "$rc_wts/feature-nest"
+git -C "$rc_repo" worktree add -q -b agent/n "$rc_wts/feature-nest/.claude/worktrees/n" main
+rc_build "$rc_wts/feature-nest/.claude/worktrees/n"
+echo wip >"$rc_wts/feature-nest/.claude/worktrees/n/wip.txt"
+# merged, holding a clean agent worktree under its ignored .claude/: removing
+# the outer tree would take the nested one with it
+rc_new feature/outer
+git -C "$rc_repo" worktree add -q -b agent/y "$rc_wts/feature-outer/.claude/worktrees/y" main
+echo unsaved >"$rc_wts/feature-outer/.claude/worktrees/y/notes.txt"
+git -C "$rc_wts/feature-outer/.claude/worktrees/y" add notes.txt
+# idle, its .venv holding an editable VCS checkout with uncommitted work, as
+# `pip install -e git+...` leaves one under <venv>/src
+rc_new feature/venvrepo
+rc_build "$rc_wts/feature-venvrepo"
+git init -q "$rc_wts/feature-venvrepo/.venv/src/pkg"
+echo notes >"$rc_wts/feature-venvrepo/.venv/src/pkg/notes.txt"
+rc_age "$rc_wts/feature-venvrepo"
+# merged, the same editable checkout under its .venv: removal would take it
+rc_new feature/venvmerged
+git init -q "$rc_wts/feature-venvmerged/.venv/src/pkg"
+echo notes >"$rc_wts/feature-venvmerged/.venv/src/pkg/notes.txt"
+# merged, with a submodule: git worktree remove always refuses it
+rc_new feature/sub
+git -C "$rc_wts/feature-sub" -c protocol.file.allow=always submodule add -q "$sub_origin" sub
+git -C "$rc_wts/feature-sub" -c user.email=t@example.com -c user.name=t commit -q -m "submodule"
+# merged, holding a plain repository cloned into an ignored folder
+rc_new feature/outer-repo
+git init -q "$rc_wts/feature-outer-repo/.claude/clone"
+echo local >"$rc_wts/feature-outer-repo/.claude/clone/work.txt"
+
+# A process whose working directory is inside a merged worktree: a dev server,
+# or another agent session.
+(cd "$rc_wts/feature-live" && exec sleep 300) &
+rc_live_pid=$!
+# ...and one whose path lsof cannot print verbatim: under LC_ALL=C it escapes
+# a non-ASCII byte, so a byte-for-byte match would miss the process.
+rc_new "feature/café"
+(cd "$rc_wts/feature-café" && exec sleep 300) &
+rc_live_pid2=$!
+trap 'kill "$rc_live_pid" "$rc_live_pid2" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+
+tip() { git -C "$rc_repo" rev-parse "refs/heads/$1"; }
+cat >"$tmp/prs.json" <<JSON
+[{"headRefName":"feature/squashed","number":11,"state":"MERGED","headRefOid":"$(tip feature/squashed)"},
+ {"headRefName":"feature/locked","number":12,"state":"MERGED","headRefOid":"$(tip feature/locked)"},
+ {"headRefName":"feature/live","number":13,"state":"MERGED","headRefOid":"$(tip feature/live)"},
+ {"headRefName":"feature/hidden","number":14,"state":"MERGED","headRefOid":"$(tip feature/hidden)"},
+ {"headRefName":"feature/venvmerged","number":19,"state":"MERGED","headRefOid":"$(tip feature/venvmerged)"},
+ {"headRefName":"feature/sub","number":18,"state":"MERGED","headRefOid":"$(tip feature/sub)"},
+ {"headRefName":"feature/outer","number":16,"state":"MERGED","headRefOid":"$(tip feature/outer)"},
+ {"headRefName":"feature/outer-repo","number":17,"state":"MERGED","headRefOid":"$(tip feature/outer-repo)"},
+ {"headRefName":"feature/café","number":15,"state":"MERGED","headRefOid":"$(tip "feature/café")"}]
+JSON
+cat >"$tmp/fakebin/gh" <<SHIM
+#!/usr/bin/env bash
+[[ "\$1 \$2" == "pr list" ]] || { echo "gh shim: unexpected \$*" >&2; exit 1; }
+cat "$tmp/prs.json"
+SHIM
+chmod +x "$tmp/fakebin/gh"
+
+rc_run() { # rc_run <dir> <reclaim args...>
+  local dir="$1"
+  shift
+  (cd "$dir" && PATH="$tmp/fakebin:$PATH" "$WT" reclaim "$@" 2>&1)
+}
+rc_line() { # rc_line <output> <action> <branch>: the row for a branch
+  awk -v a="$2" -v b="$3" '$1 == a && $3 == b' <<<"$1"
+}
+rc_snapshot() {
+  (cd "$tmp/org" && find rc-worktrees -not -path '*/.git' | LC_ALL=C sort)
+}
+
+# Registered, from outside any repository, as a dry run.
+git config --global --add llmctx.repo "$rc_repo"
+git config --global --add llmctx.repo "$tmp/nowhere"
+git config --global --add llmctx.repo relative/path
+mkdir -p "$rc_repo/sub"
+git config --global --add llmctx.repo "$rc_repo/sub"
+before="$(rc_snapshot)"
+out="$(rc_run "$outside" --registered)"
+[[ "$(rc_snapshot)" == "$before" ]] ||
+  fail "reclaim dry run changed the tree: $(diff <(printf '%s\n' "$before") <(rc_snapshot))"
+grep -q "^reclaim: $rc_repo (dry run" <<<"$out" ||
+  fail "registered dry run did not report the registered repository: $out"
+grep -q "^skip: $tmp/nowhere (not the top of a git work tree)" <<<"$out" ||
+  fail "registered dry run did not name the unreachable entry: $out"
+grep -q "^skip: relative/path (not an absolute path)" <<<"$out" ||
+  fail "registered dry run accepted a relative entry: $out"
+grep -q "^skip: $rc_repo/sub (not the top of a git work tree)" <<<"$out" ||
+  fail "registered dry run swept the repository enclosing a subdirectory entry: $out"
+[[ -n "$(rc_line "$out" remove feature/squashed)" ]] ||
+  fail "dry run did not list the squash-merged worktree for removal: $out"
+[[ -n "$(rc_line "$out" remove feature/locked)" ]] ||
+  fail "dry run did not list the locked merged worktree for removal: $out"
+[[ -n "$(rc_line "$out" strip feature/local)" ]] ||
+  fail "dry run did not list the idle local worktree's build folders: $out"
+grep -q dirty <<<"$(rc_line "$out" skip feature/dirty)" ||
+  fail "dry run did not skip the dirty worktree as dirty: $out"
+grep -q "in use" <<<"$(rc_line "$out" skip feature/live)" ||
+  fail "dry run did not skip the worktree a live process is in: $out"
+[[ -n "$(rc_line "$out" keep feature/fresh)" ]] ||
+  fail "dry run did not keep the fresh worktree: $out"
+# git calls a directory holding a tracked file "not ignored" even under an
+# ignore rule; the ls-files check behind it is the second line of defence.
+grep -q "kept .venv: " <<<"$(rc_line "$out" strip feature/notign)" ||
+  fail "dry run did not refuse the .venv holding a tracked file: $out"
+grep -q '^reclaimable: ' <<<"$out" || fail "dry run gave no total: $out"
+grep -q "also deletes ignored .env.local" <<<"$(rc_line "$out" remove feature/squashed)" ||
+  fail "dry run did not name the ignored file removal takes: $out"
+grep -q dirty <<<"$(rc_line "$out" skip feature/hidden)" ||
+  fail "dry run trusted status.showUntrackedFiles=no: $out"
+[[ -z "$(rc_line "$out" remove '(detached)')" ]] ||
+  fail "dry run removed an idle worktree on idleness alone: $out"
+grep -q dirty <<<"$(rc_line "$out" skip agent/n)" ||
+  fail "dry run did not skip the nested dirty worktree: $out"
+grep -q "holds the worktree $rc_wts/feature-outer/.claude/worktrees/y" <<<"$(rc_line "$out" skip feature/outer)" ||
+  fail "dry run offered to remove a worktree holding a nested worktree: $out"
+grep -q "holds a repository in ignored .claude" <<<"$(rc_line "$out" skip feature/outer-repo)" ||
+  fail "dry run offered to remove a worktree holding a nested repository: $out"
+grep -q "kept .venv: holds a git repository" <<<"$(rc_line "$out" strip feature/venvrepo)" ||
+  fail "dry run offered to strip a folder holding a repository: $out"
+grep -q "holds a repository in ignored .venv" <<<"$(rc_line "$out" skip feature/venvmerged)" ||
+  fail "dry run offered to remove a worktree whose .venv holds a repository: $out"
+grep -q "holds a submodule" <<<"$(rc_line "$out" skip feature/sub)" ||
+  fail "dry run offered a removal git refuses for a submodule: $out"
+if grep -q "worktrees/n/node_modules" <<<"$out"; then
+  fail "dry run reached into a nested worktree: $out"
+fi
+
+out_c="$(cd "$rc_repo" && LC_ALL=C PATH="$tmp/fakebin:$PATH" "$WT" reclaim 2>&1)"
+grep -q "in use" <<<"$(rc_line "$out_c" skip "feature/café")" ||
+  fail "a live process in a non-ASCII worktree path was missed under LC_ALL=C: $out_c"
+
+# An lsof that fails must not read as "no process anywhere". /proc answers
+# on Linux, so this is macOS's path.
+if [[ ! -L /proc/self/cwd ]]; then
+  mkdir -p "$tmp/badlsof"
+  printf '#!/bin/sh\nexit 1\n' >"$tmp/badlsof/lsof"
+  chmod +x "$tmp/badlsof/lsof"
+  out_bad="$(cd "$rc_repo" && PATH="$tmp/badlsof:$tmp/fakebin:$PATH" "$WT" reclaim 2>&1)"
+  grep -q "no worktree can be shown unused" <<<"$out_bad" ||
+    fail "a failing lsof was read as no live process: $out_bad"
+  [[ -z "$(awk '$1 == "remove" || $1 == "strip"' <<<"$out_bad")" ]] ||
+    fail "a failing lsof still offered removals: $out_bad"
+fi
+
+local_tip="$(tip feature/local)"
+out="$(rc_run "$rc_repo" --apply)"
+
+# a squash-merged worktree is removed; -d refuses its branch (no upstream, not
+# merged to HEAD), and the refusal is reported, never forced
+[[ ! -e "$rc_wts/feature-squashed" ]] || fail "--apply did not remove the squash-merged worktree: $out"
+grep -q "branch kept: git branch -d refused" <<<"$(rc_line "$out" removed feature/squashed)" ||
+  fail "--apply did not report the refused branch -d: $out"
+git -C "$rc_repo" show-ref --verify --quiet refs/heads/feature/squashed ||
+  fail "--apply deleted a branch git branch -d refuses"
+
+# commits only on this machine stay; only ignored folders go
+[[ "$(tip feature/local)" == "$local_tip" && -f "$rc_wts/feature-local/work.txt" ]] ||
+  fail "--apply touched the local-only worktree's commits or files: $out"
+[[ ! -e "$rc_wts/feature-local/node_modules" && ! -e "$rc_wts/feature-local/.next" ]] ||
+  fail "--apply did not strip the idle local worktree's build folders: $out"
+[[ -z "$(git -C "$rc_wts/feature-local" status --porcelain)" ]] ||
+  fail "stripping left the local worktree dirty"
+
+# a dirty worktree is untouched
+[[ -f "$rc_wts/feature-dirty/draft.txt" && -f "$rc_wts/feature-dirty/node_modules/pkg/index.js" ]] ||
+  fail "--apply touched the dirty worktree: $out"
+
+# a folder that is not cleanly ignored is untouched
+[[ -f "$rc_wts/feature-notign/.venv/keep" ]] ||
+  fail "--apply deleted a folder holding a tracked file: $out"
+[[ ! -e "$rc_wts/feature-notign/node_modules" ]] ||
+  fail "--apply did not strip the ignored folder beside it: $out"
+
+# a locked worktree with no live process is removed
+[[ ! -e "$rc_wts/feature-locked" ]] || fail "--apply did not remove the locked worktree: $out"
+
+# a worktree a live process is in, and a fresh one, stay
+[[ -d "$rc_wts/feature-live" ]] || fail "--apply removed a worktree a live process is in: $out"
+[[ -d "$rc_wts/feature-fresh" ]] || fail "--apply removed a fresh worktree: $out"
+[[ -f "$rc_wts/feature-hidden/notes.txt" ]] ||
+  fail "--apply deleted an untracked file status.showUntrackedFiles hid: $out"
+[[ -f "$rc_wts/feature-outer/.claude/worktrees/y/notes.txt" ]] ||
+  fail "--apply deleted a worktree nested in a merged one: $out"
+[[ -f "$rc_wts/feature-outer-repo/.claude/clone/work.txt" ]] ||
+  fail "--apply deleted a repository nested in a merged one: $out"
+[[ -f "$rc_wts/feature-venvrepo/.venv/src/pkg/notes.txt" && ! -e "$rc_wts/feature-venvrepo/node_modules" ]] ||
+  fail "--apply took the repository in .venv, or left node_modules beside it: $out"
+[[ -f "$rc_wts/feature-venvmerged/.venv/src/pkg/notes.txt" ]] ||
+  fail "--apply deleted a repository under a merged worktree's .venv: $out"
+[[ -d "$rc_wts/feature-sub" ]] || fail "--apply removed a worktree with a submodule: $out"
+[[ -f "$rc_wts/detached-idle/.env.local" ]] ||
+  fail "--apply deleted an ignored file in use, on idleness alone: $out"
+[[ -f "$rc_wts/feature-nest/.claude/worktrees/n/node_modules/pkg/index.js" ]] ||
+  fail "--apply stripped a nested, dirty worktree: $out"
+[[ ! -e "$rc_wts/feature-nest/node_modules" ]] ||
+  fail "--apply did not strip the idle outer worktree: $out"
+[[ -d "$rc_wts/feature-café" ]] || fail "--apply removed a non-ASCII worktree a live process is in: $out"
+kill "$rc_live_pid" "$rc_live_pid2" 2>/dev/null || true
+
+# never forced: neither flag appears in the reclaim code
+if sed -n '/^# --- reclaim/,/^case "\$cmd"/p' "$WT" | grep -nE -- 'branch -D|--force|remove -f'; then
+  fail "reclaim code passes --force or -D"
+fi
+
+# a bad --idle-days is refused before anything runs
+status=0
+rc_run "$rc_repo" --idle-days 0 >/dev/null || status=$?
+[[ "$status" -ne 0 ]] || fail "--idle-days 0 was accepted"
+
 echo "worktree tests: passed"
