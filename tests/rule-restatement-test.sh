@@ -3,6 +3,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-rule-restatement.XXXXXX")"
 tmp="$(cd "$tmp" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
@@ -16,8 +19,7 @@ export PATH="$tmp/interpreter:$PATH"
 harness="$tmp/harness"
 repo="$tmp/project with spaces"
 mkdir -p "$harness" "$repo"
-cp -R "$SRC/bin" "$harness/bin"
-cp -R "$SRC/rules" "$harness/rules"
+copy_source_tree "$SRC" "$harness" bin rules
 CLI="$harness/bin/agent-harness"
 rule="$harness/rules/restatement-fixture.md"
 awk 'BEGIN { for (i = 1; i <= 30; i++) printf "r7word%02d%s", i, (i == 30 ? "\n" : " ") }' >"$rule"

@@ -46,9 +46,8 @@ session per worktree.
      that branch), and the session name that `worktree.sh session-name
      <branch>` prints for it (step 3 says where `worktree.sh` is): "Claimed by
      session `<name>`, branch `<branch>`", ending with the `Agent:` line that
-     the global handoff-and-briefs rules ask of every comment, naming that same
-     `<name>` before the session is renamed. Keep the comment URL that `gh`
-     prints.
+     the global handoff-and-briefs rules ask of every comment. Keep the
+     comment URL that `gh` prints.
      It is how you tell your claim from another session's. Where
      `worktree.sh` is missing, build the name by hand: `<scope>-<unit>-<slug>`,
      lowercase. The scope is the repository's local
@@ -64,18 +63,20 @@ session per worktree.
      owner. A claim the owner already told you to go past does not count.
    - **If your claim stands, get the session named** `<name>`, unless you
      can see it already has that name (a session an orchestrator launched with
-     `claude -n` has), and go on without waiting. Only the owner can rename a
-     running session, and the name is how other sessions (`msg <name> …`,
-     global handoff-and-briefs rules) and the owner's shell find it by its
-     ticket. Under Codex, ask the owner to rename the thread to `<name>` with
-     Codex's rename-thread command. Under Claude Code, in a terminal session,
-     where `$CLAUDE_CODE_ENTRYPOINT` is `cli`, ask the owner to type
-     `/rename <name>`. Anywhere else, `/rename` may not take: in the VS Code
+     `claude -n` has), and go on without waiting. The name is how other
+     sessions (`msg <name> …`, global handoff-and-briefs rules) and the
+     owner's shell find it by its ticket. Under Claude Code, run
+     `session-title <name>` with the agent-harness command named in your tool
+     adapter: the account's session-title hook then names the session at the
+     owner's next prompt, and there is nothing to ask (#333). Where it
+     refuses, the owner renames the session: in a terminal session, where `$CLAUDE_CODE_ENTRYPOINT` is `cli`, ask the owner
+     to type `/rename <name>`. Anywhere else, `/rename` may not take: in the VS Code
      extension it does not (#319). There, say that the session keeps its
      current name, that `msg` cannot reach it until it has `<name>`, and that
      a session started from a terminal with
      `claude -n "<its name>"`, run in that session's worktree, is named from
-     the start.
+     the start. Under Codex, ask the owner to rename the thread to `<name>`
+     with Codex's rename-thread command.
    - **If you stop before step 5 after claiming**, comment why on the ticket.
      Unassign it only if it was unassigned at your check and no claim you did
      not see there comes before yours.

@@ -18,8 +18,12 @@ sources:
 
 A session message is one line, sent by `agent-harness msg <session> <type>`,
 from one Claude Code or Codex session to another on the same machine.[^issue]
-The address is the session's name, which `worktree.sh session-name` derives
-from the branch it works on, and which the owner gives the session.[^names]
+The address is the name the session is listed under, which the owner gives it,
+or its session-title hook does;
+`worktree.sh session-name` derives the one it should have from the branch it
+works on.[^names] A sender signs with its own listed name where Claude Code
+lists a valid one, else with its branch's; on a protected branch, with no listed
+name to use, it passes `--from`.
 
 The types are fixed: `ping`, `status`, `doorbell`, `hold`, `release` and the
 three handoff types. A message is a doorbell, not the record. The verdict, merge

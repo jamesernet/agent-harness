@@ -39,6 +39,7 @@ bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
 bin/agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>]
+bin/agent-harness session-title <name>
 ```
 
 Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health (`bin/llmctx`, because that runtime may predate the rename to `agent-harness`). Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks change nothing they check and return non-zero when required attention is found. One side effect: to ask Codex whether its hook is trusted, `doctor` starts `codex app-server` in each Codex account, and Codex creates its own state there (an installation id, its databases) if it is not there yet, as opening Codex would. JSON output is intended for workstation automation.
@@ -134,17 +135,16 @@ secret or change the environment. They do not verify IAM permissions or replace
 
 ## Data flow
 
-```text
-rules/ ────────────────> <claude-account>/CLAUDE.md
-       └───────────────> <codex-account>/AGENTS.md
-standards/ ── by path ─> a link in both adapters; read on demand, nothing copied
-claude/settings.json ──> <claude-account>/settings.json (portable keys merged)
-bin/claude-hooks/ ─────> <claude-account>/hooks/
-bin/codex-hooks/ ──────> <codex-account>/hooks/ and one entry in <codex-account>/hooks.json
-skills/ + vendor/ ─────> <claude-account>/skills/ and <codex-account>/skills/
-agents/ ──────────────> <claude-account>/agents/
-brand/ ── explicit ────> existing publication repositories
-```
+| Source | Installed as |
+|---|---|
+| `rules/` | `<claude-account>/CLAUDE.md` and `<codex-account>/AGENTS.md` |
+| `standards/` | a link by path in both adapters; read on demand, nothing copied |
+| `claude/settings.json` | `<claude-account>/settings.json` (portable keys merged) |
+| `bin/claude-hooks/` | `<claude-account>/hooks/` |
+| `bin/codex-hooks/` | `<codex-account>/hooks/` and one entry in `<codex-account>/hooks.json` |
+| `skills/` and `vendor/` | `<claude-account>/skills/` and `<codex-account>/skills/` |
+| `agents/` | `<claude-account>/agents/` |
+| `brand/` | existing publication repositories, only when published explicitly |
 
 The default accounts and every registered account are covered by a normal install.
 
@@ -397,7 +397,25 @@ bin/worktree.sh session-name    # name for this branch's agent session; --unit p
 bin/worktree.sh sessions        # this repo's live sessions: ticket, worktree, planning/active/parked/done
 ```
 
-`session-name` prints `<scope>-<unit>-<slug>` for a branch, lowercase, so a session can be named after the work it holds and found by it: `feature/305-grab-claims-first` gives `ah-305-grab-claims-first` where the scope is `ah`. Past 32 characters, words come off the end of the slug, but the scope, the unit and the slug's first word stay. The scope is the repository's local `git config llmctx.sessionCode`, else the main checkout's directory name with everything but letters and digits removed. `--unit` names a session that is not one ticket: a review (`--unit pr309 feature/305-grab-claims-first` gives `ah-pr309-grab-claims-first`), a batch (`b300`) or a wave (`--unit b300w2 backlog-wave` gives `ah-b300w2-backlog-wave`); the text need not be a branch. A session is named when it starts, with `claude -n "<name>"`, or `claude --bg -n "<name>"` when an orchestrator launches it, or afterwards by its owner with `/rename`, which takes effect in a terminal session but not in the VS Code extension (#319). In Codex, the owner names a thread with Codex's rename-thread command. `grab` puts the name in its claim comment and asks for the rename.
+For a new branch with no explicit start point, `new` checks whether the current
+branch is protected by the resolved repository policy and has a configured
+upstream. If so, it fetches only that upstream branch and starts at its fetched
+commit. The local protected branch does not move. When using the fetched commit,
+the new feature branch does not automatically track that upstream. Unrelated
+remote branches and tags are not fetched or pruned.
+
+If the fetch fails, `new` prints one warning that the start point was not checked
+against the remote and uses local `HEAD`. If local commits are absent from the
+fetched upstream, including diverged histories, it keeps local `HEAD` and says
+why. These `HEAD` fallbacks retain Git’s existing tracking preferences.
+An explicit start point, an existing branch, a non-protected current branch
+or a checkout without an upstream keeps the previous behavior and makes no
+fetch. Pass a start point as the third argument when intentionally choosing a
+base: `bin/worktree.sh new feature/example origin/main`.
+
+`session-name` prints `<scope>-<unit>-<slug>` for a branch, lowercase, so a session can be named after the work it holds and found by it: `feature/305-grab-claims-first` gives `ah-305-grab-claims-first` where the scope is `ah`. Past 32 characters, words come off the end of the slug, but the scope, the unit and the slug's first word stay. The scope is the repository's local `git config llmctx.sessionCode`, else the main checkout's directory name with everything but letters and digits removed. `--unit` names a session that is not one ticket: a review (`--unit pr309 feature/305-grab-claims-first` gives `ah-pr309-grab-claims-first`), a batch (`b300`) or a wave (`--unit b300w2 backlog-wave` gives `ah-b300w2-backlog-wave`); the text need not be a branch. A session is named when it starts, with `claude -n "<name>"`, or `claude --bg -n "<name>"` when an orchestrator launches it, or afterwards by its owner with `/rename`, which takes effect in a terminal session but not in the VS Code extension (#319). In Codex, the owner names a thread with Codex's rename-thread command. `grab` puts the name in its claim comment and, under Claude Code, runs `agent-harness session-title <name>`; it asks the owner for the rename only where that refuses (#333).
+
+A Claude Code session renames itself through `<account>/hooks/session-title.sh`, a `UserPromptSubmit` hook, because an agent cannot run `/rename`. `agent-harness session-title <name>` leaves a request for the session it runs in, keyed by `$CLAUDE_CODE_SESSION_ID` under `${XDG_STATE_HOME:-~/.local/state}/agent-harness/session-titles/`, and the hook answers the owner's next prompt with it as the session's title, the same as `/rename`. The request is used once, because a hook's title replaces the owner's: answered on every prompt, it would undo the owner's own `/rename`. With no request, a session with no name yet that works in a `feature/` or `fix/` worktree takes its branch's `session-name` on its first prompt, so `claude` started in a worktree needs no `-n`. A `SessionStart` hook cannot do either: its title is stored but never reaches `claude agents --json`, which `msg`, `sessions` and `claude attach` read (spike on #333). The command refuses outside a Claude Code session, and where the account's `settings.json` does not run the hook, so `grab` knows to ask instead. The hook fails open, and whether its title takes in the VS Code extension, where `/rename` does not, is unchecked.
 
 A named session can be messaged by another Claude Code or Codex session on the machine:
 
@@ -409,7 +427,7 @@ bin/agent-harness msg ah-7-queue hold 316 "release notes not written yet"
 
 The set is fixed: `ping`, `status`, `doorbell`, `hold`, `release`, `handoff-offer`, `handoff-accept` and `handoff-decline`. Anything else is refused before a message is sent, and so is a malformed number, SHA or text (one line, at most 200 characters). A message is a doorbell, not the record. The verdict, merge hold or handoff it points at is a comment on the PR or ticket, which carries an `Agent: claude-code|codex <session>` line, because both agents usually post as one GitHub account. `review-merge-queue` rings a PR's author after each verdict and never merges a PR under a `Merge hold:` comment; `grab` honours the same hold. The rules a receiver follows are in `rules/handoff-and-briefs.md`.
 
-Claude Code has no command that delivers into a running session, and `claude --bg --resume` would start a second copy of one. So a message to a Claude session, which `claude agents --json` lists, goes through a one-shot `claude -p` relay on haiku. `--tools` gives it only `ToolSearch` and `SendMessage`, so no other tool exists in it whatever the message says, and it has no MCP servers and a $0.25 cap. It runs under the account's own hooks and settings and takes a few seconds. It counts as delivered only when its `stream-json` output shows one `SendMessage` call, to that name, with that exact text, and that call's own result reports success; the relay model's account of it is not consulted. Message text may not contain `<<<` or `>>>`, which fence it in the relay's prompt. If `claude agents --json` fails, the message is not sent. A name Claude does not list goes to `codex queue --thread <name> --resume`. Codex finds a thread by name only while it is loaded on its local daemon, so when it refuses the name, the helper looks it up among the unarchived threads in Codex's newest `state_*.sqlite` (under `CODEX_HOME`, default `~/.codex`) and queues by the thread's id, which `--resume` loads; two threads with the name are refused. Only that refusal is retried by id; any other failure is reported as it is, since a send that failed late may already have been delivered. Both agents' CLIs need the machine's sign-ins and sockets, so run the helper outside a sandbox: inside Codex's, neither CLI can see the other's sessions. The helper names the sandbox when Codex reports "Operation not permitted"; a Claude listing that fails there is reported only as a failed listing. A thread open in a Codex client with its own app-server, such as the VS Code extension, is not on the daemon, so it is reached only through the id; whether `--resume` then runs it a second time beside that client is unverified. The receiver sees the relay's name as the sender, so the `from=` field in the message is the address to answer.
+Claude Code has no command that delivers into a running session, and `claude --bg --resume` would start a second copy of one. So a message to a Claude session, which `claude agents --json` lists, goes through a one-shot `claude -p` relay on haiku. `--tools` gives it only `ToolSearch` and `SendMessage`, so no other tool exists in it whatever the message says, and it has no MCP servers and a $0.25 cap. It runs under the account's own hooks and settings and takes a few seconds. It counts as delivered only when its `stream-json` output shows one `SendMessage` call, to that name, with that exact text, and that call's own result reports success; the relay model's account of it is not consulted. Message text may not contain `<<<` or `>>>`, which fence it in the relay's prompt. If `claude agents --json` fails, the message is not sent. A name Claude does not list goes to `codex queue --thread <name> --resume`. Codex finds a thread by name only while it is loaded on its local daemon, so when it refuses the name, the helper looks it up among the unarchived threads in Codex's newest `state_*.sqlite` (under `CODEX_HOME`, default `~/.codex`) and queues by the thread's id, which `--resume` loads; two threads with the name are refused. Only that refusal is retried by id; any other failure is reported as it is, since a send that failed late may already have been delivered. Both agents' CLIs need the machine's sign-ins and sockets, so run the helper outside a sandbox: inside Codex's, neither CLI can see the other's sessions. The helper names the sandbox when Codex reports "Operation not permitted"; a Claude listing that fails there is reported only as a failed listing. A thread open in a Codex client with its own app-server, such as the VS Code extension, is not on the daemon, so it is reached only through the id; whether `--resume` then runs it a second time beside that client is unverified. The receiver sees the relay's name as the sender, so the `from=` field in the message is the address to answer. It is `--from` where given, else the sending session's own name: under Claude Code the one `claude agents --json` lists for `$CLAUDE_CODE_SESSION_ID`, when it is a valid session name (letters, digits, `.`, `_` and `-`), else the branch's `session-name`. On a protected branch, or with no branch, every session would share the branch's name, so there a sender that cannot look itself up is refused until it passes `--from` (#346).
 
 An orchestrator can hand one slice of a ticket to the other agent, in a worktree of its own:
 
@@ -505,12 +523,15 @@ own repo. See `templates/teams/opinion-gallery/README.md`.
 ## Org profiles
 
 `templates/org-profile/` is the master shape for a GitHub organization's public
-page. It has a settings file and a README skeleton for a profile in stealth
-mode. The settings file holds the org settings, maps each file published to
+page. It has a settings file and two README skeletons, one for a profile in
+stealth mode and one for an org whose product is live, plus a reference publish
+script, `publish_org_profile.py`, with its tests, which an org copies into its
+materials repo and adapts. `tests/org-profile-publish-test.sh` runs those tests
+here. The settings file holds the org settings, maps each file published to
 `.github` to a registered file, and can carry the brief the copy is reviewed
 against. A real one lives in the org's materials repo, which publishes it to
-`.github` from a release tag. See "The org profile is
-a public subset" in `rules/materials-flow.md`.
+`.github` from a release tag. See "The org profile is a public subset" in
+`rules/materials-flow.md`.
 
 ## Layout
 
@@ -527,7 +548,7 @@ skills/           owned skills
 agents/           managed subagent definitions (model, effort, turn budget)
 vendor/           pinned third-party skills
 templates/        copyable starters: prompts, agents, work contexts, teams
-brand/            intentionally public personal-brand text
+brand/            intentionally public profile and brand text
 bin/              stable CLI, installers, checks, hooks, and libraries
 tests/            deterministic shell tests and portable runner
 docs/             detailed operating references, and the knowledge tree

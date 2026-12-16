@@ -22,7 +22,7 @@ This is a prompt-driven skill, not a deterministic script. Explore, present what
 Look at the current repo to understand its starting state. Read whatever exists; don't assume:
 
 - `git remote -v` and `.git/config` — is this a GitHub repo? Which one?
-- `AGENTS.md` and `CLAUDE.md` at the repo root — does either exist? Is there already an `## Agent skills` section in either?
+- `AGENTS.md` and `CLAUDE.md` at the repo root — does either exist? Do the two names resolve to one file (through a symlink, for example)? Does `CLAUDE.md` import `AGENTS.md` (a line reading `@AGENTS.md` or `@./AGENTS.md`)? Is there already an `## Agent skills` section in either?
 - `CONTEXT.md` and `CONTEXT-MAP.md` at the repo root
 - Existing knowledge roots named by project instructions (often `docs/knowledge/`), especially an `index.md` with `okf_version` frontmatter — signs of an OKF layout; an existing entity map is optional
 - `docs/adr/` and any `src/*/docs/adr/` directories
@@ -107,7 +107,7 @@ Confirm four things, and **report what the exploration found rather than asking 
 
 Show the user a draft of:
 
-- The `## Agent skills` block to add to whichever of `CLAUDE.md` / `AGENTS.md` is being edited (see step 4 for selection rules)
+- The `## Agent skills` block and which of `AGENTS.md` / `CLAUDE.md` it goes in, with every notice and every question step 4 calls for. Nothing is written until the user has answered.
 - The contents of `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md`, `docs/agents/workflow.md`
 
 Let them edit before writing.
@@ -116,13 +116,21 @@ Let them edit before writing.
 
 **Pick the file to edit:**
 
-- If `CLAUDE.md` exists, edit it.
-- Else if `AGENTS.md` exists, edit it.
+- If `AGENTS.md` exists, edit it, whether or not `CLAUDE.md` exists. Codex reads only `AGENTS.md`, and a `CLAUDE.md` that imports it, or is the same file, gives Claude Code the same text.
+- Else if `CLAUDE.md` exists, edit it.
 - If neither exists, ask the user which one to create — don't pick for them.
 
-Never create `AGENTS.md` when `CLAUDE.md` already exists (or vice versa) — always edit the one that's already there.
+Never create `AGENTS.md` when only `CLAUDE.md` exists (or vice versa) — always edit a file that's already there.
 
-If an `## Agent skills` block already exists in the chosen file, update its contents in-place rather than appending a duplicate. Don't overwrite user edits to the surrounding sections.
+**Say what the result leaves unread.** These go by where the block ends up, not by which files exist. Give them with the draft in step 3; where the result depends on a question this step asks, say with the question what each answer leaves unread.
+
+- No block ends up in `AGENTS.md`: Codex will not read it.
+- No block ends up in `CLAUDE.md`, and `CLAUDE.md` exists as a separate file that does not import `AGENTS.md`: Claude Code will not read it until `CLAUDE.md` imports `AGENTS.md`. Don't add the import yourself.
+
+**If a block already exists,** update its contents in-place rather than appending a duplicate, and don't overwrite user edits to the surrounding sections. One case needs a question first, asked with the draft in step 3: `AGENTS.md` and `CLAUDE.md` both exist as two separate files, and `CLAUDE.md` already holds a block.
+
+- Only `CLAUDE.md` holds one: ask whether to move it. On yes, write the block to `AGENTS.md` and remove it from `CLAUDE.md`. On no, update it where it is and write nothing to `AGENTS.md`.
+- Both hold one: ask whether to remove the copy in `CLAUDE.md`. Then update the block in `AGENTS.md`, and either remove the copy or, if the user keeps it, update it too, so the two do not disagree.
 
 The block:
 

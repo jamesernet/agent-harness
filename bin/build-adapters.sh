@@ -83,6 +83,7 @@ STANDARDS=(
   "visualization.md|visualization standard|producing a chart, a diagram or other visual documentation"
   "findings-and-evidence.md|findings and evidence standard|recording a finding or a severity, or labelling the evidence for a claim, in a review, an audit or a report"
   "written-deliverables.md|written deliverables standard|writing a report, an audit, a review, a proposal or another document someone else will read"
+  "accessibility.md|accessibility standard|building a user interface, a web page or other output a person uses or reads"
 )
 
 # Per-account destinations. Empty until use_account() points them at one config
@@ -126,7 +127,7 @@ CLAUDE_HOOKS_SRC="$SRC/bin/claude-hooks"
 # bin/claude-hooks (below); a library is now installed by naming it here.
 #
 #   bin/lib/<name>.sh  ->  <account>/hooks/llmctx-<name>.sh
-HOOK_LIBS=(policy target routes context-policy context-session)
+HOOK_LIBS=(policy target routes context-policy context-session session-name)
 hook_lib_src() { printf '%s\n' "$SRC/bin/lib/$1.sh"; }
 hook_lib_dest() { printf '%s\n' "$CLAUDE_HOOKS_DEST/llmctx-$1.sh"; }
 

@@ -75,7 +75,7 @@ trust the managed hook in `/hooks`; `doctor` reports its state.
 | Part | What it contributes | Start here |
 |---|---|---|
 | Rules | shared behavior, communication and handoffs | [How context reaches an account](docs/knowledge/install/data-flow.md) |
-| Standards | on-demand guidance for diagrams, findings and reports | [Standards](standards/README.md) |
+| Standards | on-demand guidance for diagrams, findings, reports and accessibility | [Standards](standards/README.md) |
 | Guardrails | tool hooks and Git checks for covered actions | [Coverage and limits](#capabilities-and-limits) |
 | Skills | procedures for design, research, audits and implementation | [Skill catalogue](skills/README.md) |
 | Agents and templates | Claude subagent definitions and copyable prompts and teams | [Agents](agents/README.md) and [templates](templates/agents/README.md) |
@@ -211,15 +211,16 @@ describe the boundary between the starter and a real organization.
 ## Org profiles
 
 [Organization-profile templates](templates/org-profile/) provide a settings
-shape and README skeleton. The real organization's master and publication
-remain in its materials repository; see [the operating reference](docs/operations.md#org-profiles).
+shape, README skeletons and a reference publish script. The real
+organization's master and publication remain in its materials repository; see
+[the operating reference](docs/operations.md#org-profiles).
 
 ## Layout
 
 Start with `rules/`, `standards/`, `skills/`, `agents/` and `templates/` for
 portable content; `bin/` and `tests/` implement and verify the behavior.
 `docs/` contains adoption and operating references. `brand/` is reserved public
-personal material. [Installation ownership](docs/knowledge/install/ownership.md)
+profile and brand material. [Installation ownership](docs/knowledge/install/ownership.md)
 and [licensing](LICENSING.md) explain reuse boundaries. The
 [full source map](docs/operations.md#layout) names the remaining directories.
 
@@ -229,6 +230,11 @@ Run `just check` (requires just and uv). It runs skill lint, vendor verification
 the test suite and all-file pre-commit checks. [Contributing](CONTRIBUTING.md)
 covers PR requirements and platform coverage. [Release operations](docs/operations.md#release)
 cover signed tags, verification and updates; releases are not created by installation.
+
+## Maintainer
+
+Maintained by [jamesernet](https://github.com/jamesernet) of
+[Emergent Labs](https://emergentlabs.xyz).
 
 ## License
 

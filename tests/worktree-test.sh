@@ -53,6 +53,8 @@ git -C "$repo" -c user.email=t@example.com -c user.name=t \
   fail "new did not create <repo>-worktrees/<slug>"
 [[ ! -d "$tmp/org/demo.worktrees" ]] ||
   fail "new created the legacy dot parent"
+[[ "$(git -C "$repo" rev-parse feature/a-slice)" == "$(git -C "$repo" rev-parse main)" ]] ||
+  fail "new without an upstream did not start from HEAD"
 
 # `path` agrees with where `new` put it.
 got="$(cd "$repo" && "$WT" path feature/a-slice)"
@@ -193,6 +195,120 @@ out="$(cd "$elsewhere" && GIT_DIR="$repo/.git" "$WT" path some/branch 2>/dev/nul
 got="$(cd "$repo" && GIT_DIR="$repo/.git" GIT_WORK_TREE="$repo" "$WT" path feature/other)"
 [[ "$got" = "$tmp/org/demo-worktrees/feature-other" ]] ||
   fail "path inside the repository with GIT_DIR exported was wrong: $got"
+
+# A protected checkout can lag behind its upstream. Creating a feature must
+# use the freshly fetched commit without moving the local protected branch.
+fresh_remote="$tmp/fresh-origin.git"
+fresh_seed="$tmp/fresh-seed"
+fresh_repo="$tmp/org/fresh"
+git init -q --bare "$fresh_remote"
+git init -q -b main "$fresh_seed"
+git -C "$fresh_seed" -c user.email=t@example.com -c user.name=t \
+  commit -q --allow-empty -m root
+git -C "$fresh_seed" remote add origin "$fresh_remote"
+git -C "$fresh_seed" push -q -u origin main
+git clone -q --branch main "$fresh_remote" "$fresh_repo"
+fresh_local="$(git -C "$fresh_repo" rev-parse HEAD)"
+# A same-named tag must not change the identity of the protected branch.
+git -C "$fresh_repo" tag main "$fresh_local"
+git -C "$fresh_seed" -c user.email=t@example.com -c user.name=t \
+  commit -q --allow-empty -m remote-advanced
+git -C "$fresh_seed" push -q origin main
+fresh_tip="$(git -C "$fresh_seed" rev-parse HEAD)"
+git -C "$fresh_seed" branch unrelated
+git -C "$fresh_seed" push -q origin unrelated
+git -C "$fresh_seed" tag remote-tag
+git -C "$fresh_seed" push -q origin refs/tags/remote-tag
+(cd "$fresh_repo" && "$WT" new feature/fresh >/dev/null 2>"$tmp/fresh.err")
+[[ "$(git -C "$fresh_repo" rev-parse feature/fresh)" == "$fresh_tip" ]] ||
+  fail "new from a stale protected checkout did not start at the remote commit"
+[[ "$(git -C "$fresh_repo" rev-parse refs/heads/main)" == "$fresh_local" ]] ||
+  fail "new moved the local protected branch"
+[[ -z "$(git -C "$fresh_repo" for-each-ref --format='%(upstream)' refs/heads/feature/fresh)" ]] ||
+  fail "new made the feature branch track its protected upstream"
+[[ -z "$(git -C "$fresh_repo" for-each-ref --format='%(refname)' refs/remotes/origin/unrelated)" ]] ||
+  fail "new fetched an unrelated remote branch"
+if git -C "$fresh_repo" show-ref --verify --quiet refs/tags/remote-tag; then
+  fail "new fetched a remote tag"
+fi
+
+# Unpublished commits must not be silently dropped from the new base.
+git -C "$fresh_repo" merge -q --ff-only origin/main
+git -C "$fresh_repo" -c user.email=t@example.com -c user.name=t \
+  commit -q --allow-empty -m local-only
+fresh_ahead="$(git -C "$fresh_repo" rev-parse HEAD)"
+(cd "$fresh_repo" && "$WT" new feature/local-ahead >/dev/null 2>"$tmp/ahead.err")
+[[ "$(git -C "$fresh_repo" rev-parse feature/local-ahead)" == "$fresh_ahead" ]] ||
+  fail "new dropped unpublished local commits from its base"
+grep -q 'local.*commits.*upstream' "$tmp/ahead.err" ||
+  fail "new did not explain why it kept a local-ahead protected branch"
+
+# An unreachable remote keeps offline work possible and preserves local HEAD.
+git -C "$fresh_repo" remote set-url origin "$tmp/unreachable.git"
+status=0
+(cd "$fresh_repo" && "$WT" new feature/offline >/dev/null 2>"$tmp/offline.err") || status=$?
+[[ "$status" == 0 ]] || fail "new failed offline: $(cat "$tmp/offline.err")"
+[[ "$(git -C "$fresh_repo" rev-parse feature/offline)" == "$fresh_ahead" ]] ||
+  fail "offline new did not use local HEAD"
+[[ "$(grep -c 'start point.*not checked.*remote' "$tmp/offline.err")" == 1 ]] ||
+  fail "offline new did not print one unchecked-remote warning"
+git -C "$fresh_repo" remote set-url origin "$fresh_remote"
+
+# Explicit bases, existing branches and feature stacking do not fetch.
+git -C "$fresh_seed" -c user.email=t@example.com -c user.name=t \
+  commit -q --allow-empty -m remote-advanced-again
+git -C "$fresh_seed" push -q origin main
+fresh_next="$(git -C "$fresh_seed" rev-parse HEAD)"
+(cd "$fresh_repo" && "$WT" new feature/explicit "$fresh_local" >/dev/null 2>&1)
+[[ "$(git -C "$fresh_repo" rev-parse feature/explicit)" == "$fresh_local" ]] ||
+  fail "new ignored an explicit start point"
+[[ "$(git -C "$fresh_repo" rev-parse origin/main)" == "$fresh_tip" ]] ||
+  fail "new fetched despite an explicit start point"
+git -C "$fresh_repo" branch feature/reuse "$fresh_local"
+(cd "$fresh_repo" && "$WT" new feature/reuse >/dev/null 2>&1)
+[[ "$(git -C "$fresh_repo" rev-parse feature/reuse)" == "$fresh_local" ]] ||
+  fail "new moved an existing branch"
+[[ "$(git -C "$fresh_repo" rev-parse origin/main)" == "$fresh_tip" ]] ||
+  fail "new fetched for an existing branch"
+fresh_stack="$tmp/org/fresh-worktrees/feature-local-ahead"
+git -C "$fresh_stack" branch --set-upstream-to=origin/main >/dev/null
+(cd "$fresh_stack" && "$WT" new feature/stacked >/dev/null 2>&1)
+[[ "$(git -C "$fresh_repo" rev-parse feature/stacked)" == "$fresh_ahead" ]] ||
+  fail "new did not stack from the current feature branch"
+[[ "$(git -C "$fresh_repo" rev-parse origin/main)" == "$fresh_tip" ]] ||
+  fail "new fetched from a non-protected feature branch with an upstream"
+
+# Local commits are retained when both the local and remote branches moved.
+(cd "$fresh_repo" && "$WT" new feature/diverged >/dev/null 2>"$tmp/diverged.err")
+[[ "$(git -C "$fresh_repo" rev-parse origin/main)" == "$fresh_next" ]] ||
+  fail "new did not refresh a diverged branch's upstream"
+[[ "$(git -C "$fresh_repo" rev-parse feature/diverged)" == "$fresh_ahead" ]] ||
+  fail "new dropped local commits when the upstream diverged"
+grep -q 'local.*commits.*upstream' "$tmp/diverged.err" ||
+  fail "new did not explain its diverged local base"
+
+# The committed policy chooses a non-main protected branch. Its upstream can
+# have a different branch name and a remote other than origin.
+git -C "$fresh_seed" checkout -q -b release
+printf '%s\n' '{"schemaVersion":1,"protectedBranches":["staging"]}' >"$fresh_seed/.llmctx.json"
+git -C "$fresh_seed" add .llmctx.json
+git -C "$fresh_seed" -c user.email=t@example.com -c user.name=t \
+  commit -q -m staging-policy
+git -C "$fresh_seed" push -q -u origin release
+custom_repo="$tmp/org/custom"
+git clone -q --branch release "$fresh_remote" "$custom_repo"
+git -C "$custom_repo" remote rename origin upstream
+git -C "$custom_repo" branch -m staging
+custom_local="$(git -C "$custom_repo" rev-parse HEAD)"
+git -C "$fresh_seed" -c user.email=t@example.com -c user.name=t \
+  commit -q --allow-empty -m release-advanced
+git -C "$fresh_seed" push -q origin release
+custom_tip="$(git -C "$fresh_seed" rev-parse HEAD)"
+(cd "$custom_repo" && "$WT" new feature/custom >/dev/null 2>&1)
+[[ "$(git -C "$custom_repo" rev-parse feature/custom)" == "$custom_tip" ]] ||
+  fail "new did not use the configured protected branch's named upstream"
+[[ "$(git -C "$custom_repo" rev-parse staging)" == "$custom_local" ]] ||
+  fail "new moved the custom protected branch"
 
 # --- reclaim (#281) -------------------------------------------------------------
 #

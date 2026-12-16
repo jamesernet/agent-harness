@@ -25,6 +25,7 @@ usage:
   agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
   agent-harness msg <session> <type> [args] [--from <name>]
   agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>]
+  agent-harness session-title <name>
 
 `profile` is the REPOSITORY profile (personal|client). A work `context` is an
 identity and security boundary. A provider `account` is one Claude or Codex
@@ -134,6 +135,10 @@ case "$command_name" in
   delegate)
     shift
     exec "$SCRIPT_DIR/agent-delegate.sh" "$@"
+    ;;
+  session-title)
+    shift
+    exec "$SCRIPT_DIR/session-title.sh" "$@"
     ;;
   -h | --help | help)
     usage
