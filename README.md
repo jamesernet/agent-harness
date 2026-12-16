@@ -213,7 +213,8 @@ describe the boundary between the starter and a real organization.
 [Organization-profile templates](templates/org-profile/) provide a settings
 shape, README skeletons and a reference publish script. The real
 organization's master and publication remain in its materials repository; see
-[the operating reference](docs/operations.md#org-profiles).
+[the operating reference](docs/operations.md#org-profiles). The
+[`setup-org-profile`](skills/setup-org-profile/SKILL.md) skill walks through it.
 
 ## Layout
 

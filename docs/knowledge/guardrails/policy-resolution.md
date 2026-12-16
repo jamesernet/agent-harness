@@ -3,7 +3,7 @@ type: Concept
 title: Policy resolution
 description: The four tiers a setting is looked up through, and how to see which tier answered.
 tags: [guardrails, policy]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
+generated: { by: claude-code/claude-fable-5-2, at: 2026-12-16T05:00:00Z }
 status: draft
 sources:
   - id: policy
@@ -15,6 +15,9 @@ sources:
   - id: invalid-irreversible
     resource: https://github.com/jamesernet/agent-harness/pull/265
     title: "Invalid irreversible-policy diagnostics and branch isolation"
+  - id: branch-keys
+    resource: https://github.com/jamesernet/agent-harness/issues/323
+    title: "A bad value in an unrelated policy key switches off the branch gate and the git backstop"
 ---
 
 # Policy resolution
@@ -36,9 +39,17 @@ it.[^lib]
 supplied it.[^policy]
 
 For an invalid effective `irreversiblePolicy`, `explain` reports an error instead
-of a normal value, and `repo diff` reports a conflict. The shared resolver keeps
-that diagnostic separate so an independently valid branch policy still reaches
-the branch gate and Git backstop.[^invalid-irreversible]
+of a normal value, and `repo diff` reports a conflict. An independently valid
+branch policy still reaches the branch gate and Git backstop.[^invalid-irreversible]
+
+The same holds for every key those two do not read. They resolve the branch
+rule from the schema version, the repository profile, `branchPolicy` and
+`protectedBranches`, through `llmctx_policy_resolve_branch` in
+`bin/lib/policy.sh`, and from nothing else. An invalid value in any other key,
+such as a misspelt `mergePolicy` or an `environment` block that does not
+validate, leaves their answer unchanged, and `explain` and `repo diff` still
+report it. A value the resolver rejects in one of the four makes both
+allow.[^branch-keys]
 
 The keys `agent-harness explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the
@@ -56,3 +67,5 @@ The keys themselves are described under
 [^lib]: Policy library, `bin/lib/policy.sh`.
 
 [^invalid-irreversible]: Invalid irreversible-policy diagnostics and branch isolation, PR 265.
+
+[^branch-keys]: A bad value in an unrelated policy key, issue 323.

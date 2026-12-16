@@ -1043,9 +1043,10 @@ has_grant() { # <value>
 # and PROTECTED_REFUSAL, what a refusal there says in place of "until a grant
 # covers it": no grant would.
 #
-# The list is resolved with the rest of the policy file, as it is for the
-# branch gate, and where that fails every branch counts as protected. The
-# branch gate allows there; this gate gives the policy's answer.
+# The list is resolved with the rest of the policy file, and where that fails
+# every branch counts as protected. The branch gate reads only the keys that
+# decide the branch rule, and allows where those fail (#323); this gate gives
+# the policy's answer.
 protected_branch() { # <root, empty inside a git directory> <branch>
   local b err="this runs inside a git directory, where the gate cannot find the work tree's policy file"
   PROTECTED_WHY=""

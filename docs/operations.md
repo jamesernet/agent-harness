@@ -169,6 +169,13 @@ agent to read the project's own differences in `docs/standards/`, if there are
 any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
 
+Besides the Git workflow, one more rule is linked and not loaded: the materials
+flow, [rules/materials-flow.md](../rules/materials-flow.md). Each adapter names
+its path and says when to read it, and keeps the guard: it is a pattern and not
+a default, the project's own docs come first, and nothing is set up unless the
+owner asks. Installation and drift checks refuse a missing, empty, or
+unreadable file.
+
 Each adapter also names the agent-harness command by absolute path. Rules and
 skills are read in every repository, where `bin/agent-harness` does not
 resolve, so they say to run a subcommand "with the agent-harness command named
@@ -531,7 +538,8 @@ here. The settings file holds the org settings, maps each file published to
 `.github` to a registered file, and can carry the brief the copy is reviewed
 against. A real one lives in the org's materials repo, which publishes it to
 `.github` from a release tag. See "The org profile is a public subset" in
-`rules/materials-flow.md`.
+`rules/materials-flow.md`. `/setup-org-profile` walks an org through it, from
+the survey to the pull requests.
 
 ## Layout
 

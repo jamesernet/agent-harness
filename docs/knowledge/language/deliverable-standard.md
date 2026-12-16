@@ -40,8 +40,10 @@ differs from; each standard and each tool adapter tells the agent to look
 there.[^differences]
 
 It differs from its neighbours by what it governs. A rule under `rules/` shapes
-behavior in every session. A skill is a procedure for a task, and a skill that
-names a format keeps it: the standard governs what that format leaves open. An
+behavior: three load in every session, and the Git workflow and the materials
+flow are read at a trigger the [tool adapter](tool-adapter.md) names. A skill
+is a procedure for a task, and a skill that names a format keeps it: the
+standard governs what that format leaves open. An
 [agent template](agent-template-and-team.md) is a persona copied into a project.
 
 "Standard" was already in loose use for two other things, and one meaning per
