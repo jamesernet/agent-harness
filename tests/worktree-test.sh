@@ -233,6 +233,8 @@ rc_age() { # rc_age <worktree>: nothing in it, nor its HEAD or reflog, changed l
 rc_new feature/squashed
 rc_build "$rc_wts/feature-squashed"
 echo SECRET=1 >"$rc_wts/feature-squashed/.env.local"
+# Merged worktrees are aged: removal also needs the idle period (#311).
+rc_age "$rc_wts/feature-squashed"
 rc_new feature/local
 rc_build "$rc_wts/feature-local"
 rc_age "$rc_wts/feature-local"
@@ -249,6 +251,7 @@ git -C "$rc_wts/feature-notign" -c user.email=t@example.com -c user.name=t commi
 rc_age "$rc_wts/feature-notign"
 rc_new feature/locked
 git -C "$rc_repo" worktree lock --reason "agent worktree" "$rc_wts/feature-locked"
+rc_age "$rc_wts/feature-locked"
 rc_new feature/live
 (cd "$rc_repo" && "$WT" new feature/fresh >/dev/null 2>&1)
 # merged, but holding an untracked file the repository's config hides
@@ -272,6 +275,7 @@ rc_new feature/outer
 git -C "$rc_repo" worktree add -q -b agent/y "$rc_wts/feature-outer/.claude/worktrees/y" main
 echo unsaved >"$rc_wts/feature-outer/.claude/worktrees/y/notes.txt"
 git -C "$rc_wts/feature-outer/.claude/worktrees/y" add notes.txt
+rc_age "$rc_wts/feature-outer"
 # idle, its .venv holding an editable VCS checkout with uncommitted work, as
 # `pip install -e git+...` leaves one under <venv>/src
 rc_new feature/venvrepo
@@ -283,14 +287,30 @@ rc_age "$rc_wts/feature-venvrepo"
 rc_new feature/venvmerged
 git init -q "$rc_wts/feature-venvmerged/.venv/src/pkg"
 echo notes >"$rc_wts/feature-venvmerged/.venv/src/pkg/notes.txt"
+rc_age "$rc_wts/feature-venvmerged"
 # merged, with a submodule: git worktree remove always refuses it
 rc_new feature/sub
 git -C "$rc_wts/feature-sub" -c protocol.file.allow=always submodule add -q "$sub_origin" sub
 git -C "$rc_wts/feature-sub" -c user.email=t@example.com -c user.name=t commit -q -m "submodule"
+rc_age "$rc_wts/feature-sub"
 # merged, holding a plain repository cloned into an ignored folder
 rc_new feature/outer-repo
 git init -q "$rc_wts/feature-outer-repo/.claude/clone"
 echo local >"$rc_wts/feature-outer-repo/.claude/clone/work.txt"
+rc_age "$rc_wts/feature-outer-repo"
+# merged and clean, but touched lately: a quiet thread between turns (#311)
+rc_new feature/recent-merged
+# two per-task folders, as Codex lays them out: one keeps data beside its
+# checkout, the other holds only the checkout and goes once it is removed
+rc_tasks="$tmp/agent-home/worktrees"
+for task in task-a task-b; do
+  git -C "$rc_repo" worktree add -q -b "agent/$task" "$rc_tasks/$task/rc" main
+  echo "$task" >"$rc_tasks/$task/rc/work.txt"
+  git -C "$rc_tasks/$task/rc" add work.txt
+  git -C "$rc_tasks/$task/rc" -c user.email=t@example.com -c user.name=t commit -q -m "$task"
+  rc_age "$rc_tasks/$task/rc"
+done
+echo capture >"$rc_tasks/task-a/captures.sqlite"
 
 # A process whose working directory is inside a merged worktree: a dev server,
 # or another agent session.
@@ -313,6 +333,9 @@ cat >"$tmp/prs.json" <<JSON
  {"headRefName":"feature/sub","number":18,"state":"MERGED","headRefOid":"$(tip feature/sub)"},
  {"headRefName":"feature/outer","number":16,"state":"MERGED","headRefOid":"$(tip feature/outer)"},
  {"headRefName":"feature/outer-repo","number":17,"state":"MERGED","headRefOid":"$(tip feature/outer-repo)"},
+ {"headRefName":"feature/recent-merged","number":20,"state":"MERGED","headRefOid":"$(tip feature/recent-merged)"},
+ {"headRefName":"agent/task-a","number":21,"state":"MERGED","headRefOid":"$(tip agent/task-a)"},
+ {"headRefName":"agent/task-b","number":22,"state":"MERGED","headRefOid":"$(tip agent/task-b)"},
  {"headRefName":"feature/café","number":15,"state":"MERGED","headRefOid":"$(tip "feature/café")"}]
 JSON
 cat >"$tmp/fakebin/gh" <<SHIM
@@ -369,6 +392,8 @@ grep -q "in use" <<<"$(rc_line "$out" skip feature/live)" ||
 grep -q "kept .venv: " <<<"$(rc_line "$out" strip feature/notign)" ||
   fail "dry run did not refuse the .venv holding a tracked file: $out"
 grep -q '^reclaimable: ' <<<"$out" || fail "dry run gave no total: $out"
+grep -q "merged as PR #20 (merged-exact); active within 14 days" <<<"$(rc_line "$out" keep feature/recent-merged)" ||
+  fail "dry run offered to remove a merged worktree touched lately: $out"
 grep -q "also deletes ignored .env.local" <<<"$(rc_line "$out" remove feature/squashed)" ||
   fail "dry run did not name the ignored file removal takes: $out"
 grep -q dirty <<<"$(rc_line "$out" skip feature/hidden)" ||
@@ -462,6 +487,19 @@ git -C "$rc_repo" show-ref --verify --quiet refs/heads/feature/squashed ||
   fail "--apply did not strip the idle outer worktree: $out"
 [[ -d "$rc_wts/feature-café" ]] || fail "--apply removed a non-ASCII worktree a live process is in: $out"
 kill "$rc_live_pid" "$rc_live_pid2" 2>/dev/null || true
+
+# merged but touched lately stays (#311)
+[[ -d "$rc_wts/feature-recent-merged" ]] || fail "--apply removed a merged worktree touched lately: $out"
+# the per-task folder: data beside the checkout keeps it and is named; an
+# emptied one goes
+[[ ! -e "$rc_tasks/task-a/rc" && -f "$rc_tasks/task-a/captures.sqlite" ]] ||
+  fail "--apply did not remove task-a's checkout, or took the data beside it: $out"
+grep -q "1 entries left in $rc_tasks/task-a" <<<"$(rc_line "$out" removed agent/task-a)" ||
+  fail "--apply did not name what was left in task-a's folder: $out"
+[[ ! -e "$rc_tasks/task-b" ]] || fail "--apply left task-b's emptied folder: $out"
+grep -q "empty folder $rc_tasks/task-b removed" <<<"$(rc_line "$out" removed agent/task-b)" ||
+  fail "--apply did not report removing task-b's empty folder: $out"
+[[ -d "$rc_wts" ]] || fail "--apply removed the shared <repo>-worktrees folder"
 
 # never forced: neither flag appears in the reclaim code
 if sed -n '/^# --- reclaim/,/^case "\$cmd"/p' "$WT" | grep -nE -- 'branch -D|--force|remove -f'; then
