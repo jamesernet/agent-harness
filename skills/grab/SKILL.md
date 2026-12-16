@@ -41,13 +41,21 @@ session per worktree.
    - **Assign the issue** where the tracker has assignees
      (`gh issue edit <N> --add-assignee @me`). That takes it out of the
      unassigned ready list that every session reads.
-   - **Comment** with the branch you expect step 3 to create: "Claimed by an
-     agent session, branch `<branch>`". Keep the comment URL that `gh` prints.
+   - **Comment** with the branch you expect step 3 to create, and the session
+     name that `worktree.sh session-name <branch>` prints for it (step 3 says
+     where `worktree.sh` is): "Claimed by session `<name>`, branch
+     `<branch>`". Under Codex, which has no session names, write "Claimed by a
+     Codex session, branch `<branch>`". Keep the comment URL that `gh` prints.
      It is how you tell your claim from another session's.
    - **Then re-read** with the same command. Comments come back in the order
      they were posted. If a claim you did not see at the check comes before
      yours, comment that yours is withdrawn, citing its URL, and ask the
      owner. A claim the owner already told you to go past does not count.
+   - **If your claim stands, under Claude Code, ask the owner to rename this
+     session** with `/rename <name>`, unless you can see it already has that
+     name, and go on without waiting. Only the owner can name a session, and
+     the name is how other sessions and the owner's shell find it by its
+     ticket.
    - **If you stop before step 5 after claiming**, comment why on the ticket.
      Unassign it only if it was unassigned at your check and no claim you did
      not see there comes before yours.

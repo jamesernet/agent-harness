@@ -391,7 +391,10 @@ bin/worktree.sh ls
 bin/worktree.sh status          # what is in flight: dirty, unlanded, PR, merge proof
 bin/worktree.sh reclaim         # finished worktrees and idle build folders, with sizes; --apply acts
 bin/worktree.sh rm feature/example
+bin/worktree.sh session-name    # name for this branch's agent session
 ```
+
+`session-name` prints `<scope>-<unit>-<slug>` for a branch, lowercase, so a session can be named after the work it holds and found by it: `feature/305-grab-claims-first` gives `ah-305-grab-claims-first` where the scope is `ah`. Past 32 characters, words come off the end of the slug, but the scope, the unit and the slug's first word stay. The scope is the repository's local `git config llmctx.sessionCode`, else the main checkout's directory name with everything but letters and digits removed. Only the owner can name a Claude Code session (`claude -n`, `/rename`); `grab` puts the name in its claim comment and asks for the rename.
 
 `status` is read-only and exists because finished work was invisible: it reports, per worktree and per branch with commits not yet on a protected branch, the dirty state, the commits, the upstream, the pull request for the branch and — when that PR has merged — whether this tip is what merged (`merged-exact`, `merged-ancestor`) or has moved past it (`diverged`). The line that matters is `STRANDED`: commits and no pull request. `--json` gives a skill the same report. It deletes nothing and suggests nothing.
 

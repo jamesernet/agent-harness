@@ -123,6 +123,20 @@ publication. Planned actions and an unverified check are not completed actions.
 Report the capture list: what was written and where, what was proposed and
 not approved, and what was dropped as already recorded.
 
+Where the tool lists its live sessions (Claude Code: `claude agents --json`,
+with each one's name and working directory), match each to its work. The list
+covers every repository on the machine, so take only the sessions whose
+working directory is this repository or one of its worktrees, or whose name
+starts with this repository's scope and a hyphen. The scope is the text before
+the first hyphen of what `worktree.sh session-name <any-branch>` prints when run
+inside that repository; `worktree.sh` is beside the agent-harness command named
+in your tool adapter. A name of the form `<scope>-<unit>-<slug>` carries the
+unit: a ticket (`305`), a pull request (`pr309`), or a batch's parent issue
+(`b300`). Look the unit up on the tracker before judging it. A session whose
+ticket is closed, or whose pull request has merged, has finished its unit: name
+it as one to close, on the terms of the next paragraph. Report a session that
+matches nothing by name, without guessing.
+
 Name the sessions ready to close only when their disk state is preserved and
 their current reasoning is captured or confirmed by the owner. For other
 sessions, say what remains unknown. Authentication, deployments and device
