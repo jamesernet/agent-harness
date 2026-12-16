@@ -360,6 +360,8 @@ SHIM
 chmod +x "$tmp/fakebin/gh"
 # du runs just before each row is acted on; with RC_TOUCH=1 it commits in
 # feature-touched first, as an agent ending a turn mid-run would
+RC_REAL_DU="$(command -v du)"
+export RC_REAL_DU
 cat >"$tmp/fakebin/du" <<'SHIM'
 #!/usr/bin/env bash
 if [[ "${RC_TOUCH:-}" == 1 ]]; then
@@ -367,7 +369,7 @@ if [[ "${RC_TOUCH:-}" == 1 ]]; then
     case "$a" in */feature-touched) git -C "$a" -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m touch ;; esac
   done
 fi
-exec /usr/bin/du "$@"
+exec "$RC_REAL_DU" "$@"
 SHIM
 chmod +x "$tmp/fakebin/du"
 
@@ -530,9 +532,13 @@ grep -q "1 entry left in $rc_tasks/task-a" <<<"$(rc_line "$out" removed agent/ta
 grep -q "empty folder $rc_tasks/task-b removed" <<<"$(rc_line "$out" removed agent/task-b)" ||
   fail "--apply did not report removing task-b's empty folder: $out"
 # an rmdir the filesystem refuses is reported, and the run goes on to its total
-[[ ! -e "$tmp/ro/p/a" && -d "$tmp/ro/p" ]] || fail "--apply did not remove the read-only-parent worktree: $out"
-grep -q "empty folder $tmp/ro/p kept: rmdir refused" <<<"$(rc_line "$out" removed agent/ro)" ||
-  fail "a refused rmdir was not reported on its row: $out"
+# Root ignores the read-only bit, so rmdir succeeds there; as in the other
+# permission tests, the refusal is only checked for an ordinary user.
+if [[ "$(id -u)" != 0 ]]; then
+  [[ ! -e "$tmp/ro/p/a" && -d "$tmp/ro/p" ]] || fail "--apply did not remove the read-only-parent worktree: $out"
+  grep -q "empty folder $tmp/ro/p kept: rmdir refused" <<<"$(rc_line "$out" removed agent/ro)" ||
+    fail "a refused rmdir was not reported on its row: $out"
+fi
 grep -q '^reclaimed: ' <<<"$out" || fail "a refused rmdir stopped the run before its total: $out"
 # touched between the report and the action
 grep -q "touched since the report was read" <<<"$(rc_line "$out" skip feature/touched)" ||
