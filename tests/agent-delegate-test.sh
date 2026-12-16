@@ -50,6 +50,11 @@ ln -s "$git_bin" "$stub/git"
 #   hang      ignore TERM and sleep past any timeout the test gives
 #   straggler leave a process behind that writes late.txt three seconds later
 #   nest      create a git repository of its own in the worktree
+#   replace   turn the tracked directory src/ into a repository of its own
+#   inner     create a repository inside src/, beside its tracked file
+#   bare      create a bare repository
+#   gitfile   point a .git file in src/ somewhere else
+#   hide      make a directory unreadable
 # and the stubs play the rest themselves:
 #   crash     print to stderr and exit 1
 #   badjson   report text that is not JSON
@@ -70,6 +75,11 @@ case "$mode" in
     exec sleep 30
     ;;
   nest) git init -q "$wt/nest" ;;
+  replace) rm "$wt/src/b.txt" && git init -q "$wt/src" ;;
+  inner) git init -q "$wt/src" ;;
+  bare) git init -q --bare "$wt/barerepo" ;;
+  gitfile) echo "gitdir: $wt/elsewhere" >"$wt/src/.git" ;;
+  hide) mkdir "$wt/hidden" && chmod 000 "$wt/hidden" ;;
   straggler) (sleep 3 && echo late >"$wt/late.txt") </dev/null >/dev/null 2>&1 & ;;
   space) file="a b.txt" ;;
   switch) c checkout -q -b feature/7-other ;;
@@ -146,13 +156,16 @@ git -C "$repo" config user.name t
 git -C "$repo" config user.email t@example.invalid
 git -C "$repo" config commit.gpgsign false
 echo base >"$repo/a.txt"
-git -C "$repo" add a.txt
+mkdir "$repo/src"
+echo b >"$repo/src/b.txt"
+git -C "$repo" add a.txt src/b.txt
 git -C "$repo" commit -q -m init
 wt="$tmp/wt"
 brief="$tmp/brief.md"
 printf 'Add new.txt.\nRun: true\n' >"$brief"
 
 fresh_worktree() {
+  [[ ! -d "$wt/hidden" ]] || chmod 755 "$wt/hidden"
   rm -rf "$wt"
   git -C "$repo" worktree prune
   git -C "$repo" config --unset core.fsmonitor || true
@@ -423,10 +436,17 @@ for agent in claude codex; do
   [[ $((SECONDS - started)) -lt 15 ]] || fail "$agent hang: a child that ignores TERM was not killed"
   ! kill -0 "$(cat "$tmp/sleeper-pid")" 2>/dev/null || fail "$agent hang: a process in the child's group outlived the timeout"
 
+  for mode in nest replace inner bare gitfile; do
+    fresh_worktree
+    echo "$mode" >"$tmp/child-mode"
+    run "$agent" "$wt" "$brief"
+    [[ $rc == 1 && "$err" == *"created a git repository"* ]] || fail "$agent $mode: rc=$rc $err"
+  done
+
   fresh_worktree
-  echo nest >"$tmp/child-mode"
+  echo hide >"$tmp/child-mode"
   run "$agent" "$wt" "$brief"
-  [[ $rc == 1 && "$err" == *"created a git repository"*"nest/"* ]] || fail "$agent nest: rc=$rc $err"
+  [[ $rc == 1 && "$err" == *"cannot search"* ]] || fail "$agent hide: rc=$rc $err"
 
   fresh_worktree
   echo straggler >"$tmp/child-mode"
@@ -449,7 +469,7 @@ fresh_worktree
 echo hang >"$tmp/child-mode"
 rm -f "$tmp/sleeper-pid"
 set -m
-(cd "$repo" && PATH="$stub:/usr/bin:/bin" exec "$AH" delegate claude "$wt" "$brief") >/dev/null 2>&1 &
+(cd "$repo" && TMPDIR="$tmp" PATH="$stub:/usr/bin:/bin" exec "$AH" delegate claude "$wt" "$brief") >/dev/null 2>&1 &
 helper=$!
 set +m
 for _ in 1 2 3 4 5 6 7 8 9 10; do

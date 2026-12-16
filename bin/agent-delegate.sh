@@ -26,7 +26,9 @@ set -euo pipefail
 # A repository with submodules is refused: a child could point a submodule's
 # .git file at a directory it controls, and git status would run a filter
 # planted there. For the same reason a child that creates a git repository of
-# its own in the worktree is failed afterwards. Afterwards the helper fails a child that changed the .git
+# its own anywhere in the worktree is failed afterwards: that is found on the
+# filesystem, since git's own view misses a repository that replaced a tracked
+# directory or sits inside one. Afterwards the helper fails a child that changed the .git
 # pointer or the repository's git config, before it runs any git command that
 # could read what the child wrote, and then one that staged, committed or
 # switched branch. The child's process group is killed when it returns, so
@@ -157,7 +159,22 @@ config_sum() {
   done | cksum
 }
 
+# Every git repository below the top of the worktree: a .git entry (directory
+# or file, any case, since macOS ignores it), or a bare layout (HEAD beside
+# objects/ and refs/). find fails on a directory it cannot read, and so does
+# this.
+repo_markers() {
+  find "$wt" -mindepth 2 \( -iname .git -print -o -name HEAD -print \) | while IFS= read -r m; do
+    if [[ "${m##*/}" != HEAD ]]; then
+      echo "$m"
+    elif [[ -d "${m%/*}/objects" && -d "${m%/*}/refs" ]]; then
+      echo "${m%/*}"
+    fi
+  done | sort
+}
+
 # What the child must leave alone, recorded before it runs.
+markers_before="$(repo_markers)" || refuse "cannot search $wt for git repositories"
 pointer_before="$(cat "$wt/.git")"
 config_before="$(config_sum)"
 head_before="$(git -C "$wt" rev-parse HEAD)"
@@ -183,8 +200,9 @@ run_child() {
   set -m
   (
     cd "$wt"
+    # A killed helper its parent has not reaped yet still answers kill -0.
     (
-      while kill -0 $$ 2>/dev/null; do sleep 1; done
+      while kill -0 $$ 2>/dev/null && [[ "$(ps -o stat= -p $$ 2>/dev/null)" != Z* ]]; do sleep 1; done
       kill -KILL 0
     ) </dev/null >/dev/null 2>&1 &
     exec env "$DEPTH_VAR=1" "$@"
@@ -256,7 +274,12 @@ else
 fi
 
 # Before any git command reads the worktree again: a changed .git pointer or
-# git config could make that command run the child's code, outside its sandbox.
+# git config, or a repository of the child's own, could make that command, or
+# the caller's next one, run the child's code outside its sandbox.
+markers_after="$(repo_markers)" ||
+  failed "cannot search $wt for git repositories after the child ran; a directory it made unreadable can hide one"
+[[ "$markers_after" == "$markers_before" ]] ||
+  failed "the child created a git repository in $wt ($(comm -13 <(echo "$markers_before") <(echo "$markers_after") | tr '\n' ' ')); delete it before running git there"
 [[ -f "$wt/.git" && "$(cat "$wt/.git")" == "$pointer_before" ]] ||
   failed "the child changed $wt/.git; do not run git there, and remove the worktree"
 [[ "$(config_sum)" == "$config_before" ]] ||
