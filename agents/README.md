@@ -39,8 +39,10 @@ The shared rule (`rules/behavioral-guidelines.md`, Subagent models, #376) is
 the default for any subagent: the smallest capable model, named explicitly and
 smaller than the session's, with the user asked before an equal or larger one.
 `implementer` runs on `sonnet` because execution is where most delegated
-tokens go. A caller that needs more for a slice asks first. The two exceptions
-below keep the session model, and each records why.
+tokens go. A caller that needs more for a slice asks first. A pinned model
+here is the caller's explicit choice when it is no larger than the session's,
+so it needs no question. The two exceptions below are the only work that keeps
+the session model, and each records why.
 
 `reviewer` inherits the session model on purpose (decided 2026-11-25, #153).
 Its verdict is what gates a merge, so it gets the model the person chose for

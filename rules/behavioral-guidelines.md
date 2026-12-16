@@ -100,9 +100,16 @@ model silently.
   ask. Do not fall back to your own model.
 - An approval covers only the scope you stated. A missing tool or browser access
   is not a reason to upgrade the model without asking.
-- The one standing exception is an agent definition or skill that keeps the
-  session model on purpose and records why, such as `reviewer` and the
-  design-it-twice subagents. Launching one of those is explicit, not silent.
+- A managed agent's pinned model, such as `implementer` on `sonnet`, counts as
+  your choice when it is no larger than yours. Launch it without asking.
+- Only two kinds of work keep the session model, and they do so without asking:
+  a fresh reviewer whose verdict gates a merge (the `reviewer` agent in Claude
+  Code), and codebase-design's design-it-twice agents. `agents/README.md` in
+  agent-harness records why. Nothing else qualifies by declaring itself an
+  exception.
+- A run of the other coding agent through `agent-harness delegate` or
+  get-second-opinion cannot name a model yet (#379). It runs on that account's
+  default model and is out of scope until it can.
 
 **Secrets:** Never commit secrets or print credential/env values. If you spot a hardcoded secret or key, stop and flag it — don't "fix" it silently.
 
