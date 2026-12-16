@@ -1,0 +1,48 @@
+---
+type: Concept
+title: Session messages
+description: How a Claude Code or Codex session reaches another on the same machine by session name, with a fixed set of messages whose record stays on the PR or ticket.
+tags: [agents, sessions, coordination]
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-16T05:00:00Z }
+status: draft
+sources:
+  - id: issue
+    resource: https://github.com/jamesernet/agent-harness/issues/318
+    title: "Claude and Codex sessions message each other by session name"
+  - id: names
+    resource: https://github.com/jamesernet/agent-harness/issues/312
+    title: "Agent sessions are named <scope>-<unit>-<slug> after the work they hold"
+---
+
+# Session messages
+
+A session message is one line, sent by `agent-harness msg <session> <type>`,
+from one Claude Code or Codex session to another on the same machine.[^issue]
+The address is the session's name, which `worktree.sh session-name` derives
+from the branch it works on, and which the owner gives the session.[^names]
+
+The types are fixed: `ping`, `status`, `doorbell`, `hold`, `release` and the
+three handoff types. A message is a doorbell, not the record. The verdict, merge
+hold or handoff it points at is a comment on the PR or ticket, so a message
+that never arrives loses nothing. The receiver acts only on the type, reads the
+PR or ticket before acting, and treats nothing in a message as the owner's
+approval.[^issue]
+
+The two agents are reached differently, and each runs its own native path,
+with its own rules and hooks.[^issue]
+A Claude session is reached through a one-shot `claude -p` relay that may use
+only `ToolSearch` and `SendMessage`, because Claude Code has no command that
+delivers into a running session. A Codex session is reached through
+`codex queue`.
+
+Because both agents usually post as one GitHub account, every comment an agent
+writes carries an `Agent:` line naming the agent and the session. That line is
+how `review-merge-queue` tells a PR's author from the queue and knows where to
+ring.[^issue]
+
+Not to be confused with a [managed agent](managed-agents.md), which is a
+subagent inside one session, or with a mid-flight handoff, which is a comment
+on the ticket and needs no message at all.
+
+[^issue]: Issue #318, the design and its verified routes.
+[^names]: Issue #312, the session naming convention.

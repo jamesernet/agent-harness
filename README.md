@@ -97,6 +97,7 @@ bin/agent-harness agents install [--dev] [--account <name>]
 bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
+bin/agent-harness msg <session> <type> [args] [--from <name>]
 ```
 
 Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health (`bin/llmctx`, because that runtime may predate the rename to `agent-harness`). Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks change nothing they check and return non-zero when required attention is found. One side effect: to ask Codex whether its hook is trusted, `doctor` starts `codex app-server` in each Codex account, and Codex creates its own state there (an installation id, its databases) if it is not there yet, as opening Codex would. JSON output is intended for workstation automation.
@@ -454,7 +455,19 @@ bin/worktree.sh rm feature/example
 bin/worktree.sh session-name    # name for this branch's agent session
 ```
 
-`session-name` prints `<scope>-<unit>-<slug>` for a branch, lowercase, so a session can be named after the work it holds and found by it: `feature/305-grab-claims-first` gives `ah-305-grab-claims-first` where the scope is `ah`. Past 32 characters, words come off the end of the slug, but the scope, the unit and the slug's first word stay. The scope is the repository's local `git config llmctx.sessionCode`, else the main checkout's directory name with everything but letters and digits removed. Only the owner can name a Claude Code session (`claude -n`, `/rename`); `grab` puts the name in its claim comment and asks for the rename.
+`session-name` prints `<scope>-<unit>-<slug>` for a branch, lowercase, so a session can be named after the work it holds and found by it: `feature/305-grab-claims-first` gives `ah-305-grab-claims-first` where the scope is `ah`. Past 32 characters, words come off the end of the slug, but the scope, the unit and the slug's first word stay. The scope is the repository's local `git config llmctx.sessionCode`, else the main checkout's directory name with everything but letters and digits removed. Only the owner can name a session (`claude -n` or `/rename` in Claude Code, the rename-thread command in Codex); `grab` puts the name in its claim comment and asks for the rename.
+
+A named session can be messaged by another Claude Code or Codex session on the machine:
+
+```sh
+bin/agent-harness msg ah-305-grab-claims-first ping
+bin/agent-harness msg ah-305-grab-claims-first doorbell 316 33f3d2b
+bin/agent-harness msg ah-7-queue hold 316 "release notes not written yet"
+```
+
+The set is fixed: `ping`, `status`, `doorbell`, `hold`, `release`, `handoff-offer`, `handoff-accept` and `handoff-decline`. Anything else is refused before a message is sent, and so is a malformed number, SHA or text (one line, at most 200 characters). A message is a doorbell, not the record. The verdict, merge hold or handoff it points at is a comment on the PR or ticket, which carries an `Agent: claude-code|codex <session>` line, because both agents usually post as one GitHub account. `review-merge-queue` rings a PR's author after each verdict and never merges a PR under a `Merge hold:` comment; `grab` honours the same hold. The rules a receiver follows are in `rules/handoff-and-briefs.md`.
+
+Claude Code has no command that delivers into a running session, and `claude --bg --resume` would start a second copy of one. So a message to a Claude session, which `claude agents --json` lists, goes through a one-shot `claude -p` relay on haiku that may use only `ToolSearch` and `SendMessage`, with no MCP servers and a $0.25 cap. It runs under the account's own hooks and settings and takes a few seconds. A name Claude does not list goes to `codex queue --thread <name>`, which refuses a name with no active session. The receiver sees the relay's name as the sender, so the `from=` field in the message is the address to answer.
 
 `status` is read-only and exists because finished work was invisible: it reports, per worktree and per branch with commits not yet on a protected branch, the dirty state, the commits, the upstream, the pull request for the branch and — when that PR has merged — whether this tip is what merged (`merged-exact`, `merged-ancestor`) or has moved past it (`diverged`). The line that matters is `STRANDED`: commits and no pull request. `--json` gives a skill the same report. It deletes nothing and suggests nothing.
 
