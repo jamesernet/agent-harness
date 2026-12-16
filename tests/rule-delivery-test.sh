@@ -50,7 +50,7 @@ for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
         body = rule.read_text()
         # An empty string is found in any text, so an empty rule is loaded by nothing.
         loaded = bool(body.strip()) and body in text
-        if rule not in named and not loaded:
+        if rule.resolve() not in named and not loaded:
             unreached.append(f'{file.name}: rules/{rule.relative_to(rules).as_posix()} is neither loaded into every session nor linked')
 if unreached:
     sys.exit('\n'.join(unreached))
@@ -79,6 +79,12 @@ for stray in unreached-fixture.md empty-fixture.md nested/unreached-fixture.md; 
 done
 rmdir "$fixture/rules/nested"
 "$fixture/bin/build-adapters.sh" >/dev/null
+# A rule that is a symlink is reached when the file it points at is: the
+# adapter names the path it resolves to.
+ln -s behavioral-guidelines.md "$fixture/rules/alias-fixture.md"
+python3 "$tmp/unreached.py" "$fixture" "$HOME" ||
+  fail "a symlink to a rule the adapters load was reported as unreached"
+rm "$fixture/rules/alias-fixture.md"
 
 # The materials flow is optional guidance, so it is linked with the line that
 # says when to read it and keeps the guard: a pattern and not a default, the
