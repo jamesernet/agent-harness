@@ -1,8 +1,8 @@
 ---
 type: Concept
 title: Gates
-description: The four Claude hooks that run before a tool call and can refuse it, and what each one judges.
-tags: [guardrails, claude-hooks]
+description: The four Claude hooks and the one Codex hook that run before a tool call and can refuse it, and what each one judges.
+tags: [guardrails, claude-hooks, codex-hooks]
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
 status: draft
 sources:
@@ -33,6 +33,9 @@ sources:
   - id: outward
     resource: https://github.com/jamesernet/agent-harness/blob/69a052eaebca33f0fd70592fd2b6508dc55e3073/bin/claude-hooks/outward-gate.sh
     title: "Outward gate, header"
+  - id: codex
+    resource: https://github.com/jamesernet/agent-harness/issues/239
+    title: "R8 in Codex: refuse only what cannot be undone"
 ---
 
 # Gates
@@ -92,6 +95,15 @@ asks under `ask` and is refused under `deny`.[^adr4][^outward] The account gate
 can also be suspended on purpose with a marker file in the account
 directory.[^readme] A gate is a strong default, not a guarantee.
 
+Codex has one gate, `bin/codex-hooks/codex-gate.sh`, installed into each
+Codex account's `hooks/` and registered in its `hooks.json`. Codex cannot stop
+and ask, so it refuses where the irreversible gate would ask: it runs that gate
+on the same command, under the same `irreversiblePolicy`. It also refuses a
+`git push` to a protected branch, and no policy or grant lets that through. It
+does not judge outward writes. Codex runs it only after the owner has trusted it
+in `/hooks`, and a hook that errors or times out lets the command
+run.[^codex]
+
 The hook files were renamed in 2026-11. `bin/claude-hooks/retired.conf` lists
 each old name with its successor, so an install drops the old registration
 and does not leave it running beside the new one.[^retired]
@@ -110,3 +122,5 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^expanded]: Additional GitHub writes, issue 210.
 
 [^invalid-irreversible]: Invalid irreversible policy values, issue 255.
+
+[^codex]: R8 in Codex, issue 239, and the header of `bin/codex-hooks/codex-gate.sh`.

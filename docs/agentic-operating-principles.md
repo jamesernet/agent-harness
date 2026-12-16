@@ -205,8 +205,14 @@ settings, since that prompt is the owner's yes (`docs/repository-policy.md`
 lists them). Under `off` the irreversible
 gate does not check, and the outward gate asks only where it cannot tell
 which policy applies. An invalid effective irreversible policy asks for a
-covered action and names the bad value and source. *Declared* for other agent
-tools, which rely on the rule text. The lane's grant timing is
+covered action and names the bad value and source. *Partial for Codex:*
+`bin/codex-hooks/codex-gate.sh`, a Codex `PreToolUse` hook, refuses what the
+irreversible gate judges and a push to a protected branch, because Codex
+cannot ask ([#239](https://github.com/jamesernet/agent-harness/issues/239)).
+It leaves outward writes unjudged, by that decision. Codex runs it only once
+the owner has trusted it in `/hooks`, which `agent-harness doctor` reports,
+and a hook that errors or times out lets the command run. *Declared* for other
+agent tools, which rely on the rule text. The lane's grant timing is
 *declared, tried once*, and written into the `grab` skill's steps 4 and 6.
 
 **R9. Each piece of work defines its metrics before agents join it.**
@@ -334,8 +340,8 @@ placement and the identities are untested.
   authorship, never merge authority.
 - **Agent-agnosticism against leverage.** Vendor-specific features are
   sometimes better. Resolution: use them freely at the adapter layer, and never
-  let them own canonical state. Where a gate exists for only one tool (R4, R8),
-  say so rather than claim more.
+  let them own canonical state. Where a gate exists for only one tool (R4, and
+  R8 except the Codex hook's refusals), say so rather than claim more.
 - **Strict gates against ordinary work.** A gate that fires on routine work
   trains people to bypass it, so some actions stay unchecked on purpose.
   Dropping a database and migrating a non-local environment cannot be told
