@@ -1,10 +1,11 @@
 # Agents
 
-Managed Claude Code subagent definitions. Installed into every registered
-account's `agents/` by `bin/agents-install.sh` (`agent-harness agents install`), with a
-sidecar `.llmctx-managed.json` recording what is managed, so an agent file you
-add by hand is preserved and a managed one is updated or pruned. Codex has no
-subagent format, so nothing is installed there.
+Managed subagent definitions with shared instruction bodies. Claude accounts
+receive the canonical Markdown files; Codex accounts receive native TOML for
+`reviewer` and `scout`, rendered from those same bodies. `bin/agents-install.sh`
+(`agent-harness agents install`) installs into registered provider accounts.
+A sidecar `.llmctx-managed.json` records ownership: files added by hand survive,
+and managed files are updated or pruned.
 
 ## Why these exist
 
@@ -23,7 +24,7 @@ hard cap belongs in managed settings and is a follow-up.
 | `prose-reviewer` | sonnet | high | 10 | one lens of review-prose's three; fixed output contract |
 | `implementer` | inherit | inherit | 150 | one slice from a brief in its own worktree, test-first |
 
-This table is the routing record: which model and effort each kind of
+For Claude Code, this table is the routing record: which model and effort each kind of
 delegated work gets. Two kinds of work are not in it because no file here sets
 them:
 
@@ -99,10 +100,29 @@ gets to a verdict inside them.
   coverage: part B" is a result; a `CLEAN` with no such line is a claim about
   the whole brief, and the caller should read it as one.
 
+## Codex installation
+
+A normal `agent-harness agents install` covers both providers. Use
+`--provider codex --account <name>` for one registered Codex account, or
+`--provider claude` for Claude alone. The existing `--account <name>` without a
+provider stays Claude-only. Codex files are rendered copies even with `--dev`;
+development links remain available for Claude's canonical Markdown.
+
+Native Codex roles contain only `name`, `description` and
+`developer_instructions`. They inherit the parent's model, effort and
+permissions. Claude model aliases, tool lists and turn limits are not copied
+into unsupported Codex fields. Caller briefs still set the scope and budget.
+Read-only role instructions are a behavior contract, not a separate sandbox;
+use a read-only parent session when that boundary must be enforced.
+
+`agent-harness doctor` checks the rendered content in every registered Codex
+home and reports missing, changed or retired managed roles. Installation never
+changes native model configuration or overwrites an unmanaged role collision.
+
 ## Tuning
 
 Change the file here, run `agent-harness agents install`, and `agent-harness doctor` reports
 the copy current. If `scout` returns thin results on a large codebase, move it
-to `sonnet` before widening its turns. Valid `model` values are `sonnet`,
+to `sonnet` before widening its turns. For Claude definitions, valid `model` values are `sonnet`,
 `opus`, `haiku`, `fable`, `inherit`, or a full model id; `bin/lint-skills.sh`
 checks the frontmatter, and a skill's `effort:` the same way.

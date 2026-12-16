@@ -7,6 +7,8 @@ SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/lib/skills.sh"
 # shellcheck source=bin/lib/accounts.sh
 source "$SCRIPT_DIR/lib/accounts.sh"
+# shellcheck source=bin/lib/agents.sh
+source "$SCRIPT_DIR/lib/agents.sh"
 
 output_json=0
 quiet=0
@@ -466,16 +468,17 @@ fi
 # needing attention, mixed modes, nothing shipped — so a machine whose agents
 # were never installed cannot read as healthy.
 check_agent_target() {
-  local target="$1" id="$2" manifest issues="" expected=0 copies=0 links=0
-  local name source_file destination
+  local target="$1" id="$2" provider="${3:-claude}" manifest issues="" expected=0 copies=0 links=0
+  local name source_file destination extension=md names
+  [[ "$provider" != codex ]] || extension=toml
+  names="$(llmctx_agent_names "$SRC" "$provider")"
   manifest="$target/$LLMCTX_SKILL_MARKER_NAME"
-  for source_file in "$SRC"/agents/*.md; do
-    [[ -f "$source_file" ]] || continue
-    name="$(basename "$source_file" .md)"
-    [[ "$name" == README ]] && continue
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    source_file="$SRC/agents/$name.md"
     expected=$((expected + 1))
-    destination="$target/$name.md"
-    if [[ -L "$destination" ]]; then
+    destination="$target/$name.$extension"
+    if [[ "$provider" == claude && -L "$destination" ]]; then
       case "$(readlink "$destination")" in
         "$SRC"/agents/*)
           links=$((links + 1))
@@ -486,17 +489,19 @@ check_agent_target() {
       continue
     fi
     if [[ ! -f "$destination" ]] || [[ ! -f "$manifest" ]] ||
-      ! jq -e --arg n "$name" '.agents | has($n)' "$manifest" >/dev/null 2>&1 ||
-      [[ "$(llmctx_skill_hash_file "$destination")" != "$(llmctx_skill_hash_file "$source_file")" ]]; then
+      ! jq -e --arg n "$name" --arg owner "$LLMCTX_SKILL_MANAGED_BY" '
+        .schemaVersion == 1 and .managedBy == $owner
+        and (.agents | type == "object" and has($n))' "$manifest" >/dev/null 2>&1 ||
+      [[ "$(llmctx_skill_hash_file "$destination")" != "$(llmctx_agent_render "$provider" "$source_file" | llmctx_skill_hash_stream)" ]]; then
       issues="$issues $name"
       continue
     fi
     copies=$((copies + 1))
-  done
+  done <<<"$names"
   if [[ -f "$manifest" ]]; then
     while IFS= read -r name; do
       [[ -n "$name" ]] || continue
-      [[ -f "$SRC/agents/$name.md" ]] || issues="$issues $name(retired)"
+      grep -Fxq "$name" <<<"$names" || issues="$issues $name(retired)"
     done < <(jq -r '.agents // {} | keys[]' "$manifest" 2>/dev/null)
   fi
   if [[ -n "$issues" ]]; then
@@ -675,6 +680,21 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]]; then
   done <<<"$accounts"
 else
   add_check claude-agents FAIL "managed agents could not be inventoried" "$SRC/bin/agent-harness agents install"
+fi
+
+if [[ -z "$account" ]]; then
+  if [[ "$hash_available" -eq 1 && -n "$codex_accounts" ]]; then
+    while IFS=$'\t' read -r account_name account_dir; do
+      [[ -n "$account_name" ]] || continue
+      if [[ "$account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]]; then
+        check_agent_target "$account_dir/agents" codex-agents codex
+      else
+        check_agent_target "$account_dir/agents" "codex-agents[$account_name]" codex
+      fi
+    done <<<"$codex_accounts"
+  else
+    add_check codex-agents FAIL "managed agents could not be inventoried" "$SRC/bin/agent-harness agents install --provider codex"
+  fi
 fi
 
 # Codex skips a user hook until it has been trusted in /hooks, and asks again

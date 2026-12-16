@@ -78,7 +78,7 @@ trust the managed hook in `/hooks`; `doctor` reports its state.
 | Standards | on-demand guidance for diagrams, findings and reports | [Standards](standards/README.md) |
 | Guardrails | tool hooks and Git checks for covered actions | [Coverage and limits](#capabilities-and-limits) |
 | Skills | procedures for design, research, audits and implementation | [Skill catalogue](skills/README.md) |
-| Agents and templates | Claude subagent definitions and copyable prompts and teams | [Agents](agents/README.md) and [templates](templates/agents/README.md) |
+| Agents and templates | Managed subagent definitions and copyable prompts and teams | [Agents](agents/README.md) and [templates](templates/agents/README.md) |
 | Diagnostics | installation, repository and environment checks | [Daily commands](#daily-commands) |
 
 ## Capabilities and limits
@@ -90,7 +90,7 @@ promise that every agent tool enforces the same rules.
 |---|---|---|
 | Shared rules and standards | generated adapter; standards read on demand | generated Codex adapter; standards read on demand |
 | Managed skill copies | default and registered accounts | default and registered Codex accounts |
-| Managed subagent definitions | installed per account | no Codex subagent format installed |
+| Managed subagent definitions | installed per account | reviewer and scout rendered as native Codex agents |
 | Account routing and session notices | managed account/environment checks and notices | explicit CLI environment preflight; routing remains machine-owned |
 | Covered destructive actions and protected pushes | policy-controlled Claude gates | trusted managed hook for irreversible checks and protected-push refusal; [R8 limits](docs/agentic-operating-principles.md#part-ii--operating-rules) apply |
 | Outward-write authorization | outward gate and branch grants | shared authorization rules; no general outward gate |
