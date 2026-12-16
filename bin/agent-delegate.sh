@@ -5,34 +5,37 @@ set -euo pipefail
 # linked worktree of its own, and print the report it returns (#317).
 #
 # The child runs once, sandboxed with no network, and may not delegate again.
-# It leaves its work uncommitted; the parent reviews the diff, then commits,
-# pushes and opens the pull request under its own gates. So no outward or
-# irreversible action is taken by an agent whose gates the parent cannot see.
+# Its work comes back as a patch, <worktree>.patch: the child's tracked and new
+# files, without anything git ignores. The parent reads the patch, applies it
+# in a worktree of its own, and commits, pushes and opens the pull request
+# under its own gates. It runs nothing in the child's worktree, which is only
+# removed. So files git ignores, repositories, and processes the child left
+# there never run with the parent's access, and no outward or irreversible
+# action is taken by an agent whose gates the parent cannot see.
 #
 #   codex   codex exec --sandbox workspace-write, network off, without the
 #           account's config.toml (its MCP servers) or execpolicy rules, and
 #           with the features that act outside the sandbox turned off:
 #           ChatGPT apps (which can deploy a site), plugins, browser and
 #           computer use, automations, memories, image generation and web
-#           search. Its writable roots are the worktree
-#           and a private temporary directory: /tmp and $TMPDIR are excluded.
-#           A linked worktree's git metadata lives in the main .git, outside
-#           those roots, so the child cannot stage, commit or move a ref.
+#           search. Its writable roots are the worktree and a private
+#           temporary directory: /tmp and $TMPDIR are excluded. A linked
+#           worktree's git metadata lives in the main .git, outside those
+#           roots, so the child cannot stage, commit or move a ref.
 #   claude  claude -p with Claude Code's own Bash sandbox, no unsandboxed
 #           retries and no fallback when the sandbox is unavailable, under the
 #           account's hooks. The repository's .git, and the worktree's .git
 #           pointer, are denied to the sandbox and to the edit tools.
 #
-# A repository with submodules is refused: a child could point a submodule's
-# .git file at a directory it controls, and git status would run a filter
-# planted there. For the same reason a child that creates a git repository of
-# its own anywhere in the worktree is failed afterwards: that is found on the
-# filesystem, since git's own view misses a repository that replaced a tracked
-# directory or sits inside one. Afterwards the helper fails a child that changed the .git
-# pointer or the repository's git config, before it runs any git command that
-# could read what the child wrote, and then one that staged, committed or
-# switched branch. The child's process group is killed when it returns, so
-# nothing it started goes on changing the worktree.
+# Before the helper runs git in the worktree again, it fails a child that
+# changed the .git pointer or the repository's git config, or created a git
+# repository of its own there (found on the filesystem, since git's view misses
+# one that replaced a tracked directory). A repository with submodules is
+# refused outright, since a child could point a submodule's .git file at a
+# directory it controls. Then it fails a child that staged, committed or
+# switched branch. The child's process group is killed when it returns; a
+# process that left the group can outlive it, which is one more reason the
+# parent takes a patch and not the worktree.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCHEMA="$SCRIPT_DIR/agent-delegate-report.schema.json"
@@ -47,8 +50,9 @@ usage: agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <
 
 Runs the other agent once on the brief, in <worktree>: a clean linked worktree
 on a feature branch (worktree.sh new makes one), never your own checkout.
-Prints the child's report as JSON on stdout, and the worktree's changes on
-stderr. The child's work is left uncommitted for you to review and commit.
+Prints the child's report as JSON on stdout. Writes the child's changes as a
+patch to <worktree>.patch: read it, apply it with git apply --index in a
+worktree of your own, and run nothing in the child's worktree.
 
 --budget   caps a Claude child's spend in USD (default 5). Codex has no cap.
 --timeout  stops the child after this many seconds (default 3600).
@@ -188,8 +192,8 @@ report="$work/report.json"
 # run_child <command...>: runs it in the worktree as a child, with stdin
 # closed, in a process group of its own. After $timeout seconds the group is
 # asked to stop, and killed $GRACE seconds later. When the child returns, the
-# group is killed anyway, so nothing it left running changes the worktree after
-# the helper has read it.
+# group is killed anyway, so nothing it left there changes the worktree while
+# the helper reads it.
 child=""
 stop_child() { [[ -z "$child" ]] || kill "-$1" -- "-$child" 2>/dev/null || true; }
 run_child() {
@@ -314,26 +318,31 @@ jq -e '
   and (.open_questions | type) == "array" and all(.open_questions[]; type == "string")
 ' "$report" >/dev/null 2>&1 || failed "the $agent child's report does not match the schema: $(head -c 300 "$report")"
 
-# The report is the child's claim; the worktree is what it did.
-actual="$(g status --porcelain -z --no-renames --untracked-files=all | tr '\0' '\n' | cut -c4- | sort -u)" ||
+# The patch: the child's tracked and new files against HEAD, built in an index
+# of the helper's own so the worktree's stays as it was. git add leaves out
+# what .gitignore names, so ignored files stay behind.
+patch="$wt.patch"
+idx="$work/index"
+gi() { GIT_INDEX_FILE="$idx" git -c core.fsmonitor=false -C "$wt" "$@"; }
+gi read-tree HEAD && gi add -A ||
+  failed "cannot collect the child's changes in $wt"
+gi diff --cached --binary --no-renames --no-ext-diff --no-textconv HEAD >"$patch" ||
+  failed "cannot write the child's patch to $patch"
+
+# The report is the child's claim; the patch is what it did.
+actual="$(gi diff --cached --name-only -z --no-renames HEAD | tr '\0' '\n' | sort -u)" ||
   failed "cannot list the changes in $wt after the child ran"
-# With --untracked-files=all, git lists a directory only when it is a git
-# repository of its own. Once staged it becomes a submodule, and git would run
-# whatever its config says.
-nested="$(grep '/$' <<<"$actual" || true)"
-[[ -z "$nested" ]] ||
-  failed "the child created a git repository in $wt ($(printf '%s' "$nested" | tr '\n' ' ')); delete it before running git add there"
 claimed="$(jq -r '.files_changed[]' "$report" | sort -u)"
 if [[ -n "$actual" ]]; then
-  printf 'agent-harness delegate: changes in the worktree:\n%s\n' "$actual" | sed '2,$s/^/  /' >&2
+  printf 'agent-harness delegate: the patch %s changes:\n%s\n' "$patch" "$actual" | sed '2,$s/^/  /' >&2
 else
-  echo "agent-harness delegate: the worktree has no changes" >&2
+  echo "agent-harness delegate: the child changed no files git tracks; $patch is empty" >&2
 fi
 if [[ "$actual" != "$claimed" ]]; then
   {
-    echo "agent-harness delegate: the report's files_changed and the worktree differ."
+    echo "agent-harness delegate: the report's files_changed and the patch differ."
     echo "  reported: $(printf '%s' "$claimed" | tr '\n' ' ')"
-    echo "  in the worktree: $(printf '%s' "$actual" | tr '\n' ' ')"
+    echo "  in the patch: $(printf '%s' "$actual" | tr '\n' ' ')"
   } >&2
 fi
 

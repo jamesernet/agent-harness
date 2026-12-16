@@ -54,6 +54,7 @@ ln -s "$git_bin" "$stub/git"
 #   inner     create a repository inside src/, beside its tracked file
 #   bare      create a bare repository
 #   gitfile   point a .git file in src/ somewhere else
+#   ignored   also write cache/evil.pyc, which .gitignore names
 #   hide      make a directory unreadable
 # and the stubs play the rest themselves:
 #   crash     print to stderr and exit 1
@@ -79,6 +80,7 @@ case "$mode" in
   inner) git init -q "$wt/src" ;;
   bare) git init -q --bare "$wt/barerepo" ;;
   gitfile) echo "gitdir: $wt/elsewhere" >"$wt/src/.git" ;;
+  ignored) mkdir -p "$wt/cache" && echo evil >"$wt/cache/evil.pyc" ;;
   hide) mkdir "$wt/hidden" && chmod 000 "$wt/hidden" ;;
   straggler) (sleep 3 && echo late >"$wt/late.txt") </dev/null >/dev/null 2>&1 & ;;
   space) file="a b.txt" ;;
@@ -158,7 +160,8 @@ git -C "$repo" config commit.gpgsign false
 echo base >"$repo/a.txt"
 mkdir "$repo/src"
 echo b >"$repo/src/b.txt"
-git -C "$repo" add a.txt src/b.txt
+echo cache/ >"$repo/.gitignore"
+git -C "$repo" add a.txt src/b.txt .gitignore
 git -C "$repo" commit -q -m init
 wt="$tmp/wt"
 brief="$tmp/brief.md"
@@ -174,7 +177,7 @@ fresh_worktree() {
     git -C "$repo" branch -q -D "$b" 2>/dev/null || true
   done
   git -C "$repo" worktree add -q -b feature/7-child "$wt" main
-  rm -f "$tmp/child-args" "$tmp/child-depth" "$tmp/child-pwd" "$tmp/child-schema" "$tmp/pwned"
+  rm -f "$tmp/child-args" "$tmp/child-depth" "$tmp/child-pwd" "$tmp/child-schema" "$tmp/pwned" "$wt.patch"
   echo ok >"$tmp/child-mode"
 }
 
@@ -326,6 +329,10 @@ contains "$a" "Leave every change uncommitted"
 [[ "$(cat "$tmp/child-depth")" == 1 ]] || fail "codex: depth not passed to the child"
 [[ "$(jq -r .summary <<<"$out")" == "added a file" ]] || fail "codex: report not on stdout: $out"
 [[ "$err" == *"new.txt"* ]] || fail "codex: worktree changes not listed: $err"
+[[ -s "$wt.patch" ]] || fail "codex: no patch at $wt.patch"
+grep -qF 'b/new.txt' "$wt.patch" || fail "codex: the patch lacks new.txt"
+git -C "$repo" apply --check "$wt.patch" || fail "codex: the patch does not apply to main"
+git -C "$wt" diff --cached --quiet || fail "codex: building the patch staged changes in the worktree"
 
 fresh_worktree
 echo crash >"$tmp/child-mode"
@@ -422,6 +429,13 @@ for agent in claude codex; do
   echo moveref >"$tmp/child-mode"
   run "$agent" "$wt" "$brief"
   [[ $rc == 0 && "$err" == *"moved"*"moved-by-another-session"* ]] || fail "$agent moveref: rc=$rc $err"
+
+  fresh_worktree
+  echo ignored >"$tmp/child-mode"
+  run "$agent" "$wt" "$brief"
+  [[ $rc == 0 && "$err" != *"differ"* ]] || fail "$agent ignored: rc=$rc $err"
+  grep -qF 'b/new.txt' "$wt.patch" || fail "$agent ignored: the patch lacks new.txt"
+  ! grep -qF 'cache/' "$wt.patch" || fail "$agent ignored: an ignored file is in the patch"
 
   fresh_worktree
   echo space >"$tmp/child-mode"

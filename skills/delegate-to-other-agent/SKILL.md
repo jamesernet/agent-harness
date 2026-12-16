@@ -5,7 +5,7 @@ description: Hand one well-bounded slice of a ticket you have claimed to the oth
 
 # Delegate a slice to the other agent
 
-You stay the owner. The child writes code in a worktree of its own. Its sandbox blocks the network and the repository's `.git`, so it cannot push, commit, stage or move a branch. It also may not delegate again. The helper checks afterwards that it did none of those things. You read what it did, then commit and publish it under your own gates. This skill covers what to do on each side of `agent-harness delegate`.
+You stay the owner. The child writes code in a worktree of its own. Its sandbox blocks the network and the repository's `.git`, so it cannot push, commit, stage or move a branch. It also may not delegate again. Its work comes back to you as a patch. You read the patch, apply it in a worktree of your own, and commit and publish it under your own gates. You run nothing in the child's worktree. This skill covers what to do on each side of `agent-harness delegate`.
 
 ## 1. Is this a slice to delegate
 
@@ -50,12 +50,12 @@ Run it from your own checkout, in the background where your tools allow, since a
 - **From Codex:** run it outside Codex's sandbox, and approve it when Codex asks. Inside the sandbox, `claude` cannot reach its sign-in.
 - **A login routed by direnv:** prefix the command with `direnv exec .`.
 
-The report is printed as JSON on stdout, and the worktree's changes on stderr.
+The report is printed as JSON on stdout. The child's changes are written as a patch to `<worktree>.patch`, and the files it changes are listed on stderr. Files git ignores are not in the patch.
 
 What each exit status means:
 
 - **2:** refused before any child ran. Fix the cause, for example by giving the child a clean worktree. Do not work around it.
-- **1:** the child failed, ran out of time, or gave no valid report. Or it changed the worktree's `.git` pointer or the git config, staged, committed, switched branch, or created a git repository of its own in the worktree. Read the message. After a `.git` or config change, run no git command in that worktree: remove it.
+- **1:** the child failed, ran out of time, or gave no valid report. Or it changed the worktree's `.git` pointer or the git config, staged, committed, switched branch, or created a git repository of its own in the worktree. Read the message, then remove the child's worktree without running anything in it.
 - **0:** there is a report to verify.
 
 Never run the other CLI directly with a writable sandbox, `--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox`, `danger-full-access` or `bypassPermissions`. Those give the child more access than you have.
@@ -64,26 +64,28 @@ Never run the other CLI directly with a writable sandbox, `--dangerously-skip-pe
 
 The report is the child's claim, not a result.
 
-- **Compare the files.** The helper warns when `files_changed` and the worktree differ.
-- **Read the whole diff before running anything:** `git -C <worktree> diff HEAD`, plus the untracked files. Running its checks, or committing where a hook runs tests, executes the child's code with your access, and your gates see only the outer command. Look for changes to test scripts, hooks, build files and anything those commands run.
-- **Then run the checks yourself.** A reported exit status of 0 is not a passing test until you have seen it pass.
+- **Compare the files.** The helper warns when `files_changed` and the patch differ.
+- **Read the whole patch** (`<worktree>.patch`) before you run anything with it. Running the checks, or committing where a hook runs tests, executes what the patch adds with your access, and your gates see only the outer command. Look for changes to test scripts, hooks, build files and anything those commands run. A binary file (`GIT binary patch`) cannot be read, so reject it unless the brief asked for it. Reject a new symlink too, unless you can see where it points and why.
 - **Read every open question.** A child that stopped short says so there.
 
-If the work is wrong or incomplete, fix it yourself or write a new brief for a new run in a fresh worktree. Do not run a child a second time on top of its own work.
+Do not run anything in the child's worktree, not even `git status`: what it left there outside the patch has not been checked. If the work is wrong or incomplete, fix it yourself after applying it, or write a new brief for a new run in a fresh worktree.
 
 ## 6. Land it and record it
 
-Commit in the child's worktree as you would your own work, then:
+In a clean worktree of your own on the branch the work belongs to, apply the patch, then run the checks yourself:
 
-- open that branch's PR, or bring the commits into your own branch;
-- remove the worktree once it is merged.
+```sh
+git apply --index <worktree>.patch
+```
 
-Every gate applies to you as usual.
+A reported exit status of 0 is not a passing test until you have seen it pass. Commit there as you would your own work, and open the PR as usual; every gate applies to you.
+
+Then remove the child's worktree (`git worktree remove --force <worktree>`, since it holds uncommitted files), its branch, and the patch file.
 
 Comment on the ticket:
 
 - what you delegated and to which agent;
-- the branch;
+- the branch the work landed on;
 - what you verified and what you changed;
 - the child's open questions.
 

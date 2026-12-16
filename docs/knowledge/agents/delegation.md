@@ -15,9 +15,10 @@ sources:
 
 Delegation runs the other coding agent's CLI once, on one slice of a ticket
 the caller has claimed, through `agent-harness delegate` (`bin/agent-delegate.sh`).[^issue] The child
-works in a linked worktree of its own and leaves its work uncommitted. The
-caller verifies the report and the diff, then commits, pushes and opens the PR
-under its own gates, following the `delegate-to-other-agent` skill
+works in a linked worktree of its own, and its work comes back as a patch. The
+caller reads the report and the patch, applies the patch in a worktree of its
+own, and commits, pushes and opens the PR there under its own gates. It runs
+nothing in the child's worktree, following the `delegate-to-other-agent` skill
 (`skills/delegate-to-other-agent/SKILL.md`).[^issue]
 
 The child cannot take an outward or irreversible action, because the caller's
@@ -36,8 +37,9 @@ The child's report follows a fixed schema: a summary, the files changed, each
 check with its exit status, and open questions. Afterwards the helper fails a
 child that touched the `.git` pointer or the git config, staged anything,
 moved the branch, or created a git repository of its own. It refuses a repository with submodules. It checks the report against the schema and against the
-worktree.[^issue] Running the child's checks, or committing its work, runs its
-code with the caller's access, so the caller reads the diff first.
+patch.[^issue] Running the child's checks, or committing its work, runs its
+code with the caller's access, so the caller reads the patch first. Files git
+ignores never reach the patch.
 
 Not to be confused with a [session message](session-messages.md), which reaches
 a session that is already running and hands it no work. Nor with

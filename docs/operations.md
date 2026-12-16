@@ -418,7 +418,7 @@ bin/worktree.sh new feature/317-schema-check
 bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-check brief.md
 ```
 
-`delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout, with the worktree's changes on stderr. It refuses, before any child runs, when:
+`delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout. It writes the child's changes as a patch to `<worktree>.patch`, leaving out files git ignores, and lists the files the patch changes on stderr. It refuses, before any child runs, when:
 - the session is itself a delegated child (`AGENT_HARNESS_DELEGATION_DEPTH` is set, even empty);
 - the worktree is not a clean linked worktree on an unprotected branch (as the repository policy resolves `protectedBranches`), or is the caller's own checkout;
 - the repository has submodules: a child could point a submodule's `.git` file at a directory it controls, and the next `git status` would run a filter planted there;
@@ -428,7 +428,7 @@ It runs the child in one of two ways:
 - **Codex:** `codex exec --sandbox workspace-write` with the network and web search off. It also runs without the account's `config.toml` (its MCP servers) or execpolicy rules, and with the features whose tools act outside the sandbox turned off: ChatGPT apps, plugins, browser and computer use, automations, memories and image generation. Its writable roots are the worktree and a private temporary directory; `/tmp` and `$TMPDIR` are excluded. A linked worktree's git metadata lives in the main `.git`, outside those roots.
 - **Claude:** `claude -p --permission-mode acceptEdits` with Claude Code's Bash sandbox on, no unsandboxed retries and no fallback when the sandbox is unavailable, no MCP servers, and the account's own hooks. The sandbox and the edit tools are both denied the repository's `.git` and the worktree's `.git` pointer. `--budget` caps its spend (default 5 USD).
 
-Each child runs in a process group of its own. After `--timeout` seconds (default 3600), the group is asked to stop, and it is killed 5 seconds later. The group is also killed when the child returns, so nothing it started goes on changing the worktree, and a watcher inside the group kills it if the helper itself is killed.
+Each child runs in a process group of its own. After `--timeout` seconds (default 3600), the group is asked to stop, and it is killed 5 seconds later. The group is also killed when the child returns, and a watcher inside the group kills it if the helper itself is killed.
 
 Measured on #317 with these exact flags, neither child could do any of the following:
 - stage, commit, move a ref or change the git config;
@@ -439,10 +439,11 @@ The Codex child had no MCP or connector tools, and the Claude child had none eit
 
 Afterwards the helper checks what the child left behind:
 - it fails a child that changed the `.git` pointer or the git config, before running any git command there, because those could make git run the child's code;
-- it fails a child that staged, committed or switched branch, or created a git repository of its own in the worktree, which `git add` would turn into a submodule;
-- it warns when other branches moved, or when the report's file list and the worktree differ.
+- it fails a child that created a git repository of its own in the worktree, searching the filesystem rather than asking git;
+- it fails a child that staged, committed or switched branch;
+- it warns when other branches moved, or when the report's file list and the patch differ.
 
-The caller verifies, commits and publishes (the `delegate-to-other-agent` skill).
+The caller reads the patch, applies it with `git apply --index` in a worktree of its own, and verifies, commits and publishes there (the `delegate-to-other-agent` skill). It runs nothing in the child's worktree, only removes it. Files git ignores, and anything else the child left there, never run with the caller's access, nor does a process that slipped out of the child's group.
 
 From inside Codex's sandbox, `claude` cannot reach its sign-in, so run `delegate` outside it.
 
