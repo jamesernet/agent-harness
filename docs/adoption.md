@@ -1,0 +1,169 @@
+# Adopting agent-harness
+
+Use agent-harness to share rules and task procedures across your own agent
+accounts and repositories. This guide is for an engineer evaluating the public
+repository or installing a deliberate release. These diagrams describe the
+inspected source baseline; features can differ by release. Use your selected
+tag’s README for instructions specific to that release.
+
+## Decide which parts you need
+
+You can read or copy reusable procedures before installing anything. Respect
+the [licence boundaries](../LICENSING.md); reserved brand material is separate
+from the Apache-2.0 code, skills and documentation.
+
+| Starting point | Next step |
+|---|---|
+| Try a prompt or procedure | browse [prompt starters](../templates/prompts/README.md) or the [skill catalogue](../skills/README.md) |
+| Manage shared rules and selected skills across accounts | install a tested release, then choose a bundle |
+| Check a project's conventions | run `repo diff` and review its findings before making changes |
+| Bind identities, credentials or cloud access | keep those values in your private machine configuration; read [work contexts](operations.md#work-contexts) |
+
+## Understand the design goals
+
+The [operating principles](agentic-operating-principles.md) are the authority
+for the philosophy and roadmap. Three goals explain the adoption choices:
+
+```mermaid
+flowchart LR
+    accTitle: Design goals and the mechanisms intended to support them
+    accDescr: Consistency is supported by shared rules, small context by on-demand references, and reviewable changes by isolated work and review. These are design goals, not measured outcomes.
+    G1["Consistent behavior"] -->|"Uses"| M1["Shared rules"]
+    G2["Small task context"] -->|"Uses"| M2["On-demand references"]
+    G3["Reviewable changes"] -->|"Uses"| M3["Isolated work and review"]
+```
+
+*Design intent, for review, 15 Dec 2026; baseline `66989d8`,
+[principles 1–5](agentic-operating-principles.md#part-i--principles).
+This maps goals to mechanisms, not measured productivity or complete enforcement.*
+
+Rules supply defaults; project instructions supply specifics. Standards are
+read when a task needs them. Checks make some mistakes visible or refuse
+covered actions. The [R3–R11 status descriptions](agentic-operating-principles.md#part-ii--operating-rules)
+separate enforcement, hooks and declared practice.
+
+## Install from a stable checkout
+
+The [README quick start](../README.md#quick-start) lists prerequisites and
+release-selection commands. Confirm the chosen tag’s CI succeeded, then keep its checkout at a
+stable path. Avoid installing from a disposable linked worktree: some adapter
+references would disappear with it.
+
+```mermaid
+stateDiagram-v2
+    accTitle: Choose a release, install, then verify
+    accDescr: The adopter chooses a tested release, runs installation from that checkout, then separately runs doctor to inspect the managed installation.
+    direction TB
+    state "Release selected" as Tagged
+    state "Components installed" as Installed
+    state "Diagnostics checked" as Checked
+    Tagged --> Installed: Run install.sh
+    Installed --> Checked: Run doctor
+```
+
+*Successful adoption path, as designed; for review, 15 Dec 2026. Baseline: `66989d8`,
+[installation entry point](../bin/bootstrap.sh) and [diagnostics](operations.md#install-and-verify).
+Verification is a separate command run by the adopter. Codex hook trust is a
+separate per-account step, described below.*
+
+From the selected checkout, installation creates the managed components for
+both default provider accounts and any registered accounts. It does not log
+in to providers for you. Account registration and routing are explained in
+[provider accounts](operations.md#provider-accounts).
+
+### Know what installation changes
+
+| Installed or updated | Boundary |
+|---|---|
+| Global Claude/Codex adapters | generated from canonical source; some references remain paths into the checkout |
+| Claude settings and shipped hooks | declared portable keys and managed entries; personal settings survive |
+| Codex shipped hooks and managed `hooks.json` entry | account-specific scripts and one managed entry; owner hooks survive, and Codex requires trust |
+| Selected skills and Claude subagent definitions | managed copies or explicit development links; unmarked directories are preserved |
+| This checkout's Git hooks | branch backstop and local checks; other projects need separate hook adoption |
+
+The [file-level data flow](operations.md#data-flow) and
+[ownership reference](knowledge/install/ownership.md) explain the exact seams.
+Independent installation steps can succeed even when another step fails;
+inspect the installer summary and resolve conflicts before treating the
+installation as complete.
+
+### Review Codex hook trust
+
+When using Codex, open each intended Codex account and use `/hooks` to review
+and trust its managed `hooks/codex-gate.sh`. Codex asks for trust again when
+that hook's `hooks.json` entry changes. Installation registers the hook;
+trust is the owner's separate decision.
+
+`doctor` reports per-account trust details. If the Codex CLI is unavailable or
+cannot answer, trust is reported as not checked. A trusted but disabled hook
+refuses nothing. Read those individual results when deciding whether the
+controls you intend to use are active.
+
+To query trust, `doctor` starts `codex app-server` in each Codex account. Codex
+can create its own installation id and databases there, as opening Codex would.
+This check does not grant trust for you.
+
+The managed Codex hook covers irreversible actions and protected-branch pushes;
+ordinary outward writes remain governed by shared prose. Errors can leave actions
+unchecked. Read the current [R8 coverage and limits](agentic-operating-principles.md#part-ii--operating-rules)
+before relying on it as a guardrail.
+
+### Choose a skill bundle
+
+The default bundle is `all`. Pick a group that fits your work rather than
+assuming a project's local skill directory hides global skills. For example:
+
+```sh
+bin/agent-harness skills install --bundle core
+bin/agent-harness doctor
+```
+
+The selection persists in machine-local Git configuration. Claude accounts
+can have individual overrides; Codex accounts follow the global selection.
+See [bundle selection](operations.md#daily-commands) and the
+[bundle catalogue](../skills/README.md#bundles).
+
+## Adopt one repository
+
+Start by inspecting the repository from the harness checkout:
+
+```sh
+bin/agent-harness repo diff /path/to/repo
+```
+
+Review the findings with the repository owner. The command reports policy,
+conventions, managed-hook state and exact shared-rule restatements; it does
+not edit the target. A `RESTATED` notice is report-only. A clean result is
+limited to the checks that ran, not a certification of the project.
+
+Keep project instructions in `AGENTS.md`. A project's `CLAUDE.md` can import it
+with `@AGENTS.md`; a project can explicitly decline that convention. Choose a
+repository profile and hook owner using the [policy adoption guide](repository-policy.md#adoption).
+Install project Git hooks only after deciding who owns that seam. Existing hook
+frameworks and explicit unmanaged choices have their own adoption paths.
+
+An account is a provider login directory, a repository profile is a policy
+choice, and a work context is an identity/security boundary. Registering an
+account does not prove authentication isolation; environment resolution does
+not prove IAM permissions or authorize deployment.
+
+## Verify and maintain
+
+| Question | Check |
+|---|---|
+| Which source/release is this checkout? | `bin/agent-harness version --json` |
+| Are managed accounts and this installation current? | `bin/agent-harness doctor --json` |
+| Does one project match its declared conventions? | `bin/agent-harness repo diff /path/to/repo --json` |
+| Do declared environment names resolve here? | `bin/agent-harness env check /path/to/repo` |
+| Does a bound session have an environment finding? | `bin/agent-harness env session /path/to/repo` |
+
+When diagnosing from another checkout, distinguish that source tree from the
+installed runtime: `doctor` names both. See [diagnostic scope](operations.md#daily-commands).
+For updates, choose another deliberate tested release, rerun installation,
+inspect the summary and run diagnostics. Refresh other repositories' Git hooks
+as a separate step; see [update operations](operations.md#update).
+
+Publication to website consumers and changes to your workstation's private
+configuration remain separate operations. For contributions, follow the
+[review flow](../CONTRIBUTING.md#contribution-flow) and keep task briefs on the
+repository's issue tracker.
