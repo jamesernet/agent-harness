@@ -382,4 +382,63 @@ grep -q 'lint: owned: agents/openai.yaml sets policy.allow_implicit_invocation: 
 rm -rf -- "${fixture:?}/skills/owned/agents"
 plain_skill
 
+# 18. A skill is installed as a copy of its own directory, beside the other
+#     skills and nothing else from this repository. A relative link in
+#     SKILL.md that climbs out of skills/ resolves in a checkout, where the
+#     file it names exists as it does in this fixture, and names a file no
+#     skills install carries. It fails, naming the skill and the link.
+reset_bundles
+mkdir -p "$fixture/agents"
+printf '%s\n' '# Agents' >"$fixture/agents/README.md"
+linking_skill() { # <the lines after the heading in SKILL.md>
+  printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' "$@" >"$fixture/skills/owned/SKILL.md"
+}
+refused_link() { # <the link the lint names> <the lines in SKILL.md>
+  local link="$1"
+  shift
+  linking_skill "$@"
+  lint
+  [ "$rc" -ne 0 ] || fail "a link that leaves skills/ passed lint: $*: $out"
+  grep -qF "lint: owned: link $link resolves outside skills/ and vendor/" <<<"$out" ||
+    fail "the link that leaves skills/ was not reported by skill and link: $*: $out"
+}
+refused_link '../../agents/README.md' 'Size the brief per [the agents README](../../agents/README.md).'
+# An anchor, a title, a space before the path or angle brackets around it do
+# not hide it, and neither does a "." or an empty segment, which go nowhere.
+# The link is named as written, with its anchor and without its title.
+refused_link '../../agents/README.md#sizing-a-brief' 'See [sizing](../../agents/README.md#sizing-a-brief "Sizing a brief").'
+refused_link '../../agents/README.md' 'See [the agents README]( ../../agents/README.md ).'
+refused_link '../../agents/README.md' 'See [the agents README](<../../agents/README.md>).'
+refused_link './/../../agents/README.md' 'See [the agents README](.//../../agents/README.md).'
+# The repository root is outside, and so is a path that climbs past it and
+# comes back in by the name of the checkout, which an install does not have.
+refused_link '../..' 'See [the repository](../..).'
+refused_link '../../../source/skills/owned/SKILL.md' 'See [this skill](../../../source/skills/owned/SKILL.md).'
+
+# 19. What the check leaves alone. It reads the path as written and never the
+#     disk, so a link that stays under skills/ passes whether or not its file
+#     exists, and one into vendor/ passes. Only a relative path is resolved:
+#     a URL, an absolute path and an anchor pass, whatever they contain.
+allowed_link() { # <the lines in SKILL.md>
+  linking_skill "$@"
+  lint
+  [ "$rc" -eq 0 ] || fail "a link that does not leave skills/ and vendor/ failed lint: $*: $out"
+}
+allowed_link 'See [BRIEF](BRIEF.md), [a file](./references/nope.md) and [the other skill](../owned/NOPE.md#top).'
+allowed_link 'See [the vendored skill](../../vendor/vendored/SKILL.md) and [the skills directory](..).'
+allowed_link 'See [the site](https://example.com/a/../../../../../b), [a path](/a/../../../../b) and [a step](#a/../../..).'
+
+# 20. Text in a fenced code block or an inline code span is an example, not a
+#     link a reader follows, so it passes. The block ends at its closing
+#     fence, a line that only starts with code does not open one, and a span
+#     ends at its closing backticks: the prose after each is still checked.
+allowed_link 'Record the decision as:' '```md' '[ADR-001](../../docs/adr/0001.md)' '```' \
+  'or as:' '~~~' '[ADR-002](../../docs/adr/0002.md)' '~~~'
+refused_link '../../agents/README.md' '```sh' 'ls' '```' 'See [the agents README](../../agents/README.md).'
+refused_link '../../agents/README.md' '```ls``` lists the directory.' 'See [the agents README](../../agents/README.md).'
+allowed_link 'Write it as `[ADR-001](../../docs/adr/0001.md)`, or as ``[`0001`](../../docs/adr/0001.md)``.'
+refused_link '../../agents/README.md' 'Run `ls`, then see [the agents README](../../agents/README.md) and `pwd`.'
+rm -rf -- "${fixture:?}/agents"
+plain_skill
+
 echo "lint-skills tests: passed"
