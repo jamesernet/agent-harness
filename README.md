@@ -75,7 +75,7 @@ trust the managed hook in `/hooks`; `doctor` reports its state.
 | Part | What it contributes | Start here |
 |---|---|---|
 | Rules | shared behavior, communication and handoffs | [How context reaches an account](docs/knowledge/install/data-flow.md) |
-| Standards | on-demand guidance for diagrams, findings and reports | [Standards](standards/README.md) |
+| Standards | on-demand guidance for diagrams, findings, reports and accessibility | [Standards](standards/README.md) |
 | Guardrails | tool hooks and Git checks for covered actions | [Coverage and limits](#capabilities-and-limits) |
 | Skills | procedures for design, research, audits and implementation | [Skill catalogue](skills/README.md) |
 | Agents and templates | Claude subagent definitions and copyable prompts and teams | [Agents](agents/README.md) and [templates](templates/agents/README.md) |
