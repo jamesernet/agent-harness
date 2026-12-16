@@ -93,6 +93,34 @@ for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
     assert 'Materials-flow-detail-sentinel' not in loaded, f'{file.name}: the materials flow was loaded unconditionally'
 PY
 
+# What is loaded into every session is read in every repository, where a path
+# such as `rules/materials-flow.md` leads nowhere. Only the adapter may name a
+# rule, and it names the installed path. A path under another directory that
+# happens to be called rules/ is somebody else's and is left alone.
+python3 - "$HOME" <<'PY' || fail "a file loaded into every session names a rules/ path that resolves only inside agent-harness; let the adapter name the installed path instead"
+from pathlib import Path
+import re
+import sys
+home = Path(sys.argv[1])
+relative = re.compile(r'(?<![\w./-])(?:(?:\.{1,2}/)+|agent-harness/)?rules/[\w.-]+')
+for bad in ('the agent-harness rule `rules/materials-flow.md`', '[materials flow](../rules/materials-flow.md)',
+            'see ./rules/git-workflow.md', '`agent-harness/rules/materials-flow.md`'):
+    assert relative.search(bad), f'the guard misses a relative rules/ path: {bad}'
+for good in ('[Git workflow](</opt/agent-harness/rules/git-workflow.md>)', '@/opt/source with spaces/rules/handoff-and-briefs.md',
+             'a project may keep `.claude/rules/testing.md`', 'the files under `rules/`'):
+    assert not relative.search(good), f'the guard flags a path that is not relative to agent-harness: {good}'
+named = []
+for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
+    text = file.read_text()
+    loaded = [(file.name, text)]
+    loaded += [(line[1:], Path(line[1:]).read_text()) for line in text.splitlines() if line.startswith('@')]
+    for origin, content in loaded:
+        for number, line in enumerate(content.splitlines(), 1):
+            named += [f'{origin}:{number}: {hit}' for hit in relative.findall(line)]
+if named:
+    sys.exit('\n'.join(named))
+PY
+
 # The adapter names the materials flow by path and never contains it, so a
 # build that did not see the file would write a link to nothing. It is refused
 # before anything is written, the way an unusable Git workflow reference is. A
