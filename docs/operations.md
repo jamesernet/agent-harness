@@ -324,10 +324,10 @@ review. A guard that is wrong on ordinary work gets switched off, and then it
 protects nothing.
 
 Codex gets one hook, `<codex-account>/hooks/codex-gate.sh`, registered in that
-account's `hooks.json` beside any hooks of your own. Codex cannot stop and ask:
-a hook's "ask" is not supported, and a command rule's prompt is refused when
-Codex runs with `approval_policy = "never"`. So the hook refuses where the
-Claude Code gate would ask. It runs the irreversible gate on the command, under
+account's `hooks.json` beside any hooks of your own. This harness hook cannot
+request approval: a hook's "ask" is not supported. Native Codex sandbox and
+approval prompts still apply; `approval_policy = "never"` refuses prompts.
+The hook therefore refuses where the Claude Code gate would ask. It runs the irreversible gate on the command, under
 the same `irreversiblePolicy`, and it also refuses a `git push` to a protected
 branch, which no policy or grant lets through. It does not judge outward
 writes; that was decided in
