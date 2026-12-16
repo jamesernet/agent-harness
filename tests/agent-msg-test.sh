@@ -251,6 +251,19 @@ after "$tmp/codex-args" "--thread" "0a1b-thread"
 contains "$tmp/codex-args" "--resume"
 contains "$tmp/sqlite-args" "state_10.sqlite"
 contains "$tmp/sqlite-args" "name = 'ah-7-queue'"
+contains "$tmp/sqlite-args" "attached_thread_parent_id is null"
+
+# Only "No active session" is retried by id: a send that failed some other way
+# may have been delivered already, and a second try would deliver it twice.
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+echo "Error: timed out waiting for the daemon" >"$tmp/codex-err"
+echo 0a1b-thread >"$tmp/sqlite-out"
+echo 0a1b-thread >"$tmp/codex-ok-id"
+run "$stub" ah-7-queue ping --from ah-12-author
+[[ "$rc" == 1 ]] || fail "a by-name failure other than no active session was retried: rc $rc"
+after "$tmp/codex-args" "--thread" "ah-7-queue"
+[[ "$err" == *"timed out"* ]] || fail "the by-name error was not shown: $err"
 
 # Two unarchived threads with the name: refuse rather than guess.
 reset_stubs

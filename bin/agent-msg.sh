@@ -240,9 +240,11 @@ MSG>>>"
 fi
 
 # codex queue finds a thread by name only while it is loaded on Codex's local
-# daemon; by id, --resume loads it. So a name it does not find is looked up in
-# Codex's own thread store, and queued by id when exactly one unarchived thread
-# has it. The name is limited to [A-Za-z0-9._-], so it is safe in the quotes.
+# daemon; by id, --resume loads it. So a name it reports no active session for
+# is looked up in Codex's own thread store, and queued by id when exactly one
+# unarchived top-level thread (not a subagent's) has it. Any other failure is
+# not retried, since a send that failed late may already have been delivered.
+# The name is limited to [A-Za-z0-9._-], so it is safe in the quotes.
 codex_thread_ids() {
   local home="${CODEX_HOME:-$HOME/.codex}" db="" best=-1 f v
   command -v sqlite3 >/dev/null 2>&1 || return 1
@@ -257,7 +259,7 @@ codex_thread_ids() {
     fi
   done
   [[ -n "$db" ]] || return 1
-  sqlite3 -readonly "$db" "select id from threads where archived = 0 and name = '$target';" 2>/dev/null
+  sqlite3 -readonly "$db" "select id from threads where archived = 0 and attached_thread_parent_id is null and name = '$target';" 2>/dev/null
 }
 
 if [[ $have_codex == 1 ]]; then
@@ -265,7 +267,7 @@ if [[ $have_codex == 1 ]]; then
     echo "queued for Codex session '$target': $type"
     exit 0
   fi
-  if ids="$(codex_thread_ids)" && [[ -n "$ids" ]]; then
+  if [[ "$codex_err" == *"No active session"* ]] && ids="$(codex_thread_ids)" && [[ -n "$ids" ]]; then
     if [[ "$(printf '%s\n' "$ids" | wc -l | tr -d ' ')" -gt 1 ]]; then
       echo "agent-harness msg: more than one Codex thread is named '$target'; rename one before messaging it" >&2
       exit 1
