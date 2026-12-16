@@ -441,7 +441,7 @@ allowed_link 'See [a search](x.md?next=../../../../agents) and [a step](x.md#../
 
 # 20. Code is not set apart. Telling a code block or a code span from prose
 #     means parsing Markdown, and each way of guessing it hid a link that a
-#     renderer shows (the first review of #327): a span wrapped over two
+#     renderer shows (the first review of #375): a span wrapped over two
 #     lines, an odd or escaped backtick before the link, a fence line of one
 #     kind inside a block of the other. So the same text fails wherever it
 #     stands, and an example of such a link is written with a path that
@@ -455,6 +455,10 @@ refused_link '../../agents/README.md' 'Wrap it in \` marks: [the agents README](
 refused_link '../../agents/README.md' '```' '~~~' '```' 'See [the agents README](../../agents/README.md).'
 refused_link '../../agents/README.md' '~~~' '~~~ still code' '~~~' 'See [the agents README](../../agents/README.md).'
 refused_link '../../agents/README.md' '````' '```' '````' 'See [the agents README](../../agents/README.md).'
+# Nor is a line set apart by its indent, which a list item's text shares with
+# an indented code block, or a span by the number of backticks around it.
+refused_link '../../agents/README.md' '1. Step' '' '    See [the agents README](../../agents/README.md).'
+refused_link '../../docs/adr/0001.md' 'Write it as ``[`0001`](../../docs/adr/0001.md)``.'
 rm -rf -- "${fixture:?}/agents"
 plain_skill
 
