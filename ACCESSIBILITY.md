@@ -35,18 +35,16 @@ The repository has no web interface of its own.
 These were found by searching the tree on 15 Dec 2026, not by testing with a
 screen reader:
 
-- **Three Mermaid diagrams have no text description** (`accTitle` and
-  `accDescr`):
-  - `skills/threat-model/SKILL.md`
-  - `skills/review-money-movement/SKILL.md`
-  - `templates/teams/opinion-gallery/scheduling/aws/README.md`
-- **Three diagrams are drawn with box-drawing characters,** which a screen
-  reader reads as a run of symbols, and have no prose version next to them:
-  - the data flow in `docs/operations.md`
-  - the module diagrams in `skills/codebase-design/SKILL.md`
-  - the decision tree in `skills/audit-metadata/references/decision-tree.md`
+- **The audit-metadata decision tree**
+  (`skills/audit-metadata/references/decision-tree.md`) is written as text
+  trees, with branch characters and long arrow runs in front of each branch.
+  Its words carry the content, but a screen reader reads the symbols too.
+  It has not yet been rewritten as nested lists.
 - **Directory trees in several skill files** use the same characters. Their
   names still read in order, so they are a lesser problem.
+
+Every Mermaid diagram in the tree has an `accTitle` and an `accDescr`, and
+no other diagram is drawn in box-drawing characters.
 
 Not yet checked:
 
