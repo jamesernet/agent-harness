@@ -21,6 +21,9 @@ trap 'rm -rf "$tmp"' EXIT
 
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
 : >"$GIT_CONFIG_GLOBAL"
+# Run from inside a Claude Code session, the sender would look itself up by
+# this; each case below that wants it sets it.
+unset CLAUDE_CODE_SESSION_ID
 
 fail() {
   echo "agent-msg test failed: $*" >&2
@@ -330,15 +333,104 @@ for case in "ping" "doorbell 41" "release 41" "handoff-offer 12" \
   [[ "$rc" == 0 ]] || fail "'$case' exited $rc: $err"
 done
 
-# --- the sender's name defaults to the branch's session name --------------------
+# --- the sender's name: the session's listed name, else its branch's (#346) ------
 repo="$tmp/org/ah"
 mkdir -p "$repo"
 git -C "$repo" init -q -b feature/9-send-a-ping
 git -C "$repo" -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m root
+
+# send_from <session-id or ""> <args...>: msg from inside $repo; sets err and rc
+send_from() {
+  local sid="$1"
+  shift
+  rc=0
+  (cd "$repo" && CLAUDE_CODE_SESSION_ID="$sid" PATH="$stub:/usr/bin:/bin" "$MSG" msg "$@" >/dev/null) 2>"$tmp/err" || rc=$?
+  err="$(cat "$tmp/err")"
+}
+listing_with_me() { # listing_with_me <my listed name>
+  jq -cn --arg me "$1" '[{name: "ah-12-author", status: "idle", sessionId: "sid-other"},
+    {name: $me, status: "busy", sessionId: "sid-me"}]' >"$tmp/claude-agents.json"
+}
+
+# On a feature branch, with no session id, the branch names the sender.
 reset_stubs
-rc=0
-(cd "$repo" && PATH="$stub:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
-[[ "$rc" == 0 ]] || fail "default sender exited $rc: $(cat "$tmp/err")"
+send_from "" ah-12-author ping
+[[ "$rc" == 0 ]] || fail "default sender exited $rc: $err"
 contains "$tmp/claude-args" "from=ah-9-send-a-ping"
+
+# The listed name wins over the branch's: a reply reaches it before any rename.
+reset_stubs
+listing_with_me ah-320-old-name
+send_from sid-me ah-12-author ping
+[[ "$rc" == 0 ]] || fail "listed sender exited $rc: $err"
+contains "$tmp/claude-args" "from=ah-320-old-name"
+
+# A listed name msg could not address falls back to the branch's.
+reset_stubs
+listing_with_me "Repo structure review"
+send_from sid-me ah-12-author ping
+[[ "$rc" == 0 ]] || fail "unusable listed name on a feature branch exited $rc: $err"
+contains "$tmp/claude-args" "from=ah-9-send-a-ping"
+
+# A session id the listing does not carry falls back to the branch's too.
+reset_stubs
+send_from sid-gone ah-12-author ping
+[[ "$rc" == 0 ]] || fail "an unlisted session id exited $rc: $err"
+contains "$tmp/claude-args" "from=ah-9-send-a-ping"
+
+# On a protected branch every session would get the branch's one name, so a
+# sender that cannot look itself up is refused, and --from is the way through.
+git -C "$repo" checkout -q -b main
+reset_stubs
+send_from "" ah-12-author ping
+[[ "$rc" == 2 ]] || fail "a sender on main with no lookup exited $rc, wanted a refusal"
+[[ "$err" == *"--from"* ]] || fail "the refusal on main does not name --from: $err"
+nothing_sent "a sender on main with no lookup"
+
+reset_stubs
+listing_with_me "Repo structure review"
+send_from sid-me ah-12-author ping
+[[ "$rc" == 2 ]] || fail "an unusable listed name on main exited $rc, wanted a refusal"
+nothing_sent "an unusable listed name on main"
+
+# Two listing entries for one session id name no one.
+reset_stubs
+jq -cn '[{name: "ah-5-one", sessionId: "sid-me"}, {name: "ah-5-two", sessionId: "sid-me"}]' >"$tmp/claude-agents.json"
+send_from sid-me ah-12-author ping
+[[ "$rc" == 2 ]] || fail "a session id listed twice on main exited $rc, wanted a refusal"
+nothing_sent "a session id listed twice on main"
+
+# A tag that is also called main does not make the branch look unprotected.
+git -C "$repo" tag main
+reset_stubs
+send_from "" ah-12-author ping
+[[ "$rc" == 2 ]] || fail "a sender on main beside a tag named main exited $rc, wanted a refusal"
+nothing_sent "a sender on main beside a tag named main"
+git -C "$repo" tag -d main >/dev/null
+
+reset_stubs
+send_from "" ah-12-author ping --from ah-5-on-main
+[[ "$rc" == 0 ]] || fail "--from on main exited $rc: $err"
+contains "$tmp/claude-args" "from=ah-5-on-main"
+
+reset_stubs
+listing_with_me ah-5-looked-up
+send_from sid-me ah-12-author ping
+[[ "$rc" == 0 ]] || fail "a listed sender on main exited $rc: $err"
+contains "$tmp/claude-args" "from=ah-5-looked-up"
+
+# The repository's own protected branches count, and so does a detached HEAD.
+git -C "$repo" checkout -q -b release
+git -C "$repo" config llmctx.protectedBranches "main release"
+reset_stubs
+send_from "" ah-12-author ping
+[[ "$rc" == 2 ]] || fail "a sender on a configured protected branch exited $rc, wanted a refusal"
+nothing_sent "a sender on a configured protected branch"
+git -C "$repo" checkout -q --detach
+reset_stubs
+send_from "" ah-12-author ping
+[[ "$rc" == 2 ]] || fail "a sender on a detached HEAD exited $rc, wanted a refusal"
+[[ "$err" == *"protected branch, or none"* ]] || fail "a detached HEAD was not refused for having no branch: $err"
+nothing_sent "a sender on a detached HEAD"
 
 echo "agent-msg: ok"
