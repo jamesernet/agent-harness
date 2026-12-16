@@ -19,6 +19,7 @@ It is not a rule, a skill or a template:
 | [Visualization](visualization.md) | proposed, 1.3 | producing a chart, a diagram or other visual documentation |
 | [Findings and evidence](findings-and-evidence.md) | proposed, 1.2 | recording a finding or a severity, or labelling the evidence for a claim, in a review, an audit or a report |
 | [Written deliverables](written-deliverables.md) | proposed, 1.2 | writing a report, an audit, a review, a proposal or another document someone else will read |
+| [Accessibility](accessibility.md) | proposed, 1.0 | building a user interface, a web page or other output a person uses or reads |
 
 ## How an agent reaches a standard
 
