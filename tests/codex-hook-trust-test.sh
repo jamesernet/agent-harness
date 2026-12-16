@@ -7,6 +7,9 @@ set -euo pipefail
 # answers with whatever trust status the case needs.
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
 unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME CODEX_HOME
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-codex-trust.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
@@ -19,7 +22,7 @@ fail() {
 
 fixture="$tmp/source"
 mkdir -p "$fixture" "$tmp/home"
-tar -C "$SRC" --exclude=.git -cf - . | tar -C "$fixture" -xf -
+copy_source_tree "$SRC" "$fixture"
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"
 git init -q "$fixture"
