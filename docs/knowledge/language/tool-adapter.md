@@ -28,7 +28,7 @@ The two are built differently because the tools differ. Claude Code supports
 adapter has the same files concatenated inline.[^builder]
 
 An adapter also names, by path, references that are read on demand and never
-loaded: the Git workflow under `rules/`, and each
+loaded: the Git workflow and the materials flow under `rules/`, and each
 [deliverable standard](deliverable-standard.md) under `standards/`.[^standards]
 It names the agent-harness command by absolute path too. Rules and skills refer
 to "the agent-harness command named in your tool adapter" because they are read
