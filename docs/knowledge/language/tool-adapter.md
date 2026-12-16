@@ -6,6 +6,9 @@ tags: [language, install]
 generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T08:00:00Z }
 status: draft
 sources:
+  - id: routing
+    resource: https://github.com/jamesernet/agent-harness/issues/336
+    title: "Either supported coding tool can own work"
   - id: builder
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/build-adapters.sh
     title: "Adapter builder"
@@ -26,7 +29,7 @@ files under `rules/`.[^readme]
 Shared rules let either supported coding tool own implementation, orchestration
 and review. Tool-specific mechanics, including hooks, approvals and session
 addressing, belong in the active adapter. A missing integration is stated as a
-limitation of the harness rather than a claim that the tool lacks the capability.
+limitation of the harness rather than a claim that the tool lacks the capability.[^routing]
 
 The two are built differently because the tools differ. Claude Code supports
 `@import`, so its adapter names the rules files by path. Codex does not, so its
@@ -48,3 +51,5 @@ needs care is in [Source to installed](../install/data-flow.md).
 [^builder]: Adapter builder, `bin/build-adapters.sh`.
 [^readme]: README, Data flow, `README.md`.
 [^standards]: Deliverable standards index, `standards/README.md`.
+
+[^routing]: Shared work ownership, issue 336.
