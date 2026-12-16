@@ -22,6 +22,9 @@ set -euo pipefail
 #                                            branch, default the current one;
 #                                            --unit 305, pr309, b300 or b300w2
 #                                            names a ticket, review, batch or wave
+#   worktree.sh sessions [--json]            list this repo's live agent sessions
+#                                            with their ticket, worktree and state;
+#                                            reads only, changes nothing
 #
 # `path` exists so a shell wrapper can cd into a new worktree without
 # recomputing the layout. A subprocess cannot change its parent's directory, so
@@ -87,6 +90,18 @@ set -euo pipefail
 # close-out matches sessions by their scope, and names built by hand drift. The
 # text after it need not be a branch: `--unit b300w2 backlog-wave` names a wave
 # that has no worktree of its own.
+#
+# `sessions` exists because a name carries a session's work but not its state
+# (#320), and finding out meant reading `claude agents --json`, `status --json`
+# and the tracker side by side. It joins the three and derives one state per
+# session: planning (a name with no unit), active (its ticket open), parked
+# (its ticket open, the session idle, and the latest claim-or-handoff comment a
+# handoff, which the handoff skill starts with "Handed off:"), done (the ticket closed or the PR
+# merged), unmatched (a session in this repository whose name does not follow
+# the convention) and unknown (a lookup failed). It takes the sessions whose
+# working directory is here or in a worktree beside here, or whose name starts
+# with this repository's scope and a hyphen, as close-out does. A missing or
+# failing `claude` or `gh` is reported as unknown, never as an empty list.
 
 usage() {
   grep '^#   ' "$0" | sed 's/^#  //'
@@ -903,11 +918,19 @@ reclaim_report() {
 
 # --- session-name -------------------------------------------------------------
 
-session_name() { # session_name <branch> [<unit>]
-  local code leaf name unit="${2:-}"
+# The scope every session name in this repository starts with: the local
+# llmctx.sessionCode, else the main checkout's directory name, letters and
+# digits only. Empty when neither leaves anything.
+session_scope() {
+  local code
   code="$(git config --local --get llmctx.sessionCode || true)"
   [[ -n "$code" ]] || code="$repo"
-  code="$(printf '%s' "$code" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9')"
+  printf '%s' "$code" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9'
+}
+
+session_name() { # session_name <branch> [<unit>]
+  local code leaf name unit="${2:-}"
+  code="$(session_scope)"
   leaf="$(printf '%s' "${1#*/}" | LC_ALL=C tr '[:upper:]' '[:lower:]' |
     LC_ALL=C sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-//' -e 's/-$//')"
   if [[ -z "$code" ]]; then
@@ -931,6 +954,141 @@ session_name() { # session_name <branch> [<unit>]
     name="$code-$leaf"
   done
   echo "$name"
+}
+
+# --- sessions -----------------------------------------------------------------
+
+# Reads only. Three sources, each reported as unknown rather than empty when
+# its tool is missing or fails: the live sessions (`claude agents --json`),
+# this repository's worktrees (`worktree.sh status --json`) and, per unit, the
+# ticket's state and its latest claim or handoff comment (the GitHub API, run
+# from the main checkout so `{owner}/{repo}` resolves to this repository).
+sessions_report() { # sessions_report <json:0|1>
+  local json="$1" scope tmpd agents_src="claude" agents_err="" tickets_src="gh"
+  local status_src="status" n issue state is_merged last comments asked=0 answered=0
+
+  command -v jq >/dev/null 2>&1 || {
+    echo "worktree.sh sessions: jq is required" >&2
+    exit 2
+  }
+  scope="$(session_scope)"
+  SESSIONS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/worktree-sessions.XXXXXX")"
+  trap 'rm -rf "$SESSIONS_TMP"' EXIT
+  tmpd="$SESSIONS_TMP"
+
+  if ! command -v claude >/dev/null 2>&1; then
+    agents_src="claude-missing"
+    echo '[]' >"$tmpd/agents"
+  elif ! claude agents --json >"$tmpd/agents" 2>"$tmpd/agents.err" ||
+    ! jq -e 'type == "array"' "$tmpd/agents" >/dev/null 2>&1; then
+    agents_src="claude-failed"
+    agents_err="$(head -n 1 "$tmpd/agents.err")"
+    [[ -n "$agents_err" ]] || agents_err="claude agents --json did not return a JSON array"
+    echo '[]' >"$tmpd/agents"
+  fi
+
+  if ! (cd "$root" && "$SCRIPT_DIR/worktree.sh" status --json >"$tmpd/status" 2>/dev/null) ||
+    ! jq -e '.worktrees | type == "array"' "$tmpd/status" >/dev/null 2>&1; then
+    status_src="status-failed"
+    echo '{"worktrees": []}' >"$tmpd/status"
+  fi
+
+  # This repository's sessions: a working directory in the main checkout or a
+  # worktree beside it, or a name that starts with the scope and a hyphen. A
+  # duplicate's " (2)" is dropped before the name is read.
+  jq --arg root "$root" --arg wtr "$wt_root" --arg wtl "$wt_root_legacy" \
+    --arg scope "$scope" --slurpfile st "$tmpd/status" '
+    ($st[0].worktrees // []) as $wts
+    | [.[] | select(type == "object")
+      | (.name // "") as $raw
+      | ($raw | sub(" \\([0-9]+\\)$"; "")) as $name
+      | (.cwd // "") as $cwd
+      | ($cwd == $root or ($cwd | startswith($root + "/"))
+         or ($cwd | startswith($wtr + "/")) or ($cwd | startswith($wtl + "/"))) as $here
+      | ($scope != "" and ($name | startswith($scope + "-"))) as $scoped
+      | select($here or $scoped)
+      | ($name | ltrimstr($scope + "-") | split("-")[0] // "") as $first
+      | (if $scoped and ($first | test("^([1-9][0-9]*|pr[1-9][0-9]*|b[1-9][0-9]*(w[1-9][0-9]*)?)$"))
+         then $first else null end) as $unit
+      | ([$wts[] | .path as $p | select($p == $cwd or ($cwd | startswith($p + "/")))]
+         | sort_by(.path | length) | last) as $wt
+      | {name: $raw, sessionId: (.sessionId // null), status: (.status // null), cwd: $cwd,
+         conventional: $scoped, unit: $unit,
+         ticket: (if $unit == null then null
+                  else ($unit | capture("^(pr|b)?(?<n>[1-9][0-9]*)").n | tonumber) end),
+         branch: ($wt.branch // null), worktree: ($wt.path // null),
+         prState: ($wt.prState // null)}]' "$tmpd/agents" >"$tmpd/rows"
+
+  # One lookup per ticket: its state, whether it is a merged PR, and, while it
+  # is open, the first line of its latest claim or handoff comment. A failed
+  # comment read is "?", which leaves the session unknown rather than active.
+  : >"$tmpd/tickets"
+  if ! command -v gh >/dev/null 2>&1; then
+    tickets_src="gh-missing"
+  else
+    for n in $(jq -r '[.[].ticket | select(. != null)] | unique | .[]' "$tmpd/rows"); do
+      asked=$((asked + 1))
+      if issue="$(cd "$root" && gh api "repos/{owner}/{repo}/issues/$n" 2>/dev/null)" &&
+        state="$(jq -er '.state | select(type == "string")' <<<"$issue" 2>/dev/null)"; then
+        answered=$((answered + 1))
+        is_merged="$(jq -r '.pull_request.merged_at != null' <<<"$issue")"
+        last=""
+        if [[ "$state" == open ]]; then
+          if comments="$(cd "$root" && gh api --paginate "repos/{owner}/{repo}/issues/$n/comments" 2>/dev/null)"; then
+            last="$(jq -r '.[]? | (.body // "") | (split("\n")[0] // "")
+              | select(test("^(Claimed by|Grabbed|Handed off:)"))' <<<"$comments" | tail -n 1)"
+          else
+            last="?"
+          fi
+        fi
+        jq -cn --argjson n "$n" --arg state "$state" --argjson merged "$is_merged" --arg last "$last" \
+          '{n: $n, state: $state, merged: $merged, last: $last}' >>"$tmpd/tickets"
+      else
+        jq -cn --argjson n "$n" '{n: $n, state: "unknown", merged: false, last: ""}' >>"$tmpd/tickets"
+      fi
+    done
+    # Every lookup failing is gh failing (signed out, offline), not N unknown
+    # tickets, and is reported as such.
+    [[ "$asked" -eq 0 || "$answered" -gt 0 ]] || tickets_src="gh-failed"
+  fi
+
+  jq -n --arg repo "$root" --arg scope "$scope" --arg asrc "$agents_src" --arg aerr "$agents_err" \
+    --arg tsrc "$tickets_src" --arg wsrc "$status_src" --slurpfile rows "$tmpd/rows" --slurpfile tickets "$tmpd/tickets" '
+    ($tickets | map({key: (.n | tostring), value: .}) | from_entries) as $t
+    | {repository: $repo, scope: $scope,
+       sessionSource: $asrc, sessionError: (if $aerr == "" then null else $aerr end),
+       ticketSource: $tsrc, worktreeSource: $wsrc,
+       sessions: ([$rows[0][]
+         | ($t[(.ticket // 0) | tostring] // {state: "unknown", merged: false, last: ""}) as $k
+         | . + {ticketState: (if .ticket == null then null
+                              elif $k.merged then "merged" else $k.state end),
+                state: (if (.conventional | not) then "unmatched"
+                        elif .unit == null then "planning"
+                        elif $k.state == "closed" or $k.merged or .prState == "MERGED" then "done"
+                        elif $k.state != "open" or $k.last == "?" then "unknown"
+                        elif .status == "idle" and ($k.last | startswith("Handed off:")) then "parked"
+                        else "active" end)}
+         | del(.conventional)]
+         | sort_by(.state, .name))}' >"$tmpd/report"
+
+  if [[ "$json" -eq 1 ]]; then
+    cat "$tmpd/report"
+    return
+  fi
+  jq -r '
+    def pad($w): tostring | if length < $w then . + (" " * ($w - length)) else . end;
+    (if .sessionSource != "claude"
+     then "sessions: unknown (\(.sessionSource)\(if .sessionError then ": " + .sessionError else "" end))"
+     else empty end),
+    (if .ticketSource != "gh" then "tickets: unknown (\(.ticketSource))" else empty end),
+    (if .worktreeSource != "status" then "worktrees: unknown (\(.worktreeSource))" else empty end),
+    (if (.sessions | length) == 0 then "no sessions in this repository" else empty end),
+    (.sessions[]
+     | [(.state | pad(9)), (.name | pad(32)),
+        ((if .ticket == null then "-"
+          elif (.unit | test("^[0-9]")) then "#\(.ticket) \(.ticketState)"
+          else "\(.unit) #\(.ticket) \(.ticketState)" end) | pad(20)),
+        ((.branch // "-") | pad(32)), (.status // "-")] | join(" "))' "$tmpd/report"
 }
 
 case "$cmd" in
@@ -1030,6 +1188,13 @@ case "$cmd" in
       exit 1
     fi
     session_name "$branch" "$unit"
+    ;;
+  sessions)
+    case "${2:-}" in
+      "") sessions_report 0 ;;
+      --json) sessions_report 1 ;;
+      *) usage ;;
+    esac
     ;;
   *)
     usage
