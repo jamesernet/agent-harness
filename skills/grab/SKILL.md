@@ -23,24 +23,39 @@ session per worktree.
    parallel session the ticket is taken. Every minute spent before it is a
    minute in which two sessions can both see the ticket free. Two sessions once
    built the same issue: one read it minutes before the other's claim appeared,
-   and never posted one of its own (#305).
+   and never posted one of its own (#305). Parallel sessions usually post as
+   one account, so the author and the assignee never say whose claim is whose.
+   The claim comment does.
+   - **Check first.** Read the issue with its comments
+     (`gh issue view <N> --json assignees,comments`; plain `gh issue view`
+     leaves the comments out). The ticket is taken if it is assigned, or if a
+     comment claims it ("Claimed by…", or the older "Grabbed…") and no later
+     comment withdraws or releases that claim. Then say so, and ask before
+     going on. The unassigned list lags an assignment by a few seconds, so a
+     ticket it showed you can already be taken.
    - **Assign the issue** where the tracker has assignees
      (`gh issue edit <N> --add-assignee @me`). That takes it out of the
      unassigned ready list that every session reads.
-   - **Comment** with the branch you will create: "Claimed by an agent
-     session, branch `feature/<N>-<slug>`".
-   - **Then re-read** the issue's assignees and comments. A claim that came
-     before yours means the ticket is taken. Post that yours is withdrawn and
-     pick another ticket. Leave the assignment in place when the earlier
-     claimant uses the same account, which parallel sessions usually do.
-   - An issue that was **already assigned or claimed** when you got to it is
-     taken too: say so, and ask before going on.
-   - If step 2 finds the ticket is not ready to take, **release the claim**:
-     unassign it and say why in a comment.
+   - **Comment** with the branch step 3 will create: "Claimed by an agent
+     session, branch `<branch>`". Keep the comment URL that `gh` prints. It is
+     how you tell your claim from another session's.
+   - **Then re-read** with the same command. Comments come back in the order
+     they were posted. If another claim, not since withdrawn or released,
+     comes before yours, the ticket is taken:
+     - comment that yours is withdrawn;
+     - leave the assignment, which is also the earlier claim's when the
+       account is shared;
+     - say so, and ask which ticket next. If the grab named this issue, stop.
+   - **Any stop before step 5 releases the claim.** That covers step 2
+     finding the ticket not ready, the owner saying no, step 3 finding the
+     branch name taken, and abandoning the grab. Unassign the issue, unless an
+     earlier claim still holds it, and say why in a comment.
 
-   Under Claude Code the outward gate asks before each of these `gh` writes.
-   They run before step 3 creates the branch, so no grant on it can cover
-   them. The prompts are expected. Step 4 says when grants are written.
+   Under Claude Code the outward gate asks before each of these `gh` writes,
+   or refuses them under `outwardPolicy = deny`. They run before step 3
+   creates the branch, so no grant on it can cover them, and the prompts are
+   expected. If one is declined or refused, say so and stop. Step 4 says when
+   grants are written.
 
 2. **Qualify before building.** Read the issue. If it lacks what
    [AGENT-BRIEF](../triage/AGENT-BRIEF.md) requires — context, constraints,
