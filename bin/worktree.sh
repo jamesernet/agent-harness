@@ -5,8 +5,9 @@ set -euo pipefail
 # one Claude Code / Codex session per worktree, no branch-switching collisions.
 #
 #   worktree.sh new <branch> [start-point]   create <repo>-worktrees/<slug> for <branch>
-#                                            (branch is created from start-point,
-#                                            default HEAD, if it doesn't exist)
+#                                            (default: current protected branch's
+#                                            fetched upstream, otherwise HEAD;
+#                                            offline/local-ahead keeps HEAD)
 #   worktree.sh ls                           list this repo's worktrees
 #   worktree.sh rm <branch>                  remove the worktree (branch is kept)
 #   worktree.sh path <branch>                print the worktree path and exit
@@ -1100,7 +1101,35 @@ case "$cmd" in
     if git show-ref --verify --quiet "refs/heads/$branch"; then
       git worktree add "$path" "$branch"
     else
-      git worktree add -b "$branch" "$path" "${3:-HEAD}"
+      start="${3:-HEAD}"
+      if [[ "$#" -lt 3 ]]; then
+        current="$(git symbolic-ref --quiet HEAD || true)"
+        current="${current#refs/heads/}"
+        # shellcheck source=lib/policy.sh
+        source "$SCRIPT_DIR/lib/policy.sh"
+        if [[ -n "$current" ]] && llmctx_policy_resolve "$toplevel"; then
+          for protected in $LLMCTX_PROTECTED_BRANCHES; do
+            [[ "$current" == "$protected" ]] || continue
+            upstream="$(git for-each-ref --format='%(upstream)' "refs/heads/$current")"
+            remote="$(git for-each-ref --format='%(upstream:remotename)' "refs/heads/$current")"
+            remote_branch="$(git for-each-ref --format='%(upstream:remoteref)' "refs/heads/$current")"
+            if [[ -n "$upstream" && -n "$remote" && -n "$remote_branch" ]]; then
+              if ! git -c fetch.prune=false -c fetch.pruneTags=false fetch \
+                --no-prune --no-tags --no-recurse-submodules \
+                -- "$remote" "$remote_branch:$upstream" >/dev/null 2>&1; then
+                echo "worktree.sh new: start point was not checked against the remote; using local HEAD." >&2
+              elif git merge-base --is-ancestor HEAD "$upstream"; then
+                # A commit ID avoids implicitly tracking the protected branch.
+                start="$(git rev-parse --verify "$upstream^{commit}")"
+              else
+                echo "worktree.sh new: local $current has commits its upstream lacks; using local HEAD." >&2
+              fi
+            fi
+            break
+          done
+        fi
+      fi
+      git worktree add -b "$branch" "$path" "$start"
     fi
     echo
     echo "worktree ready: $path"
