@@ -43,10 +43,17 @@ cat >"$stub/claude" <<'EOF'
 #!/usr/bin/env bash
 mode="$(cat "$STUB_DIR/claude-mode")"
 if [[ "${1:-}" == agents ]]; then
-  if [[ "$mode" == listfail ]]; then
-    echo "Not logged in" >&2
-    exit 1
-  fi
+  case "$mode" in
+    listfail)
+      echo "Not logged in" >&2
+      exit 1
+      ;;
+    listnull)
+      echo null
+      exit 0
+      ;;
+    listwarn) echo "warning: a newer version is available" >&2 ;;
+  esac
   cat "$STUB_DIR/claude-agents.json"
   exit 0
 fi
@@ -61,10 +68,21 @@ text="$(sed -n '/^<<<MSG$/,/^MSG>>>$/p' <<<"$prompt" | sed '1d;$d')"
 success=true
 case "$mode" in
   alter) text="$text and something else" ;;
+  altto) to="someone-else" ;;
   refused) success=false ;;
 esac
 jq -cn --arg to "$to" --arg m "$text" '{type: "assistant", message: {content: [{type: "tool_use", id: "t1", name: "SendMessage", input: {to: $to, message: $m}}]}}'
-jq -cn --argjson s "$success" '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "t1", content: [{type: "text", text: ({success: $s, message: (if $s then "queued" else "no such peer" end)} | tojson)}]}]}}'
+case "$mode" in
+  errtext)
+    jq -cn '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "t1", is_error: true, content: "<tool_use_error>No peer by that name</tool_use_error>"}]}}'
+    ;;
+  stringok)
+    jq -cn '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "t1", content: ({success: true, message: "queued"} | tojson)}]}}'
+    ;;
+  *)
+    jq -cn --argjson s "$success" '{type: "user", message: {content: [{type: "tool_result", tool_use_id: "t1", content: [{type: "text", text: ({success: $s, message: (if $s then "queued" else "no such peer" end)} | tojson)}]}]}}'
+    ;;
+esac
 if [[ "$mode" == twice ]]; then
   jq -cn '{type: "assistant", message: {content: [{type: "tool_use", id: "t2", name: "SendMessage", input: {to: "someone-else", message: "x"}}]}}'
 fi
@@ -125,7 +143,7 @@ if grep -qE -- "dangerously|bypass|--bare|plan|--bg|--resume|--continue" "$args"
 fi
 
 # Delivered only on SendMessage's own result, for one call, with the exact text.
-for mode in refused alter twice crash; do
+for mode in refused alter altto twice crash errtext listnull; do
   reset_stubs
   echo "$mode" >"$tmp/claude-mode"
   run "$stub" ah-12-author ping --from ah-7-queue
@@ -139,6 +157,22 @@ reset_stubs
 echo crash >"$tmp/claude-mode"
 run "$stub" ah-12-author ping --from ah-7-queue
 [[ "$err" == *"auth expired"* ]] || fail "the relay's own error was not shown: $err"
+reset_stubs
+echo errtext >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$err" == *"No peer by that name"* ]] || fail "a plain-text tool error was not shown: $err"
+
+# A result given as a JSON string rather than a list of text blocks still counts.
+reset_stubs
+echo stringok >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$rc" == 0 ]] || fail "a string SendMessage result exited $rc: $err"
+
+# A warning on stderr does not spoil a good listing.
+reset_stubs
+echo listwarn >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$rc" == 0 ]] || fail "a listing with a stderr warning exited $rc: $err"
 
 # A busy Claude session is messaged like an idle one.
 reset_stubs
@@ -154,14 +188,16 @@ run "$stub" ah-12-author ping --from ah-7-queue
 [[ "$err" == *"2 live Claude sessions"* ]] || fail "ambiguity not named: $err"
 nothing_sent "an ambiguous name"
 
-# A Claude listing that fails is an error, not "no such session": falling
-# through to Codex could reach a Codex thread of the same name.
-reset_stubs
-echo listfail >"$tmp/claude-mode"
-run "$stub" ah-12-author ping --from ah-7-queue
-[[ "$rc" == 1 ]] || fail "a failed Claude listing exited $rc"
-[[ "$err" == *"could not list Claude sessions"* ]] || fail "listing failure not reported: $err"
-nothing_sent "a failed Claude listing"
+# A Claude listing that fails, or is not a list, is an error, not "no such
+# session": falling through to Codex could reach a Codex thread of the same name.
+for mode in listfail listnull; do
+  reset_stubs
+  echo "$mode" >"$tmp/claude-mode"
+  run "$stub" ah-12-author ping --from ah-7-queue
+  [[ "$rc" == 1 ]] || fail "Claude listing mode '$mode' exited $rc"
+  [[ "$err" == *"could not list Claude sessions"* ]] || fail "listing '$mode' not reported: $err"
+  nothing_sent "Claude listing mode '$mode'"
+done
 
 # --- a name Claude does not list goes to codex queue ----------------------------
 reset_stubs

@@ -134,7 +134,7 @@ case "$type" in
     max_args 2
     need_number
     need_text "$extra"
-    body="$head ref=#$n :: Merge hold on #$n: $extra. The \"Merge hold:\" comment on the PR is the record; do not merge until a \"Merge hold released:\" comment follows."
+    body="$head ref=#$n :: Merge hold on #$n: $extra. The \"Merge hold:\" comment on the PR is the record; do not merge until the session that placed it releases it."
     ;;
   release)
     max_args 2
@@ -179,11 +179,18 @@ if [[ $have_claude == 0 && $have_codex == 0 ]]; then
 fi
 
 if [[ $have_claude == 1 ]]; then
-  # A listing that fails is not "no such Claude session": falling through to
-  # Codex then could deliver to a Codex thread that happens to share the name.
-  if ! listing="$(claude agents --json 2>&1)" ||
-    ! matches="$(jq --arg n "$target" '[.[]? | select(.name == $n)] | length' <<<"$listing" 2>/dev/null)"; then
-    echo "agent-harness msg: could not list Claude sessions: $(printf '%s' "$listing" | head -c 200)" >&2
+  cli_err="$(mktemp "${TMPDIR:-/tmp}/agent-msg.XXXXXX")"
+  trap 'rm -f "$cli_err"' EXIT
+  # A listing that fails, or is not a list, is not "no such Claude session":
+  # falling through to Codex then could deliver to a Codex thread that happens
+  # to share the name. Its stderr is kept apart, so a warning on a good
+  # listing does not spoil the JSON.
+  listing=""
+  if ! listing="$(claude agents --json 2>"$cli_err")" ||
+    ! matches="$(jq -e --arg n "$target" \
+      'if type == "array" then [.[] | select(.name? == $n)] | length else error("not a list") end' \
+      <<<"$listing" 2>/dev/null)"; then
+    echo "agent-harness msg: could not list Claude sessions: $(head -c 200 "$cli_err")$(printf '%s' "$listing" | head -c 200)" >&2
     exit 1
   fi
   if [[ "$matches" -gt 1 ]]; then
@@ -197,13 +204,11 @@ $body
 MSG>>>"
     # --tools is what limits the relay to two tools; --allowedTools only lets
     # those two run without asking.
-    relay_err="$(mktemp "${TMPDIR:-/tmp}/agent-msg.XXXXXX")"
-    trap 'rm -f "$relay_err"' EXIT
     events="$(claude -p --model haiku --permission-mode default \
       --tools "ToolSearch,SendMessage" --allowedTools "ToolSearch SendMessage" \
       --strict-mcp-config --disable-slash-commands --no-session-persistence \
       --max-budget-usd 0.25 --output-format stream-json --verbose \
-      "$prompt" </dev/null 2>"$relay_err")" || true
+      "$prompt" </dev/null 2>"$cli_err")" || true
     # Delivered means SendMessage's own result says so, for the one call the
     # relay made, to this name, with this text. The model's account of it is
     # not consulted.
@@ -215,17 +220,19 @@ MSG>>>"
         else
           ([.[] | select(.type == "user") | .message.content[]?
             | select(.type == "tool_result" and .tool_use_id == $calls[0].id)
-            | .content | if type == "array" then map(.text? // "") | join("") else tostring end
-            | (fromjson? // {})] | first // {}) as $r
-          | if $r.success == true then "ok" else "SendMessage did not succeed: \($r.message // $r.error // "no result")" end
+            | .content | if type == "array" then map(.text? // "") | join("") else tostring end]
+            | first // "") as $raw
+          | ($raw | fromjson? // {} | if type == "object" then . else {} end) as $r
+          | if $r.success == true then "ok"
+            else "SendMessage did not succeed: \($r.message // $r.error // (if $raw == "" then "no result" else $raw[0:200] end))" end
         end' <<<"$events" 2>/dev/null)" || verdict=""
     if [[ "$verdict" == ok ]]; then
       echo "sent to Claude session '$target': $type"
       exit 0
     fi
     reason="${verdict:-the relay gave no readable answer}"
-    if [[ -s "$relay_err" ]]; then
-      reason="$reason; the relay said: $(head -c 300 "$relay_err")"
+    if [[ -s "$cli_err" ]]; then
+      reason="$reason; the relay said: $(head -c 300 "$cli_err")"
     fi
     echo "agent-harness msg: not delivered to Claude session '$target': $reason" >&2
     exit 1

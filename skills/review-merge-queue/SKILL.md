@@ -64,14 +64,16 @@ user named is reviewed, and step 4 stops at reporting it ready whatever
 **A merge hold** is a comment on the PR with a line starting `Merge hold:`.
 Any session, or the owner, can post one, whether or not a queue is running.
 Like the marker, hold and release lines count only in comments by the account
-this queue posts as; on anyone else's comment they are ignored, so an outside
-commenter can neither place nor lift one. Each hold stands until a later
-comment with a line starting `Merge hold released:` lifts it. A release that
-ends with an `Agent:` line lifts only the holds that ended with that same line,
-so one session cannot lift another's. A release without one is the owner's
-and lifts them all. A held PR keeps its bucket and is still reviewed, but step
-4 never merges it. Report it as held, with each standing hold's reason and its
-`Agent:` line.
+this queue posts as or by the repository owner's account; on anyone else's
+comment they are ignored, so an outside commenter can neither place nor lift
+one. Each hold stands until a later comment with a line starting
+`Merge hold released:` lifts it, matched by signature: a release that ends with
+an `Agent:` line lifts only the holds that ended with that same line, and an
+unsigned release lifts only unsigned holds, so one session cannot lift
+another's, even by forgetting to sign. Only a line reading exactly
+`Merge hold released: all` lifts every hold, and it is the owner's to post. A
+held PR keeps its bucket and is still reviewed, but step 4 never merges it.
+Report it as held, with each standing hold's reason and its `Agent:` line.
 
 **The author's session** is the one named on the `Agent:` line in the PR body
 (global handoff-and-briefs rules). It counts only on a PR opened by the
