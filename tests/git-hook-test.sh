@@ -61,6 +61,9 @@ git -C "$repo" config --local --unset llmctx.branchPolicy
 
 printf '%s\n' '{"schemaVersion":99,"profile":"client"}' >"$repo/.llmctx.json"
 (cd "$repo" && "$hook" >/dev/null 2>&1) || fail "invalid policy did not fail open"
+# So does a bad value in a key this hook does read (#323 left that as it was).
+printf '%s\n' '{"schemaVersion":1,"profile":"client","branchPolicy":"stirct"}' >"$repo/.llmctx.json"
+(cd "$repo" && "$hook" >/dev/null 2>&1) || fail "an invalid branchPolicy did not fail open"
 
 printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
 git -C "$repo" symbolic-ref HEAD refs/heads/feature/test
