@@ -1,5 +1,9 @@
 # Operations
 
+Detailed installation and configuration reference. Commands and source paths
+are relative to the agent-harness checkout unless a target repository is named.
+For a first installation, start with the [adoption guide](adoption.md).
+
 ## Install and verify
 
 Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, and unmarked skill directories are preserved.
@@ -14,6 +18,474 @@ With multiple accounts in scope, `claude-logins` fails when readable recorded lo
 
 The `claude-imports` check, named per account the same way, reads the `@import` lines out of each account's generated `CLAUDE.md` and fails on a target that is not on disk. Claude Code reports nothing for an unresolved import — the session runs without those rules — so without this the loss is invisible. It checks **direct** imports only, which the PASS line says in as many words; a target that imports further files is not followed. `build-adapters.sh --check` runs the same scan and reports it separately from drift, because an unresolvable target is the case where the installed file matches what would be generated and is still wrong. References an adapter links without importing — the Git workflow, and the deliverable standards under `standards/` — are not imports and are outside this check; the build and `build-adapters.sh --check` refuse one that is missing, empty or unreadable.
 
+## Daily commands
+
+```sh
+bin/agent-harness version [--json]
+bin/agent-harness install [--account <name>]
+bin/agent-harness doctor [--json|--quiet] [--account <name>]
+bin/agent-harness repo diff [repo] [--json]
+bin/agent-harness env check [repo]
+bin/agent-harness env explain [repo]
+bin/agent-harness env session [directory]
+bin/agent-harness explain <profile|branchPolicy|irreversiblePolicy|outwardPolicy|mergePolicy|protectedBranches> [repo]
+bin/agent-harness account list [--provider claude|codex] [--json]
+bin/agent-harness account add [--provider claude|codex] <name> <dir>
+bin/agent-harness account remove [--provider claude|codex] <name>
+bin/agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
+bin/agent-harness agents install [--dev] [--account <name>]
+bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
+bin/agent-harness vendor check
+bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
+```
+
+Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health (`bin/llmctx`, because that runtime may predate the rename to `agent-harness`). Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks are read-only and return non-zero when required attention is found. JSON output is intended for workstation automation.
+
+Projects can declare hook ownership as `managed` (default), `repo-owned`, or
+`unmanaged` in `.llmctx.json`. The installer respects that choice, and the audit
+keeps an explicit decline distinct from a stale managed installation. See
+[repository policy](repository-policy.md#declining-managed-hooks) for the
+ownership checks and their enforcement limits.
+
+`skills install` uses managed copies by default. `--dev` is an explicit development mode that links directly to this checkout so skill edits take effect immediately.
+
+`--bundle` narrows what lands in `~/.claude/skills` to a named group from [`skills/bundles.conf`](../skills/bundles.conf) — `core`, `website`, `webapp`, `platform`, `fintech`, or several comma-separated. The default is `all`, so existing installs are unchanged.
+
+Narrowing here is the only thing that makes skill selection real. A project's own `.claude/skills/` is **additive** and cannot hide a globally installed skill, so until the global set is reduced every project sees everything. The choice persists in `git config --global llmctx.skillBundle`; without that, the next `agent-harness install` would silently widen it back to `all`. `agent-harness doctor` reports the active bundle, so "absent on purpose" stays distinguishable from "install went wrong".
+
+Selection is per Claude account. `llmctx.skillBundle.<account>` overrides the global key for that account, so a machine running a regulated backend under one account and marketing sites under another does not have to share one answer — and a plain `agent-harness install` no longer re-applies one account's choice to the others. Registered Codex accounts follow the global key; the older bundle-key namespace is not provider-qualified, so sharing Claude overrides would be ambiguous.
+
+An unknown bundle name is refused and changes nothing — resolving it to the empty set would prune every installed skill over one missing letter.
+
+## Provider accounts
+
+Claude Code keys its credential store by `CLAUDE_CONFIG_DIR`, so a second config directory is a second, fully independent login rather than a swapped token — which is how one machine works across two organizations while connectors and Remote Control keep working in both.
+
+Register each extra directory once; `install` and `doctor` then cover all of them:
+
+```sh
+bin/agent-harness account add acme ~/.claude-acme
+bin/agent-harness install
+bin/agent-harness doctor
+```
+
+Codex accounts use the same registry shape with an explicit provider:
+
+```sh
+bin/agent-harness account add --provider codex acme ~/.codex-acme
+```
+
+This makes installation and drift checks cover that account without copying its
+credentials or authenticated session. `CODEX_HOME` selects the account at
+launch; authentication isolation must still be proven with independent real
+logins on the adopting machine before relying on it as a security boundary.
+
+`~/.claude` and `~/.codex` are always installed into as `default` for their provider and cannot be unregistered. Registration is purely additive, because a list that could omit the primary would reintroduce exactly the failure this exists to prevent: an install that skips an account and still reports success. `--account <name>` remains a Claude-only narrowing flag for compatibility; a normal run checks every registered account.
+
+Each account gets its own `hooks/`, so no account depends on another's directory surviving. An account created by copying another arrives holding the original's hook paths; `install` re-points them rather than leaving both wired.
+
+That directory is **installed into and never pruned**, on purpose: a hook you wrote by hand must survive a reinstall, and the settings merge keeps a `PreToolUse` entry naming a script this repository does not ship. The one file an install removes is one it can prove it wrote: the shim v0.10.0 left for one release at each old hook name in `bin/claude-hooks/retired.conf`, which carries a marker. What nothing used to do is *say* one was there — this machine carried two predecessors for months, one of them still registered and so running on every `Edit`, `Write` and `Bash` call beside its managed successor, while `doctor` reported healthy. `doctor` now reports an unmanaged hook per account — any filename, since a registered hook called `foo` with no extension is the same problem as one called `foo.sh` — and it reads the account's settings from the other side too, so a registration pointing into that directory is caught even when the file is missing. It says which state each is in, because a second enforcer, clutter, and a registration whose file is gone need different answers. It deletes nothing. Keep one deliberately, for every account or for one:
+
+```sh
+git config --global --add llmctx.accountHook my-own-guard.sh
+git config --global --add llmctx.accountHook.verse client-only-guard.sh
+```
+
+`account remove` unregisters a directory. It never deletes one — dropping a credential store as a side effect of a config change is not a trade this tool makes for you.
+
+**An account is not a repository profile or a work context.** A *repository profile* (`personal` / `client`) describes repository policy. A *work context* describes a work identity and security boundary. An *account* describes which provider login a session runs on. Different axes, deliberately different words.
+
+**Routing a repository to an account** is direnv's job, not this tool's, since it is the shell that has to carry `CLAUDE_CONFIG_DIR` into `claude`. Put the `.envrc` one level ABOVE the repositories so it covers all of them:
+
+```sh
+# ~/repos/github.com/<org>/.envrc
+export CLAUDE_CONFIG_DIR="$HOME/.claude-acme"
+```
+
+A repository with its own `.envrc` needs `source_up_if_exists` as its first line, or it shadows the parent entirely — silently, with no error — and the routing does not apply there. Confirm with `/status` in a live session; it names the account and org.
+
+**The gate behind that routing** is `<account>/hooks/account-gate.sh`, installed into every account like the branch gate. Declare which tree belongs to which account, once, in global git config:
+
+```sh
+git config --global --add llmctx.accountRoute acme=~/repos/github.com/acme
+```
+
+A write under a routed path from any other account is refused at the first tool call, with the fix in the message. Routes-only and symmetric: an unrouted path is nobody's business, so the client account can still edit a personal repo. It fails fast rather than early — quota is consumed by model calls and a `PreToolUse` hook runs after the first one. `<account>/hooks/account-notice.sh` is the early word from the other side: it runs at session start, before the first prompt, reads the same routes through the same library, and when the session's directory is routed to another account it tells the person and the agent at once, with the same fix. A `SessionStart` hook cannot refuse anything, so the gate is still what refuses; neither is a billing boundary, since the session was already opened on the wrong login. Suspend both deliberately with `touch <account>/.allow-cross-account`. `agent-harness doctor` reports the routes, refuses one that names an unregistered account, and names every repository `.envrc` under a routed tree that never runs `source_up_if_exists`, because that file shadows the routing silently.
+
+The AWS half uses the machine-local `llmctx.contextProfile` binding described
+under Environments. `<account>/hooks/environment-notice.sh` compares `AWS_PROFILE` and
+`AWS_DEFAULT_PROFILE` with the work context's declared read-only AWS profile, and
+notices ambient credentials or alternate configuration sources that can override
+it. In any directory, bound or not, it also names variables whose names look
+like a production credential (`LIVE`, `PROD` or `PRODUCTION` as a whole part,
+such as `STRIPE_LIVE_KEY`). Only variable names are reported. A work context
+with no AWS role accepts an
+unset AWS profile or `workstation`'s explicit unbound sentinel. An invalid bound
+work-context file also produces a notice; an unbound directory cannot be judged.
+
+`agent-harness env session [directory]` runs the same checks from Codex or a shell and
+returns nonzero on an AWS finding; a production-shaped name is printed without
+changing the status. Claude's SessionStart notice reaches both person
+and agent but cannot block execution. These checks never call AWS, resolve a
+secret or change the environment. They do not verify IAM permissions or replace
+`workstation`'s credential isolation.
+
+## Data flow
+
+```text
+rules/ ────────────────> <claude-account>/CLAUDE.md
+       └───────────────> <codex-account>/AGENTS.md
+standards/ ── by path ─> a link in both adapters; read on demand, nothing copied
+claude/settings.json ──> <claude-account>/settings.json (portable keys merged)
+bin/claude-hooks/ ─────> <claude-account>/hooks/
+skills/ + vendor/ ─────> <claude-account>/skills/ and <codex-account>/skills/
+agents/ ──────────────> <claude-account>/agents/
+brand/ ── explicit ────> existing publication repositories
+```
+
+The default accounts and every registered account are covered by a normal install.
+
+`AGENTS.md` is the canonical project instruction file. A project's `CLAUDE.md` should import it with `@AGENTS.md`, avoiding two drifting project rule sets.
+
+Generated global adapters and portable managed settings are never edited as their source. Change files here, rebuild with `agent-harness install`, and verify with `agent-harness doctor`. Settings that identify private tools or grant personal permissions belong in a private machine configuration; the merge preserves keys this repository does not declare.
+
+The essential branch/worktree rules remain always loaded. Detailed Git
+procedures live in [rules/git-workflow.md](../rules/git-workflow.md); each adapter
+names its path in the same source/release tree and requires reading it before
+Git state changes or cleanup. The reference is not imported or concatenated
+into every session. Adapter installation and drift checks refuse a missing,
+empty, or unreadable reference. It is source content, with no additional file
+installed over a user-owned destination.
+
+Deliverable standards under [standards/](../standards/README.md) reach an agent
+the same way. Each adapter names the file by path and says when to read it:
+the visualization standard before producing a chart or a diagram, the findings
+and evidence standard before recording a finding or a severity, and the written
+deliverables standard before writing a report or a proposal. It then tells the
+agent to read the project's own differences in `docs/standards/`, if there are
+any. Nothing is imported or concatenated, and installation and drift checks
+refuse a missing, empty, or unreadable standard.
+
+Each adapter also names the agent-harness command by absolute path. Rules and
+skills are read in every repository, where `bin/agent-harness` does not
+resolve, so they say to run a subcommand "with the agent-harness command named
+in your tool adapter". Installation and drift checks refuse a command that is
+missing or not executable.
+
+Those `@import` lines are paths, not content, and Claude Code says nothing when one does not resolve — the session simply runs without those rules. `agent-harness doctor` checks that every direct import exists and names the one that does not.
+
+## Environments
+
+A project declares what it needs to run and deploy, by name, in the same
+`.llmctx.json` it already commits:
+
+```json
+"environment": {
+  "target": "cloudflare-pages",
+  "cloud": { "awsProfile": "acme-readonly", "awsRegion": "us-west-2" },
+  "secrets": ["CLOUDFLARE_API_TOKEN"]
+}
+```
+
+`targets/<name>.conf` describes a *kind* of destination; adding one is adding a
+file. The declaration names identifiers and environment variable NAMES and
+nothing else, and the validator enforces that on **every** field rather than on
+`secrets` alone: cloud keys and values must be plain identifiers, tools and MCP
+servers plain names, and any string anywhere in the block that carries a scheme, a
+host, or a known credential shape is rejected. A vault path or an SSO start URL
+here would be a client identity map in a repository that client can read.
+
+```sh
+bin/agent-harness env check [repo]      does what this repo declares resolve here?
+bin/agent-harness env explain [repo]    the declaration, and what is still manual
+```
+
+`check` is read-only: no network, no credentials, and it never sources
+`.envrc`, because sourcing would run arbitrary repository code during a check.
+It verifies resolution, not validity — whether an AWS profile still has working
+credentials only using it can tell you, and finding that out is a deploy.
+
+A declared secret counts as bound when the gitignored `.envrc.local` assigns
+it. A machine that binds names somewhere else can say so through one command,
+set in global Git config only, so a repository cannot choose what runs:
+
+```sh
+git config --global llmctx.secretBoundCommand /absolute/path/to/secret-bound
+```
+
+Outside CI, for each name `.envrc.local` does not bind, `check` runs
+`<command> <repository root> <NAME>`. `<repository root>` is the directory the
+check ran on, as a logical path that may pass through a symlink, so a command
+that keys on paths should resolve it first. Exit 0 reports OK, bound by the
+machine layer; exit 1 reports MISSING; any other exit, including a command that
+is not found, reports MISSING and says the command failed. Its stdin is
+`/dev/null` and its output discarded, so a value can never reach the report.
+The command must not read values or use the network. A repository-local setting
+of the key is ignored, and with no command configured nothing changes. The
+value must be an absolute path (`~/` is expanded): a relative path or a bare
+name would resolve against the cwd or `PATH`, where the checked repository can
+place its own file, so either reports every name MISSING without running
+anything, as does a global config git cannot read. A conditional include can
+supply the key per work context: `includeIf` conditions are evaluated against
+the checked directory, and `gitdir:` is the condition to use.
+
+AWS and MCP declarations also need a private work-context file, bound on the
+machine rather than committed to the project:
+
+```sh
+git config --local llmctx.contextProfile /absolute/path/to/private-context.toml
+```
+
+A conditional Git include can supply the same key for a whole work context. The
+checker reads TOML with Python 3.11+ and never sources it. Canonical work
+contexts use `[cloud] aws_profile` for the read-only ambient AWS profile,
+`aws_write_profile` for human step-up, and `[ai] allow_code_egress` /
+`agents_allowed`. Legacy `[aws] default_profile` / `write_profile` remain
+supported. Contradictory fields, a missing work-context file, a non-ambient
+repository AWS profile, or MCP entries under a no-egress/no-agent work context
+produce findings. A missing work-context file is also a finding in CI; only
+machine-specific AWS configuration and secret bindings are exempt.
+
+These are checks against the owner's declaration. They do not prove IAM
+permissions, remove ambient credentials, constrain MCP execution, or authorize
+a deployment. Machine isolation and work-context binding remain
+`workstation`'s job.
+
+Where a value comes from is layered, lowest to highest: the target file, the
+repository's declaration, then the machine's binding in `workstation`. Claude
+account routing is orthogonal and the environment layer never sets it.
+
+There is no writer here, deliberately, for the same reason there is no
+repository-init command: `project-scaffold` writes, this reports.
+
+## Repository policy
+
+Projects may commit `.llmctx.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "profile": "client",
+  "protectedBranches": ["main", "stage"]
+}
+```
+
+Resolution order is repository-local Git config, committed policy, global Git config, then built-in defaults. A `client` repository profile defaults to `deny`; `personal` defaults to `remind`. Local overrides stay local:
+
+```sh
+git config llmctx.branchPolicy off
+bin/agent-harness explain branchPolicy
+```
+
+### Other tenants on the same ladder
+
+`mergePolicy` (`hold` by default, or `review-and-merge`, `queue`) says what a
+session may do with a pull request it has finished. It is read by skills rather
+than hooks — it governs what a session chooses, not what it is stopped from
+doing — and it does not change the rule that nothing pushes or opens a pull
+request without being asked.
+
+```sh
+bin/agent-harness explain mergePolicy
+git config llmctx.mergePolicy review-and-merge
+```
+
+`irreversiblePolicy` takes the same four values through the same four tiers, and
+judges the **action** rather than the branch it happens on: force push, hard
+reset, history rewrite, force branch deletion, remote branch deletion, and a
+recursive delete whose target resolves outside the repository. The hook is
+`<account>/hooks/irreversible-gate.sh`.
+
+```sh
+bin/agent-harness explain irreversiblePolicy
+git config llmctx.irreversiblePolicy deny
+```
+
+The default is `ask`
+**everywhere** rather than derived from the repository profile, because branch
+strictness genuinely is a dial a client engagement turns up, while "stop and
+confirm before destroying something" is the same answer in every repository —
+and a default derived from the repository profile would have made the personal
+case `remind`, which for a destructive command means warning once and allowing
+every one after it. For the same reason `remind` is treated as `ask` here.
+
+An invalid effective value also makes covered actions ask, naming the bad value
+and its source, while independently valid branch protection stays active.
+[Repository policy](repository-policy.md#schema) describes the precedence
+and diagnostic behavior.
+
+What it does not check matters as much. Database drops and migrations against a
+non-local environment are named in the guidelines and are not recognisable from
+a command string without guessing which connection string points where.
+`git rebase` and `commit --amend` are the ordinary way to tidy a branch before
+review. A guard that is wrong on ordinary work gets switched off, and then it
+protects nothing.
+
+`outwardPolicy` is the third key a hook reads, with the same values, the same
+tiers and the same `ask` default. It governs what leaves the machine: `git
+push`, `gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert`,
+`gh issue create|comment|edit|close|reopen|lock|unlock|pin|unpin|delete|transfer|develop`, and a `gh api` call that writes.
+Other `gh` writes, such as `gh release create` and `gh repo delete`, are not
+judged. The outward gate applies the policy only where no grant covers the
+action. A grant is the owner's yes for one branch, held in that branch's local
+git config:
+
+```sh
+git config --add branch.<branch>.llmctxGrant push
+bin/agent-harness explain outwardPolicy
+```
+
+The values are `push`, `pr:new`, `pr:N`, `issue:N` and `merge:N`. Merging is
+its own value, so approving a pull request never approves its merge. Writing a
+grant asks under every policy but `off`, because that prompt is the approval,
+and `git branch -d` removes the grants with the branch.
+
+No grant counts on a protected branch. A protected branch is never deleted, so
+a grant written there would never go, and every action the gate covers gets the
+policy there whatever the branch holds: it asks under `ask` and is refused
+under `deny`. The list is `protectedBranches`, the one the branch gate reads.
+
+This gate fails the other way from the others: on a command it covers, what it
+cannot read counts as no grant. The hook is `<account>/hooks/outward-gate.sh`,
+and its header lists what it does not claim to catch.
+[Repository policy](repository-policy.md) says what each value covers.
+
+There is intentionally no repository-init command. `agent-harness repo diff` reports missing conventions and exact remediation without modifying an external repository. See [repository policy](repository-policy.md) for the schema, precedence, statuses, and adoption workflow.
+
+## Skills and provenance
+
+Owned skills live in `skills/`; third-party skills live in `vendor/`. The catalogue — what each skill focuses on, what it adds over asking the model cold, how to use one without installing the rest, and which ones lean on tools outside this repository — is [`skills/README.md`](../skills/README.md). Every installed copy contains `.llmctx-managed.json` with its source path, release or revision, and content hash. The installer updates or prunes only marked copies and known development links. An unrelated real directory is preserved as a conflict.
+
+`vendor.lock.json` records the full upstream commit, selected skills, and deterministic content digest. Vendor updates require an explicit tag or commit:
+
+```sh
+bin/update-vendor.sh <tag-or-commit>
+bin/agent-harness vendor check
+```
+
+Floating `main`, `master`, and `HEAD` are rejected.
+
+Managed subagent definitions live in `agents/` and install into every Claude account's `agents/` with the same ownership contract, recorded in a sidecar `.llmctx-managed.json` because an agent is one file rather than a directory. They give the subagents skills spawn a default model, effort and turn budget that travels with the work, which no hook can set after the fact; a caller can still override per invocation. See [`agents/README.md`](../agents/README.md) for the set and the tiering. Codex has no subagent format and gets none.
+
+## Safe multi-agent work
+
+Never build directly on `main` or `master`. A single session may use a feature branch in its checkout. Concurrent sessions should use one worktree per branch:
+
+```sh
+bin/worktree.sh new feature/example
+bin/worktree.sh ls
+bin/worktree.sh status          # what is in flight: dirty, unlanded, PR, merge proof
+bin/worktree.sh reclaim         # finished worktrees and idle build folders, with sizes; --apply acts
+bin/worktree.sh rm feature/example
+```
+
+`status` is read-only and exists because finished work was invisible: it reports, per worktree and per branch with commits not yet on a protected branch, the dirty state, the commits, the upstream, the pull request for the branch and — when that PR has merged — whether this tip is what merged (`merged-exact`, `merged-ancestor`) or has moved past it (`diverged`). The line that matters is `STRANDED`: commits and no pull request. `--json` gives a skill the same report. It deletes nothing and suggests nothing.
+
+`reclaim` acts on that proof and nothing weaker. It lists for removal each worktree whose tip `status` proves merged and that holds no other worktree or repository, and for idle worktrees that stay (14 days by default, `--idle-days N`) it lists ignored `node_modules`, `.next`, `.open-next`, `.turbo` and `.venv` folders to delete, unless one holds a git repository. Each row has its size, and a removal names any other ignored file it would take with the worktree, such as a `.env.local`. It changes nothing without `--apply`. It skips a worktree with any uncommitted or untracked file, or one a process has its working directory in, and says why; it sees only this user's processes, and when it cannot read them it skips everything. A locked worktree is unlocked to be removed. It never uses `--force` or `-D`: a branch `git branch -d` refuses is kept and reported. `--registered` runs it in every `llmctx.repo` entry that is an absolute path to the top of a work tree.
+
+Briefs and handoffs live on the issue tracker, which is the source of truth: the brief is the issue, and a mid-flight handoff is a comment on it. A repository that wants a committed mirror keeps `docs/briefs/README.md`, which is what the policy checker expects by default; one that does not declares `"briefs": "tracker"` in `.llmctx.json`, as this repository does. Commits should be logically scoped, with a one-line subject that follows the repository's observed convention (see `rules/behavioral-guidelines.md`), and omit `Co-authored-by` trailers. Nothing pushes or opens a PR without an explicit request.
+
+Once a local branch is proven merged into `main` or `stage`, an agent may remove its clean worktree and delete the merged local branch with the safe Git checks documented in the global guidelines. It never force-deletes or removes a remote branch as part of that cleanup.
+
+## Publishing
+
+Local installation never touches website repositories. Publication is explicit:
+
+```sh
+bin/agent-harness publish sync
+bin/agent-harness publish sync --check
+```
+
+Normal sync skips consumer repositories that are not cloned and never creates repository roots. Check mode treats missing repositories and marker-block drift as failures. Content intended to remain private does not belong in `rules/`, `brand/`, or anything else that is published.
+
+By default a sync writes every consumer, at the roots in the script's map, from this working tree. `--consumer <name>` limits it to one consumer, named by its directory (`jamesernet.com`, `emergentlabs.xyz`). `--root <path>` points that consumer at another checkout, such as a worktree, and needs `--consumer`. `--ref <git-ref>` reads the sources from a commit or tag of this repository. The flags combine with each other and with `--check`. To update a site worktree from a release:
+
+```sh
+bin/agent-harness publish sync --consumer jamesernet.com \
+  --root ~/repos/github.com/emergentlabs/jamesernet.com-worktrees/<slug> --ref v0.18.0
+```
+
+## Work contexts
+
+`templates/work-context.example.toml` is the canonical shape for an identity and security boundary. It supports path precedence, public Git identity, explicit provider bindings, projects, environments, and secret-manager references. `templates/client-profile.example.toml` remains as a compatibility example.
+
+**The pattern lives here; the instances live in the owner's personal overlay** (`contexts/<id>.toml`), which `workstation` loads on each machine. Same split as everything else in this repo — agent-harness owns the reusable form, the consuming repo owns the content.
+
+Two ideas carry most of the value:
+
+- **One enforcement dial.** `level = "low" | "standard" | "high"` expands into branch policy, signing, secret scanning and push policy, because that is how the decision is actually made — "this client has real auditors", not twelve independent switches. Explicit keys still override it.
+- **An `[ai]` section.** `agents_allowed` and `allow_code_egress` record whether you are contractually permitted to run an agent against a client's code. That question has real consequences in regulated work, and nothing else on the machine encodes the answer.
+
+Path resolution uses longest-match precedence, so an organization default can be overridden by one repository without changing the context ID later.
+
+**Executable slice.** `bin/agent-harness context apply <work-context.toml> [--check]` renders the `[providers.claude]` model limits — `account`, `models`, `max_effort` — into that account's `settings.json` as `availableModels`, `enforceAvailableModels` and `maxEffortLevel`, touching nothing else, with a drift check. A work context split into a definition and a binding, as workstation stores it, takes `--binding <binding.toml>`: the model limits and any `policy = "disabled"` come from the definition, the account from the binding (defaulting to the context ID), and a field in the wrong file is an error. `client apply` accepts the older `[ai]` shape as a compatibility alias. `workstation` owns generation of identities, path indexes, and provider registries.
+
+## Teams
+
+`templates/teams/` holds copyable multi-persona teams with their own runtime, as
+against the single-file agent templates in `templates/agents/`. The first is
+`templates/teams/opinion-gallery/`: four or five AI personas read a
+news feed on an org's behalf, stay quiet by default, draft when one has a
+strong opinion, debate once when two flag the same story, and hand the result
+to a person as a drafts directory and a GitHub Issue. It is model-agnostic
+(any OpenAI-compatible endpoint, a local model, or the Anthropic SDK) and it
+never publishes. The pattern lives here; a real org's contract lives in its
+own repo. See `templates/teams/opinion-gallery/README.md`.
+
+## Org profiles
+
+`templates/org-profile/` is the master shape for a GitHub organization's public
+page. It has a settings file and a README skeleton for a profile in stealth
+mode. The settings file holds the org settings, maps each file published to
+`.github` to a registered file, and can carry the brief the copy is reviewed
+against. A real one lives in the org's materials repo, which publishes it to
+`.github` from a release tag. See "The org profile is
+a public subset" in `rules/materials-flow.md`.
+
+## Why the configuration is still called `llmctx`
+
+This repository was named `llm-context` until [ADR-001](https://github.com/jamesernet/agent-harness/issues/21). The name under-described
+what it holds, so it was renamed. The command followed in [ADR-005](https://github.com/jamesernet/agent-harness/issues/232):
+it is `bin/agent-harness`. `bin/llmctx` still works and forwards to it, because
+scripts and runtime pins on other machines call it by that path.
+
+Everything else kept the acronym on purpose. `llmctx` is a protocol identifier,
+not a label. It appears in Git config keys, `.llmctx.json`,
+`.llmctx-managed.json`, the `llmctx:begin`/`llmctx:end` mirror markers, the
+`llmctx-hook` marker in installed Git hooks, and consumers' `.llmctx-version`
+pins. Tooling already installed in other repositories and on other machines
+compares those strings for equality. Renaming them would not be a rename. It
+would be a migration, with a window in which every consumer reads as unmanaged.
+So `agent-harness explain branchPolicy` answers for the key you set with
+`git config llmctx.branchPolicy`. The two names differ on purpose.
+
+The same reasoning keeps `LLMCTX_SKILL_MANAGED_BY` at `jamesernet/llm-context`;
+`bin/lib/skills.sh` says so at the line itself.
+
+Architecture decisions are recorded as issues titled `ADR-NNN`, not as files
+here — see [ADR-001](https://github.com/jamesernet/agent-harness/issues/21) and [ADR-002](https://github.com/jamesernet/agent-harness/issues/22). `AGENTS.md` says why.
+
+## Layout
+
+```text
+install.sh        entry point; runs bin/agent-harness install
+.llmctx.json      the repository policy this repository declares for itself
+vendor.lock.json  the pin for vendor/
+.github/          the CI workflow
+rules/            portable behavioral, communication, and handoff rules
+standards/        deliverable standards, read on demand: how a kind of deliverable is made
+claude/           portable Claude safety settings
+targets/          hosting-target descriptions for environment declarations
+skills/           owned skills
+agents/           managed subagent definitions (model, effort, turn budget)
+vendor/           pinned third-party skills
+templates/        copyable starters: prompts, agents, work contexts, teams
+brand/            intentionally public personal-brand text
+bin/              stable CLI, installers, checks, hooks, and libraries
+tests/            deterministic shell tests and portable runner
+docs/             detailed operating references, and the knowledge tree
+```
+
 ## Update
 
 Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Then run `bin/install-git-hooks.sh` with no arguments, on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 7 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
@@ -24,7 +496,8 @@ Run `bin/agent-harness skills install --dev` to replace managed copies with link
 
 ## Publish
 
-`bin/agent-harness publish sync` updates marker-delimited public content in known, already-cloned consumer repositories. `--check` is read-only. Publication is never part of installation. `--consumer <name> --root <path> --ref <tag>` writes one consumer's mirrors into another checkout, such as a site worktree, from a release; README "Publishing" has an example.
+See [Publishing](#publishing) for explicit consumer selection, check mode and
+release-based sync examples. Publication is separate from installation.
 
 ## Release
 

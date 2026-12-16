@@ -10,6 +10,39 @@ interface change, start with an issue so the approach and ownership boundary
 can be agreed before implementation. Report vulnerabilities through
 the private process described in [SECURITY.md](SECURITY.md), not a public issue.
 
+## Contribution flow
+
+For maintainer work using the independent-review path, the intended flow is:
+
+```mermaid
+stateDiagram-v2
+    accTitle: Intended maintainer contribution flow
+    accDescr: Agree scope and claim the work, implement in an isolated worktree, publish a checked pull request when authorized, address findings, and merge only after clean review, green CI and merge permission.
+    direction TB
+    state "Agreed scope" as Scope
+    state "Isolated work" as Work
+    state "Open pull request" as PR
+    state "Merged" as Merged
+    Scope --> Work: Claim work
+    Work --> PR: Check and publish with permission
+    PR --> Work: Address blocking findings
+    PR --> Merged: Clean review, CI and merge permission
+```
+
+*Maintainer workflow as designed, for review, 15 Dec 2026. Baseline: `123b57d`,
+[grab](skills/grab/SKILL.md), [review queue](skills/review-merge-queue/SKILL.md)
+and [Git workflow](rules/git-workflow.md). This is a working procedure, not a
+claim that GitHub enforces every step.*
+
+Claim agreed work before implementation and use a feature branch, with a
+separate worktree when sessions run concurrently. Blocking findings go back
+through a fix and narrow re-review; the queue procedure defines the bounded
+loop and when a verdict carries forward. Review and CI must apply to the current head.
+Publication needs authorization; a clean review does not itself grant a merge.
+The repository's merge policy may hold the PR, leave it for a queue, or allow
+an independently reviewed merge. Read the linked skills for their precise
+rules and exceptions. The small-fix `No issue:` route above remains available.
+
 ## Keep the public boundary intact
 
 Do not add credentials, personal permissions, machine-specific identities,

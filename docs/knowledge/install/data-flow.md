@@ -3,14 +3,14 @@ type: Concept
 title: Source to installed
 description: Which directory in this repository becomes which file in an account, and the one path that can fail without an error.
 tags: [install, data-flow]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T08:00:00Z }
+generated: { by: process:codex-docs-update, at: 2026-12-16T02:02:42Z }
 status: draft
 sources:
   - id: readme
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Data flow"
+    resource: https://github.com/jamesernet/agent-harness/blob/123b57d4672f8c98244a1823c0394cfdbac7d0fe/README.md
+    title: "Original README data-flow mapping, now in the operations reference"
   - id: builder
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/build-adapters.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/123b57d4672f8c98244a1823c0394cfdbac7d0fe/bin/build-adapters.sh
     title: "Adapter builder"
   - id: ops
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/operations.md
@@ -25,16 +25,17 @@ sources:
 
 # Source to installed
 
-Installing copies or renders the following into every registered
-[account](../language/account.md). The README's data-flow diagram is the short
-form.[^readme]
+Installation maps the following into registered provider
+[accounts](../language/account.md), with provider-specific destinations. The
+[operations reference](../../operations.md#data-flow) carries the full mapping
+moved from the README.[^readme]
 
 | Source here | Becomes | How |
 |---|---|---|
 | `rules/` | the account's [tool adapter](../language/tool-adapter.md) | rendered |
 | `standards/` | a link in the account's tool adapter | named by path, nothing copied |
-| `claude/settings.json` | the account's `settings.json` | portable keys merged in |
-| `bin/claude-hooks/` | the account's `hooks/` | copied |
+| `claude/settings.json` | a Claude account's `settings.json` | portable keys merged in |
+| `bin/claude-hooks/` | a Claude account's `hooks/` | copied |
 | `skills/` and `vendor/` | the account's `skills/` | copied with an ownership marker |
 | `agents/` | a Claude account's `agents/` | copied with an ownership marker |
 
@@ -64,7 +65,7 @@ what guards it is `bin/build-adapters.sh`, which refuses to build or pass
 
 What is and is not overwritten is in [What install owns](ownership.md).
 
-[^readme]: README, Data flow, `README.md`.
+[^readme]: Original README, Data flow; current mapping in `docs/operations.md`.
 [^builder]: Adapter builder, `bin/build-adapters.sh`.
 [^ops]: Operations reference, `docs/operations.md`.
 [^adr]: ADR-003, naming.
