@@ -61,7 +61,8 @@ phrase (`start-a-session` is both).
 `disable-model-invocation` is a Claude Code key, and Codex does not read it.
 Codex keeps a skill out of the model's list only when the skill ships
 `agents/openai.yaml` with `policy.allow_implicit_invocation: false`, so every
-slash-only skill carries that file beside its `SKILL.md`.
+slash-only skill carries that file beside its `SKILL.md`. `bin/lint-skills.sh`
+fails when a skill has one without the other.
 
 Five skills pin an `effort` level. It is an override, not a floor: the skill
 runs at that level whatever the session is set to, up or down. `threat-model`,

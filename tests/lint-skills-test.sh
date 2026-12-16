@@ -171,4 +171,54 @@ lint
 grep -q 'stale: missing SKILL.md' <<<"$out" || fail "the unfinished skill was not reported: $out"
 rm -rf -- "${fixture:?}/skills/stale" "${fixture:?}/.git" "${fixture:?}/.gitignore"
 
+# 14. Slash-only is a Claude Code key that Codex does not read: Codex hides a
+#     skill from the model only when the skill ships agents/openai.yaml with
+#     policy.allow_implicit_invocation: false. A slash-only skill without that
+#     sidecar is offered to the model in every Codex session, so it fails, by
+#     name; with the sidecar it passes.
+reset_bundles
+printf '%s\n' '---' 'name: owned' 'description: An owned skill.' 'disable-model-invocation: true' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+lint
+[ "$rc" -ne 0 ] || fail "a slash-only skill with no Codex sidecar passed lint: $out"
+grep -q 'lint: owned: slash-only .*agents/openai.yaml does not set policy.allow_implicit_invocation: false' <<<"$out" ||
+  fail "the slash-only skill with no Codex sidecar was not reported by name: $out"
+mkdir -p "$fixture/skills/owned/agents"
+printf '%s\n' 'policy:' '  allow_implicit_invocation: false' >"$fixture/skills/owned/agents/openai.yaml"
+lint
+[ "$rc" -eq 0 ] || fail "a slash-only skill with its Codex sidecar did not pass lint: $out"
+rm -rf -- "${fixture:?}/skills/owned/agents"
+printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+
+# 15. The other direction: a sidecar that turns implicit invocation off on a
+#     skill that is not slash-only hides it from the model in Codex while
+#     Claude Code still offers it. The two disagree, so it fails, by name.
+reset_bundles
+mkdir -p "$fixture/skills/owned/agents"
+printf '%s\n' 'policy:' '  allow_implicit_invocation: false' >"$fixture/skills/owned/agents/openai.yaml"
+lint
+[ "$rc" -ne 0 ] || fail "a Codex sidecar on a skill that is not slash-only passed lint: $out"
+grep -q 'lint: owned: agents/openai.yaml sets policy.allow_implicit_invocation: false but .*disable-model-invocation: true' <<<"$out" ||
+  fail "the Codex sidecar on a skill that is not slash-only was not reported by name: $out"
+rm -rf -- "${fixture:?}/skills/owned/agents"
+
+# 16. What counts is whether the sidecar turns implicit invocation off, not
+#     whether the file exists. Codex reads the key under policy: only, so a
+#     sidecar that sets it anywhere else, or to true, hides nothing: a skill
+#     that is not slash-only passes with it, and a slash-only skill fails.
+reset_bundles
+mkdir -p "$fixture/skills/owned/agents"
+printf '%s\n' 'interface:' '  display_name: Owned' 'allow_implicit_invocation: false' >"$fixture/skills/owned/agents/openai.yaml"
+lint
+[ "$rc" -eq 0 ] || fail "a sidecar with the key outside policy: failed a skill that is not slash-only: $out"
+printf '%s\n' '---' 'name: owned' 'description: An owned skill.' 'disable-model-invocation: true' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+lint
+[ "$rc" -ne 0 ] || fail "a slash-only skill whose sidecar sets the key outside policy: passed lint: $out"
+grep -q 'lint: owned: slash-only ' <<<"$out" || fail "the key outside policy: was not reported as no sidecar: $out"
+printf '%s\n' 'policy:' '  allow_implicit_invocation: true' >"$fixture/skills/owned/agents/openai.yaml"
+lint
+[ "$rc" -ne 0 ] || fail "a slash-only skill whose sidecar leaves implicit invocation on passed lint: $out"
+grep -q 'lint: owned: slash-only ' <<<"$out" || fail "the sidecar leaving implicit invocation on was not reported: $out"
+rm -rf -- "${fixture:?}/skills/owned/agents"
+printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
+
 echo "lint-skills tests: passed"

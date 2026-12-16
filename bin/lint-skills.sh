@@ -90,6 +90,28 @@ for dir in "$SRC"/skills/*/; do
     err "$name" "marked STUB but model invocation is enabled"
   fi
 
+  # Slash-only is a Claude Code key that Codex does not read. Codex hides a
+  # skill from the model only when the skill ships agents/openai.yaml with
+  # policy.allow_implicit_invocation: false, so the two must say the same
+  # thing: a slash-only skill without it is offered to the model in every
+  # Codex session.
+  slash_only=no
+  grep -q '^disable-model-invocation:[[:space:]]*true[[:space:]]*$' <<<"$fm" && slash_only=yes
+  codex_hidden=no
+  if [ -f "$dir/agents/openai.yaml" ]; then
+    codex_hidden="$(awk '
+      /^[^ \t#]/ { in_policy = ($0 ~ /^policy:[ \t]*(#.*)?$/); next }
+      in_policy && /^[ \t]+allow_implicit_invocation:[ \t]*false[ \t]*(#.*)?$/ { hidden = 1 }
+      END { print(hidden ? "yes" : "no") }
+    ' "$dir/agents/openai.yaml")"
+  fi
+  if [ "$slash_only" = yes ] && [ "$codex_hidden" = no ]; then
+    err "$name" "slash-only (disable-model-invocation: true) but agents/openai.yaml does not set policy.allow_implicit_invocation: false, so Codex offers it to the model"
+  fi
+  if [ "$slash_only" = no ] && [ "$codex_hidden" = yes ]; then
+    err "$name" "agents/openai.yaml sets policy.allow_implicit_invocation: false but the frontmatter has no disable-model-invocation: true, so Claude Code offers it to the model"
+  fi
+
   # "$0", "$1"... are argument slots to the skill loader: invoked with
   # arguments, "~$0.023/s" reached the model as "~Animate.023/s".
   while IFS=: read -r line hit; do
