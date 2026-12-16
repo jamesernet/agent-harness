@@ -43,10 +43,12 @@ session per worktree.
      unassigned ready list that every session reads.
    - **Comment** with the branch you expect step 3 to create (or, if this
      session was started in a worktree already on a branch for this issue,
-     that branch), and the session name that `worktree.sh session-name
+     that branch), and the work label that `worktree.sh session-name
      <branch>` prints for it (step 3 says where `worktree.sh` is): "Claimed by
-     session `<name>`, branch `<branch>`". Under Codex, which has no session
-     names, write "Claimed by a Codex session, branch `<branch>`". Keep the
+     session `<name>`, branch `<branch>`". The label identifies the claim; it
+     is a message address only once the native client confirms that name or
+     thread id. Include the native address when it is exposed; otherwise say
+     "native address unverified". Do not invent it from the branch. Keep the
      comment URL that `gh` prints.
      It is how you tell your claim from another session's. Where
      `worktree.sh` is missing, build the name by hand: `<scope>-<unit>-<slug>`,

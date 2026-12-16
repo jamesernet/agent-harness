@@ -16,8 +16,9 @@ Where cross-agent work lives, so any agent — Claude Code, Codex, or a human en
 
 Work items are agent-agnostic; route by the work's shape, not by habit:
 
-- **Claude Code** — default for implementation from a ticket, refactors, reviews, and anything using the skill library (fintech/compliance reviews, triage→PRD→issues pipeline).
-- **Codex** — alternate implementer; use for parallel work alongside Claude sessions or as a second opinion on the same ticket. Same tickets, same conventions. One hook refuses irreversible actions and a push to a protected branch; every other rule is prose only (git hooks still apply).
+- **Implementation and orchestration** — either supported coding tool may own a ticket. Choose using the owner's preference, the repository's supported tools, required capabilities and available context.
+- **Independent review** — use a fresh reviewer that did not author the change. Follow the repository's review requirements and report unavailable review capability.
+- **Tool mechanics** — follow the active tool adapter for hooks, approvals, delegation and session addressing. State missing capabilities before depending on them.
 - **Human engineer** — anything requiring judgment the ticket can't encode: ambiguous product calls, credentials/infra access agents shouldn't hold, irreversible migrations. Hand over the ticket, not a chat log.
 - **Mid-flight handoff** (any direction): comment on the ticket saying where the work stands, update its status, stop. The next session resumes from the tracker, not from memory and not from a file.
 

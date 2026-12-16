@@ -5,7 +5,7 @@ set -euo pipefail
 # through Codex's stdin contract: `tool_name` "Bash", `tool_input.command`
 # and `cwd`, the same field names Claude Code sends.
 #
-# Codex cannot ask, so every answer is allow or deny. What must be denied is
+# The hook cannot request approval, so every answer is allow or deny. What must be denied is
 # what irreversible-gate.sh judges, plus a push to a protected branch; what
 # must be allowed is the outward work Codex does every day here, because the
 # decision on #239 leaves outward writes ungated in Codex.
@@ -77,7 +77,7 @@ want() { # <expected> <description> <cwd> <command>
 G="git"
 
 # ======================= irreversible: refused =======================
-# The Claude gate would ask on each of these. Codex cannot ask, so: deny.
+# The Claude gate would ask on each of these. This hook refuses instead.
 want deny "force push" "$repo" "$G push --force origin feature/x"
 want deny "short force push cluster" "$repo" "$G push -fu origin feature/x"
 want deny "plus refspec" "$repo" "$G push origin +feature/x"
@@ -91,7 +91,7 @@ want deny "rm -rf outside the repository" "$repo" "rm -rf $tmp/outside"
 want deny "rm -rf home" "$repo" 'rm -rf "$HOME"'
 want deny "force push behind sudo and &&" "$repo" "cd . && sudo $G push --force origin feature/x"
 
-# The refusal says why, and says Codex cannot ask, and does not tell the agent
+# The refusal names the hook limitation and native approvals, and does not tell the agent
 # to confirm and retry: that is the Claude gate's line, and wrong here.
 reason="$(run_hook "$(payload "$repo" "$G reset --hard HEAD~1")" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
 case "$reason" in
@@ -99,8 +99,8 @@ case "$reason" in
   *) fail "the refusal does not name the finding: $reason" ;;
 esac
 case "$reason" in
-  *"Codex cannot"*) ;;
-  *) fail "the refusal does not say Codex cannot ask: $reason" ;;
+  *"hook cannot request approval"*"Native Codex sandbox and approval prompts still apply"*) ;;
+  *) fail "the refusal does not distinguish hook limitations from native approvals: $reason" ;;
 esac
 case "$reason" in
   *"run it again"*) fail "the refusal repeats the Claude gate's confirm-and-retry line: $reason" ;;

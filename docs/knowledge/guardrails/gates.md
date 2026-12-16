@@ -96,9 +96,10 @@ can also be suspended on purpose with a marker file in the account
 directory.[^readme] A gate is a strong default, not a guarantee.
 
 Codex has one gate, `bin/codex-hooks/codex-gate.sh`, installed into each
-Codex account's `hooks/` and registered in its `hooks.json`. Codex cannot stop
-and ask, so it refuses where the irreversible gate would ask: it runs that gate
-on the same command, under the same `irreversiblePolicy`. It also refuses a
+Codex account's `hooks/` and registered in its `hooks.json`. This hook cannot
+request approval, so it refuses where the irreversible gate would ask: it runs
+that gate on the same command, under the same `irreversiblePolicy`. Native Codex
+sandbox and approval prompts still apply. It also refuses a
 `git push` to a protected branch, and no policy or grant lets that through. It
 does not judge outward writes. Codex runs it only after the owner has trusted it
 in `/hooks`, and a hook that errors or times out lets the command
