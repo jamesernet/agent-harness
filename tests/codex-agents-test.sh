@@ -18,6 +18,10 @@ fail() {
 }
 secondary="$tmp/codex-secondary"
 git config --global --add llmctx.codexAccount "secondary=$secondary"
+for invalid_provider in "" unknown; do
+  if "$fixture/bin/agent-harness" agents install "--provider=$invalid_provider" >/dev/null 2>&1; then fail "invalid provider accepted"; fi
+done
+[[ ! -d "$HOME/.claude/agents" && ! -d "$HOME/.codex/agents" ]] || fail "invalid provider changed accounts"
 "$fixture/bin/agent-harness" agents install >/dev/null
 target="$HOME/.codex/agents"
 for dir in "$target" "$secondary/agents"; do

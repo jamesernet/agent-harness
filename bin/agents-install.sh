@@ -36,11 +36,13 @@ while [[ "$#" -gt 0 ]]; do
         echo "error: --provider needs claude or codex" >&2
         exit 2
       }
+      llmctx_account_validate_provider "$2" || exit 2
       provider="$2"
       shift 2
       ;;
     --provider=*)
       provider="${1#--provider=}"
+      llmctx_account_validate_provider "$provider" || exit 2
       shift
       ;;
     --account)
@@ -57,14 +59,6 @@ while [[ "$#" -gt 0 ]]; do
       ;;
   esac
 done
-
-case "$provider" in
-  "" | claude | codex) ;;
-  *)
-    echo "error: provider must be claude or codex" >&2
-    exit 2
-    ;;
-esac
 
 command -v jq >/dev/null 2>&1 || {
   echo "error: jq is required to install managed agents" >&2
