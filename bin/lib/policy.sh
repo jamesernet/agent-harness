@@ -314,9 +314,10 @@ llmctx_policy_resolve_merge() {
 # One thing differs from those three, on purpose. They treat a file they cannot
 # read as "nothing declared here" and carry on to the next tier. This one fails
 # on its own keys, as the whole-file resolver always did: a file that does not
-# parse, an unsupported schemaVersion, or an invalid profile, branchPolicy or
-# protectedBranches at any tier returns 1, both callers then allow, and
-# `repo diff` reports the value. #323 kept that as it was and narrowed which
+# parse, an unsupported schemaVersion, or a profile, branchPolicy or
+# protectedBranches value that is invalid in the tier that takes effect returns
+# 1, both callers then allow, and `repo diff` reports the value. A tier that a
+# higher one overrides is not read. #323 kept that as it was and narrowed which
 # keys can cause it.
 llmctx_policy_resolve_branch() {
   local root="$1" file value profile_default

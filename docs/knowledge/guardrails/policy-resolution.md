@@ -48,7 +48,8 @@ rule from the schema version, the repository profile, `branchPolicy` and
 `bin/lib/policy.sh`, and from nothing else. An invalid value in any other key,
 such as a misspelt `mergePolicy` or an `environment` block that does not
 validate, leaves their answer unchanged, and `explain` and `repo diff` still
-report it. An invalid value in one of the four makes both allow.[^branch-keys]
+report it. A value the resolver rejects in one of the four makes both
+allow.[^branch-keys]
 
 The keys `agent-harness explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the

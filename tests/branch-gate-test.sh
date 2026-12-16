@@ -93,6 +93,8 @@ printf '%s\n' '{"schemaVersion":99,"profile":"client"}' >"$repo/.llmctx.json"
 # can switch the gate off; it did not change what its own keys do.
 printf '%s\n' '{"schemaVersion":1,"profile":"client","branchPolicy":"stirct"}' >"$repo/.llmctx.json"
 [[ -z "$(run_hook)" ]] || fail "an invalid branchPolicy did not fail open"
+printf '%s\n' '{"schemaVersion":1,"profile":"client","protectedBranches":[]}' >"$repo/.llmctx.json"
+[[ -z "$(run_hook)" ]] || fail "an empty protectedBranches did not fail open"
 
 printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
 git -C "$repo" symbolic-ref HEAD refs/heads/feature/test
