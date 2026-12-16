@@ -70,7 +70,7 @@ cp "$target/.llmctx-managed.json" "$tmp/ownership-good.json"
 cp "$target/reviewer.toml" "$tmp/reviewer-valid.toml"
 for mutation in '.agents.reviewer = null' '.agents.reviewer = {}' \
   '.agents.reviewer.contentHash = 7' '.agents.reviewer.contentHash = "short"' \
-  '.agents.retired = {}' '.agents["invalid/name"] = .agents.reviewer'; do
+  '.agents.retired = {}' '.agents["invalid/name"] = .agents.reviewer' '. , .'; do
   jq "$mutation" "$tmp/ownership-good.json" >"$target/.llmctx-managed.json"
   cp "$target/.llmctx-managed.json" "$tmp/ownership-bad.json"
   printf 'mine\n' >"$target/reviewer.toml"

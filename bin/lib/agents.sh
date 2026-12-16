@@ -38,8 +38,9 @@ llmctx_agent_render() { # <provider> <canonical Markdown file>
 llmctx_agent_manifest_entries() { # <manifest file>
   local manifest="$1"
   [[ -f "$manifest" && ! -L "$manifest" ]] || return 1
-  jq -ce --arg owner "$LLMCTX_SKILL_MANAGED_BY" '
-    select(type == "object")
+  jq -sce --arg owner "$LLMCTX_SKILL_MANAGED_BY" '
+    select(length == 1) | .[0]
+    | select(type == "object")
     | select(.schemaVersion == 1 and .managedBy == $owner)
     | .agents | select(type == "object")
     | select(all(to_entries[];
