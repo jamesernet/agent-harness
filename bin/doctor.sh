@@ -469,10 +469,16 @@ fi
 # were never installed cannot read as healthy.
 check_agent_target() {
   local target="$1" id="$2" provider="${3:-claude}" manifest issues="" expected=0 copies=0 links=0
-  local name source_file destination extension=md names
+  local name source_file destination extension=md names entries='{}'
   [[ "$provider" != codex ]] || extension=toml
   names="$(llmctx_agent_names "$SRC" "$provider")"
   manifest="$target/$LLMCTX_SKILL_MARKER_NAME"
+  if [[ -e "$manifest" || -L "$manifest" ]]; then
+    if ! entries="$(llmctx_agent_manifest_entries "$manifest" 2>/dev/null)"; then
+      add_check "$id" FAIL "invalid agent ownership metadata: $manifest" "inspect $manifest before reinstalling managed agents"
+      return
+    fi
+  fi
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
     source_file="$SRC/agents/$name.md"
@@ -488,10 +494,8 @@ check_agent_target() {
       issues="$issues $name"
       continue
     fi
-    if [[ ! -f "$destination" ]] || [[ ! -f "$manifest" ]] ||
-      ! jq -e --arg n "$name" --arg owner "$LLMCTX_SKILL_MANAGED_BY" '
-        .schemaVersion == 1 and .managedBy == $owner
-        and (.agents | type == "object" and has($n))' "$manifest" >/dev/null 2>&1 ||
+    if [[ ! -f "$destination" ]] ||
+      ! jq -e --arg n "$name" 'has($n)' <<<"$entries" >/dev/null 2>&1 ||
       [[ "$(llmctx_skill_hash_file "$destination")" != "$(llmctx_agent_render "$provider" "$source_file" | llmctx_skill_hash_stream)" ]]; then
       issues="$issues $name"
       continue
@@ -502,7 +506,7 @@ check_agent_target() {
     while IFS= read -r name; do
       [[ -n "$name" ]] || continue
       grep -Fxq "$name" <<<"$names" || issues="$issues $name(retired)"
-    done < <(jq -r '.agents // {} | keys[]' "$manifest" 2>/dev/null)
+    done < <(jq -r 'keys[]' <<<"$entries")
   fi
   if [[ -n "$issues" ]]; then
     add_check "$id" FAIL "agents needing attention:$issues" "$SRC/bin/agent-harness agents install"
