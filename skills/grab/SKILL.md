@@ -44,18 +44,19 @@ session per worktree.
    - **Comment** with the branch you expect step 3 to create, and the session
      name that `worktree.sh session-name <branch>` prints for it (step 3 says
      where `worktree.sh` is): "Claimed by session `<name>`, branch
-     `<branch>`". Under Codex, which has no session names, write "Claimed by a
-     Codex session, branch `<branch>`". Keep the comment URL that `gh` prints.
-     It is how you tell your claim from another session's.
+     `<branch>`", ending with the `Agent:` line that the global
+     handoff-and-briefs rules ask of every comment. Keep the comment URL that
+     `gh` prints. It is how you tell your claim from another session's.
    - **Then re-read** with the same command. Comments come back in the order
      they were posted. If a claim you did not see at the check comes before
      yours, comment that yours is withdrawn, citing its URL, and ask the
      owner. A claim the owner already told you to go past does not count.
-   - **If your claim stands, under Claude Code, ask the owner to rename this
-     session** with `/rename <name>`, unless you can see it already has that
-     name, and go on without waiting. Only the owner can name a session, and
-     the name is how other sessions and the owner's shell find it by its
-     ticket.
+   - **If your claim stands, ask the owner to rename this session** to
+     `<name>`, unless you can see it already has that name, and go on without
+     waiting: `/rename <name>` under Claude Code, Codex's rename-thread command
+     under Codex. Only the owner can name a session, and the name is how other
+     sessions (`msg <name> …`, global handoff-and-briefs rules) and the owner's
+     shell find it by its ticket.
    - **If you stop before step 5 after claiming**, comment why on the ticket.
      Unassign it only if it was unassigned at your check and no claim you did
      not see there comes before yours.
@@ -179,7 +180,8 @@ session per worktree.
    The pull request body names this grab's ticket on a line of its own:
    `Fixes #<N>` when the pull request finishes it, `Part of #<N>` when it does
    not. Every pull request traces to an issue, and a repository's CI may fail
-   a body without the link.
+   a body without the link. It also carries this session's `Agent:` line, so a
+   queue run by the other agent knows the author and can ring it.
 
    - **`hold`** — push, open the pull request, record the review on it, say it
      is ready, and stop. The merge is a person's, so no `merge:<N>` grant is
@@ -194,7 +196,10 @@ session per worktree.
      the head it judged and each finding of every open `DO-NOT-MERGE`
      marked answered or not.
      Update a behind branch before dispatching that reviewer. Merge only on a
-     clean verdict and green required CI for the same current head, and write
+     clean verdict and green required CI for the same current head, with no
+     merge hold standing on the pull request (a `Merge hold:` comment with no
+     `Merge hold released:` after it; [review-merge-queue](../review-merge-queue/)
+     step 1), and write
      `merge:<N>` only then, in its own command: that prompt is the yes for the
      merge, and this is the one policy under which it is written. If any
      commit or merge-forward changes that head afterwards, the verdict is

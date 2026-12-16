@@ -61,6 +61,17 @@ not merge on that verdict. A marked PR is merged by its author
 user named is reviewed, and step 4 stops at reporting it ready whatever
 `mergePolicy` says.
 
+**A merge hold** is a comment on the PR with a line starting `Merge hold:` and
+no later comment with a line starting `Merge hold released:`. Any session or
+the owner can post one, whether or not a queue is running. It does not change
+the bucket, so a held PR is still reviewed, but step 4 never merges it. Report
+it as held, with the hold's reason and the `Agent:` line of whoever posted it.
+
+**The author's session** is the one named on the `Agent:` line in the PR body
+(global handoff-and-briefs rules). Both agents often post as one account, so
+that line, not the account, says which session wrote the PR and where step 4
+rings. A body without one, or one naming `unnamed`, has no session to ring.
+
 ### 2. Cap it, and say what you capped
 
 A reviewer run per PR is real time and real tokens. Default to **three**
@@ -96,7 +107,11 @@ to falsify, not evidence.
 
 One comment per verdict: the verdict, the head it judged, each finding with its
 evidence, each finding of every open `DO-NOT-MERGE` marked answered or not
-(step 5), and what the reviewer did not reach. Then resolve `mergePolicy` once
+(step 5), what the reviewer did not reach, and this session's `Agent:` line.
+Then, if the PR names its author's session (step 1), ring it, in a command of
+its own: `msg <session> doorbell <n> <head>` with the agent-harness command.
+The comment is the record. If the doorbell is not delivered, say so and go on.
+Then resolve `mergePolicy` once
 (`explain mergePolicy` with the agent-harness command named in your tool
 adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
 [grab](../grab/) does, except that no grant is written (below):
@@ -109,7 +124,9 @@ adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
   fall back to `hold` out loud; a refusal is not a verdict on the work.
 - **`queue`** — say which are ready, with verdicts, and stop.
 
-A `DO-NOT-MERGE` verdict is never merged under any policy.
+A `DO-NOT-MERGE` verdict is never merged under any policy, and neither is a PR
+under a merge hold (step 1). Read its comments for one before each merge, not
+only at the survey, because a hold can arrive while a reviewer runs.
 
 Under Claude Code the outward gate asks before each verdict comment, PR edit,
 branch update, merge and follow-up issue, and before a push no grant covers. Write no grant
