@@ -25,42 +25,30 @@ session per worktree.
    built the same issue: one read it minutes before the other's claim appeared,
    and never posted one of its own (#305). Parallel sessions usually post as
    one account, so the author and the assignee never say whose claim is whose.
-   The claim comment does.
+   The claim comment does. When a claim you did not post is in the way, the
+   owner decides what happens next, whether it was handed off, its session
+   died, or it simply came first. Do not resume, take over or release another
+   session's claim on your own.
    - **Check first.** Read the issue with its comments
      (`gh issue view <N> --json assignees,comments`; plain `gh issue view`
-     leaves the comments out). A claim is a comment claiming the ticket
-     ("Claimed by…", or the older "Grabbed…"). It **stands** until a later
-     comment withdraws it, releases it or takes it over, or a handoff releases
-     it. The ticket is taken if a claim stands, or if it is assigned with no
-     claim at all. Then say so, and ask before going on. If the owner says go
-     on (the earlier session died, or the owner reassigns it), first comment
-     that you take over the standing claim, citing its URL where there is
-     one. That releases it.
-     The unassigned list lags an assignment by a few seconds, so a ticket it
-     showed you can already be taken.
+     leaves the comments out). If it is assigned, or a comment claims it
+     ("Claimed by…", or the older "Grabbed…"), stop and ask the owner. Follow
+     the answer: go on, resume a named branch, or pick another ticket. The
+     unassigned list lags an assignment by a few seconds, so a ticket it showed
+     you can already be taken.
    - **On a tracker you do not run**, such as an upstream or public project,
      ask before claiming. A claim there is a public comment.
    - **Assign the issue** where the tracker has assignees
      (`gh issue edit <N> --add-assignee @me`). That takes it out of the
      unassigned ready list that every session reads.
    - **Comment** with the branch you expect step 3 to create: "Claimed by an
-     agent session, branch `<branch>`". If step 3 creates a different one, say
-     so in a later comment. Keep the comment URL that `gh` prints. It is how
-     you tell your claim from another session's.
+     agent session, branch `<branch>`". Keep the comment URL that `gh` prints.
+     It is how you tell your claim from another session's.
    - **Then re-read** with the same command. Comments come back in the order
-     they were posted. If another claim that still stands comes before yours,
-     the ticket is taken:
-     - comment that yours is withdrawn, citing its URL;
-     - leave the assignment, which is also the earlier claim's when the
-       account is shared;
-     - say so, and ask which ticket next. If the grab named this issue, stop.
-   - **Any stop before step 5 releases the claim.** That covers step 2 finding
-     the ticket not ready, the owner saying no, step 3 finding the branch name
-     taken by other work, and abandoning the grab. Comment that it is released,
-     citing its URL where there is one, and why. Then re-read, and unassign the
-     issue only if no other claim, earlier or later, still stands. A
-     [handoff](../handoff/) partway through releases the claim too, so the next
-     session can claim it.
+     they were posted. If another claim comes before yours, comment that yours
+     is withdrawn, citing its URL, and ask the owner.
+   - **If you stop before step 5**, comment why on the ticket. Unassign it
+     unless another claim has been posted since yours.
 
    Under Claude Code the outward gate asks before each of these `gh` writes,
    or refuses them under `outwardPolicy = deny`. They run before step 3
@@ -85,9 +73,6 @@ session per worktree.
    repo ships nothing, fall back to `worktree.sh new <branch>`, run from inside
    this repo: `worktree.sh` is in the same directory as the agent-harness
    command named in your tool adapter.
-   If the branch already exists because this ticket was handed off (the
-   release on the ticket names it), resume it rather than treat the name as
-   taken. Use its existing worktree, or add one for the existing branch.
    All subsequent work happens inside that worktree, leaving the main checkout
    free for parallel grabs.
 
