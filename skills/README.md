@@ -180,7 +180,9 @@ Everything else is self-contained.
   name is the owner's own site, not a client.
 - **setup-org-profile** needs `gh` with access to the org, and works in the
   org's materials repo; where there is none, it asks whether to create a
-  minimal one.
+  minimal one. It also reads `rules/materials-flow.md` and
+  `templates/org-profile/` from the harness, or from this repository when
+  copied on its own.
 - **The intake pipeline** assumes a tracker the `gh` or `glab` CLI can reach, or
   local markdown; `/setup-skills` asks which.
 
