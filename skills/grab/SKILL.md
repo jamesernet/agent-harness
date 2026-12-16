@@ -49,7 +49,8 @@ session per worktree.
      yours, comment that yours is withdrawn, citing its URL, and ask the
      owner. A claim the owner already told you to go past does not count.
    - **If you stop before step 5 after claiming**, comment why on the ticket.
-     Unassign it only if yours is the only claim on it.
+     Unassign it only if it was unassigned at your check and no claim you did
+     not see there comes before yours.
 
    Under Claude Code the outward gate asks before each of these `gh` writes,
    or refuses them under `outwardPolicy = deny`. They run before step 3
