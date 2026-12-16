@@ -25,7 +25,8 @@ set -euo pipefail
 #
 # A repository with submodules is refused: a child could point a submodule's
 # .git file at a directory it controls, and git status would run a filter
-# planted there. Afterwards the helper fails a child that changed the .git
+# planted there. For the same reason a child that creates a git repository of
+# its own in the worktree is failed afterwards. Afterwards the helper fails a child that changed the .git
 # pointer or the repository's git config, before it runs any git command that
 # could read what the child wrote, and then one that staged, committed or
 # switched branch. The child's process group is killed when it returns, so
@@ -175,12 +176,21 @@ report="$work/report.json"
 child=""
 stop_child() { [[ -z "$child" ]] || kill "-$1" -- "-$child" 2>/dev/null || true; }
 run_child() {
-  set -m
-  (cd "$wt" && exec env "$DEPTH_VAR=1" "$@") </dev/null >"$work/out" 2>"$work/child.log" &
-  child=$!
-  set +m
   # A group of its own does not get the terminal's Ctrl-C, so pass it on.
   trap 'stop_child KILL; exit 130' INT TERM HUP
+  # Nor is it killed with the helper's group. A watcher inside the child's
+  # group kills it if the helper ($$, here too) is killed outright.
+  set -m
+  (
+    cd "$wt"
+    (
+      while kill -0 $$ 2>/dev/null; do sleep 1; done
+      kill -KILL 0
+    ) </dev/null >/dev/null 2>&1 &
+    exec env "$DEPTH_VAR=1" "$@"
+  ) </dev/null >"$work/out" 2>"$work/child.log" &
+  child=$!
+  set +m
   local deadline=$((SECONDS + timeout)) rc=0 waited=0
   while kill -0 "$child" 2>/dev/null; do
     if [[ $SECONDS -ge $deadline ]]; then
@@ -284,6 +294,12 @@ jq -e '
 # The report is the child's claim; the worktree is what it did.
 actual="$(g status --porcelain -z --no-renames --untracked-files=all | tr '\0' '\n' | cut -c4- | sort -u)" ||
   failed "cannot list the changes in $wt after the child ran"
+# With --untracked-files=all, git lists a directory only when it is a git
+# repository of its own. Once staged it becomes a submodule, and git would run
+# whatever its config says.
+nested="$(grep '/$' <<<"$actual" || true)"
+[[ -z "$nested" ]] ||
+  failed "the child created a git repository in $wt ($(printf '%s' "$nested" | tr '\n' ' ')); delete it before running git add there"
 claimed="$(jq -r '.files_changed[]' "$report" | sort -u)"
 if [[ -n "$actual" ]]; then
   printf 'agent-harness delegate: changes in the worktree:\n%s\n' "$actual" | sed '2,$s/^/  /' >&2

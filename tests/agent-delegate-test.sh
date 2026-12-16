@@ -49,6 +49,7 @@ ln -s "$git_bin" "$stub/git"
 #   moveref   create a branch, as another session might, and write new.txt
 #   hang      ignore TERM and sleep past any timeout the test gives
 #   straggler leave a process behind that writes late.txt three seconds later
+#   nest      create a git repository of its own in the worktree
 # and the stubs play the rest themselves:
 #   crash     print to stderr and exit 1
 #   badjson   report text that is not JSON
@@ -65,8 +66,10 @@ c() { git -C "$wt" -c user.name=t -c user.email=t@example.invalid "$@"; }
 case "$mode" in
   hang)
     trap '' TERM
+    echo $$ >"$STUB_DIR/sleeper-pid"
     exec sleep 30
     ;;
+  nest) git init -q "$wt/nest" ;;
   straggler) (sleep 3 && echo late >"$wt/late.txt") </dev/null >/dev/null 2>&1 & ;;
   space) file="a b.txt" ;;
   switch) c checkout -q -b feature/7-other ;;
@@ -418,6 +421,12 @@ for agent in claude codex; do
   run "$agent" "$wt" "$brief" --timeout 1
   [[ $rc == 1 && "$err" == *"ran past 1 seconds"* ]] || fail "$agent hang: rc=$rc $err"
   [[ $((SECONDS - started)) -lt 15 ]] || fail "$agent hang: a child that ignores TERM was not killed"
+  ! kill -0 "$(cat "$tmp/sleeper-pid")" 2>/dev/null || fail "$agent hang: a process in the child's group outlived the timeout"
+
+  fresh_worktree
+  echo nest >"$tmp/child-mode"
+  run "$agent" "$wt" "$brief"
+  [[ $rc == 1 && "$err" == *"created a git repository"*"nest/"* ]] || fail "$agent nest: rc=$rc $err"
 
   fresh_worktree
   echo straggler >"$tmp/child-mode"
@@ -433,5 +442,24 @@ for agent in claude codex; do
   [[ "$err" == *"other.txt"* && "$err" == *"new.txt"* && "$err" == *"differ"* ]] ||
     fail "$agent mismatch: no warning: $err"
 done
+
+# The helper killed outright, with its whole process group: the child's own
+# group goes too, by the watcher inside it.
+fresh_worktree
+echo hang >"$tmp/child-mode"
+rm -f "$tmp/sleeper-pid"
+set -m
+(cd "$repo" && PATH="$stub:/usr/bin:/bin" exec "$AH" delegate claude "$wt" "$brief") >/dev/null 2>&1 &
+helper=$!
+set +m
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  [[ ! -s "$tmp/sleeper-pid" ]] || break
+  sleep 1
+done
+[[ -s "$tmp/sleeper-pid" ]] || fail "killed helper: the child never started"
+kill -KILL -- "-$helper"
+wait "$helper" 2>/dev/null || true
+sleep 3
+! kill -0 "$(cat "$tmp/sleeper-pid")" 2>/dev/null || fail "killed helper: the child outlived it"
 
 echo "agent-delegate tests: passed"

@@ -55,7 +55,7 @@ The report is printed as JSON on stdout, and the worktree's changes on stderr.
 What each exit status means:
 
 - **2:** refused before any child ran. Fix the cause, for example by giving the child a clean worktree. Do not work around it.
-- **1:** the child failed, ran out of time, or gave no valid report. Or it changed the worktree's `.git` pointer or the git config, staged, committed or switched branch. Read the message. After a `.git` or config change, run no git command in that worktree: remove it.
+- **1:** the child failed, ran out of time, or gave no valid report. Or it changed the worktree's `.git` pointer or the git config, staged, committed, switched branch, or created a git repository of its own in the worktree. Read the message. After a `.git` or config change, run no git command in that worktree: remove it.
 - **0:** there is a report to verify.
 
 Never run the other CLI directly with a writable sandbox, `--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox`, `danger-full-access` or `bypassPermissions`. Those give the child more access than you have.

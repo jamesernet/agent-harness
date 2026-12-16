@@ -34,8 +34,8 @@ refuses when it is set.[^issue]
 
 The child's report follows a fixed schema: a summary, the files changed, each
 check with its exit status, and open questions. Afterwards the helper fails a
-child that touched the `.git` pointer or the git config, staged anything, or
-moved the branch. It refuses a repository with submodules. It checks the report against the schema and against the
+child that touched the `.git` pointer or the git config, staged anything,
+moved the branch, or created a git repository of its own. It refuses a repository with submodules. It checks the report against the schema and against the
 worktree.[^issue] Running the child's checks, or committing its work, runs its
 code with the caller's access, so the caller reads the diff first.
 
