@@ -459,6 +459,14 @@ reset_stubs
 send_from "" ah-12-author ping
 [[ "$rc" == 2 ]] || fail "a sender on a configured protected branch exited $rc, wanted a refusal"
 nothing_sent "a sender on a configured protected branch"
+# A bad value in a key the branch check does not read leaves the list as
+# configured (#369), rather than falling back to main and master.
+printf '%s\n' '{"schemaVersion":1,"mergePolicy":"review_and_merge"}' >"$repo/.llmctx.json"
+reset_stubs
+send_from "" ah-12-author ping
+[[ "$rc" == 2 ]] || fail "a misspelt mergePolicy let a sender on a configured protected branch through ($rc)"
+nothing_sent "a sender on a configured protected branch beside a misspelt key"
+rm "$repo/.llmctx.json"
 git -C "$repo" checkout -q --detach
 reset_stubs
 send_from "" ah-12-author ping

@@ -1605,8 +1605,12 @@ printf '%s\n' '{"schemaVersion": 1, "protectedBranches": []}' >"$prot/.llmctx.js
 unresolved "where the committed list is empty"
 printf '%s\n' '{not json' >"$prot/.llmctx.json"
 unresolved "where the policy file is not JSON"
-# The list is resolved with the rest of the file, as it is for the branch gate,
-# so a value the library rejects in another key leaves it unresolved too.
+# The list is resolved with the rest of the file, so a value the library
+# rejects in another key leaves it unresolved too: a branch key, and, unlike
+# for the branch gate since #323, a key the branch rule does not read.
+printf '%s\n' '{"schemaVersion": 1, "mergePolicy": "review_and_merge"}' >"$prot/.llmctx.json"
+unresolved "where the policy file has a bad value in a key outside the branch rule"
+grep -q 'invalid mergePolicy' <<<"$reason" || fail "the reason does not say what is wrong with the policy file: $reason"
 printf '%s\n' '{"schemaVersion": 1, "branchPolicy": "stirct"}' >"$prot/.llmctx.json"
 unresolved "where the policy file has a bad value in another key"
 grep -q 'invalid branchPolicy' <<<"$reason" || fail "the reason does not say what is wrong with the policy file: $reason"
