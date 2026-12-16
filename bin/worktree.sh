@@ -17,6 +17,8 @@ set -euo pipefail
 #                                            list finished worktrees to remove and
 #                                            idle build folders to delete, with
 #                                            sizes; changes nothing without --apply
+#   worktree.sh session-name [<branch>]      print the agent session name for
+#                                            <branch>, default the current one
 #
 # `path` exists so a shell wrapper can cd into a new worktree without
 # recomputing the layout. A subprocess cannot change its parent's directory, so
@@ -61,6 +63,17 @@ set -euo pipefail
 # locked worktree is unlocked only to be removed, and locked again if the
 # removal fails. It never passes --force or -D: a branch `git branch -d`
 # refuses (squash-merged, upstream gone) is kept and reported.
+#
+# `session-name` exists because a session's name is its address (#312): other
+# sessions list and message it by name, and free-text names never said which
+# ticket a session held. It prints <scope>-<unit>-<slug>, about 32
+# characters, so `claude -n "$(worktree.sh session-name <branch>)"` names a
+# session after its branch. The scope is this repository's local
+# llmctx.sessionCode, else the repository name with everything but letters and
+# digits removed; a code in global config would name every repository alike,
+# so it is not read. The branch loses its type prefix (feature/, fix/), and
+# past 32 characters words come off the end of the slug; the scope, the unit
+# and the slug's first word always stay, so the length is not a hard cap.
 
 usage() {
   grep '^#   ' "$0" | sed 's/^#  //'
@@ -839,6 +852,31 @@ reclaim_report() {
   }
 }
 
+# --- session-name -------------------------------------------------------------
+
+session_name() { # session_name <branch>
+  local code leaf name
+  code="$(git config --local --get llmctx.sessionCode || true)"
+  [[ -n "$code" ]] || code="$repo"
+  code="$(printf '%s' "$code" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9')"
+  leaf="$(printf '%s' "${1#*/}" | LC_ALL=C tr '[:upper:]' '[:lower:]' |
+    LC_ALL=C sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-//' -e 's/-$//')"
+  if [[ -z "$code" ]]; then
+    echo "worktree.sh session-name: llmctx.sessionCode or the directory name leaves no scope; set one: git config llmctx.sessionCode <code>" >&2
+    return 1
+  fi
+  if [[ -z "$leaf" ]]; then
+    echo "worktree.sh session-name: \"$1\" leaves nothing to name a session after" >&2
+    return 1
+  fi
+  name="$code-$leaf"
+  while [[ "${#name}" -gt 32 && "$leaf" == *-*-* ]]; do
+    leaf="${leaf%-*}"
+    name="$code-$leaf"
+  done
+  echo "$name"
+}
+
 case "$cmd" in
   new)
     branch="${2:?usage: worktree.sh new <branch> [start-point]}"
@@ -895,6 +933,15 @@ case "$cmd" in
       shift
     done
     reclaim_report "$reclaim_apply" "$reclaim_days"
+    ;;
+  session-name)
+    if [[ -n "${2:-}" ]]; then
+      branch="$2"
+    elif ! branch="$(git symbolic-ref --quiet --short HEAD)"; then
+      echo "worktree.sh session-name: HEAD is detached, so there is no branch to name the session after; pass one: worktree.sh session-name <branch>" >&2
+      exit 1
+    fi
+    session_name "$branch"
     ;;
   *)
     usage
