@@ -25,4 +25,5 @@ if ! out="$(cd "$DIR" && python3 -m unittest -b test_publish_org_profile 2>&1)";
   echo "org-profile publish test failed" >&2
   exit 1
 fi
-echo "org-profile publish tests: passed ($(printf '%s\n' "$out" | grep -E '^Ran ' || true))"
+# Name the skips too ("OK (skipped=1)"), so a test that stops running is seen.
+echo "org-profile publish tests: passed ($(printf '%s\n' "$out" | grep -E '^(Ran |OK)' | paste -sd ';' - || true))"
