@@ -4,3 +4,8 @@ Copyright 2026 James Erne
 This product includes third-party agent skills. Their provenance and license
 notices are recorded in vendor/README.md, vendor.lock.json, and
 skills/LICENSE.upstream.
+
+This product includes an unmodified copy of the Open Knowledge Format
+validator, licensed under the Apache License 2.0. Its license text is in
+skills/repo-knowledge/assets/validation/upstream/LICENSE.md, and its
+provenance is recorded in skills/repo-knowledge/assets/validation/upstream.json.

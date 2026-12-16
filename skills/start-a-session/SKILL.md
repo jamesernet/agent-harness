@@ -133,17 +133,31 @@ Two rules on the hand-off:
 - **A fan-out is a batch of sessions, not a batch inside one session.**
   [grab](../grab/)'s rule holds: one grab = one branch = one worktree = one
   brief. With several grabbable issues, prepare one worktree per issue and hand
-  back the list of sessions to open, named `<repo> @ <branch>` — or dispatch
-  the managed `implementer` agent, which already runs in its own worktree.
+  back the list of sessions to open, each as its launch line,
+  `cd <worktree> && claude -n "<name>"`, where `<name>` is what
+  `worktree.sh session-name <branch>` prints (`worktree.sh` is beside the
+  agent-harness command named in your tool adapter; without it, use the
+  format in [grab](../grab/) step 1). Where the chosen option said to start
+  them, launch each from its worktree with
+  `claude --bg -n "<name>" "/grab <issue>"` instead, leaving each issue
+  unclaimed here: the launched grab claims it, and stops to ask the owner if
+  it finds a claim it did not post. Or dispatch the managed
+  `implementer` agent, which already runs in its own worktree. A session that
+  coordinates the batch rather than one issue is named with a unit and a
+  slug for the batch, as in
+  `worktree.sh session-name --unit b<parent> <slug>`, or `--unit
+  b<parent>w<wave>` for one wave of it; without the slug it would be named
+  after the branch it stands on.
 - **Outward-facing steps stay behind the one yes.** Creating a worktree,
   pushing a stranded branch, commenting on an issue: only after the answers,
   and every one of them named in an option the person chose. The one call is
   the one yes. Nothing in step 1 or 2 has written anything, and nothing in
   step 3 writes what a chosen option did not say. A pick that creates a
   worktree, or resumes work in one, is a session's work. When answers pick more than one session's work,
-  the first of those asked runs here and each later one becomes a
-  `<repo> @ <branch>` line to open, its worktree created only if its option said
-  so. Every other pick applies in this turn.
+  the first of those asked runs here and each later one becomes a launch line
+  to open, as above, its worktree created only if its option said so. Where
+  no worktree was created, hand back the branch and the name instead, without
+  the `cd`. Every other pick applies in this turn.
   Under Claude Code the outward gate still asks before each push and `gh` write
   no grant covers: the one yes is not a grant ([grab](../grab/) step 6), and on
   `main`, where a session normally opens, no grant counts because the branch is

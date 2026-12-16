@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Cover for `worktree.sh session-name` (#312): a session is named
+# Cover for `worktree.sh session-name` (#312, --unit #319): a session is named
 # <scope>-<unit>-<slug> after the branch it works on, so it can be found and
 # messaged by what it holds. The scope is the repository's local
 # llmctx.sessionCode, else the repository name with everything but letters and
@@ -87,6 +87,22 @@ expect "$repo" ah-312-abcdefghijklmnopqrstuvwxyz0123 \
 (cd "$repo" && "$WT" new feature/77-from-inside >/dev/null 2>&1)
 expect "$tmp/org/My-Repo.x-worktrees/feature-77-from-inside" ah-77-from-inside
 
+# --unit (#319): a review or a batch is named by its unit, which replaces the
+# number at the start of the slug or goes in front of a slug with none. The
+# text need not be a branch, which is how a wave with no worktree gets a slug.
+expect "$repo" ah-pr309-grab-claims-first --unit pr309 feature/305-grab-claims-first
+expect "$repo" ah-b300w2-backlog-wave --unit b300w2 backlog-wave
+expect "$repo" ah-b300-org-profile --unit b300 fix/org-profile
+expect "$repo" ah-400-x --unit 400 feature/305-x
+expect "$repo" ah-pr9-x feature/305-x --unit pr9
+expect "$repo" ah-pr309 --unit pr309 305
+expect "$tmp/org/My-Repo.x-worktrees/feature-77-from-inside" ah-pr12-from-inside --unit pr12
+# Trimming keeps the unit and the slug's first word, as it does for a number.
+expect "$repo" ah-b300w12-abcdefghij-klmnopqrst \
+  --unit b300w12 feature/305-abcdefghij-klmnopqrst-uvwx
+expect "$repo" ah-b123456789w123456789-abcdefghij \
+  --unit b123456789w123456789 feature/305-abcdefghij-klmnopqrst-uvwx
+
 # A detached HEAD has no branch to name the session after: refused, with the
 # reason, and nothing on stdout.
 git -C "$repo" checkout -q --detach
@@ -96,6 +112,13 @@ for sh in "${shells[@]}"; do
   [[ "$status" -ne 0 ]] || fail "$sh: a detached HEAD was named '$out'"
   [[ -z "$out" ]] || fail "$sh: a refused name still printed '$out'"
   grep -q 'detached' "$tmp/err" || fail "$sh: the refusal gave no reason: $(cat "$tmp/err")"
+done
+# With --unit and no text the refusal is the same, and its hint keeps the unit.
+for sh in "${shells[@]}"; do
+  status=0
+  out="$(cd "$repo" && "$sh" "$WT" session-name --unit pr9 2>"$tmp/err")" || status=$?
+  [[ "$status" -ne 0 && -z "$out" ]] || fail "$sh: a detached HEAD with --unit was named '$out'"
+  grep -q 'detached.*--unit pr9' "$tmp/err" || fail "$sh: the --unit refusal dropped the unit: $(cat "$tmp/err")"
 done
 
 # A branch with nothing to name, or a code with nothing in it, is refused
@@ -112,6 +135,15 @@ refused() {
   done
 }
 refused 'leaves nothing' feature/---
+# A unit that is not <n>, pr<n>, b<n> or b<n>w<n> is refused, and so is an
+# option this command does not take.
+for bad in pr PR309 3a b300w w2 pr-309 '' 0 007 pr0309 b03 b3w0; do
+  refused 'unit must be' --unit "$bad" feature/305-x
+done
+refused 'needs a unit' feature/305-x --unit
+refused 'one --unit' --unit pr9 --unit b3 feature/305-x
+refused 'does not take' --units pr309 feature/305-x
+refused 'one branch' feature/305-x feature/306-y
 git -C "$repo" config llmctx.sessionCode -- --
 refused 'leaves no scope' feature/305-x
 

@@ -17,8 +17,11 @@ set -euo pipefail
 #                                            list finished worktrees to remove and
 #                                            idle build folders to delete, with
 #                                            sizes; changes nothing without --apply
-#   worktree.sh session-name [<branch>]      print the agent session name for
-#                                            <branch>, default the current one
+#   worktree.sh session-name [--unit <unit>] [<branch-or-text>]
+#                                            print the agent session name for a
+#                                            branch, default the current one;
+#                                            --unit 305, pr309, b300 or b300w2
+#                                            names a ticket, review, batch or wave
 #
 # `path` exists so a shell wrapper can cd into a new worktree without
 # recomputing the layout. A subprocess cannot change its parent's directory, so
@@ -76,6 +79,14 @@ set -euo pipefail
 # so it is not read. The branch loses its type prefix (feature/, fix/), and
 # past 32 characters words come off the end of the slug; the scope, the unit
 # and the slug's first word always stay, so the length is not a hard cap.
+#
+# --unit is for the sessions an orchestrator launches that are not one ticket
+# (#319): a review (pr309), a batch under a parent issue (b300) or one of its
+# waves (b300w2). The unit replaces the number at the start of the slug, or goes
+# in front of a slug with none, so every name still comes from this one place;
+# close-out matches sessions by their scope, and names built by hand drift. The
+# text after it need not be a branch: `--unit b300w2 backlog-wave` names a wave
+# that has no worktree of its own.
 
 usage() {
   grep '^#   ' "$0" | sed 's/^#  //'
@@ -892,8 +903,8 @@ reclaim_report() {
 
 # --- session-name -------------------------------------------------------------
 
-session_name() { # session_name <branch>
-  local code leaf name
+session_name() { # session_name <branch> [<unit>]
+  local code leaf name unit="${2:-}"
   code="$(git config --local --get llmctx.sessionCode || true)"
   [[ -n "$code" ]] || code="$repo"
   code="$(printf '%s' "$code" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9')"
@@ -906,6 +917,13 @@ session_name() { # session_name <branch>
   if [[ -z "$leaf" ]]; then
     echo "worktree.sh session-name: \"$1\" leaves nothing to name a session after" >&2
     return 1
+  fi
+  if [[ -n "$unit" ]]; then
+    case "$leaf" in
+      *[!0-9]*) [[ "${leaf%%-*}" == *[!0-9]* ]] || leaf="${leaf#*-}" ;;
+      *) leaf="" ;;
+    esac
+    leaf="$unit${leaf:+-$leaf}"
   fi
   name="$code-$leaf"
   while [[ "${#name}" -gt 32 && "$leaf" == *-*-* ]]; do
@@ -973,13 +991,45 @@ case "$cmd" in
     reclaim_report "$reclaim_apply" "$reclaim_days"
     ;;
   session-name)
-    if [[ -n "${2:-}" ]]; then
-      branch="$2"
-    elif ! branch="$(git symbolic-ref --quiet --short HEAD)"; then
-      echo "worktree.sh session-name: HEAD is detached, so there is no branch to name the session after; pass one: worktree.sh session-name <branch>" >&2
+    branch="" unit="" unit_set=0
+    shift
+    while [[ "$#" -gt 0 ]]; do
+      case "$1" in
+        --unit)
+          [[ "$#" -ge 2 ]] || {
+            echo "worktree.sh session-name: --unit needs a unit: <n>, pr<n>, b<n> or b<n>w<n>" >&2
+            exit 2
+          }
+          [[ "$unit_set" -eq 0 ]] || {
+            echo "worktree.sh session-name: takes one --unit, not \"$unit\" and \"$2\"" >&2
+            exit 2
+          }
+          unit="$2" unit_set=1
+          shift
+          ;;
+        -*)
+          echo "worktree.sh session-name: does not take $1; usage: worktree.sh session-name [--unit <unit>] [<branch-or-text>]" >&2
+          exit 2
+          ;;
+        *)
+          [[ -z "$branch" ]] || {
+            echo "worktree.sh session-name: takes one branch or text, not \"$branch\" and \"$1\"" >&2
+            exit 2
+          }
+          branch="$1"
+          ;;
+      esac
+      shift
+    done
+    if [[ "$unit_set" -eq 1 ]] && ! [[ "$unit" =~ ^([1-9][0-9]*|pr[1-9][0-9]*|b[1-9][0-9]*(w[1-9][0-9]*)?)$ ]]; then
+      echo "worktree.sh session-name: \"$unit\" is not a unit; the unit must be <n>, pr<n>, b<n> or b<n>w<n>, each number without leading zeros" >&2
+      exit 2
+    fi
+    if [[ -z "$branch" ]] && ! branch="$(git symbolic-ref --quiet --short HEAD)"; then
+      echo "worktree.sh session-name: HEAD is detached, so there is no branch to name the session after; pass one: worktree.sh session-name ${unit:+--unit $unit }<branch-or-text>" >&2
       exit 1
     fi
-    session_name "$branch"
+    session_name "$branch" "$unit"
     ;;
   *)
     usage

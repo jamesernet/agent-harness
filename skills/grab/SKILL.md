@@ -41,23 +41,40 @@ session per worktree.
    - **Assign the issue** where the tracker has assignees
      (`gh issue edit <N> --add-assignee @me`). That takes it out of the
      unassigned ready list that every session reads.
-   - **Comment** with the branch you expect step 3 to create, and the session
-     name that `worktree.sh session-name <branch>` prints for it (step 3 says
-     where `worktree.sh` is): "Claimed by session `<name>`, branch
-     `<branch>`", ending with the `Agent:` line that the global
-     handoff-and-briefs rules ask of every comment, naming that same
-     `<name>` before the session is renamed. Keep the comment URL that
-     `gh` prints. It is how you tell your claim from another session's.
+   - **Comment** with the branch you expect step 3 to create (or, if this
+     session was started in a worktree already on a branch for this issue,
+     that branch), and the session name that `worktree.sh session-name
+     <branch>` prints for it (step 3 says where `worktree.sh` is): "Claimed by
+     session `<name>`, branch `<branch>`", ending with the `Agent:` line that
+     the global handoff-and-briefs rules ask of every comment, naming that same
+     `<name>` before the session is renamed. Keep the comment URL that `gh`
+     prints.
+     It is how you tell your claim from another session's. Where
+     `worktree.sh` is missing, build the name by hand: `<scope>-<unit>-<slug>`,
+     lowercase. The scope is the repository's local
+     `git config llmctx.sessionCode`, else the main checkout's directory name,
+     and from either source it keeps only letters and digits. The unit and
+     slug are the branch without its `feature/` or `fix/` prefix, with every
+     run of other characters turned into one hyphen and none at either end.
+     Past 32 characters, drop words from the end, keeping the unit and one
+     slug word.
    - **Then re-read** with the same command. Comments come back in the order
      they were posted. If a claim you did not see at the check comes before
      yours, comment that yours is withdrawn, citing its URL, and ask the
      owner. A claim the owner already told you to go past does not count.
-   - **If your claim stands, ask the owner to rename this session** to
-     `<name>`, unless you can see it already has that name, and go on without
-     waiting: `/rename <name>` under Claude Code, Codex's rename-thread command
-     under Codex. Only the owner can name a session, and the name is how other
-     sessions (`msg <name> …`, global handoff-and-briefs rules) and the owner's
-     shell find it by its ticket.
+   - **If your claim stands, get the session named** `<name>`, unless you
+     can see it already has that name (a session an orchestrator launched with
+     `claude -n` has), and go on without waiting. Only the owner can rename a
+     running session, and the name is how other sessions (`msg <name> …`,
+     global handoff-and-briefs rules) and the owner's shell find it by its
+     ticket. Under Codex, ask the owner to rename the thread to `<name>` with
+     Codex's rename-thread command. Under Claude Code, in a terminal session,
+     where `$CLAUDE_CODE_ENTRYPOINT` is `cli`, ask the owner to type
+     `/rename <name>`. Anywhere else, `/rename` may not take: in the VS Code
+     extension it does not (#319). There, say that the session keeps its
+     current name, and that a session started from a terminal with
+     `claude -n "<its name>"`, run in that session's worktree, is named from
+     the start.
    - **If you stop before step 5 after claiming**, comment why on the ticket.
      Unassign it only if it was unassigned at your check and no claim you did
      not see there comes before yours.
@@ -84,7 +101,9 @@ session per worktree.
    how you author a migration chaining off a superseded head. Only where the
    repo ships nothing, fall back to `worktree.sh new <branch>`, run from inside
    this repo: `worktree.sh` is in the same directory as the agent-harness
-   command named in your tool adapter.
+   command named in your tool adapter. If the worktree for the branch already
+   exists, as when an orchestrator prepared it and started this session in it,
+   use it rather than creating another.
    All subsequent work happens inside that worktree, leaving the main checkout
    free for parallel grabs.
 

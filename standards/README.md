@@ -43,6 +43,8 @@ typo that changes no requirement does not move it. A project's differences file
 cites the version it differs from, so a change inside one version would be
 invisible to it. The status line at the top of each standard and its row in the
 table above show the same number; `tests/standards-test.sh` checks that.
+The same test compares shared precedence, the never-overridden paragraph and
+tier meanings, preserving subject-specific examples and obligations.
 
 ## When something else disagrees
 
