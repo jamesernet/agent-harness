@@ -132,7 +132,7 @@ the first hyphen of what `worktree.sh session-name <any-branch>` prints when run
 inside that repository; `worktree.sh` is beside the agent-harness command named
 in your tool adapter. A name of the form `<scope>-<unit>-<slug>` carries the
 unit: a ticket (`305`), a pull request (`pr309`), or a batch's parent issue
-(`b300`). Look the unit up on the tracker before judging it. A session whose
+(`b300`, or `b300w2` for one wave). Look the unit up on the tracker before judging it. A session whose
 ticket is closed, or whose pull request has merged, has finished its unit: name
 it as one to close, on the terms of the next paragraph. Report a session that
 matches nothing by name, without guessing.
