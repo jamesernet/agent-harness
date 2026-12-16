@@ -26,7 +26,8 @@ root="$(git -C "$repo_path" rev-parse --show-toplevel 2>/dev/null)" || {
   exit 2
 }
 findings="$(mktemp "${TMPDIR:-/tmp}/llmctx-findings.XXXXXX")"
-trap 'rm -f "$findings"' EXIT
+restatement_rows="$(mktemp "${TMPDIR:-/tmp}/llmctx-restatements.XXXXXX")"
+trap 'rm -f "$findings" "$restatement_rows"' EXIT
 failures=0
 
 add_finding() {
@@ -524,6 +525,27 @@ else
     add_finding git-policy-library OK "current policy resolver" current git-hooks ""
   else
     add_finding git-policy-library STALE "current policy resolver" stale git-hooks "$remediation"
+  fi
+fi
+
+# Exact shared-rule copies are a notice, not a policy failure (#238).
+instruction_files=()
+for instruction_file in "$root/AGENTS.md" "$root/CLAUDE.md"; do
+  [[ ! -f "$instruction_file" ]] || instruction_files+=("$instruction_file")
+done
+if [[ "${#instruction_files[@]}" -gt 0 ]]; then
+  if awk -f "$SCRIPT_DIR/lib/rule-restatements.awk" "$SRC"/rules/*.md mode=project "${instruction_files[@]}" >"$restatement_rows"; then
+    while IFS= read -r -d '' instruction_file &&
+      IFS= read -r -d '' restated_line &&
+      IFS= read -r -d '' shared_rule &&
+      IFS= read -r -d '' first_words; do
+      add_finding rule-restatement RESTATED "shared rules referenced rather than restated" \
+        "$instruction_file:$restated_line restates shared text: $first_words ..." "$shared_rule" \
+        "reference the canonical rule instead of maintaining a copy"
+    done <"$restatement_rows"
+  else
+    add_finding rule-restatement UNKNOWN "readable rules and project instructions" \
+      "shared-rule restatement check could not complete" rule-restatement-check "inspect the matcher error and check that rules and instruction files are readable"
   fi
 fi
 

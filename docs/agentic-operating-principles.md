@@ -178,9 +178,13 @@ Global files hold only universal rules, organization files hold organization
 conventions, repository files hold repository specifics, and task context is
 assembled per task. A rule lives in exactly one layer. A published copy is a
 mirror of one source.
-*Partial:* the mirror drift check (`bin/agent-harness publish sync --check`) and the
-knowledge path check (`tests/knowledge-test.sh`) catch stale copies and dead
-references. The `audit-docs-drift` skill audits the rest on request.
+*Partial:* `repo diff` reports verbatim runs of 25 or more consecutive words
+copied from the harness's shared rules into project instruction files, after
+normalizing whitespace ([#238](https://github.com/jamesernet/agent-harness/issues/238)).
+The `RESTATED` finding is report-only; it does not fail the command or detect
+paraphrases. The mirror drift check (`bin/agent-harness publish sync --check`)
+and knowledge path check (`tests/knowledge-test.sh`) catch stale copies and
+dead references. The `audit-docs-drift` skill audits the rest on request.
 
 **R8. Destructive and outward actions stop and ask.**
 Force pushes, hard resets and other history rewrites (rebase and amend
