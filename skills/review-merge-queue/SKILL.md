@@ -37,7 +37,7 @@ this skill's value:
 | bucket | signal | what it needs instead of a review |
 |---|---|---|
 | draft | `isDraft` | nothing; the author is still working |
-| author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows, and say that naming the PR sends a reviewer. If the user named this PR, keep sorting it down the table as if it carried no marker |
+| author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the author's session from the body's `Agent:` line where it has one, the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows, and say that naming the PR sends a reviewer. If the user named this PR, keep sorting it down the table as if it carried no marker |
 | held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first, by the PR's author, never by the queue: resolving a conflict is a change to the diff. A review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
@@ -60,6 +60,27 @@ not merge on that verdict. A marked PR is merged by its author
 ([grab](../grab/) step 6) or by the owner, never by the queue: a marked PR the
 user named is reviewed, and step 4 stops at reporting it ready whatever
 `mergePolicy` says.
+
+**A merge hold** is a comment on the PR with a line starting `Merge hold:`.
+Any session, or the owner, can post one, whether or not a queue is running.
+Like the marker, hold and release lines count only in comments by the account
+this queue posts as or by the repository owner's account; on anyone else's
+comment they are ignored, so an outside commenter can neither place nor lift
+one. Each hold stands until a later comment with a line starting
+`Merge hold released:` lifts it, matched by signature: a release that ends with
+an `Agent:` line lifts only the holds that ended with that same line, and an
+unsigned release lifts only unsigned holds, so one session cannot lift
+another's, even by forgetting to sign. Only a line reading exactly
+`Merge hold released: all` lifts every hold, and it is the owner's to post. A
+held PR keeps its bucket and is still reviewed, but step 4 never merges it.
+Report it as held, with each standing hold's reason and its `Agent:` line.
+
+**The author's session** is the one named on the `Agent:` line in the PR body
+(global handoff-and-briefs rules). It counts only on a PR opened by the
+account this queue posts as, as the marker does. Both agents often post as
+one account, so that line, not the account, says which session wrote the PR
+and where step 4 rings. A body without one, or one naming `unnamed`, has no
+session to ring.
 
 ### 2. Cap it, and say what you capped
 
@@ -96,7 +117,11 @@ to falsify, not evidence.
 
 One comment per verdict: the verdict, the head it judged, each finding with its
 evidence, each finding of every open `DO-NOT-MERGE` marked answered or not
-(step 5), and what the reviewer did not reach. Then resolve `mergePolicy` once
+(step 5), what the reviewer did not reach, and this session's `Agent:` line.
+Then, if the PR names its author's session (step 1), ring it, in a command of
+its own: `msg <session> doorbell <n> <head>` with the agent-harness command.
+The comment is the record. If the doorbell is not delivered, say so and go on.
+Then resolve `mergePolicy` once
 (`explain mergePolicy` with the agent-harness command named in your tool
 adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
 [grab](../grab/) does, except that no grant is written (below):
@@ -109,7 +134,9 @@ adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
   fall back to `hold` out loud; a refusal is not a verdict on the work.
 - **`queue`** — say which are ready, with verdicts, and stop.
 
-A `DO-NOT-MERGE` verdict is never merged under any policy.
+A `DO-NOT-MERGE` verdict is never merged under any policy, and neither is a PR
+under a merge hold (step 1). Read its comments for one before each merge, not
+only at the survey, because a hold can arrive while a reviewer runs.
 
 Under Claude Code the outward gate asks before each verdict comment, PR edit,
 branch update, merge and follow-up issue, and before a push no grant covers. Write no grant
