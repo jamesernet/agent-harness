@@ -29,7 +29,7 @@ set -euo pipefail
 #
 # WHAT IT LEAVES ALONE, by decision (#239): outward writes. A push to a branch
 # that is not protected, `gh pr create`, `gh issue comment` and the rest run.
-# Codex cannot ask, so gating them would refuse ordinary work every time.
+# This hook cannot request approval, so gating them would refuse ordinary work every time.
 #
 # LIMITS, stated so that one walking through is a known edge:
 #

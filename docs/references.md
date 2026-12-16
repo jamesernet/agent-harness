@@ -49,7 +49,6 @@ differences instead of copying their rules into each prompt.
 
 | Source | Relationship and use here |
 |---|---|
-| [mattpocock/skills](https://github.com/mattpocock/skills) | Adapted upstream: seeded the design, intake pipeline, TDD and domain-modeling families. See the [catalogue attribution](../skills/README.md#attribution-and-licence) and [upstream notice](../skills/LICENSE.upstream). |
 | [cloudflare/skills](https://github.com/cloudflare/skills) | Vendored upstream: `web-perf` is installed by selected bundles. [Vendor documentation](../vendor/README.md) and the [lock file](../vendor.lock.json) record the source, pinned revision and content hash. |
 
 [Licensing](../LICENSING.md) records the ownership and licence boundaries.

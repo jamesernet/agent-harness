@@ -4,12 +4,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
+
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-doctor-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
 copy="$tmp/source"
 test_home="$tmp/home"
 mkdir -p "$copy" "$test_home"
-tar -C "$SRC" --exclude=.git -cf - . | tar -C "$copy" -xf -
+copy_source_tree "$SRC" "$copy"
 rm -rf "$copy/skills" "$copy/vendor"
 mkdir -p "$copy/skills/codebase-design" "$copy/vendor/example-vendor"
 printf '%s\n' '# Codebase design' >"$copy/skills/codebase-design/SKILL.md"

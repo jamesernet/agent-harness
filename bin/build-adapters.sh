@@ -69,7 +69,10 @@ while [[ "$#" -gt 0 ]]; do
   esac
 done
 
-# rules/ files loaded into every agent session, in order.
+# rules/ files loaded into every agent session, in order. Every other file in
+# rules/ is linked by path with a line saying when to read it: git-workflow.md
+# (render_git_workflow) and materials-flow.md (render_materials_flow).
+# tests/rule-delivery-test.sh fails on a rule that is neither.
 SHARED=(
   behavioral-guidelines.md
   communication-style.md
@@ -127,7 +130,7 @@ CLAUDE_HOOKS_SRC="$SRC/bin/claude-hooks"
 # bin/claude-hooks (below); a library is now installed by naming it here.
 #
 #   bin/lib/<name>.sh  ->  <account>/hooks/llmctx-<name>.sh
-HOOK_LIBS=(policy target routes context-policy context-session)
+HOOK_LIBS=(policy target routes context-policy context-session session-name)
 hook_lib_src() { printf '%s\n' "$SRC/bin/lib/$1.sh"; }
 hook_lib_dest() { printf '%s\n' "$CLAUDE_HOOKS_DEST/llmctx-$1.sh"; }
 
@@ -381,6 +384,13 @@ preflight_git_workflow() {
   [[ -r "$reference" ]] || die "unreadable Git workflow reference: $reference"
 }
 
+preflight_materials_flow() {
+  local reference="$RULES_DIR/materials-flow.md"
+  [[ -f "$reference" ]] || die "missing materials flow rule: $reference"
+  [[ -s "$reference" ]] || die "empty materials flow rule: $reference"
+  [[ -r "$reference" ]] || die "unreadable materials flow rule: $reference"
+}
+
 preflight_command() {
   [[ -f "$HARNESS_COMMAND" && -x "$HARNESS_COMMAND" ]] ||
     die "the agent-harness command is missing or not executable: $HARNESS_COMMAND"
@@ -403,6 +413,7 @@ preflight_standards() {
 preflight_sources() {
   local f lib
   preflight_git_workflow
+  preflight_materials_flow
   preflight_command
   preflight_standards
   for f in "${SHARED[@]}"; do
@@ -513,6 +524,17 @@ render_standards() {
   printf 'After reading one, read the project'"'"'s differences in `docs/standards/` under the same file name, if the project has one.\n\n'
 }
 
+# Optional guidance, so the wording is the standards' "say so", not the Git
+# workflow's "stop": work on a project's materials goes on without the pattern,
+# it just cannot claim to follow it. The guard (a pattern and not a default, the
+# project's own docs first, nothing set up unless the owner asks) used to sit in
+# rules/handoff-and-briefs.md beside a path that resolved only in this repository.
+render_materials_flow() {
+  echo "## Materials flow"
+  echo
+  printf "A project that keeps approved materials (brand files, collateral, templates) can follow the [materials flow](<%s/materials-flow.md>). Before work on such materials, read the project's own docs first, then the materials flow where those docs say the project follows it or the owner asks for it. It is a pattern, not a default: set nothing up unless the owner asks. If it cannot be read, say so and do not describe the work as following it.\n\n" "$RULES_DIR"
+}
+
 render_claude() {
   echo "# CLAUDE.md — Global Defaults"
   echo
@@ -523,6 +545,7 @@ render_claude() {
   render_git_workflow
   render_command
   render_standards
+  render_materials_flow
   # WHICH ACCOUNT THIS IS. Claude Code loads ~/.claude/CLAUDE.md in addition to the
   # one for the active CLAUDE_CONFIG_DIR, so in a non-default account's session TWO
   # of these files sit in context at once. They come from one template and differ
@@ -574,6 +597,7 @@ render_codex() {
   render_git_workflow
   render_command
   render_standards
+  render_materials_flow
   echo "## Codex specifics"
   echo
   echo "Codex has one \`PreToolUse\` hook from this harness, \`$CODEX_HOOKS_DEST/codex-gate.sh\`, and runs it only once it is trusted in Codex's \`/hooks\`: Codex skips a user hook until then, and asks again when its \`hooks.json\` entry changes. This harness hook cannot request approval, so it refuses where the Claude Code gates would ask. Native Codex sandbox and approval prompts still apply. It refuses a force push, a hard reset or other history rewrite, a forced branch deletion or move, a remote branch deletion, and a recursive delete reaching outside the repository, all under \`git config llmctx.irreversiblePolicy\` (\`off\` lets them through). It also refuses a \`git push\` to a protected branch (\`llmctx.protectedBranches\`, default \`main master\`), which no policy or grant lets through. When it refuses, stop and tell the person what you meant to run; do not work around it."
@@ -670,6 +694,7 @@ fi
 
 if [[ "$check_only" -eq 1 ]]; then
   preflight_git_workflow
+  preflight_materials_flow
   preflight_command
   preflight_standards
   drift=0

@@ -111,6 +111,7 @@ and [publication boundary](docs/publication-boundary.md).
 | Check a project's declared environment | `bin/agent-harness env check /path/to/repo` |
 | Run session preflight from Codex or a shell | `bin/agent-harness env session /path/to/repo` |
 | Message another Claude Code or Codex session | `bin/agent-harness msg <session> <type>` |
+| Hand one slice to the other agent, sandboxed in its own worktree | `bin/agent-harness delegate <claude\|codex> <worktree> <brief-file>` |
 
 [The full command reference](docs/operations.md#daily-commands) includes account
 registration, bundle selection, context application and explicit publication.
@@ -210,8 +211,10 @@ describe the boundary between the starter and a real organization.
 ## Org profiles
 
 [Organization-profile templates](templates/org-profile/) provide a settings
-shape and README skeletons. The real organization's master and publication
-remain in its materials repository; see [the operating reference](docs/operations.md#org-profiles).
+shape, README skeletons and a reference publish script. The real
+organization's master and publication remain in its materials repository; see
+[the operating reference](docs/operations.md#org-profiles). The
+[`setup-org-profile`](skills/setup-org-profile/SKILL.md) skill walks through it.
 
 ## Layout
 
@@ -228,6 +231,11 @@ Run `just check` (requires just and uv). It runs skill lint, vendor verification
 the test suite and all-file pre-commit checks. [Contributing](CONTRIBUTING.md)
 covers PR requirements and platform coverage. [Release operations](docs/operations.md#release)
 cover signed tags, verification and updates; releases are not created by installation.
+
+## Maintainer
+
+Maintained by [jamesernet](https://github.com/jamesernet) of
+[Emergent Labs](https://emergentlabs.xyz).
 
 ## License
 

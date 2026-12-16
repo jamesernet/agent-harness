@@ -231,7 +231,10 @@ if [[ $have_claude == 1 ]]; then
     ! matches="$(jq -e --arg n "$target" \
       'if type == "array" then [.[] | select(.name? == $n)] | length else error("not a list") end' \
       <<<"$listing" 2>/dev/null)"; then
-    echo "agent-harness msg: could not list Claude sessions: $(head -c 200 "$cli_err")$(printf '%s' "$listing" | head -c 200)" >&2
+    why="$(head -c 200 "$cli_err")"
+    out="$(printf '%s' "$listing" | head -c 200)"
+    [[ -z "$out" ]] || why="${why:+$why; }output: $out"
+    echo "agent-harness msg: could not list Claude sessions: ${why:-no answer}" >&2
     exit 1
   fi
   if [[ "$matches" -gt 1 ]]; then
@@ -294,6 +297,8 @@ codex_thread_ids() {
     v="${f##*/state_}"
     v="${v%.sqlite}"
     [[ "$v" =~ ^[0-9]+$ ]] || continue
+    # Base 10: a zero-padded number is not octal, and 08 is not an error.
+    v=$((10#$v))
     if [[ "$v" -gt "$best" ]]; then
       best="$v"
       db="$f"

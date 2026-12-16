@@ -38,6 +38,8 @@ bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
+bin/agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>]
+bin/agent-harness session-title <name>
 ```
 
 Use `doctor` for the managed installation and registered provider accounts: adapters, settings, skills, routing checks and this checkout's own hooks. Its JSON declares `scope: "installation-and-accounts"` and `estateChecked: false`; a healthy result does not certify the repository estate. It judges the checkout it runs from, names it as `checkout` beside `installedRuntime` (the tree the accounts import their rules from), and says so in its result line when the two differ: from a worktree, run the installed runtime's `bin/llmctx doctor` for the machine's health (`bin/llmctx`, because that runtime may predate the rename to `agent-harness`). Use `repo diff` for one project, or WorkStation's `scripts/agent-harness-audit.sh` to aggregate discovered repositories and scan-coverage gaps. These checks change nothing they check and return non-zero when required attention is found. One side effect: to ask Codex whether its hook is trusted, `doctor` starts `codex app-server` in each Codex account, and Codex creates its own state there (an installation id, its databases) if it is not there yet, as opening Codex would. JSON output is intended for workstation automation.
@@ -166,6 +168,13 @@ deliverables standard before writing a report or a proposal. It then tells the
 agent to read the project's own differences in `docs/standards/`, if there are
 any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
+
+Besides the Git workflow, one more rule is linked and not loaded: the materials
+flow, [rules/materials-flow.md](../rules/materials-flow.md). Each adapter names
+its path and says when to read it, and keeps the guard: it is a pattern and not
+a default, the project's own docs come first, and nothing is set up unless the
+owner asks. Installation and drift checks refuse a missing, empty, or
+unreadable file.
 
 Each adapter also names the agent-harness command by absolute path. Rules and
 skills are read in every repository, where `bin/agent-harness` does not
@@ -323,10 +332,10 @@ review. A guard that is wrong on ordinary work gets switched off, and then it
 protects nothing.
 
 Codex gets one hook, `<codex-account>/hooks/codex-gate.sh`, registered in that
-account's `hooks.json` beside any hooks of your own. Codex cannot stop and ask:
-a hook's "ask" is not supported, and a command rule's prompt is refused when
-Codex runs with `approval_policy = "never"`. So the hook refuses where the
-Claude Code gate would ask. It runs the irreversible gate on the command, under
+account's `hooks.json` beside any hooks of your own. This harness hook cannot
+request approval: a hook's "ask" is not supported. Native Codex sandbox and
+approval prompts still apply; `approval_policy = "never"` refuses prompts.
+The hook therefore refuses where the Claude Code gate would ask. It runs the irreversible gate on the command, under
 the same `irreversiblePolicy`, and it also refuses a `git push` to a protected
 branch, which no policy or grant lets through. It does not judge outward
 writes; that was decided in
@@ -407,7 +416,25 @@ bin/worktree.sh session-name    # name for this branch's agent session; --unit p
 bin/worktree.sh sessions        # this repo's live sessions: ticket, worktree, planning/active/parked/done
 ```
 
-`session-name` prints `<scope>-<unit>-<slug>` for a branch, lowercase, so a session can be named after the work it holds and found by it: `feature/305-grab-claims-first` gives `ah-305-grab-claims-first` where the scope is `ah`. Past 32 characters, words come off the end of the slug, but the scope, the unit and the slug's first word stay. The scope is the repository's local `git config llmctx.sessionCode`, else the main checkout's directory name with everything but letters and digits removed. `--unit` names a session that is not one ticket: a review (`--unit pr309 feature/305-grab-claims-first` gives `ah-pr309-grab-claims-first`), a batch (`b300`) or a wave (`--unit b300w2 backlog-wave` gives `ah-b300w2-backlog-wave`); the text need not be a branch. A session is named when it starts, with `claude -n "<name>"`, or `claude --bg -n "<name>"` when an orchestrator launches it, or afterwards by its owner with `/rename`, which takes effect in a terminal session but not in the VS Code extension (#319). In Codex, the owner names a thread with Codex's rename-thread command. `grab` puts the name in its claim comment and asks for the rename.
+For a new branch with no explicit start point, `new` checks whether the current
+branch is protected by the resolved repository policy and has a configured
+upstream. If so, it fetches only that upstream branch and starts at its fetched
+commit. The local protected branch does not move. When using the fetched commit,
+the new feature branch does not automatically track that upstream. Unrelated
+remote branches and tags are not fetched or pruned.
+
+If the fetch fails, `new` prints one warning that the start point was not checked
+against the remote and uses local `HEAD`. If local commits are absent from the
+fetched upstream, including diverged histories, it keeps local `HEAD` and says
+why. These `HEAD` fallbacks retain Git’s existing tracking preferences.
+An explicit start point, an existing branch, a non-protected current branch
+or a checkout without an upstream keeps the previous behavior and makes no
+fetch. Pass a start point as the third argument when intentionally choosing a
+base: `bin/worktree.sh new feature/example origin/main`.
+
+`session-name` prints `<scope>-<unit>-<slug>` for a branch, lowercase, so a session can be named after the work it holds and found by it: `feature/305-grab-claims-first` gives `ah-305-grab-claims-first` where the scope is `ah`. Past 32 characters, words come off the end of the slug, but the scope, the unit and the slug's first word stay. The scope is the repository's local `git config llmctx.sessionCode`, else the main checkout's directory name with everything but letters and digits removed. `--unit` names a session that is not one ticket: a review (`--unit pr309 feature/305-grab-claims-first` gives `ah-pr309-grab-claims-first`), a batch (`b300`) or a wave (`--unit b300w2 backlog-wave` gives `ah-b300w2-backlog-wave`); the text need not be a branch. A session is named when it starts, with `claude -n "<name>"`, or `claude --bg -n "<name>"` when an orchestrator launches it, or afterwards by its owner with `/rename`, which takes effect in a terminal session but not in the VS Code extension (#319). In Codex, the owner names a thread with Codex's rename-thread command. `grab` puts the name in its claim comment and, under Claude Code, runs `agent-harness session-title <name>`; it asks the owner for the rename only where that refuses (#333).
+
+A Claude Code session renames itself through `<account>/hooks/session-title.sh`, a `UserPromptSubmit` hook, because an agent cannot run `/rename`. `agent-harness session-title <name>` leaves a request for the session it runs in, keyed by `$CLAUDE_CODE_SESSION_ID` under `${XDG_STATE_HOME:-~/.local/state}/agent-harness/session-titles/`, and the hook answers the owner's next prompt with it as the session's title, the same as `/rename`. The request is used once, because a hook's title replaces the owner's: answered on every prompt, it would undo the owner's own `/rename`. With no request, a session with no name yet that works in a `feature/` or `fix/` worktree takes its branch's `session-name` on its first prompt, so `claude` started in a worktree needs no `-n`. A `SessionStart` hook cannot do either: its title is stored but never reaches `claude agents --json`, which `msg`, `sessions` and `claude attach` read (spike on #333). The command refuses outside a Claude Code session, and where the account's `settings.json` does not run the hook, so `grab` knows to ask instead. The hook fails open, and whether its title takes in the VS Code extension, where `/rename` does not, is unchecked.
 
 A named session can be messaged by another Claude Code or Codex session on the machine:
 
@@ -420,6 +447,42 @@ bin/agent-harness msg ah-7-queue hold 316 "release notes not written yet"
 The set is fixed: `ping`, `status`, `doorbell`, `hold`, `release`, `handoff-offer`, `handoff-accept` and `handoff-decline`. Anything else is refused before a message is sent, and so is a malformed number, SHA or text (one line, at most 200 characters). A message is a doorbell, not the record. The verdict, merge hold or handoff it points at is a comment on the PR or ticket, which carries an `Agent: claude-code|codex <session>` line, because both agents usually post as one GitHub account. `review-merge-queue` rings a PR's author after each verdict and never merges a PR under a `Merge hold:` comment; `grab` honours the same hold. The rules a receiver follows are in `rules/handoff-and-briefs.md`.
 
 Claude Code has no command that delivers into a running session, and `claude --bg --resume` would start a second copy of one. So a message to a Claude session, which `claude agents --json` lists, goes through a one-shot `claude -p` relay on haiku. `--tools` gives it only `ToolSearch` and `SendMessage`, so no other tool exists in it whatever the message says, and it has no MCP servers and a $0.25 cap. It runs under the account's own hooks and settings and takes a few seconds. It counts as delivered only when its `stream-json` output shows one `SendMessage` call, to that name, with that exact text, and that call's own result reports success; the relay model's account of it is not consulted. Message text may not contain `<<<` or `>>>`, which fence it in the relay's prompt. If `claude agents --json` fails, the message is not sent. A name Claude does not list goes to `codex queue --thread <name> --resume`. Codex finds a thread by name only while it is loaded on its local daemon, so when it refuses the name, the helper looks it up among the unarchived threads in Codex's newest `state_*.sqlite` (under `CODEX_HOME`, default `~/.codex`) and queues by the thread's id, which `--resume` loads; two threads with the name are refused. Only that refusal is retried by id; any other failure is reported as it is, since a send that failed late may already have been delivered. Both agents' CLIs need the machine's sign-ins and sockets, so run the helper outside a sandbox: inside Codex's, neither CLI can see the other's sessions. The helper names the sandbox when Codex reports "Operation not permitted"; a Claude listing that fails there is reported only as a failed listing. A thread open in a Codex client with its own app-server, such as the VS Code extension, is not on the daemon, so it is reached only through the id; whether `--resume` then runs it a second time beside that client is unverified. The receiver sees the relay's name as the sender, so the `from=` field in the message is the address to answer. It is `--from` where given, else the sending session's own name: under Claude Code the one `claude agents --json` lists for `$CLAUDE_CODE_SESSION_ID`, when it is a valid session name (letters, digits, `.`, `_` and `-`), else the branch's `session-name`. On a protected branch, or with no branch, every session would share the branch's name, so there a sender that cannot look itself up is refused until it passes `--from` (#346).
+
+An orchestrator can hand one slice of a ticket to the other agent, in a worktree of its own:
+
+```sh
+bin/worktree.sh new feature/317-schema-check
+bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-check brief.md
+```
+
+`delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout. It writes the child's changes as a patch to `<worktree>.patch`, and lists the files the patch changes on stderr. The patch leaves out files git ignores. It is built with every configured clean filter switched off, so a `.gitattributes` the child wrote cannot put a filter's output, such as a git-lfs pointer, in place of a file. A run that fails or is refused removes any earlier patch at that path. It refuses, before any child runs, when:
+- the session is itself a delegated child (`AGENT_HARNESS_DELEGATION_DEPTH` is set, even empty);
+- the worktree is not a clean linked worktree on an unprotected branch (as the repository policy resolves `protectedBranches`), or is the caller's own checkout;
+- the repository has submodules: a child could point a submodule's `.git` file at a directory it controls, and the next `git status` would run a filter planted there;
+- the brief is empty.
+
+It runs the child in one of two ways:
+- **Codex:** `codex exec --sandbox workspace-write` with the network and web search off. It also runs without the account's `config.toml` (its MCP servers) or execpolicy rules, and with the features whose tools act outside the sandbox turned off: ChatGPT apps, plugins, browser and computer use, automations, memories and image generation. Its writable roots are the worktree and a private temporary directory; `/tmp` and `$TMPDIR` are excluded. A linked worktree's git metadata lives in the main `.git`, outside those roots.
+- **Claude:** `claude -p --permission-mode acceptEdits` with Claude Code's Bash sandbox on, no unsandboxed retries and no fallback when the sandbox is unavailable, no MCP servers, and the account's own hooks. The sandbox and the edit tools are both denied the repository's `.git` and the worktree's `.git` pointer. `--budget` caps its spend (default 5 USD).
+
+Each child runs in a process group of its own. After `--timeout` seconds (default 3600), the group is asked to stop, and it is killed 5 seconds later. The group is also killed when the child returns, and a watcher inside the group kills it if the helper itself is killed.
+
+Measured on #317 with these exact flags, neither child could do any of the following:
+- stage, commit, move a ref or change the git config;
+- write the `.git` pointer, `/tmp`, `$HOME` or the parent's checkout;
+- reach the network, call `gh`, or push.
+
+The Codex child had no MCP or connector tools, and the Claude child had none either.
+
+Afterwards the helper checks what the child left behind:
+- it fails a child that changed the `.git` pointer or the git config, before running any git command there, because those could make git run the child's code;
+- it fails a child that created a git repository of its own in the worktree, searching the filesystem rather than asking git;
+- it fails a child that staged, committed or switched branch;
+- it warns when other branches moved, or when the report's file list and the patch differ.
+
+The caller reads the patch, applies it with `git apply --index` in a worktree of its own, and verifies, commits and publishes there (the `delegate-to-other-agent` skill). It runs nothing in the child's worktree, only removes it. Files git ignores, and anything else the child left there, never run with the caller's access, nor does a process that slipped out of the child's group.
+
+From inside Codex's sandbox, `claude` cannot reach its sign-in, so run `delegate` outside it.
 
 `sessions` joins `claude agents --json`, `status --json` and each unit's ticket into one row per live session in this repository, taken by working directory or by a name that starts with the scope. Its state is derived, never stored in the name: `planning` (a name with no unit), `active` (its ticket open), `parked` (its ticket open, the session idle, and the latest claim-or-handoff comment one that starts `Handed off:`, as the handoff skill writes it), `done` (the ticket closed or the pull request merged), `unmatched` (a session here whose name does not follow the convention) or `unknown` (a lookup failed). A missing or failing `claude` or `gh`, or a failed worktree read, is reported as unknown, never as an empty list. `--json` gives close-out the same report. It reads only.
 
@@ -480,11 +543,15 @@ own repo. See `templates/teams/opinion-gallery/README.md`.
 
 `templates/org-profile/` is the master shape for a GitHub organization's public
 page. It has a settings file and two README skeletons, one for a profile in
-stealth mode and one for an org whose product is live. The settings file holds
-the org settings, maps each file published to `.github` to a registered file,
-and can carry the brief the copy is reviewed against. A real one lives in the
-org's materials repo, which publishes it to `.github` from a release tag. See
-"The org profile is a public subset" in `rules/materials-flow.md`.
+stealth mode and one for an org whose product is live, plus a reference publish
+script, `publish_org_profile.py`, with its tests, which an org copies into its
+materials repo and adapts. `tests/org-profile-publish-test.sh` runs those tests
+here. The settings file holds the org settings, maps each file published to
+`.github` to a registered file, and can carry the brief the copy is reviewed
+against. A real one lives in the org's materials repo, which publishes it to
+`.github` from a release tag. See "The org profile is a public subset" in
+`rules/materials-flow.md`. `/setup-org-profile` walks an org through it, from
+the survey to the pull requests.
 
 ## Layout
 
