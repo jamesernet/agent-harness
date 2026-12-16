@@ -919,43 +919,12 @@ reclaim_report() {
 
 # --- session-name -------------------------------------------------------------
 
-# The scope every session name in this repository starts with: the local
-# llmctx.sessionCode, else the main checkout's directory name, letters and
-# digits only. Empty when neither leaves anything.
-session_scope() {
-  local code
-  code="$(git config --local --get llmctx.sessionCode || true)"
-  [[ -n "$code" ]] || code="$repo"
-  printf '%s' "$code" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9'
-}
-
-session_name() { # session_name <branch> [<unit>]
-  local code leaf name unit="${2:-}"
-  code="$(session_scope)"
-  leaf="$(printf '%s' "${1#*/}" | LC_ALL=C tr '[:upper:]' '[:lower:]' |
-    LC_ALL=C sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-//' -e 's/-$//')"
-  if [[ -z "$code" ]]; then
-    echo "worktree.sh session-name: llmctx.sessionCode or the directory name leaves no scope; set one: git config llmctx.sessionCode <code>" >&2
-    return 1
-  fi
-  if [[ -z "$leaf" ]]; then
-    echo "worktree.sh session-name: \"$1\" leaves nothing to name a session after" >&2
-    return 1
-  fi
-  if [[ -n "$unit" ]]; then
-    case "$leaf" in
-      *[!0-9]*) [[ "${leaf%%-*}" == *[!0-9]* ]] || leaf="${leaf#*-}" ;;
-      *) leaf="" ;;
-    esac
-    leaf="$unit${leaf:+-$leaf}"
-  fi
-  name="$code-$leaf"
-  while [[ "${#name}" -gt 32 && "$leaf" == *-*-* ]]; do
-    leaf="${leaf%-*}"
-    name="$code-$leaf"
-  done
-  echo "$name"
-}
+# The naming rules live in lib/session-name.sh, which the session-title hook
+# also sources once installed (#333).
+# shellcheck source=lib/session-name.sh
+source "$SCRIPT_DIR/lib/session-name.sh"
+session_scope() { llmctx_session_scope "$root"; }
+session_name() { llmctx_session_name "$root" "$@"; } # session_name <branch> [<unit>]
 
 # --- sessions -----------------------------------------------------------------
 
