@@ -2,7 +2,8 @@
 set -euo pipefail
 # Deliverable standards reach an agent as a link in each tool adapter, never as
 # loaded content. This checks the link, that nothing is inlined, that every
-# standard on disk is linked, and that the build refuses one it cannot read.
+# standard on disk is linked, that shared policy agrees across the standards,
+# and that the build refuses one it cannot read.
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 generator="${1:-$SRC/bin/build-adapters.sh}"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-standards.XXXXXX")"
@@ -32,6 +33,68 @@ for standard in on_disk:
     rows = [line for line in index.splitlines() if line.startswith('|') and f']({standard.name})' in line]
     assert len(rows) == 1, f'{standard.name}: not exactly one index row'
     assert f'| {status[1]}, {status[2]} |' in rows[0], f'{standard.name}: index row does not match its status line'
+# Compare shared policy after collapsing line wrapping. Item 3's opening
+# sentence and item 7 use subject-specific nouns; examples and tier obligations
+# belong to each standard and are deliberately outside this comparison.
+def words(text):
+    return ' '.join(text.split())
+
+subject_openers = {
+    'visualization.md': 'A format, notation, legend or label convention that a skill or a formal notation prescribes.',
+    'findings-and-evidence.md': 'A format, scale or label set that a skill or a formal method prescribes.',
+    'written-deliverables.md': 'A structure or format a skill or a formal method prescribes.',
+}
+shared = {}
+for name, opener in subject_openers.items():
+    text = (standards / name).read_text()
+    scopes = re.findall(r'^## 1\. Scope and what wins\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+    assert len(scopes) == 1, f'{name}: expected one shared precedence section'
+    entries = re.findall(r'^(\d+)\. ([^\n]+(?:\n   [^\n]+)*)', scopes[0], re.M)
+    assert [number for number, _ in entries] == list('1234567'), f'{name}: shared precedence must have ordered entries 1–7'
+    precedence = [words(entry) for _, entry in entries]
+    assert precedence[2].partition('.')[0] + '.' == opener, f'{name}: shared precedence item 3 changed'
+    defaults = "The renderer's defaults." if name == 'visualization.md' else "A tool's defaults."
+    assert precedence[6] == defaults, f'{name}: shared precedence item 7 changed'
+    precedence[2] = 'A skill or formal method.'
+    precedence[6] = "A tool's defaults."
+
+    invariants = re.findall(r'^Never overridden, at any level: [^\n]+(?:\n[^\n]+)*', text, re.M)
+    assert len(invariants) == 1, f'{name}: expected one shared never-overridden paragraph'
+
+    if name == 'findings-and-evidence.md':
+        assert '[written deliverables](written-deliverables.md#2-tiers)' in scopes[0], f'{name}: shared tier authority missing'
+        tiers = re.findall(r'^- \*\*(\w+):\*\* ([^\n]+(?:\n  [^\n]+)*)', scopes[0], re.M)
+        promotion = 'A sketch is at the working tier the moment it is saved.'
+        assert words(scopes[0]).count(promotion) == 1, f'{name}: shared tier promotion missing or repeated'
+    else:
+        sections = re.findall(r'^## 2\. Tiers\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+        assert len(sections) == 1, f'{name}: expected one shared tiers section'
+        rows = [line.split('|')[1:-1] for line in sections[0].splitlines() if line.startswith('|')]
+        assert len(rows) == 5 and all(len(row) == 3 for row in rows), f'{name}: expected one three-tier table'
+        tiers = [(words(row[0]), words(row[1])) for row in rows[2:]]
+        promotion = 'The moment a sketch is saved to a file, a ticket or a document, it is at the working tier.'
+        assert words(sections[0]).count(promotion) == 1, f'{name}: shared tier promotion missing or repeated'
+    assert [tier for tier, _ in tiers] == ['Sketch', 'Working', 'Deliverable'], f'{name}: shared tier names or order changed'
+    meanings = []
+    for tier, description in tiers:
+        description = words(description).lower()
+        if tier == 'Working':
+            if name == 'findings-and-evidence.md':
+                description = description.replace('. ' + promotion.lower(), '', 1)
+                description = description.replace('saved with the work, in ', 'saved with the work: ', 1)
+            suffix = ', public or not'
+            if name == 'visualization.md' and description.endswith(suffix):
+                description = description[:-len(suffix)]
+        if tier == 'Deliverable':
+            description = re.split(r': |, such as ', description, maxsplit=1)[0]
+        meanings.append(description.rstrip('.'))
+    shared[name] = (precedence, words(invariants[0]), meanings)
+
+reference = 'written-deliverables.md'
+for name, blocks in shared.items():
+    for label, actual, expected in zip(('precedence', 'never-overridden paragraph', 'tier meanings'), blocks, shared[reference]):
+        assert actual == expected, f'{name}: shared {label} differs from {reference}'
+
 for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
     text = file.read_text()
     assert text.count('## Deliverable standards') == 1, f'{file.name}: section missing or repeated'
