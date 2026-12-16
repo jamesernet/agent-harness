@@ -402,6 +402,22 @@ bin/worktree.sh session-name    # name for this branch's agent session; --unit p
 bin/worktree.sh sessions        # this repo's live sessions: ticket, worktree, planning/active/parked/done
 ```
 
+For a new branch with no explicit start point, `new` checks whether the current
+branch is protected by the resolved repository policy and has a configured
+upstream. If so, it fetches only that upstream branch and starts at its fetched
+commit. The local protected branch does not move. When using the fetched commit,
+the new feature branch does not automatically track that upstream. Unrelated
+remote branches and tags are not fetched or pruned.
+
+If the fetch fails, `new` prints one warning that the start point was not checked
+against the remote and uses local `HEAD`. If local commits are absent from the
+fetched upstream, including diverged histories, it keeps local `HEAD` and says
+why. These `HEAD` fallbacks retain Git’s existing tracking preferences.
+An explicit start point, an existing branch, a non-protected current branch
+or a checkout without an upstream keeps the previous behavior and makes no
+fetch. Pass a start point as the third argument when intentionally choosing a
+base: `bin/worktree.sh new feature/example origin/main`.
+
 `session-name` prints `<scope>-<unit>-<slug>` for a branch, lowercase, so a session can be named after the work it holds and found by it: `feature/305-grab-claims-first` gives `ah-305-grab-claims-first` where the scope is `ah`. Past 32 characters, words come off the end of the slug, but the scope, the unit and the slug's first word stay. The scope is the repository's local `git config llmctx.sessionCode`, else the main checkout's directory name with everything but letters and digits removed. `--unit` names a session that is not one ticket: a review (`--unit pr309 feature/305-grab-claims-first` gives `ah-pr309-grab-claims-first`), a batch (`b300`) or a wave (`--unit b300w2 backlog-wave` gives `ah-b300w2-backlog-wave`); the text need not be a branch. A session is named when it starts, with `claude -n "<name>"`, or `claude --bg -n "<name>"` when an orchestrator launches it, or afterwards by its owner with `/rename`, which takes effect in a terminal session but not in the VS Code extension (#319). In Codex, the owner names a thread with Codex's rename-thread command. `grab` puts the name in its claim comment and asks for the rename.
 
 A named session can be messaged by another Claude Code or Codex session on the machine:
