@@ -2,6 +2,7 @@
 name: scout
 description: Cheap read-only fan-out. Use for enumeration work whose answer is a list, not a judgment — find every file matching a shape, list call sites or references, map a directory, collect candidates for a reviewer to assess. Not for deciding anything.
 model: haiku
+codex-model: gpt-6-luna
 tools: Read, Grep, Glob
 maxTurns: 25
 ---
