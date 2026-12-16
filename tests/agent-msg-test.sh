@@ -87,18 +87,40 @@ if [[ "$mode" == twice ]]; then
   jq -cn '{type: "assistant", message: {content: [{type: "tool_use", id: "t2", name: "SendMessage", input: {to: "someone-else", message: "x"}}]}}'
 fi
 EOF
+# The codex stub refuses every thread (codex-rc) except the one id in
+# codex-ok-id, as codex queue refuses a name whose thread is not loaded on its
+# daemon but takes the thread's id.
 cat >"$stub/codex" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$STUB_DIR/codex-args"
+if [[ -f "$STUB_DIR/codex-ok-id" && "$3" == "$(cat "$STUB_DIR/codex-ok-id")" ]]; then
+  exit 0
+fi
 rc="$(cat "$STUB_DIR/codex-rc")"
-[[ "$rc" == 0 ]] || echo "Error: No active session found matching '$3'." >&2
+if [[ "$rc" != 0 ]]; then
+  if [[ -f "$STUB_DIR/codex-err" ]]; then cat "$STUB_DIR/codex-err" >&2; else echo "Error: No active session found matching '$3'." >&2; fi
+fi
 exit "$rc"
 EOF
-chmod +x "$stub/claude" "$stub/codex"
+# The sqlite3 stub plays Codex's thread store: it records the database and the
+# query it was given, and answers with sqlite-out.
+cat >"$stub/sqlite3" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$STUB_DIR/sqlite-args"
+[[ ! -f "$STUB_DIR/sqlite-out" ]] || cat "$STUB_DIR/sqlite-out"
+EOF
+chmod +x "$stub/claude" "$stub/codex" "$stub/sqlite3"
 export STUB_DIR="$tmp"
+export CODEX_HOME="$tmp/codex-home"
+mkdir -p "$CODEX_HOME"
+# Globbed, these sort 1, 10, 9: neither the first nor the last is the newest.
+: >"$CODEX_HOME/state_1.sqlite"
+: >"$CODEX_HOME/state_9.sqlite"
+: >"$CODEX_HOME/state_10.sqlite"
 
 reset_stubs() {
-  rm -f "$tmp/claude-args" "$tmp/codex-args"
+  rm -f "$tmp/claude-args" "$tmp/codex-args" "$tmp/codex-ok-id" "$tmp/codex-err" \
+    "$tmp/sqlite-out" "$tmp/sqlite-args"
   echo '[{"name":"ah-12-author","kind":"interactive","status":"idle","pid":1}]' >"$tmp/claude-agents.json"
   echo ok >"$tmp/claude-mode"
   echo 0 >"$tmp/codex-rc"
@@ -216,6 +238,35 @@ echo 1 >"$tmp/codex-rc"
 run "$stub" nobody-here ping --from ah-12-author
 [[ "$rc" == 1 ]] || fail "an unknown name exited $rc"
 [[ "$err" == *"no live session named 'nobody-here'"* ]] || fail "unknown name not reported: $err"
+
+# A named Codex thread that is not loaded on the daemon is found in Codex's
+# thread store, the newest one, and queued by its id with --resume.
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+echo 0a1b-thread >"$tmp/sqlite-out"
+echo 0a1b-thread >"$tmp/codex-ok-id"
+run "$stub" ah-7-queue ping --from ah-12-author
+[[ "$rc" == 0 ]] || fail "a Codex thread found by id exited $rc: $err"
+after "$tmp/codex-args" "--thread" "0a1b-thread"
+contains "$tmp/codex-args" "--resume"
+contains "$tmp/sqlite-args" "state_10.sqlite"
+contains "$tmp/sqlite-args" "name = 'ah-7-queue'"
+
+# Two unarchived threads with the name: refuse rather than guess.
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+printf '%s\n' one-id two-id >"$tmp/sqlite-out"
+run "$stub" ah-7-queue ping --from ah-12-author
+[[ "$rc" == 1 ]] || fail "two Codex threads with one name exited $rc"
+[[ "$err" == *"more than one Codex thread"* ]] || fail "Codex ambiguity not named: $err"
+
+# Inside a sandbox, say so rather than only "no live session".
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+echo "Error: failed to start embedded app server: Operation not permitted (os error 1)" >"$tmp/codex-err"
+run "$stub" ah-7-queue ping --from ah-12-author
+[[ "$rc" == 1 ]] || fail "a sandboxed codex exited $rc"
+[[ "$err" == *"looks like a sandbox"* ]] || fail "sandbox not named: $err"
 
 # --- neither CLI ----------------------------------------------------------------
 reset_stubs

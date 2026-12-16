@@ -239,12 +239,47 @@ MSG>>>"
   fi
 fi
 
+# codex queue finds a thread by name only while it is loaded on Codex's local
+# daemon; by id, --resume loads it. So a name it does not find is looked up in
+# Codex's own thread store, and queued by id when exactly one unarchived thread
+# has it. The name is limited to [A-Za-z0-9._-], so it is safe in the quotes.
+codex_thread_ids() {
+  local home="${CODEX_HOME:-$HOME/.codex}" db="" best=-1 f v
+  command -v sqlite3 >/dev/null 2>&1 || return 1
+  for f in "$home"/state_*.sqlite; do
+    [[ -f "$f" ]] || continue
+    v="${f##*/state_}"
+    v="${v%.sqlite}"
+    [[ "$v" =~ ^[0-9]+$ ]] || continue
+    if [[ "$v" -gt "$best" ]]; then
+      best="$v"
+      db="$f"
+    fi
+  done
+  [[ -n "$db" ]] || return 1
+  sqlite3 -readonly "$db" "select id from threads where archived = 0 and name = '$target';" 2>/dev/null
+}
+
 if [[ $have_codex == 1 ]]; then
   if codex_err="$(codex queue --thread "$target" --message "$body" --resume 2>&1 >/dev/null)"; then
     echo "queued for Codex session '$target': $type"
     exit 0
   fi
-  echo "agent-harness msg: no live session named '$target' (Claude does not list it; Codex: ${codex_err:-no answer})" >&2
+  if ids="$(codex_thread_ids)" && [[ -n "$ids" ]]; then
+    if [[ "$(printf '%s\n' "$ids" | wc -l | tr -d ' ')" -gt 1 ]]; then
+      echo "agent-harness msg: more than one Codex thread is named '$target'; rename one before messaging it" >&2
+      exit 1
+    fi
+    if codex_err="$(codex queue --thread "$ids" --message "$body" --resume 2>&1 >/dev/null)"; then
+      echo "queued for Codex session '$target' ($ids): $type"
+      exit 0
+    fi
+  fi
+  hint=""
+  if [[ "$codex_err" == *"Operation not permitted"* ]]; then
+    hint=" This looks like a sandbox: run agent-harness msg outside it."
+  fi
+  echo "agent-harness msg: no live session named '$target' (Claude does not list it; Codex: ${codex_err:-no answer}).$hint" >&2
   exit 1
 fi
 
