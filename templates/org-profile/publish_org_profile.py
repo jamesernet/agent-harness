@@ -61,13 +61,35 @@ SETTINGS_GLOB = "org-profile/*-org-profile-settings-v*.toml"
 ARCHIVE_SEGMENT = "90-archive"
 
 # The site publish step's list of files it refuses to publish, such as
-# license-restricted icons or fonts: (file in the materials repo, JSON key
-# holding a list of glob patterns). Shared, so the two steps can't disagree.
-# None only if the repo has no such list yet; the rule says to add one.
-NEVER_LIST: tuple[str, str] | None = ("site-kit.json", "never")
+# license-restricted icons or fonts: a file in the materials repo, read by
+# read_never_list and matched by on_never_list below. Both steps read the same
+# file, so they can't disagree about its contents; make on_never_list match
+# the way the site step matches. None only if the repo has no such list yet;
+# the rule says to add one.
+NEVER_LIST_PATH: str | None = "site-kit.json"
 
 # The register: a file in the materials repo, read by read_register below.
 REGISTER_PATH = "file-register.json"
+
+
+def read_never_list(data: bytes) -> list[str]:
+    """The never-publish patterns. A missing key or a malformed list is an error, never an empty list.
+
+    Adapt this to the never-list file's format. This reads {"never": ["glob", ...]}.
+    """
+    patterns = json.loads(data)["never"]
+    if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
+        raise ValueError("never must be a list of strings")
+    return patterns
+
+
+def on_never_list(rel: str, patterns: list[str]) -> bool:
+    """Whether a materials-repo path is refused. Match the way the site publish step does.
+
+    This uses fnmatch against the whole path, where "*" also matches "/":
+    "brand/icons/*" refuses everything under brand/icons/.
+    """
+    return any(fnmatch.fnmatchcase(rel, p) for p in patterns)
 
 
 def read_register(data: bytes) -> dict[str, dict]:
@@ -115,19 +137,24 @@ class Release:
 
     def __init__(self, root: Path, tag: str):
         self.root, self.tag = root, tag
+        if subprocess.run(["git", "check-ref-format", f"refs/tags/{tag}"], capture_output=True).returncode != 0:
+            raise PublishError(f"not a tag name: {tag!r}")
         try:
             # Resolve once, so every read sees the same commit even if the tag moves.
             self.commit = git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}").decode().strip()
         except PublishError:
             raise PublishError(f"no such tag: {tag}")
-        self.paths = set(git(root, "ls-tree", "-r", "--name-only", self.commit).decode().splitlines())
+        # -z: unquoted paths, so a non-ASCII name is looked up as written.
+        self.paths = set(filter(None, git(root, "ls-tree", "-r", "-z", "--name-only", self.commit).decode().split("\0")))
         self.register = read_register(self.show(REGISTER_PATH))
         self.never: list[str] = []
-        if NEVER_LIST is not None:
-            path, key = NEVER_LIST
-            if path not in self.paths:
-                raise PublishError(f"never-publish list {path} is not in {tag}")
-            self.never = json.loads(self.show(path)).get(key, [])
+        if NEVER_LIST_PATH is not None:
+            if NEVER_LIST_PATH not in self.paths:
+                raise PublishError(f"never-publish list {NEVER_LIST_PATH} is not in {tag}")
+            try:
+                self.never = read_never_list(self.show(NEVER_LIST_PATH))
+            except (KeyError, ValueError, TypeError) as e:
+                raise PublishError(f"never-publish list {NEVER_LIST_PATH} can't be read: {e!r}")
 
     def show(self, rel: str) -> bytes:
         if rel not in self.paths:
@@ -150,7 +177,7 @@ class Release:
             raise PublishError(f"not in the register at {self.tag}: {rel}")
         if ARCHIVE_SEGMENT in rel.split("/"):
             raise PublishError(f"archived, not current: {rel}")
-        if any(fnmatch.fnmatchcase(rel, n) for n in self.never):
+        if on_never_list(rel, self.never):
             raise PublishError(f"on the never-publish list: {rel}")
         data = self.show(rel)
         if is_pointer(data):
@@ -202,6 +229,11 @@ def plan(release: Release) -> dict[str, bytes]:
             out[target] = data
     if "profile/README.md" not in out:
         raise PublishError("[profile] has no README.md")
+    folded: dict[str, str] = {}
+    for t in out:
+        if t.lower() in folded:
+            raise PublishError(f"two targets differ only by case: {folded[t.lower()]} and {t}")
+        folded[t.lower()] = t
     return out
 
 
@@ -220,8 +252,12 @@ def publish(root: Path, dotgithub: Path, tag: str, dry_run: bool = False) -> int
         raise PublishError(f"{dotgithub} has uncommitted changes")
     git(dotgithub, "var", "GIT_AUTHOR_IDENT")  # fail before switching branch, not at commit
 
-    tracked = git(dotgithub, "ls-files", "-z", "--", "profile/").decode().split("\0")
-    stale = sorted(set(filter(None, tracked)) - set(files))
+    tracked = set(filter(None, git(dotgithub, "ls-files", "-z", "--", "profile/").decode().split("\0")))
+    wanted = {t.lower(): t for t in files}
+    for t in tracked - set(files):
+        if t.lower() in wanted:
+            raise PublishError(f"{t} is tracked, and differs only by case from {wanted[t.lower()]}: rename it in .github by hand first")
+    stale = sorted(tracked - set(files))
     for t in [*files, *stale]:
         refuse_symlinks(dotgithub, t)
     changed = sorted(t for t, data in files.items() if not (dotgithub / t).is_file() or (dotgithub / t).read_bytes() != data)
@@ -240,6 +276,9 @@ def publish(root: Path, dotgithub: Path, tag: str, dry_run: bool = False) -> int
     branch = f"profile/{tag}"
     if git(dotgithub, "branch", "--list", branch).strip():
         raise PublishError(f"branch {branch} already exists in {dotgithub}")
+    # Where to go back to on failure: the branch, or the commit if HEAD is detached.
+    start_branch = subprocess.run(["git", "-C", str(dotgithub), "symbolic-ref", "-q", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    back = ("switch", "-q", start_branch) if start_branch else ("switch", "-q", "--detach", git(dotgithub, "rev-parse", "HEAD").decode().strip())
     git(dotgithub, "switch", "-q", "-c", branch)
     try:
         for t in stale:
@@ -249,9 +288,13 @@ def publish(root: Path, dotgithub: Path, tag: str, dry_run: bool = False) -> int
             (dotgithub / t).write_bytes(files[t])
         git(dotgithub, "--literal-pathspecs", "add", "-A", "--", *stale, *changed)
         git(dotgithub, "commit", "-q", "-m", f"Publish the org profile from {SOURCE_REPO}@{tag}")
-    except (PublishError, OSError) as e:
-        rollback(dotgithub, branch, changed)
-        raise PublishError(f"publish failed and was rolled back: {e}")
+    except BaseException as e:  # also Ctrl-C mid-write
+        clean = rollback(dotgithub, branch, changed, back)
+        state = "was rolled back" if clean else f"was NOT fully rolled back; check {dotgithub} by hand"
+        if isinstance(e, (PublishError, OSError)):
+            raise PublishError(f"publish failed and {state}: {e}")
+        print(f"interrupted; the publish {state}", file=sys.stderr)
+        raise
     print(f"committed on {branch} in {dotgithub}; not pushed")
     return 0
 
@@ -267,13 +310,19 @@ def refuse_symlinks(dotgithub: Path, target: str) -> None:
         raise PublishError(f"resolves outside the .github checkout: {target}")
 
 
-def rollback(dotgithub: Path, branch: str, written: list[str]) -> None:
-    """Put the checkout back on its previous branch, as it was, and drop the half-made branch."""
-    for args in (("reset", "-q", "--hard"), ("--literal-pathspecs", "clean", "-fdq", "--", *written), ("switch", "-q", "-"), ("branch", "-q", "-D", branch)):
+def rollback(dotgithub: Path, branch: str, written: list[str], back: tuple[str, ...]) -> bool:
+    """Put the checkout back where it was, with the git command `back`, and drop the half-made branch.
+
+    Returns whether every step succeeded.
+    """
+    ok = True
+    for args in (("reset", "-q", "--hard"), ("--literal-pathspecs", "clean", "-fdq", "--", *written), back, ("branch", "-q", "-D", branch)):
         try:
             git(dotgithub, *args)
         except PublishError as e:
-            print(f"rollback step failed, check {dotgithub} by hand: {e}", file=sys.stderr)
+            ok = False
+            print(f"rollback step failed: {e}", file=sys.stderr)
+    return ok
 
 
 def org(root: Path, tag: str, apply: bool = False) -> int:
@@ -281,6 +330,9 @@ def org(root: Path, tag: str, apply: bool = False) -> int:
     login = wanted.pop("login", None)
     if not login:
         raise PublishError("[org] has no login")
+    owner = DOTGITHUB_REPO.split("/")[0]
+    if login.lower() != owner.lower():
+        raise PublishError(f"[org] login {login!r} is not {owner!r}, the owner of DOTGITHUB_REPO")
     for k, v in wanted.items():
         if k not in ORG_FIELDS or not isinstance(v, str):
             raise PublishError(f"[org] {k} is not one of {sorted(ORG_FIELDS)} as a string")

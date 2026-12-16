@@ -4,28 +4,36 @@ Copy this file with the script and run it in the materials repo's CI:
 
     python3 -m unittest discover -s scripts -p 'test_*.py'
 
-The fixtures use the script's ADAPT block as shipped (acme-labs). After
-adapting the script, adapt the names here to match.
+The fixtures take their names from the script's ADAPT block, so adapting the
+org and repo names needs no change here. Two functions below must be adapted
+with it: register_bytes writes what read_register reads, and never_bytes
+writes what read_never_list reads.
 """
 
 import hashlib
-import shutil
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import publish_org_profile as pop  # noqa: E402
 
+ORG = pop.DOTGITHUB_REPO.split("/")[0]
+ARCHIVE = pop.ARCHIVE_SEGMENT
+# A name that SETTINGS_GLOB matches.
+SETTINGS_FILE = pop.SETTINGS_GLOB.replace("*", "01")
 TAG = "materials-v2099.01.0"
 README = b"# Acme\n\n![banner](./assets/banner.png)\n"
 IMAGE = bytes(range(256)) * 4
-SETTINGS = """
+SETTINGS = f"""
 [org]
-login = "acme-labs"
+login = "{ORG}"
 description = "One line."
 blog = "https://acme.example"
 
@@ -37,6 +45,16 @@ blog = "https://acme.example"
 "SECURITY.md" = "org-profile/acme-org-profile-security-v01.md"
 ".github/ISSUE_TEMPLATE/bug.md" = "org-profile/acme-org-profile-issue-bug-v01.md"
 """
+
+
+def register_bytes(entries: list[dict]) -> bytes:
+    """The register file, in the format read_register reads. Adapt with it."""
+    return json.dumps({"files": entries}).encode()
+
+
+def never_bytes(patterns) -> bytes:
+    """The never-publish list file, in the format read_never_list reads. Adapt with it."""
+    return json.dumps({"never": patterns}).encode()
 
 
 def sh(repo: Path, *args: str) -> str:
@@ -60,7 +78,7 @@ class Scratch(unittest.TestCase):
         self.dot = self.tmp / "dotgithub"
         init(self.mat)
         init(self.dot)
-        sh(self.dot, "remote", "add", "origin", "git@github.com:acme-labs/.github.git")
+        sh(self.dot, "remote", "add", "origin", f"git@github.com:{pop.DOTGITHUB_REPO}.git")
         (self.dot / "profile" / "assets").mkdir(parents=True)
         (self.dot / "profile" / "README.md").write_text("old\n")
         (self.dot / "profile" / "assets" / "old-banner.png").write_bytes(b"old")
@@ -71,20 +89,21 @@ class Scratch(unittest.TestCase):
     def tearDown(self):
         subprocess.run(["rm", "-rf", str(self.tmp)], check=True)
 
-    def release(self, files=None, settings=SETTINGS, register_override=None, tag=TAG, never_list=True):
+    def release(self, files=None, settings=SETTINGS, register_override=None, tag=TAG, never_list=True, extra=None):
         files = dict(files or {
             "org-profile/acme-org-profile-readme-v01.md": README,
             "org-profile/acme-org-profile-security-v01.md": b"# Security\n",
             "org-profile/acme-org-profile-issue-bug-v01.md": b"---\nname: Bug\n---\n",
             "brand/social/acme-social-og-1200x630-v01.png": IMAGE,
         })
-        files["org-profile/acme-org-profile-settings-v01.toml"] = settings.encode()
-        if never_list:
-            files.setdefault("site-kit.json", json.dumps({"never": []}).encode())
+        files.update(extra or {})
+        files[SETTINGS_FILE] = settings.encode()
+        if never_list and pop.NEVER_LIST_PATH:
+            files.setdefault(pop.NEVER_LIST_PATH, never_bytes([]))
         register = [{"path": p, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest()} for p, d in files.items()]
         for entry in register:
             entry.update((register_override or {}).get(entry["path"], {}))
-        files["file-register.json"] = json.dumps({"files": register}).encode()
+        files[pop.REGISTER_PATH] = register_bytes(register)
         for p, d in files.items():
             (self.mat / p).parent.mkdir(parents=True, exist_ok=True)
             (self.mat / p).write_bytes(d)
@@ -95,10 +114,29 @@ class Scratch(unittest.TestCase):
     def publish(self, **kw):
         return pop.publish(self.mat, self.dot, TAG, **kw)
 
-    def assertRefused(self, fragment):
+    def assertRefused(self, fragment, tag=TAG):
         with self.assertRaises(pop.PublishError) as cm:
-            self.publish()
+            pop.publish(self.mat, self.dot, tag)
         self.assertIn(fragment, str(cm.exception))
+        return str(cm.exception)
+
+    def fail_commits(self):
+        hooks = self.tmp / "hooks"
+        hooks.mkdir()
+        (hooks / "pre-commit").write_text("#!/bin/sh\nexit 1\n")
+        (hooks / "pre-commit").chmod(0o755)
+        sh(self.dot, "config", "core.hooksPath", str(hooks))
+
+    def assertUnchanged(self, head="main"):
+        if head == "main":
+            self.assertEqual(sh(self.dot, "branch", "--show-current").strip(), "main")
+        else:
+            self.assertEqual(sh(self.dot, "rev-parse", "HEAD").strip(), head)
+            self.assertEqual(sh(self.dot, "branch", "--show-current").strip(), "")
+        self.assertEqual(sh(self.dot, "status", "--porcelain", "--ignored"), "")
+        self.assertEqual(sh(self.dot, "branch", "--list", f"profile/{TAG}"), "")
+        self.assertEqual((self.dot / "profile/README.md").read_text(), "old\n")
+        self.assertFalse((self.dot / "SECURITY.md").exists())
 
 
 class PublishTests(Scratch):
@@ -109,7 +147,7 @@ class PublishTests(Scratch):
         self.assertEqual(sh(self.dot, "status", "--porcelain"), "")
         readme = (self.dot / "profile/README.md").read_bytes()
         first, rest = readme.split(b"\n", 1)
-        self.assertEqual(first, f"<!-- generated from acme-labs/materials@{TAG}/org-profile/acme-org-profile-readme-v01.md; edit there -->".encode())
+        self.assertEqual(first, f"<!-- generated from {pop.SOURCE_REPO}@{TAG}/org-profile/acme-org-profile-readme-v01.md; edit there -->".encode())
         self.assertEqual(rest, README)
         self.assertEqual((self.dot / "profile/assets/banner.png").read_bytes(), IMAGE)
         self.assertTrue((self.dot / "SECURITY.md").read_bytes().startswith(b"<!-- generated from"))
@@ -164,12 +202,12 @@ class PublishTests(Scratch):
         self.assertRefused("LFS pointer")
 
     def test_refuses_archived_file(self):
-        settings = SETTINGS.replace("brand/social/", "brand/90-archive/")
+        settings = SETTINGS.replace("brand/social/", f"brand/{ARCHIVE}/")
         files = {
             "org-profile/acme-org-profile-readme-v01.md": README,
             "org-profile/acme-org-profile-security-v01.md": b"# Security\n",
             "org-profile/acme-org-profile-issue-bug-v01.md": b"x\n",
-            "brand/90-archive/acme-social-og-1200x630-v01.png": IMAGE,
+            f"brand/{ARCHIVE}/acme-social-og-1200x630-v01.png": IMAGE,
         }
         self.release(files=files, settings=settings)
         self.assertRefused("archived")
@@ -178,6 +216,7 @@ class PublishTests(Scratch):
         for table, key in (
             ("profile", "../escape.md"), ("profile", "/abs.md"), ("root", ".git/config"), ("root", "profile/README.md"),
             ("profile", "a//b.md"), ("root", ".GIT/config"), ("root", "Profile/README.md"), ("profile", "x/.Git/hooks/pre-commit"),
+            ("profile", "a\\b.md"), ("profile", ""), ("root", "./x.md"),
         ):
             with self.subTest(key=key):
                 with self.assertRaises(pop.PublishError) as cm:
@@ -191,6 +230,7 @@ class PublishTests(Scratch):
         self.assertTrue(pop.is_template(".github/pull_request_template.md"))
         self.assertFalse(pop.is_template("SECURITY.md"))
 
+    @unittest.skipUnless(pop.NEVER_LIST_PATH, "no never-publish list")
     def test_refuses_a_never_publish_file(self):
         settings = SETTINGS.replace("brand/social/acme-social-og-1200x630-v01.png", "brand/icons/acme-icon-x-v01.png")
         files = {
@@ -198,14 +238,25 @@ class PublishTests(Scratch):
             "org-profile/acme-org-profile-security-v01.md": b"# Security\n",
             "org-profile/acme-org-profile-issue-bug-v01.md": b"x\n",
             "brand/icons/acme-icon-x-v01.png": IMAGE,
-            "site-kit.json": json.dumps({"never": ["brand/icons/*"]}).encode(),
+            pop.NEVER_LIST_PATH: never_bytes(["brand/icons/*"]),
         }
         self.release(files=files, settings=settings)
         self.assertRefused("never-publish")
 
+    @unittest.skipUnless(pop.NEVER_LIST_PATH, "no never-publish list")
     def test_refuses_a_release_without_its_never_publish_list(self):
         self.release(never_list=False)
-        self.assertRefused("never-publish list site-kit.json is not in")
+        self.assertRefused(f"never-publish list {pop.NEVER_LIST_PATH} is not in")
+
+    @unittest.skipUnless(pop.NEVER_LIST_PATH, "no never-publish list")
+    def test_refuses_a_never_publish_list_it_cannot_read(self):
+        # A renamed key or a malformed list must not read as "nothing is refused".
+        for data in (json.dumps({"nevr": ["brand/icons/*"]}).encode(), never_bytes("brand/icons/*"), never_bytes([1]), b"not json"):
+            with self.subTest(data=data):
+                self.tearDown()
+                self.setUp()
+                self.release(extra={pop.NEVER_LIST_PATH: data})
+                self.assertRefused("can't be read")
 
     @unittest.skipUnless(shutil.which("git-lfs"), "git-lfs is not installed")
     def test_publishes_real_content_through_lfs(self):
@@ -245,17 +296,103 @@ class PublishTests(Scratch):
 
     def test_rolls_back_when_the_commit_fails(self):
         self.release()
-        hooks = self.tmp / "hooks"
-        hooks.mkdir()
-        (hooks / "pre-commit").write_text("#!/bin/sh\nexit 1\n")
-        (hooks / "pre-commit").chmod(0o755)
-        sh(self.dot, "config", "core.hooksPath", str(hooks))
-        self.assertRefused("rolled back")
+        self.fail_commits()
+        self.assertRefused("publish failed and was rolled back")
+        self.assertUnchanged()
+
+    def test_rolls_back_to_a_detached_head(self):
+        self.release()
+        start = sh(self.dot, "rev-parse", "HEAD").strip()
+        sh(self.dot, "switch", "-q", "--detach")
+        self.fail_commits()
+        self.assertRefused("publish failed and was rolled back")
+        self.assertUnchanged(head=start)
+
+    def test_rolls_back_when_a_write_fails(self):
+        # The first file is written, then the second write fails: the new file must go.
+        self.release()
+        real, calls = Path.write_bytes, []
+
+        def flaky(path, data):
+            calls.append(path)
+            if len(calls) > 1:
+                raise OSError("disk full")
+            return real(path, data)
+
+        with mock.patch.object(Path, "write_bytes", flaky):
+            self.assertRefused("disk full")
+        self.assertUnchanged()
+
+    def test_says_when_the_rollback_did_not_finish(self):
+        self.release()
+        self.fail_commits()
+        real = pop.git
+
+        def git(repo, *args, **kw):
+            if args[:1] == ("branch",) and "-D" in args:
+                raise pop.PublishError("cannot delete")
+            return real(repo, *args, **kw)
+
+        with mock.patch.object(pop, "git", git):
+            message = self.assertRefused("NOT fully rolled back")
+        self.assertNotIn("was rolled back", message)
+
+    def test_checks_the_commit_identity_before_switching_branch(self):
+        self.release()
+        sh(self.dot, "config", "--unset", "user.email")
+        sh(self.dot, "config", "--unset", "user.name")
+        sh(self.dot, "config", "user.useConfigOnly", "true")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_", "EMAIL"))}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertRefused("GIT_AUTHOR_IDENT")
         self.assertEqual(sh(self.dot, "branch", "--show-current").strip(), "main")
+
+    def test_adds_a_file_whose_name_looks_like_a_pathspec(self):
+        # Without --literal-pathspecs, git reads ":(exclude)..." as "everything but", and the file is never added.
+        self.release(settings=SETTINGS.replace("[root]", '[root]\n":(exclude)x.md" = "org-profile/acme-org-profile-security-v01.md"'))
+        self.publish()
         self.assertEqual(sh(self.dot, "status", "--porcelain"), "")
-        self.assertEqual(sh(self.dot, "branch", "--list", f"profile/{TAG}"), "")
-        self.assertEqual((self.dot / "profile/README.md").read_text(), "old\n")
-        self.assertFalse((self.dot / "SECURITY.md").exists())
+        self.assertIn(":(exclude)x.md", sh(self.dot, "ls-files"))
+
+    def test_publishes_a_non_ascii_name(self):
+        name = "brand/social/acme-social-og-caf\u00e9-v01.png"
+        self.release(settings=SETTINGS.replace("brand/social/acme-social-og-1200x630-v01.png", name), extra={name: IMAGE})
+        self.publish()
+        self.assertEqual((self.dot / "profile/assets/banner.png").read_bytes(), IMAGE)
+
+    def test_skips_an_archived_settings_file(self):
+        archived = str(PurePosixPath(SETTINGS_FILE).parent / ARCHIVE / PurePosixPath(SETTINGS_FILE).name)
+        self.release(extra={archived: b"[profile]\n"})
+        self.assertEqual(self.publish(), 0)
+
+    def test_refuses_settings_without_a_readme(self):
+        self.release(settings=SETTINGS.replace('"README.md"', '"OTHER.md"'))
+        self.assertRefused("has no README.md")
+
+    def test_refuses_two_targets_that_differ_only_by_case(self):
+        self.release(settings=SETTINGS.replace("[root]", '"assets/Banner.png" = "brand/social/acme-social-og-1200x630-v01.png"\n\n[root]'))
+        self.assertRefused("differ only by case")
+
+    def test_refuses_a_target_that_differs_from_a_tracked_file_only_by_case(self):
+        self.release(settings=SETTINGS.replace('"assets/banner.png"', '"assets/Old-Banner.png"'))
+        self.assertRefused("differs only by case")
+        self.assertUnchanged()
+
+    def test_refuses_a_bad_tag_name(self):
+        self.release()
+        for tag in ("x..y", "x~1", "-x y", ""):
+            with self.subTest(tag=tag):
+                self.assertRefused("not a tag name", tag=tag)
+
+    def test_matches_only_the_dotgithub_remote(self):
+        owner, repo = pop.DOTGITHUB_REPO.split("/")
+        good = (f"git@github.com:{pop.DOTGITHUB_REPO}.git", f"https://github.com/{pop.DOTGITHUB_REPO}", f"https://github.com/{owner.upper()}/{repo}.git")
+        bad = (f"git@github.com:x{pop.DOTGITHUB_REPO}.git", f"https://github.com/{pop.DOTGITHUB_REPO}-old.git", f"git@github.com:{owner}/x{repo}.git")
+        for url in good:
+            self.assertTrue(pop.DOTGITHUB_REMOTE.search(url), url)
+        for url in bad:
+            self.assertFalse(pop.DOTGITHUB_REMOTE.search(url), url)
 
     def test_refuses_a_subfolder_of_the_checkout(self):
         self.release()
@@ -265,8 +402,8 @@ class PublishTests(Scratch):
 
     def test_refuses_a_checkout_that_is_not_dotgithub(self):
         self.release()
-        sh(self.dot, "remote", "set-url", "origin", "git@github.com:acme-labs/website.git")
-        self.assertRefused("not a acme-labs/.github checkout")
+        sh(self.dot, "remote", "set-url", "origin", f"git@github.com:{ORG}/website.git")
+        self.assertRefused(f"not a {pop.DOTGITHUB_REPO} checkout")
 
     def test_refuses_a_dirty_checkout(self):
         self.release()
@@ -285,7 +422,7 @@ class OrgTests(Scratch):
 
         def gh(*args):
             calls.append(args)
-            return json.dumps(live) if args[:2] == ("api", "orgs/acme-labs") else ""
+            return json.dumps(live) if args[:2] == ("api", f"orgs/{ORG}") else ""
 
         self.calls = calls
         return gh
@@ -320,6 +457,18 @@ class OrgTests(Scratch):
             self.run_org({}, settings=settings)
         self.assertIn("is not one of", str(cm.exception))
 
+    def assertLoginRefused(self, settings, fragment):
+        with self.assertRaises(pop.PublishError) as cm:
+            self.run_org({}, settings=settings)
+        self.assertIn(fragment, str(cm.exception))
+        self.assertEqual(self.calls, [])
+
+    def test_refuses_no_login(self):
+        self.assertLoginRefused(SETTINGS.replace(f'login = "{ORG}"\n', ""), "has no login")
+
+    def test_refuses_a_login_that_is_not_the_dotgithub_owner(self):
+        self.assertLoginRefused(SETTINGS.replace(f'login = "{ORG}"', 'login = "someone-else"'), "owner of DOTGITHUB_REPO")
+
     def test_refuses_an_unknown_org_field(self):
         self.assertOrgRefuses('website = "https://acme.example"')
 
@@ -329,7 +478,7 @@ class OrgTests(Scratch):
     def test_apply_patches_only_drifted_fields(self):
         self.assertEqual(self.run_org({"description": "Old.", "blog": "https://acme.example"}, apply=True), 0)
         patch = self.calls[-1]
-        self.assertEqual(patch[:4], ("api", "-X", "PATCH", "orgs/acme-labs"))
+        self.assertEqual(patch[:4], ("api", "-X", "PATCH", f"orgs/{ORG}"))
         self.assertEqual(patch[4:], ("-f", "description=One line."))
 
 
