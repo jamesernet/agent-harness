@@ -45,7 +45,8 @@ session per worktree.
      name that `worktree.sh session-name <branch>` prints for it (step 3 says
      where `worktree.sh` is): "Claimed by session `<name>`, branch
      `<branch>`", ending with the `Agent:` line that the global
-     handoff-and-briefs rules ask of every comment. Keep the comment URL that
+     handoff-and-briefs rules ask of every comment, naming that same
+     `<name>` before the session is renamed. Keep the comment URL that
      `gh` prints. It is how you tell your claim from another session's.
    - **Then re-read** with the same command. Comments come back in the order
      they were posted. If a claim you did not see at the check comes before
@@ -197,9 +198,9 @@ session per worktree.
      marked answered or not.
      Update a behind branch before dispatching that reviewer. Merge only on a
      clean verdict and green required CI for the same current head, with no
-     merge hold standing on the pull request (a `Merge hold:` comment with no
-     `Merge hold released:` after it; [review-merge-queue](../review-merge-queue/)
-     step 1), and write
+     merge hold standing on the pull request (a `Merge hold:` comment that no
+     later `Merge hold released:` has lifted, counted as
+     [review-merge-queue](../review-merge-queue/) step 1 says), and write
      `merge:<N>` only then, in its own command: that prompt is the yes for the
      merge, and this is the one policy under which it is written. If any
      commit or merge-forward changes that head afterwards, the verdict is

@@ -37,7 +37,7 @@ this skill's value:
 | bucket | signal | what it needs instead of a review |
 |---|---|---|
 | draft | `isDraft` | nothing; the author is still working |
-| author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows, and say that naming the PR sends a reviewer. If the user named this PR, keep sorting it down the table as if it carried no marker |
+| author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the author's session from the body's `Agent:` line where it has one, the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows, and say that naming the PR sends a reviewer. If the user named this PR, keep sorting it down the table as if it carried no marker |
 | held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first, by the PR's author, never by the queue: resolving a conflict is a change to the diff. A review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
@@ -61,16 +61,24 @@ not merge on that verdict. A marked PR is merged by its author
 user named is reviewed, and step 4 stops at reporting it ready whatever
 `mergePolicy` says.
 
-**A merge hold** is a comment on the PR with a line starting `Merge hold:` and
-no later comment with a line starting `Merge hold released:`. Any session or
-the owner can post one, whether or not a queue is running. It does not change
-the bucket, so a held PR is still reviewed, but step 4 never merges it. Report
-it as held, with the hold's reason and the `Agent:` line of whoever posted it.
+**A merge hold** is a comment on the PR with a line starting `Merge hold:`.
+Any session, or the owner, can post one, whether or not a queue is running.
+Like the marker, hold and release lines count only in comments by the account
+this queue posts as; on anyone else's comment they are ignored, so an outside
+commenter can neither place nor lift one. Each hold stands until a later
+comment with a line starting `Merge hold released:` lifts it. A release that
+ends with an `Agent:` line lifts only the holds that ended with that same line,
+so one session cannot lift another's. A release without one is the owner's
+and lifts them all. A held PR keeps its bucket and is still reviewed, but step
+4 never merges it. Report it as held, with each standing hold's reason and its
+`Agent:` line.
 
 **The author's session** is the one named on the `Agent:` line in the PR body
-(global handoff-and-briefs rules). Both agents often post as one account, so
-that line, not the account, says which session wrote the PR and where step 4
-rings. A body without one, or one naming `unnamed`, has no session to ring.
+(global handoff-and-briefs rules). It counts only on a PR opened by the
+account this queue posts as, as the marker does. Both agents often post as
+one account, so that line, not the account, says which session wrote the PR
+and where step 4 rings. A body without one, or one naming `unnamed`, has no
+session to ring.
 
 ### 2. Cap it, and say what you capped
 

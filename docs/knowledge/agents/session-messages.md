@@ -30,13 +30,13 @@ approval.[^issue]
 
 The two agents are reached differently, and each runs its own native path,
 with its own rules and hooks.[^issue]
-A Claude session is reached through a one-shot `claude -p` relay that may use
+A Claude session is reached through a one-shot `claude -p` relay that is given
 only `ToolSearch` and `SendMessage`, because Claude Code has no command that
-delivers into a running session. A Codex session is reached through
-`codex queue`.
+delivers into a running session. It counts as delivered only on
+`SendMessage`'s own result. A Codex session is reached through `codex queue`.
 
-Because both agents usually post as one GitHub account, every comment an agent
-writes carries an `Agent:` line naming the agent and the session. That line is
+Because both agents usually post as one GitHub account, every PR or issue body
+and every comment an agent writes carries an `Agent:` line naming the agent and the session. That line is
 how `review-merge-queue` tells a PR's author from the queue and knows where to
 ring.[^issue]
 
