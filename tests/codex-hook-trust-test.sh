@@ -68,7 +68,11 @@ check="$(trust_check disabled codex-hook-trust)"
 jq -e '.detail | contains("disabled")' <<<"$check" >/dev/null || fail "a disabled hook was not reported as disabled: $check"
 
 # An app-server that never exits does not hang doctor.
-STUB_CODEX_TRUST=hang PATH="$stub:$PATH" "$fixture/bin/doctor.sh" --json >"$tmp/doctor.json" 2>/dev/null &
+# Run by bash 3.2 where the machine has it, which reports a killed background
+# job on stderr unless told not to; `doctor --quiet` promises to emit nothing.
+doctor_bash=bash
+[[ ! -x /bin/bash ]] || doctor_bash=/bin/bash
+STUB_CODEX_TRUST=hang PATH="$stub:$PATH" "$doctor_bash" "$fixture/bin/doctor.sh" --json >"$tmp/doctor.json" 2>"$tmp/doctor.err" &
 doctor_pid=$!
 waited=0
 while kill -0 "$doctor_pid" 2>/dev/null && [[ "$waited" -lt 90 ]]; do
@@ -83,6 +87,7 @@ wait "$doctor_pid" || true
 check="$(jq -c '.checks[] | select(.id == "codex-hook-trust")' "$tmp/doctor.json")"
 [[ "$(jq -r .status <<<"$check")" == PASS ]] || fail "a hung app-server failed the check: $check"
 jq -e '.detail | contains("not checked")' <<<"$check" >/dev/null || fail "a hung app-server was not reported as not checked: $check"
+! grep -qiE 'terminated|killed' "$tmp/doctor.err" || fail "stopping a hung app-server printed to stderr: $(cat "$tmp/doctor.err")"
 
 # Not installed is the adapters check's failure, not a second one here.
 rm "$second/hooks/codex-gate.sh"

@@ -162,6 +162,8 @@ git -C "$repo" config llmctx.protectedBranches "release"
 want deny "a configured list is read when another key is invalid" "$repo" "$G push origin release"
 git -C "$repo" config --unset llmctx.protectedBranches
 git -C "$repo" config --unset llmctx.branchPolicy
+printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "branchPolicy": "x"}\n' >"$repo/.llmctx.json"
+want deny "a policy file's list is read when another key in it is invalid" "$repo" "$G push origin rel"
 printf '{"schemaVersion": 99}\n' >"$repo/.llmctx.json"
 want deny "push to main with a policy file that does not validate" "$repo" "$G push origin main"
 rm "$repo/.llmctx.json"

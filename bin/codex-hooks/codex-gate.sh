@@ -129,8 +129,13 @@ repo="$(git -C "$scope_dir" rev-parse --show-toplevel 2>/dev/null)" || exit 0
 # fixing for itself.
 if ! llmctx_policy_resolve "$repo" >/dev/null 2>&1; then
   why="${LLMCTX_POLICY_ERROR:-the policy did not resolve}"
+  policy_file="$(llmctx_policy_file "$repo")"
   if LLMCTX_PROTECTED_BRANCHES="$(git -C "$repo" config --get llmctx.protectedBranches 2>/dev/null)"; then
     LLMCTX_PROTECTED_BRANCHES_SOURCE="git config, read directly because $why"
+  elif [[ -f "$policy_file" ]] &&
+    LLMCTX_PROTECTED_BRANCHES="$(jq -r '.protectedBranches // [] | join(" ")' "$policy_file" 2>/dev/null)" &&
+    [[ -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]]; then
+    LLMCTX_PROTECTED_BRANCHES_SOURCE="$policy_file, read directly because $why"
   else
     LLMCTX_PROTECTED_BRANCHES="main master"
     LLMCTX_PROTECTED_BRANCHES_SOURCE="built-in, because $why"

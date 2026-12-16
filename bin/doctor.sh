@@ -711,12 +711,14 @@ check_codex_hook_trust() { # <codex home> <check id>
   pid=$!
   # Opening the write end is what lets the app-server's read end open.
   exec 9>"$work/in"
-  {
+  # From a subshell: an app-server that has already closed its input would
+  # otherwise end doctor itself with SIGPIPE, which `|| true` does not catch.
+  (
     printf '%s\n' \
       '{"method":"initialize","id":1,"params":{"clientInfo":{"name":"agent-harness-doctor","version":"0"}}}' \
       '{"method":"initialized"}'
     jq -nc --arg d "$dir" '{method: "hooks/list", id: 2, params: {cwds: [$d]}}'
-  } >&9 2>/dev/null || true
+  ) >&9 2>/dev/null || true
   i=0
   while [[ "$i" -lt 50 ]] && ! grep -q '"id":2' "$resp" 2>/dev/null && kill -0 "$pid" 2>/dev/null; do
     sleep 0.2
@@ -724,19 +726,23 @@ check_codex_hook_trust() { # <codex home> <check id>
   done
   exec 9>&-
   # Closing its input ends a well-behaved app-server; one that stays is stopped.
-  i=0
-  while [[ "$i" -lt 10 ]] && kill -0 "$pid" 2>/dev/null; do
-    sleep 0.1
-    i=$((i + 1))
-  done
-  kill "$pid" 2>/dev/null || true
-  i=0
-  while [[ "$i" -lt 10 ]] && kill -0 "$pid" 2>/dev/null; do
-    sleep 0.1
-    i=$((i + 1))
-  done
-  kill -9 "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
+  # The group's stderr is discarded because bash 3.2 reports a killed job
+  # there, and `doctor --quiet` promises to print nothing.
+  {
+    i=0
+    while [[ "$i" -lt 10 ]] && kill -0 "$pid"; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    kill "$pid" || true
+    i=0
+    while [[ "$i" -lt 10 ]] && kill -0 "$pid"; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    kill -9 "$pid" || true
+    wait "$pid" || true
+  } 2>/dev/null
   answer="$(jq -cs 'map(select(type == "object" and .id == 2)) | .[0].result.data[0] // empty' "$resp" 2>/dev/null || true)"
   rm -rf "$work"
   if [[ -z "$answer" ]]; then
