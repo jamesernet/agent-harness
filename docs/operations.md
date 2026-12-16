@@ -468,11 +468,14 @@ own repo. See `templates/teams/opinion-gallery/README.md`.
 
 `templates/org-profile/` is the master shape for a GitHub organization's public
 page. It has a settings file and two README skeletons, one for a profile in
-stealth mode and one for an org whose product is live. The settings file holds
-the org settings, maps each file published to `.github` to a registered file,
-and can carry the brief the copy is reviewed against. A real one lives in the
-org's materials repo, which publishes it to `.github` from a release tag. See
-"The org profile is a public subset" in `rules/materials-flow.md`.
+stealth mode and one for an org whose product is live, plus a reference publish
+script, `publish_org_profile.py`, with its tests, which an org copies into its
+materials repo and adapts. `tests/org-profile-publish-test.sh` runs those tests
+here. The settings file holds the org settings, maps each file published to
+`.github` to a registered file, and can carry the brief the copy is reviewed
+against. A real one lives in the org's materials repo, which publishes it to
+`.github` from a release tag. See "The org profile is a public subset" in
+`rules/materials-flow.md`.
 
 ## Layout
 
