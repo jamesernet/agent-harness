@@ -166,9 +166,9 @@ Everything else is self-contained.
   tool, for the crawl and the contact sheet. Without it, the skill says how to
   drive Playwright to the same result; the traps are properties of the web, not
   of the tool.
-- **review-prose** reads the author's voice guide, here `brand/voice-and-style.md`.
-  Point it at your own; without one the reviewers propose a register that is
-  not yours.
+- **review-prose** reads the applicable author or organization voice guide
+  supplied by the project or task. Keep personal voice and brand voice
+  distinct; without the right guide reviewers can propose the wrong register.
 - **tech-due-diligence** names scoping and deliverable playbooks that live in a
   private repository. The procedure stands without them.
 - **review-shopify-storefront** hands the machine layer to Site Scan, another
