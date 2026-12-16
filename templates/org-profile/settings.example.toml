@@ -14,9 +14,9 @@
 #
 # VERSIONS
 #
-# Values name an exact registered version, so a copy change is a new vNN of
-# the README and a new vNN of this file pointing at it; both old ones move to
-# the archive folder. The settings file at each release tag then records
+# Values name an exact registered version, so any new version of a file named
+# here, such as a copy change to the README, also needs a new vNN of this file
+# pointing at it; both old ones move to the archive folder. The settings file at each release tag then records
 # exactly what was published.
 #
 # STATUS: schema only. The publish script belongs to the org's materials repo,
@@ -85,7 +85,7 @@ alternatives = [
 ]
 
 # Once the product is live, replace the beliefs below with the claims the
-# page makes, each true today and attributed to whoever does the step, and
+# page makes, each true today and passing the project's claims rule, and
 # delete [stealth]. Use README.live.skeleton.md for that page.
 # claims = [
 #   "Acme schedules the jobs; the customer's dispatcher approves the day",
@@ -93,7 +93,7 @@ alternatives = [
 # ]
 
 # Ordered: the entry ticket first, the outcome last. Until the product is
-# live, a claim says what you're building and why, never what the product
+# live, a belief says what you're building and why, never what the product
 # already does; the project's claims rule decides the wording.
 [[story.beliefs]]
 claim = "A schedule should stay true all day"
