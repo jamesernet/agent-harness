@@ -12,11 +12,52 @@ session per worktree.
 
 ## Procedure
 
-1. **Resolve the work item.** `/grab <issue-id>` fetches the issue from the
-   repo's tracker (which tracker: see the repo's CLAUDE.md/AGENTS.md and
-   [setup-skills](../setup-skills/)). `/grab` with no argument: list open,
-   unassigned, ready-labeled issues and ask which one. If pointed at an
-   existing brief file, use it directly.
+1. **Resolve and claim the work item.** `/grab <issue-id>` fetches the issue
+   from the repo's tracker (which tracker: see the repo's CLAUDE.md/AGENTS.md
+   and [setup-skills](../setup-skills/)). `/grab` with no argument: list open,
+   unassigned, ready-labeled issues (on GitHub,
+   `gh issue list --label <ready> --search no:assignee`) and ask which one. If
+   pointed at an existing brief file, use it directly.
+
+   **Claim it now, before reading further.** The claim is what tells a
+   parallel session the ticket is taken. Every minute spent before it is a
+   minute in which two sessions can both see the ticket free. Two sessions once
+   built the same issue: one read it minutes before the other's claim appeared,
+   and never posted one of its own (#305). Parallel sessions usually post as
+   one account, so the author and the assignee never say whose claim is whose.
+   The claim comment does. When a claim you did not post is in the way, the
+   owner decides what happens next, whether it was handed off, its session
+   died, or it simply came first. Do not resume, take over or release another
+   session's claim on your own.
+   - **Check first.** Read the issue with its comments
+     (`gh issue view <N> --json assignees,comments`; plain `gh issue view`
+     leaves the comments out). If it is assigned, or a comment claims it
+     ("Claimed by…", or the older "Grabbed…"), stop and ask the owner. Follow
+     the answer: go on, resume a named branch, or pick another ticket. The
+     unassigned list lags an assignment by a few seconds, so a ticket it showed
+     you can already be taken.
+   - **On a tracker you do not run**, such as an upstream or public project,
+     ask before claiming. A claim there is a public comment.
+   - **Assign the issue** where the tracker has assignees
+     (`gh issue edit <N> --add-assignee @me`). That takes it out of the
+     unassigned ready list that every session reads.
+   - **Comment** with the branch you expect step 3 to create: "Claimed by an
+     agent session, branch `<branch>`". Keep the comment URL that `gh` prints.
+     It is how you tell your claim from another session's.
+   - **Then re-read** with the same command. Comments come back in the order
+     they were posted. If a claim you did not see at the check comes before
+     yours, comment that yours is withdrawn, citing its URL, and ask the
+     owner. A claim the owner already told you to go past does not count.
+   - **If you stop before step 5 after claiming**, comment why on the ticket.
+     Unassign it only if it was unassigned at your check and no claim you did
+     not see there comes before yours.
+
+   Under Claude Code the outward gate asks before each of these `gh` writes,
+   or refuses them under `outwardPolicy = deny`. They run before step 3
+   creates the branch, so no grant on it can cover them, and the prompts are
+   expected. If one is declined or refused, say so. Go on without a claim only
+   if the owner chooses to, knowing another session may take the same ticket.
+   Step 4 says when grants are written.
 
 2. **Qualify before building.** Read the issue. If it lacks what
    [AGENT-BRIEF](../triage/AGENT-BRIEF.md) requires — context, constraints,
@@ -38,8 +79,8 @@ session per worktree.
    free for parallel grabs.
 
 4. **Record the working brief where THIS repo keeps briefs**, per the
-   AGENT-BRIEF format, and note on the tracker issue that it's been grabbed
-   (assignee/label per repo convention). **Find out where briefs go before
+   AGENT-BRIEF format. The tracker already shows the claim from step 1.
+   **Find out where briefs go before
    creating a file for one** — `docs/agents/workflow.md` where `setup-skills` has
    been run, the repo's CLAUDE.md/AGENTS.md otherwise. Some repos commit briefs under
    `docs/briefs/`; others have retired that path deliberately and gitignore it,
@@ -49,16 +90,16 @@ session per worktree.
    already use.
 
    Under Claude Code the outward gate asks before a `gh` write, so it asks for
-   this note and for a ticket comment in step 5. Write no grant for either,
+   a ticket comment in step 5. Write no grant for it,
    whichever tool is running this, unless the request that started this grab
    asked outright for its pull request, as in "grab 233 and open a PR". Only
    that counts. A request to finish, ship or implement does not, and a
    conditional ask ("open a PR if review is clean") counts only at step 6,
    once its condition is known. When unsure, write nothing here. A request
-   that counts is the owner's ask to publish, so write step 6's grants before
-   the tracker note above, with `issue:<N>` chained for this ticket where
+   that counts is the owner's ask to publish, so write step 6's grants now,
+   with `issue:<N>` chained for this ticket where
    there is one. That grant lets the lane edit, comment on and close the
-   ticket without asking for as long as the branch exists; a stale claim found
+   ticket without asking for as long as the branch exists; a stale statement found
    in the ticket's body is corrected there, in place and dated. Otherwise
    step 6 writes grants, and only once the owner asks to publish.
 

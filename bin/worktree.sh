@@ -50,11 +50,13 @@ set -euo pipefail
 # merged weeks before. It acts on `status`'s proof and nothing weaker. A
 # worktree is REMOVED only when it is clean, no live process has its working
 # directory inside it, its branch is not protected, and its tip is what a
-# merged PR merged (merged-exact or merged-ancestor), and no other worktree or
-# repository is nested inside it; the row names any ignored
-# file outside RECLAIM_DIRS that goes with it. Idleness never removes a
-# worktree: removal deletes every ignored file, and the idle check does not
-# look at ignored files. A worktree that stays, clean and idle, loses only
+# merged PR merged (merged-exact or merged-ancestor), it has been idle as below
+# -- a quiet agent thread between turns has no process to find (#311) -- and no
+# other worktree or repository is nested inside it. The row names any ignored
+# file outside RECLAIM_DIRS that goes with it, and the folder the worktree sat
+# in is removed if that leaves it empty, unless it is <repo>-worktrees.
+# Idleness alone never removes a worktree: removal deletes every ignored file,
+# and the idle check does not look at ignored files. A worktree that stays, clean and idle, loses only
 # folders named in RECLAIM_DIRS that `git check-ignore` confirms are ignored and
 # that hold no tracked file. Idle means no change in --idle-days (default 14)
 # to any tracked or unignored file, or to the worktree's HEAD or reflog. A
@@ -676,7 +678,7 @@ reclaim_ignored_extra() {
 # before a row is acted on, its tree is read again: a file written since, or a
 # process that has moved in, stops it. `git worktree remove` cannot be relied
 # on for this -- its own clean check honours status.showUntrackedFiles.
-reclaim_changed() { # reclaim_changed <path>: sets RECLAIM_CHANGED when it has
+reclaim_changed() { # reclaim_changed <path> <days>: sets RECLAIM_CHANGED when it has
   RECLAIM_CHANGED=""
   status_dirty_counts "$1"
   if [[ "$STATUS_DIRTY" != 0 ]]; then
@@ -685,8 +687,36 @@ reclaim_changed() { # reclaim_changed <path>: sets RECLAIM_CHANGED when it has
     RECLAIM_CHANGED="cannot check for live processes"
   elif reclaim_in_use "$1" "$RECLAIM_CWDS"; then
     RECLAIM_CHANGED="in use since the report was read"
+  elif ! reclaim_idle "$1" "$2"; then
+    # A thread that committed and ended its turn mid-run (#311).
+    RECLAIM_CHANGED="touched since the report was read"
   fi
   [[ -n "$RECLAIM_CHANGED" ]]
+}
+
+# The folder a removed worktree sat in. The shared <repo>-worktrees folder is
+# left alone. Any other -- an agent's per-task folder, as Codex makes them --
+# is deleted with rmdir when nothing is left in it, which cannot delete
+# anything; otherwise what is left is counted for the row, and kept.
+reclaim_tidy_parent() {
+  local parent n
+  RECLAIM_PARENT_NOTE=""
+  parent="$(dirname "$1")"
+  [[ "$parent" != "$wt_root" && "$parent" != "$wt_root_legacy" && -d "$parent" ]] || return 0
+  # Never fatal: the removal before it has happened, and its row and the
+  # rest of the run must still be reported.
+  n="$(find "$parent" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ')" || true
+  if [[ "$n" -eq 0 ]]; then
+    if rmdir "$parent" 2>/dev/null; then
+      RECLAIM_PARENT_NOTE="empty folder $parent removed"
+    else
+      RECLAIM_PARENT_NOTE="empty folder $parent kept: rmdir refused"
+    fi
+  elif [[ "$n" -eq 1 ]]; then
+    RECLAIM_PARENT_NOTE="1 entry left in $parent"
+  else
+    RECLAIM_PARENT_NOTE="$n entries left in $parent"
+  fi
 }
 
 reclaim_row() { # ACTION SIZE BRANCH NOTE, then the path
@@ -734,6 +764,12 @@ reclaim_report() {
       action=skip note="cannot check for live processes"
     elif reclaim_in_use "$path" "$RECLAIM_CWDS"; then
       action=skip note="in use: a live process has its working directory here"
+    elif [[ "$is_protected" == false && ("$proof" == merged-exact || "$proof" == merged-ancestor) ]] &&
+      ! reclaim_idle "$path" "$days"; then
+      # Merged, but touched lately. A quiet agent thread between turns has no
+      # process to find (a Codex task does not), so time is the one signal
+      # that holds for every agent (#311).
+      note="merged as PR #$pr_number ($proof); active within $days days"
     elif [[ "$is_protected" == false && ("$proof" == merged-exact || "$proof" == merged-ancestor) ]]; then
       # `git worktree remove` takes everything under the tree, so a worktree
       # or repository nested inside it would go too, uncommitted work and all.
@@ -768,7 +804,7 @@ reclaim_report() {
         note="protected branch; $note"
       elif [[ "$ahead" == null ]]; then
         note="no protected branch to measure against; $note"
-      elif [[ "$ahead" != 0 ]]; then
+      elif [[ "$ahead" != 0 && "$proof" != merged-exact && "$proof" != merged-ancestor ]]; then
         note="$ahead commits not landed${pr_number:+, PR #$pr_number $pr_state}; $note"
       fi
     fi
@@ -776,7 +812,7 @@ reclaim_report() {
     case "$action" in
       remove)
         kb="$(reclaim_kb "$path")"
-        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path"; then
+        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path" "$days"; then
           action=skip kb=0 note="$RECLAIM_CHANGED"
         elif [[ "$apply" -eq 1 ]]; then
           lock_reason=""
@@ -795,6 +831,8 @@ reclaim_report() {
                 note="$note; branch kept: git branch -d refused"
               fi
             fi
+            reclaim_tidy_parent "$path"
+            [[ -z "$RECLAIM_PARENT_NOTE" ]] || note="$note; $RECLAIM_PARENT_NOTE"
           else
             action=failed kb=0 failed=1
             note="git worktree remove: $(head -n 1 "$RECLAIM_ERR")"
@@ -806,7 +844,7 @@ reclaim_report() {
         ;;
       strip)
         kb="$(cd "$path" && reclaim_kb "${RECLAIM_STRIP[@]}")"
-        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path"; then
+        if [[ "$apply" -eq 1 ]] && reclaim_changed "$path" "$days"; then
           action=skip kb=0 note="$RECLAIM_CHANGED"
         elif [[ "$apply" -eq 1 ]]; then
           if (cd "$path" && rm -rf -- "${RECLAIM_STRIP[@]}"); then
