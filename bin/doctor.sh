@@ -677,6 +677,108 @@ else
   add_check claude-agents FAIL "managed agents could not be inventoried" "$SRC/bin/agent-harness agents install"
 fi
 
+# Codex skips a user hook until it has been trusted in /hooks, and asks again
+# when its hooks.json entry changes (#239). Installed and untrusted looks
+# exactly like installed and working, so Codex is asked: its app-server lists
+# every hook it found with a trust status. Best effort, and said as such: no
+# codex on PATH, or an app-server that does not answer, is "not checked" rather
+# than a failure, because neither says the hook is untrusted.
+#
+# Not read-only: starting the app-server makes Codex create its own state in
+# that home (an installation id, its databases) if it is not there yet, as
+# opening Codex there would.
+#
+# The app-server reads from a FIFO and runs in the background, so doctor can
+# wait for an answer for ten seconds and then stop it: a codex that does not
+# exit when its input closes must not hang doctor, and macOS ships no
+# `timeout`.
+check_codex_hook_trust() { # <codex home> <check id>
+  local dir="$1" id="$2" hook="$1/hooks/codex-gate.sh" work resp answer status enabled warnings detail i pid
+  if [[ ! -f "$hook" ]]; then
+    # The adapters check already fails for this, with the remedy.
+    add_check "$id" PASS "Codex hook trust not checked: the hook is not installed (see the adapters check)" ""
+    return 0
+  fi
+  if ! command -v codex >/dev/null 2>&1; then
+    add_check "$id" PASS "Codex hook trust not checked: codex is not on PATH" ""
+    return 0
+  fi
+  work="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-codex-hooks.XXXXXX")"
+  resp="$work/answer"
+  : >"$resp"
+  mkfifo "$work/in"
+  CODEX_HOME="$dir" codex app-server <"$work/in" >"$resp" 2>/dev/null &
+  pid=$!
+  # Opening the write end is what lets the app-server's read end open.
+  exec 9>"$work/in"
+  # From a subshell: an app-server that has already closed its input would
+  # otherwise end doctor itself with SIGPIPE, which `|| true` does not catch.
+  (
+    printf '%s\n' \
+      '{"method":"initialize","id":1,"params":{"clientInfo":{"name":"agent-harness-doctor","version":"0"}}}' \
+      '{"method":"initialized"}'
+    jq -nc --arg d "$dir" '{method: "hooks/list", id: 2, params: {cwds: [$d]}}'
+  ) >&9 2>/dev/null || true
+  i=0
+  while [[ "$i" -lt 50 ]] && ! grep -q '"id":2' "$resp" 2>/dev/null && kill -0 "$pid" 2>/dev/null; do
+    sleep 0.2
+    i=$((i + 1))
+  done
+  exec 9>&-
+  # Closing its input ends a well-behaved app-server; one that stays is stopped.
+  # The group's stderr is discarded because bash 3.2 reports a killed job
+  # there, and `doctor --quiet` promises to print nothing.
+  {
+    i=0
+    while [[ "$i" -lt 10 ]] && kill -0 "$pid"; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    kill "$pid" || true
+    i=0
+    while [[ "$i" -lt 10 ]] && kill -0 "$pid"; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    kill -9 "$pid" || true
+    wait "$pid" || true
+  } 2>/dev/null
+  answer="$(jq -cs 'map(select(type == "object" and .id == 2)) | .[0].result.data[0] // empty' "$resp" 2>/dev/null || true)"
+  rm -rf "$work"
+  if [[ -z "$answer" ]]; then
+    add_check "$id" PASS "Codex hook trust not checked: codex app-server did not answer hooks/list" ""
+    return 0
+  fi
+  status="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .trustStatus] | first // ""' <<<"$answer")"
+  enabled="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .enabled] | first | if . == false then "false" else "true" end' <<<"$answer")"
+  warnings="$(jq -r '[.warnings[]?, .errors[]?] | map(tostring) | join("; ")' <<<"$answer")"
+  if [[ -z "$status" ]]; then
+    detail="Codex does not list the managed hook $hook"
+    [[ -z "$warnings" ]] || detail="$detail; Codex reports: $warnings"
+    add_check "$id" FAIL "$detail" "$SRC/install.sh"
+  elif [[ "$status" != "trusted" ]]; then
+    add_check "$id" FAIL "the managed Codex hook is $status, and Codex skips it until it is trusted: $hook" \
+      "open Codex, run /hooks, and trust $hook"
+  elif [[ "$enabled" == "false" ]]; then
+    # Disabling it in /hooks is how the owner switches it off, so this is said
+    # rather than failed.
+    add_check "$id" PASS "the managed Codex hook is trusted but disabled in /hooks, so it refuses nothing: $hook" ""
+  else
+    add_check "$id" PASS "the managed Codex hook is trusted: $hook" ""
+  fi
+}
+
+if [[ -z "$account" && -z "$codex_accounts_error" ]]; then
+  while IFS=$'\t' read -r codex_account_name codex_account_dir; do
+    [[ -n "$codex_account_name" ]] || continue
+    if [[ "$codex_account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]]; then
+      check_codex_hook_trust "$codex_account_dir" codex-hook-trust
+    else
+      check_codex_hook_trust "$codex_account_dir" "codex-hook-trust[$codex_account_name]"
+    fi
+  done <<<"$codex_accounts"
+fi
+
 # Model and effort are machine-local on purpose: a managed default would fight
 # /model and per-session choice. So nothing here is ever a failure. What was
 # missing is visibility: two accounts on one machine had drifted to different

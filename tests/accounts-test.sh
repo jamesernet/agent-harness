@@ -29,6 +29,9 @@ fail() {
   exit 1
 }
 
+# shellcheck source=fixtures/codex-stub-path.sh
+source "$SCRIPT_DIR/fixtures/codex-stub-path.sh"
+
 run() { HOME="$test_home" "$@"; }
 
 # An unconfigured machine still has exactly one account.

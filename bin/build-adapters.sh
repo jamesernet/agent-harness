@@ -22,6 +22,10 @@ set -euo pipefail
 # nothing reported a problem. Codex has no account concept, so its adapter is
 # built once.
 #
+# Each Codex home also gets the Codex hook (#239): bin/codex-hooks/codex-gate.sh
+# and what it runs, under <home>/hooks/, and one entry in <home>/hooks.json,
+# merged the way the Claude settings are.
+#
 # Each account gets its OWN hooks/ rather than referencing the default
 # account's. A cross-account path works until that directory is reset or moved,
 # and then leaves a silently unwired safety hook — which is indistinguishable
@@ -89,6 +93,9 @@ CLAUDE_HOOKS_DEST=""
 CLAUDE_CONFIG_PREFIX=""
 CLAUDE_CONFIG_DISPLAY=""
 CODEX_MD=""
+CODEX_DIR=""
+CODEX_HOOKS_DEST=""
+CODEX_HOOKS_JSON=""
 
 # Versioned Claude Code settings (portable safety hooks). Source of truth for the
 # keys it DECLARES; ~/.claude/settings.json is merged from it, not overwritten.
@@ -122,6 +129,14 @@ CLAUDE_HOOKS_SRC="$SRC/bin/claude-hooks"
 HOOK_LIBS=(policy target routes context-policy context-session)
 hook_lib_src() { printf '%s\n' "$SRC/bin/lib/$1.sh"; }
 hook_lib_dest() { printf '%s\n' "$CLAUDE_HOOKS_DEST/llmctx-$1.sh"; }
+
+# The Codex hook, and what it needs beside it once installed: the Claude Code
+# irreversible gate it runs, and the two libraries that gate sources. Codex has
+# no settings file to merge into; its hooks live in <home>/hooks.json.
+CODEX_HOOKS_SRC="$SRC/bin/codex-hooks"
+CODEX_HOOK_SCRIPTS=("$CODEX_HOOKS_SRC/codex-gate.sh" "$CLAUDE_HOOKS_SRC/irreversible-gate.sh")
+CODEX_HOOK_LIBS=(policy target)
+codex_hook_lib_dest() { printf '%s\n' "$CODEX_HOOKS_DEST/llmctx-$1.sh"; }
 
 # Hook file names this repository used to ship; the file says why they are
 # listed. RETIRED_HOOKS holds the `old|new` lines that apply to the account
@@ -161,7 +176,10 @@ use_account() {
 
 use_codex_account() {
   local dir="$1"
+  CODEX_DIR="$dir"
   CODEX_MD="$dir/AGENTS.md"
+  CODEX_HOOKS_DEST="$dir/hooks"
+  CODEX_HOOKS_JSON="$dir/hooks.json"
 }
 
 # jq's `*` is recursive for OBJECTS only. For every other type — arrays
@@ -287,6 +305,67 @@ managed_subset() {
   jq --argjson repo "$(render_settings_src)" --argjson retired "$(retired_json)" "$HOOK_SUBSET_JQ" \
     "$CLAUDE_SETTINGS_DEST"
 }
+# The Codex hooks.json entry this repository manages. Codex trusts a user hook
+# against a hash of its entry, not of the script, so the entry is kept stable:
+# a change to it here makes every Codex home ask for the hook to be trusted
+# again, and a change to the script does not. No onFailure: Codex's default
+# lets a command run when the hook itself fails, which is how the Claude Code
+# gates fail too (codex-gate.sh says why).
+render_codex_hooks_src() {
+  jq -n --arg c "$CODEX_HOOKS_DEST/codex-gate.sh" \
+    '{hooks: {PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: $c, timeout: 30}]}]}}'
+}
+
+# HOOK_MERGE_JQ's union, with one difference: nothing moves. Codex records a
+# hook's trust against its position (`hooks.json:pre_tool_use:<group>:<handler>`),
+# so the Claude merge's "this repository's entries first" would push the owner's
+# hooks down one place on the first install and leave them untrusted. A managed
+# entry is replaced where it stands, a second copy of it is dropped, and a new
+# one goes after everything already there. A group holding the managed handler
+# is replaced whole, as HOOK_MERGE_JQ replaces one: a handler of the owner's
+# added to that group is not kept, so add yours in a group of its own.
+CODEX_HOOK_MERGE_JQ='
+def cmd_name: (.command // empty) | if type == "string" then split("/") | last else empty end;
+def entry_cmds: [.hooks[]? | cmd_name];
+. as $local
+| .hooks = (
+    reduce ($repo.hooks | keys_unsorted[]) as $e (($local.hooks // {});
+      ([$repo.hooks[$e][]? | entry_cmds[]] | unique) as $rc
+      | (.[$e] // []) as $current
+      | if any($current[]; entry_cmds | any(IN($rc[]))) then
+          .[$e] = (reduce $current[] as $g ({out: [], placed: false};
+            if ($g | entry_cmds | any(IN($rc[]))) then
+              if .placed then . else {out: (.out + $repo.hooks[$e]), placed: true} end
+            else .out += [$g] end) | .out)
+        else .[$e] = $current + $repo.hooks[$e] end)
+  )
+'
+
+# The hooks.json that SHOULD be on disk: the owner's file as the base, the
+# managed entry merged in place. Fails on a file that does not parse rather
+# than writing over it.
+render_codex_hooks() {
+  local current="{}"
+  [[ -s "$CODEX_HOOKS_JSON" ]] && current="$(cat "$CODEX_HOOKS_JSON")"
+  printf '%s' "$current" | jq --argjson repo "$(render_codex_hooks_src)" "$CODEX_HOOK_MERGE_JQ"
+}
+
+# The part of the live hooks.json this repository manages, for --check.
+codex_hooks_managed_subset() {
+  [[ -s "$CODEX_HOOKS_JSON" ]] || {
+    echo '{}'
+    return
+  }
+  jq --argjson repo "$(render_codex_hooks_src)" --argjson retired '[]' "$HOOK_SUBSET_JQ" "$CODEX_HOOKS_JSON"
+}
+
+# Codex drops every hook in a hooks.json it cannot parse (openai/codex#64486),
+# the owner's included. Rewriting such a file from nothing would remove theirs
+# for good, so an install stops before writing anything and says which file.
+codex_hooks_parse() {
+  [[ ! -s "$CODEX_HOOKS_JSON" ]] || jq empty "$CODEX_HOOKS_JSON" >/dev/null 2>&1
+}
+
 GEN_NOTE="GENERATED by jamesernet/agent-harness/bin/build-adapters.sh — edit the source files in agent-harness, not here."
 
 die() {
@@ -333,11 +412,24 @@ preflight_sources() {
   # mid-install, after some accounts had been written, with `install: No such
   # file or directory` and no mention of HOOK_LIBS. Named here, it fails before
   # anything is written and says which library and where it was expected.
-  for lib in "${HOOK_LIBS[@]}"; do
+  for lib in "${HOOK_LIBS[@]}" "${CODEX_HOOK_LIBS[@]}"; do
     f="$(hook_lib_src "$lib")"
     [[ -f "$f" ]] || die "missing hook library: $f (named in HOOK_LIBS)"
     [[ -s "$f" ]] || die "empty hook library: $f"
   done
+  for f in "${CODEX_HOOK_SCRIPTS[@]}"; do
+    [[ -f "$f" && -s "$f" ]] || die "missing Codex hook script: $f (named in CODEX_HOOK_SCRIPTS)"
+  done
+}
+
+preflight_codex_hooks() {
+  local account_name account_dir
+  while IFS=$'\t' read -r account_name account_dir; do
+    [[ -n "$account_name" ]] || continue
+    use_codex_account "$account_dir"
+    codex_hooks_parse ||
+      die "$CODEX_HOOKS_JSON does not parse as JSON, and Codex drops every hook in a file it cannot parse. Nothing was written: fix or move it, then rerun."
+  done <<<"$codex_accounts"
 }
 
 # Render to a temp file, sanity-check it, then move it into place.
@@ -483,7 +575,9 @@ render_codex() {
   render_standards
   echo "## Codex specifics"
   echo
-  echo "There is no \`PreToolUse\` hook in Codex. The \"branch before you build\" rule is prose-only here — rely on remote branch protection or a repo pre-commit hook as the backstop."
+  echo "Codex has one \`PreToolUse\` hook from this harness, \`$CODEX_HOOKS_DEST/codex-gate.sh\`, and runs it only once it is trusted in Codex's \`/hooks\`: Codex skips a user hook until then, and asks again when its \`hooks.json\` entry changes. Codex cannot stop and ask, so where the Claude Code gates would ask, this hook refuses. It refuses a force push, a hard reset or other history rewrite, a forced branch deletion or move, a remote branch deletion, and a recursive delete reaching outside the repository, all under \`git config llmctx.irreversiblePolicy\` (\`off\` lets them through). It also refuses a \`git push\` to a protected branch (\`llmctx.protectedBranches\`, default \`main master\`), which no policy or grant lets through. When it refuses, stop and tell the person what you meant to run; do not work around it."
+  echo
+  echo "Outward writes are not judged in Codex: a push to any other branch, \`gh pr create\`, \`gh issue comment\` and the rest run without a check, so the rule to ask before publishing is prose-only here. So is the \"branch before you build\" rule; rely on remote branch protection or a repo pre-commit hook as the backstop."
 }
 
 # A LINKED WORKTREE MUST NOT INSTALL. $SRC is this script's own parent, and the
@@ -655,6 +749,25 @@ if [[ "$check_only" -eq 1 ]]; then
         echo "drift: $CODEX_MD"
         drift=1
       }
+      for h in "${CODEX_HOOK_SCRIPTS[@]}"; do
+        diff "$h" "$CODEX_HOOKS_DEST/$(basename "$h")" >/dev/null 2>&1 || {
+          echo "drift: $CODEX_HOOKS_DEST/$(basename "$h")"
+          drift=1
+        }
+      done
+      for lib in "${CODEX_HOOK_LIBS[@]}"; do
+        diff "$(hook_lib_src "$lib")" "$(codex_hook_lib_dest "$lib")" >/dev/null 2>&1 || {
+          echo "drift: $(codex_hook_lib_dest "$lib")"
+          drift=1
+        }
+      done
+      if ! codex_hooks_parse; then
+        echo "drift: $CODEX_HOOKS_JSON (does not parse as JSON; Codex drops every hook in it)"
+        drift=1
+      elif ! diff <(render_codex_hooks_src | jq -S .) <(codex_hooks_managed_subset | jq -S .) >/dev/null 2>&1; then
+        echo "drift: $CODEX_HOOKS_JSON"
+        drift=1
+      fi
     done <<<"$codex_accounts"
   fi
 
@@ -677,6 +790,7 @@ if [[ "$check_only" -eq 1 ]]; then
 fi
 
 preflight_sources
+[[ -n "$account" ]] || preflight_codex_hooks
 
 while IFS=$'\t' read -r account_name account_dir; do
   [[ -n "$account_name" ]] || continue
@@ -732,5 +846,27 @@ if [[ -z "$account" ]]; then
     echo "Codex account: $account_name -> $account_dir"
     use_codex_account "$account_dir"
     install_rendered render_codex "$CODEX_MD" '^## Codex specifics' "$(shared_bytes)"
+    # The hook and what it runs before the entry that names it, for the reason
+    # the Claude hooks are installed before settings.json.
+    mkdir -p "$CODEX_HOOKS_DEST"
+    for lib in "${CODEX_HOOK_LIBS[@]}"; do
+      install -m 0644 "$(hook_lib_src "$lib")" "$(codex_hook_lib_dest "$lib")"
+      echo "built: $(codex_hook_lib_dest "$lib")"
+    done
+    for h in "${CODEX_HOOK_SCRIPTS[@]}"; do
+      install -m 0755 "$h" "$CODEX_HOOKS_DEST/$(basename "$h")"
+      echo "built: $CODEX_HOOKS_DEST/$(basename "$h")"
+    done
+    entry_changed=0
+    diff <(render_codex_hooks_src | jq -S .) <(codex_hooks_managed_subset | jq -S .) >/dev/null 2>&1 || entry_changed=1
+    codex_hooks_tmp="$(mktemp "$CODEX_DIR/.llmctx-hooks.XXXXXX")"
+    trap 'rm -f "$codex_hooks_tmp"' EXIT
+    render_codex_hooks >"$codex_hooks_tmp" || die "$CODEX_HOOKS_JSON could not be merged; it is left unchanged"
+    mv "$codex_hooks_tmp" "$CODEX_HOOKS_JSON"
+    trap - EXIT
+    echo "built: $CODEX_HOOKS_JSON (merged; other hooks preserved)"
+    if [[ "$entry_changed" -eq 1 ]]; then
+      echo "Codex runs a new or changed hook only once it is trusted: open Codex, then review it in /hooks ($CODEX_HOOKS_DEST/codex-gate.sh)."
+    fi
   done <<<"$codex_accounts"
 fi
