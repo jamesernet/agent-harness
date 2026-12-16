@@ -12,11 +12,35 @@ session per worktree.
 
 ## Procedure
 
-1. **Resolve the work item.** `/grab <issue-id>` fetches the issue from the
-   repo's tracker (which tracker: see the repo's CLAUDE.md/AGENTS.md and
-   [setup-skills](../setup-skills/)). `/grab` with no argument: list open,
-   unassigned, ready-labeled issues and ask which one. If pointed at an
-   existing brief file, use it directly.
+1. **Resolve and claim the work item.** `/grab <issue-id>` fetches the issue
+   from the repo's tracker (which tracker: see the repo's CLAUDE.md/AGENTS.md
+   and [setup-skills](../setup-skills/)). `/grab` with no argument: list open,
+   unassigned, ready-labeled issues (on GitHub,
+   `gh issue list --label <ready> --search no:assignee`) and ask which one. If
+   pointed at an existing brief file, use it directly.
+
+   **Claim it now, before reading further.** The claim is what tells a
+   parallel session the ticket is taken. Every minute spent before it is a
+   minute in which two sessions can both see the ticket free. Two sessions once
+   built the same issue: one read it minutes before the other's claim appeared,
+   and never posted one of its own (#305).
+   - **Assign the issue** where the tracker has assignees
+     (`gh issue edit <N> --add-assignee @me`). That takes it out of the
+     unassigned ready list that every session reads.
+   - **Comment** with the branch you will create: "Claimed by an agent
+     session, branch `feature/<N>-<slug>`".
+   - **Then re-read** the issue's assignees and comments. A claim that came
+     before yours means the ticket is taken. Post that yours is withdrawn and
+     pick another ticket. Leave the assignment in place when the earlier
+     claimant uses the same account, which parallel sessions usually do.
+   - An issue that was **already assigned or claimed** when you got to it is
+     taken too: say so, and ask before going on.
+   - If step 2 finds the ticket is not ready to take, **release the claim**:
+     unassign it and say why in a comment.
+
+   Under Claude Code the outward gate asks before each of these `gh` writes.
+   They run before step 3 creates the branch, so no grant on it can cover
+   them. The prompts are expected. Step 4 says when grants are written.
 
 2. **Qualify before building.** Read the issue. If it lacks what
    [AGENT-BRIEF](../triage/AGENT-BRIEF.md) requires — context, constraints,
@@ -38,8 +62,8 @@ session per worktree.
    free for parallel grabs.
 
 4. **Record the working brief where THIS repo keeps briefs**, per the
-   AGENT-BRIEF format, and note on the tracker issue that it's been grabbed
-   (assignee/label per repo convention). **Find out where briefs go before
+   AGENT-BRIEF format. The tracker already shows the claim from step 1.
+   **Find out where briefs go before
    creating a file for one** — `docs/agents/workflow.md` where `setup-skills` has
    been run, the repo's CLAUDE.md/AGENTS.md otherwise. Some repos commit briefs under
    `docs/briefs/`; others have retired that path deliberately and gitignore it,
@@ -49,14 +73,14 @@ session per worktree.
    already use.
 
    Under Claude Code the outward gate asks before a `gh` write, so it asks for
-   this note and for a ticket comment in step 5. Write no grant for either,
+   a ticket comment in step 5. Write no grant for it,
    whichever tool is running this, unless the request that started this grab
    asked outright for its pull request, as in "grab 233 and open a PR". Only
    that counts. A request to finish, ship or implement does not, and a
    conditional ask ("open a PR if review is clean") counts only at step 6,
    once its condition is known. When unsure, write nothing here. A request
-   that counts is the owner's ask to publish, so write step 6's grants before
-   the tracker note above, with `issue:<N>` chained for this ticket where
+   that counts is the owner's ask to publish, so write step 6's grants now,
+   with `issue:<N>` chained for this ticket where
    there is one. That grant lets the lane edit, comment on and close the
    ticket without asking for as long as the branch exists; a stale claim found
    in the ticket's body is corrected there, in place and dated. Otherwise
