@@ -37,7 +37,8 @@ from pathlib import Path
 import re
 import sys
 source, home = map(Path, sys.argv[1:])
-on_disk = sorted(p.resolve() for p in (source / 'rules').glob('*.md'))
+rules = (source / 'rules').resolve()
+on_disk = sorted(rules.rglob('*.md'))
 assert on_disk, 'fixture has no rules'
 unreached = []
 for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
@@ -46,26 +47,37 @@ for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
     links = {Path(target) for target in re.findall(r'\]\(<([^>]+)>\)', text)}
     named = {path.resolve() for path in imports | links if path.is_absolute()}
     for rule in on_disk:
-        if rule not in named and rule.read_text() not in text:
-            unreached.append(f'{file.name}: rules/{rule.name} is neither loaded into every session nor linked')
+        body = rule.read_text()
+        # An empty string is found in any text, so an empty rule is loaded by nothing.
+        loaded = bool(body.strip()) and body in text
+        if rule not in named and not loaded:
+            unreached.append(f'{file.name}: rules/{rule.relative_to(rules).as_posix()} is neither loaded into every session nor linked')
 if unreached:
     sys.exit('\n'.join(unreached))
 PY
 python3 "$tmp/unreached.py" "$fixture" "$HOME" || fail "a rule under rules/ does not reach an agent"
 
 # The check has to notice the next rule, not only this one: a file dropped into
-# rules/ and wired to nothing is reported by name, for both adapters.
-stray="$fixture/rules/unreached-fixture.md"
-printf '# A rule nothing loads or links\n' >"$stray"
-"$fixture/bin/build-adapters.sh" >/dev/null
-if out="$(python3 "$tmp/unreached.py" "$fixture" "$HOME" 2>&1)"; then
-  fail "a rule that nothing loads or links passed the check"
-fi
-for adapter in CLAUDE.md AGENTS.md; do
-  grep -Fq "$adapter: rules/unreached-fixture.md is neither loaded" <<<"$out" ||
-    fail "the check did not name the unreached rule for $adapter: $out"
+# rules/ and wired to nothing is reported by name, for both adapters. So is an
+# empty one, which a search for its text finds in any adapter, and one in a
+# subdirectory, which a listing of the top level never sees.
+mkdir "$fixture/rules/nested"
+for stray in unreached-fixture.md empty-fixture.md nested/unreached-fixture.md; do
+  case "$stray" in
+    empty-fixture.md) : >"$fixture/rules/$stray" ;;
+    *) printf '# A rule nothing loads or links\n' >"$fixture/rules/$stray" ;;
+  esac
+  "$fixture/bin/build-adapters.sh" >/dev/null
+  if out="$(python3 "$tmp/unreached.py" "$fixture" "$HOME" 2>&1)"; then
+    fail "a rule that nothing loads or links passed the check: $stray"
+  fi
+  for adapter in CLAUDE.md AGENTS.md; do
+    grep -Fq "$adapter: rules/$stray is neither loaded" <<<"$out" ||
+      fail "the check did not name the unreached rule $stray for $adapter: $out"
+  done
+  rm "$fixture/rules/$stray"
 done
-rm "$stray"
+rmdir "$fixture/rules/nested"
 "$fixture/bin/build-adapters.sh" >/dev/null
 
 # The materials flow is optional guidance, so it is linked with the line that
