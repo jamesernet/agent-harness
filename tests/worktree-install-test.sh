@@ -16,6 +16,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
+
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-worktree-install-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
 trap 'rm -rf "$tmp"' EXIT
@@ -47,15 +50,7 @@ wt="$tmp/wt"
 # The name stays "clone" because the assertions below read naturally with it.
 mkdir -p "$clone"
 git -C "$clone" init --quiet
-(
-  cd "$SRC"
-  git ls-files -z --cached --others --exclude-standard |
-    while IFS= read -r -d '' path; do
-      case "$path" in */) continue ;; esac
-      if [[ -e "$path" || -L "$path" ]]; then printf '%s\0' "$path"; fi
-    done |
-    tar -cf - --null -T -
-) | tar -xf - -C "$clone"
+copy_source_tree "$SRC" "$clone"
 # -f: a tracked file that an ignore rule also matches must not drop out here.
 git -C "$clone" add -A -f .
 git -C "$clone" -c user.name=test -c user.email=test@example.com commit --quiet -m snapshot

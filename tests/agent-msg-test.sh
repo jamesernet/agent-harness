@@ -56,6 +56,12 @@ if [[ "${1:-}" == agents ]]; then
       exit 0
       ;;
     listwarn) echo "warning: a newer version is available" >&2 ;;
+    listsilent) exit 1 ;;
+    listgarbage)
+      echo "warning: cache is stale" >&2
+      echo "<html>gateway error</html>"
+      exit 0
+      ;;
   esac
   cat "$STUB_DIR/claude-agents.json"
   exit 0
@@ -224,6 +230,19 @@ for mode in listfail listnull; do
   nothing_sent "Claude listing mode '$mode'"
 done
 
+# A failed listing shows its stderr and its output apart, not run together.
+reset_stubs
+echo listgarbage >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$rc" == 1 ]] || fail "a listing that is not JSON exited $rc"
+[[ "$err" == *"cache is stale; output: <html>gateway error</html>"* ]] ||
+  fail "the listing's stderr and output were not shown apart: $err"
+nothing_sent "a listing that is not JSON"
+reset_stubs
+echo listsilent >"$tmp/claude-mode"
+run "$stub" ah-12-author ping --from ah-7-queue
+[[ "$err" == *"could not list Claude sessions: no answer"* ]] || fail "a silent failed listing was not reported as no answer: $err"
+
 # --- a name Claude does not list goes to codex queue ----------------------------
 reset_stubs
 run "$stub" ah-7-queue hold 41 "CI is red on main" --from ah-12-author
@@ -255,6 +274,20 @@ contains "$tmp/codex-args" "--resume"
 contains "$tmp/sqlite-args" "state_10.sqlite"
 contains "$tmp/sqlite-args" "name = 'ah-7-queue'"
 contains "$tmp/sqlite-args" "attached_thread_parent_id is null"
+
+# State file numbers are compared in base 10: a zero-padded name is neither an
+# octal error nor read as octal (011 is eleven, not nine).
+: >"$CODEX_HOME/state_08.sqlite"
+: >"$CODEX_HOME/state_011.sqlite"
+reset_stubs
+echo 1 >"$tmp/codex-rc"
+echo 0a1b-thread >"$tmp/sqlite-out"
+echo 0a1b-thread >"$tmp/codex-ok-id"
+run "$stub" ah-7-queue ping --from ah-12-author
+[[ "$rc" == 0 ]] || fail "zero-padded state files exited $rc: $err"
+[[ "$err" != *"base"* ]] || fail "a zero-padded state file printed a bash error: $err"
+contains "$tmp/sqlite-args" "state_011.sqlite"
+rm -f "$CODEX_HOME/state_08.sqlite" "$CODEX_HOME/state_011.sqlite"
 
 # Only "No active session" is retried by id: a send that failed some other way
 # may have been delivered already, and a second try would deliver it twice.
