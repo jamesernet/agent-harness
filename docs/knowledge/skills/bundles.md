@@ -50,8 +50,9 @@ The families the bundles draw from:
 [intake pipeline](family-intake-pipeline.md),
 [website audit](family-website-audit.md),
 [security and compliance](family-security-and-compliance.md),
-[payments and fintech](family-payments-and-fintech.md) and
-[media](family-media.md).
+[payments and fintech](family-payments-and-fintech.md),
+[media](family-media.md) and
+[materials](family-materials.md).
 
 [^conf]: Bundle definitions, `skills/bundles.conf`.
 [^catalogue]: Skill catalogue, `skills/README.md`.
