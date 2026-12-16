@@ -7,10 +7,10 @@ generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
 sources:
   - id: agents
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/agents/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/47342a049f7d0665061fec69c4270bd0bea10df9/agents/README.md
     title: "Agents reference"
   - id: readme
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/47342a049f7d0665061fec69c4270bd0bea10df9/README.md
     title: "README, Skills and provenance"
 ---
 
@@ -22,8 +22,8 @@ native TOML in Codex accounts, reusing the same instruction bodies. A sidecar
 marker records ownership, so a file added by hand is preserved and a managed
 one is updated or pruned.[^readme]
 
-Claude definitions exist because a skill that spawns subagents otherwise spawns them on the
-session's model at the session's effort. The agent file is where that work gets
+Claude definitions exist because a skill that spawns subagents otherwise spawns
+them on the session's model at the session's effort. The agent file is where that work gets
 a default that travels with it; a hook can see a subagent start but cannot
 change its model. A caller can still override per call, so it is a default and
 not a cap.[^agents]
