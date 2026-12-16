@@ -34,7 +34,8 @@ session per worktree.
      it. The ticket is taken if a claim stands, or if it is assigned with no
      claim at all. Then say so, and ask before going on. If the owner says go
      on (the earlier session died, or the owner reassigns it), first comment
-     that you take over the standing claim, citing its URL. That releases it.
+     that you take over the standing claim, citing its URL where there is
+     one. That releases it.
      The unassigned list lags an assignment by a few seconds, so a ticket it
      showed you can already be taken.
    - **On a tracker you do not run**, such as an upstream or public project,
@@ -53,12 +54,13 @@ session per worktree.
      - leave the assignment, which is also the earlier claim's when the
        account is shared;
      - say so, and ask which ticket next. If the grab named this issue, stop.
-   - **Any stop before step 5 releases the claim.** That covers step 2
-     finding the ticket not ready, the owner saying no, step 3 finding the
-     branch name taken, and abandoning the grab. Comment that it is released,
-     citing its URL, and why. Then re-read, and unassign the issue only if no
-     other claim, earlier or later, still stands. A [handoff](../handoff/)
-     partway through releases the claim too, so the next session can claim it.
+   - **Any stop before step 5 releases the claim.** That covers step 2 finding
+     the ticket not ready, the owner saying no, step 3 finding the branch name
+     taken by other work, and abandoning the grab. Comment that it is released,
+     citing its URL where there is one, and why. Then re-read, and unassign the
+     issue only if no other claim, earlier or later, still stands. A
+     [handoff](../handoff/) partway through releases the claim too, so the next
+     session can claim it.
 
    Under Claude Code the outward gate asks before each of these `gh` writes,
    or refuses them under `outwardPolicy = deny`. They run before step 3
@@ -83,6 +85,9 @@ session per worktree.
    repo ships nothing, fall back to `worktree.sh new <branch>`, run from inside
    this repo: `worktree.sh` is in the same directory as the agent-harness
    command named in your tool adapter.
+   If the branch already exists because this ticket was handed off (the
+   release on the ticket names it), resume it rather than treat the name as
+   taken. Use its existing worktree, or add one for the existing branch.
    All subsequent work happens inside that worktree, leaving the main checkout
    free for parallel grabs.
 

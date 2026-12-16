@@ -11,7 +11,7 @@ Write a handoff summarising the current conversation so a fresh agent can contin
 
 Under Claude Code the outward gate asks before that `gh issue comment` unless a grant on the branch already covers the ticket ([grab](../grab/) writes those: in step 4 when the request asked outright for the pull request, otherwise at publish in step 6). Write no grant for it, whichever tool is running this.
 
-If you claimed the ticket ([grab](../grab/) step 1), the handoff releases that claim. Say so, citing the claim's URL, so the next session can claim the ticket rather than back off from it.
+If you claimed the ticket ([grab](../grab/) step 1), the handoff releases that claim, so the next session can claim the ticket rather than back off from it. Release it on the ticket even when the handoff itself is a file. Comment that the claim is released for a handoff, citing its URL and the branch the work is on. Then re-read, and unassign the issue if no other claim still stands, so it returns to the ready queue.
 
 This is for **session-to-session continuity** of one piece of work you're already carrying, while it is still in flight. Ending a session is [close-out](../close-out/), which calls this for each ticket that needs it. It is not for distributing a unit of work to someone else, and not where requirements live. If you're handing a task to another agent or person to own, write an agent brief on the issue instead (see the `triage` skill's `AGENT-BRIEF.md`) and keep the durable requirements there. A handoff doc points at those artifacts; it does not replace them.
 
