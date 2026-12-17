@@ -374,6 +374,27 @@ if grep -q 'audit-metadata' "$reg"; then fail "the pre-rename fixture still carr
 out="$(check 2>&1)" || fail "check rejected a register built before the skill was renamed: $out"
 jq '(.findings[].severitySource) |= sub("^audit-metadata/"; "metadata-audits/")' "$tmp/reg.bak" >"$reg"
 if check >/dev/null 2>&1; then fail "check passed a decision-tree path that was never the skill's"; fi
+# A register built before the decision tree was rewritten as lists cites the
+# lines the tree had then. It still validates, and a line its rule never cited
+# still fails.
+python3 - "$REG" "$tmp/reg.bak" "$reg" <<'PY'
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("register", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+reg = json.load(open(sys.argv[2]))
+for f in reg["findings"]:
+    lines = f["severitySource"].split(":", 1)[1]
+    f["severitySource"] = m.TREE + ":" + m.LINES_BEFORE_LISTS[lines]
+json.dump(reg, open(sys.argv[3], "w"))
+PY
+jq -e '.findings[] | select(.id == "metadata/home/images_missing_alt") | .severitySource
+       == "audit-metadata/references/decision-tree.md:263"' "$reg" >/dev/null ||
+  fail "the pre-lists fixture does not cite the old line for images_missing_alt"
+out="$(check 2>&1)" || fail "check rejected a register citing the tree's lines from before the lists: $out"
+jq '(.findings[] | select(.id == "metadata/home/images_missing_alt") | .severitySource)
+    = "audit-metadata/references/decision-tree.md:264"' "$tmp/reg.bak" >"$reg"
+if check >/dev/null 2>&1; then fail "check passed a pre-lists line that belongs to another check"; fi
 jq '.findings += [.findings[0]]' "$tmp/reg.bak" >"$reg"
 if out="$(check 2>&1)"; then fail "check passed two findings with one id"; fi
 grep -q 'duplicate id' <<<"$out" || fail "the duplicate id was not named: $out"
@@ -522,6 +543,31 @@ rm -f "$ev/home/notes.txt"
 cp "$tmp/reg.bak" "$reg"
 check >/dev/null 2>&1 || fail "check did not pass the restored register after the stray-file case"
 grep -q 'does not re-measure' "$md" || fail "register.md does not state the hash limitation"
+
+# 33. Every severity source points at lines the decision tree has, and where a
+# rule carries no note the cited lines state its severity. An edit that moves the
+# tree's lines fails here instead of leaving each finding citing the wrong branch.
+out="$(
+  python3 - "$REG" "$SRC/skills" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("register", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+tree = open(sys.argv[2] + "/" + m.TREE, encoding="utf-8").read().split("\n")
+bad = []
+for check, rule in m.RULES.items():
+    path, lines = rule["source"].split(":", 1)
+    first, _, last = lines.partition("-")
+    first, last = int(first), int(last or first)
+    cited = tree[first - 1:last]
+    if path != m.TREE or not 1 <= first <= last <= len(tree) or not "".join(cited).strip():
+        bad.append(check + ": cites no lines of the tree")
+    elif not rule.get("note") and rule["severity"] not in " ".join(cited):
+        bad.append(check + ": lines {} do not say {}".format(lines, rule["severity"]))
+print("\n".join(bad))
+PY
+)"
+[[ -z "$out" ]] || fail "severity sources do not match the decision tree: $out"
 build >/dev/null 2>&1 || fail "final rebuild failed"
 check >/dev/null 2>&1 || fail "final check failed"
 
