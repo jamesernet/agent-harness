@@ -99,8 +99,8 @@ than your own. Never let one inherit your model silently.
 - Unless a bullet below allows it, ask the user before launching a subagent on
   a model equal to or larger than yours. Say what the task is, why a smaller
   model is not enough, which model you propose and how many agents.
-- If you cannot select a smaller model, or cannot tell which model is smaller,
-  ask. Do not fall back to your own model.
+- Unless a bullet below allows it, if you cannot select a smaller model, or
+  cannot tell which model is smaller, ask. Do not fall back to your own model.
 - An approval covers only the scope you stated. A missing tool or browser access
   is not a reason to upgrade the model without asking.
 - A managed agent's pinned model, such as `implementer` on `sonnet`, counts as
