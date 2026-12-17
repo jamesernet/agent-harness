@@ -104,7 +104,9 @@ than your own. Never let one inherit your model silently.
 - An approval covers only the scope you stated. A missing tool or browser access
   is not a reason to upgrade the model without asking.
 - A managed agent's pinned model, such as `implementer` on `sonnet`, counts as
-  your choice when it is no larger than yours. Launch it without asking.
+  your choice when it is no larger than yours. Launch it without asking. This
+  does not apply to the two kinds of work in the next bullet, which follow that
+  bullet only.
 - Only two kinds of work keep the session model, and they do so without asking:
   a fresh reviewer whose verdict gates a merge (the `reviewer` agent), and
   codebase-design's design-it-twice agents. Always launch them with the session

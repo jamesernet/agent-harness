@@ -7,10 +7,10 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-12-17T01:30:00Z }
 status: draft
 sources:
   - id: rule
-    resource: https://github.com/jamesernet/agent-harness/blob/ff04f575e30a11f6de712e13d4453f02c075b964/rules/behavioral-guidelines.md
+    resource: https://github.com/jamesernet/agent-harness/blob/aaeb64d9b2f8898757623baaa0586d499a85cedd/rules/behavioral-guidelines.md
     title: "Behavioral guidelines, Subagent models"
   - id: agents
-    resource: https://github.com/jamesernet/agent-harness/blob/1985637bde4f0297de82bd8d293a554f6035ff37/agents/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/aaeb64d9b2f8898757623baaa0586d499a85cedd/agents/README.md
     title: "Agents reference"
   - id: issue
     resource: https://github.com/jamesernet/agent-harness/issues/376
@@ -26,15 +26,17 @@ silently. Before launching one on an equal or larger model, the agent asks the
 user, giving the task, why a smaller model will not do, the model and the number
 of agents. An approval covers only that scope.[^rule]
 
-Two kinds of work keep the session model without asking: a fresh reviewer whose
-verdict gates a merge, and codebase-design's design-it-twice agents. The list is
-closed and named by role, so it holds under Codex too, where the model is named
-explicitly so that a default subagent model does not replace it.
-`agents/README.md` records why each is there.[^agents] A
+Two kinds of work keep the session model: a fresh reviewer whose verdict gates
+a merge, and codebase-design's design-it-twice agents. The list is closed and
+named by role, so it holds under Codex too. They launch with the session model
+named, passed at launch or pinned by their role, whether or not a default
+subagent model is configured. That needs no question; if neither way is
+possible, or the role pins a different model, the agent asks.[^rule]
+`agents/README.md` records why each exception exists.[^agents] Any other
 [managed agent](managed-agents.md) whose pinned model is no larger than the
 session's launches on that pin without a question.[^rule]
 
-![Decision tree, as proposed in #377: a run of the other coding agent is out of scope until #379; a merge-gating reviewer or design-it-twice agent keeps the session model; a managed agent pinned at or below the session's model launches on its pin; otherwise launch the smallest capable model, or ask the user when none can be named.](subagent-models-decision.svg)
+![Decision tree, as proposed in #377: a run of the other coding agent is out of scope until #379; a merge-gating reviewer or design-it-twice agent keeps the session model, named at launch or by a role pin, and asks if neither is possible; a managed agent pinned at or below the session's model launches on its pin; otherwise launch the smallest capable model, or ask the user when none can be named.](subagent-models-decision.svg)
 
 A run of the other coding agent through [delegation](delegation.md) or a second
 opinion cannot name a model yet. It runs on that account's default model and is
