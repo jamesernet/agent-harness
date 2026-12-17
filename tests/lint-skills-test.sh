@@ -386,6 +386,10 @@ rm -rf -- "${fixture:?}/skills/owned/agents"
 printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' '' 'disable-model-invocation: true' >"$fixture/skills/owned/SKILL.md"
 lint
 [ "$rc" -eq 0 ] || fail "a body line holding the slash-only key was read as frontmatter: $out"
+# Nor does it outvote a frontmatter that says false.
+printf '%s\n' '---' 'name: owned' 'description: An owned skill.' 'disable-model-invocation: false' '---' '# Owned' '' 'disable-model-invocation: true' >"$fixture/skills/owned/SKILL.md"
+lint
+[ "$rc" -eq 0 ] || fail "a body line holding the slash-only key outvoted a frontmatter that says false: $out"
 plain_skill
 
 # Codex pins on an agent: codex-model is a non-empty single-line value and
@@ -494,27 +498,80 @@ refused_link '../../docs/adr/0001.md' 'Write it as ``[`0001`](../../docs/adr/000
 rm -rf -- "${fixture:?}/agents"
 plain_skill
 
-# 21. A skill directory holds one SKILL.md. Codex lists a SKILL.md below the
-#     top of a skill directory as a skill of its own (seen in 0.177.0), and no
-#     check here reads one, so a skill hidden at its top level could still put
-#     a second skill in front of the model. A nested one fails, by skill and
-#     path, at any depth; the same file under another name passes (#362).
+# 21. A skill directory holds one SKILL.md. Codex has listed a SKILL.md one
+#     level below the top of a skill directory as a skill of its own (seen in
+#     0.177.0), and no check here reads one, so a skill hidden at its top
+#     level could still put a second skill in front of the model. An entry of
+#     that name below the top fails, by skill and path; the same file under
+#     another name passes (#362).
 reset_bundles
-mkdir -p "$fixture/skills/owned/extra" "$fixture/skills/owned/assets/deep"
 nested_skill=('---' 'name: owned-extra' 'description: A nested skill.' '---' '# Nested')
+# refused_nested <path below skills/owned>: a SKILL.md there fails by that path.
+refused_nested() {
+  mkdir -p "$fixture/skills/owned/$(dirname "$1")"
+  printf '%s\n' "${nested_skill[@]}" >"$fixture/skills/owned/$1"
+  lint
+  [ "$rc" -ne 0 ] || fail "a SKILL.md at $1 inside a skill directory passed lint: $out"
+  grep -Fq "lint: owned: $1 is a second SKILL.md" <<<"$out" ||
+    fail "the SKILL.md at $1 was not reported by skill and path: $out"
+  rm -rf -- "${fixture:?}/skills/owned/${1%%/*}"
+}
+# One level down, five levels down, in a hidden directory, and in a directory
+# a repository usually ignores: the install copies all of them.
+refused_nested 'extra/SKILL.md'
+refused_nested 'a/b/c/d/e/SKILL.md'
+refused_nested '.hidden/SKILL.md'
+refused_nested 'node_modules/pkg/SKILL.md'
+# Two at once are both reported.
+mkdir -p "$fixture/skills/owned/extra" "$fixture/skills/owned/assets/deep"
 printf '%s\n' "${nested_skill[@]}" >"$fixture/skills/owned/extra/SKILL.md"
+printf '%s\n' "${nested_skill[@]}" >"$fixture/skills/owned/assets/deep/SKILL.md"
 lint
-[ "$rc" -ne 0 ] || fail "a SKILL.md nested inside a skill directory passed lint: $out"
-grep -q 'lint: owned: extra/SKILL.md is a second SKILL.md' <<<"$out" ||
-  fail "the nested SKILL.md was not reported by skill and path: $out"
-mv "$fixture/skills/owned/extra/SKILL.md" "$fixture/skills/owned/assets/deep/SKILL.md"
-lint
-[ "$rc" -ne 0 ] || fail "a SKILL.md two levels down a skill directory passed lint: $out"
-grep -q 'lint: owned: assets/deep/SKILL.md is a second SKILL.md' <<<"$out" ||
-  fail "the deeper SKILL.md was not reported by skill and path: $out"
+for nested in extra/SKILL.md assets/deep/SKILL.md; do
+  grep -Fq "lint: owned: $nested is a second SKILL.md" <<<"$out" ||
+    fail "one of two nested SKILL.md files was not reported: $nested: $out"
+done
+rm -rf -- "${fixture:?}/skills/owned/extra"
+# The same file under another name passes.
 mv "$fixture/skills/owned/assets/deep/SKILL.md" "$fixture/skills/owned/assets/deep/SKILL.md.tmpl"
 lint
 [ "$rc" -eq 0 ] || fail "a skill template under another name failed lint: $out"
-rm -rf -- "${fixture:?}/skills/owned/extra" "${fixture:?}/skills/owned/assets"
+rm -rf -- "${fixture:?}/skills/owned/assets"
+# The entry is found by its name, whatever it is: a symlink is copied too.
+mkdir -p "$fixture/skills/owned/extra"
+ln -s ../SKILL.md "$fixture/skills/owned/extra/SKILL.md"
+lint
+[ "$rc" -ne 0 ] || fail "a symlink named SKILL.md inside a skill directory passed lint: $out"
+grep -Fq 'lint: owned: extra/SKILL.md is a second SKILL.md' <<<"$out" ||
+  fail "the symlink named SKILL.md was not reported by skill and path: $out"
+rm -rf -- "${fixture:?}/skills/owned/extra"
+# A skill directory that is itself a symlink is searched through the link:
+# the install copies what it points at (the first review of the fix for #362).
+mkdir -p "$tmp/elsewhere/linked/extra"
+printf '%s\n' '---' 'name: linked' 'description: A linked skill.' '---' '# Linked' >"$tmp/elsewhere/linked/SKILL.md"
+printf '%s\n' "${nested_skill[@]}" >"$tmp/elsewhere/linked/extra/SKILL.md"
+ln -s "$tmp/elsewhere/linked" "$fixture/skills/linked"
+printf '%s\n' 'core|linked' >>"$bundles"
+lint
+[ "$rc" -ne 0 ] || fail "a SKILL.md nested in a symlinked skill directory passed lint: $out"
+grep -Fq 'lint: linked: extra/SKILL.md is a second SKILL.md' <<<"$out" ||
+  fail "the SKILL.md nested in a symlinked skill directory was not reported: $out"
+rm -- "$fixture/skills/linked"
+reset_bundles
+# A directory the lint cannot read is not a directory with nothing in it. Root
+# reads it anyway, so the fixture means nothing there.
+if [ "$(id -u)" -ne 0 ]; then
+  mkdir -p "$fixture/skills/owned/locked"
+  printf '%s\n' "${nested_skill[@]}" >"$fixture/skills/owned/locked/SKILL.md"
+  chmod 000 "$fixture/skills/owned/locked"
+  lint
+  chmod 755 "$fixture/skills/owned/locked"
+  [ "$rc" -ne 0 ] || fail "a skill directory the lint could not search passed lint: $out"
+  grep -Fq 'lint: owned: could not be searched for a second SKILL.md' <<<"$out" ||
+    fail "the unreadable directory was not reported by skill: $out"
+  rm -rf -- "${fixture:?}/skills/owned/locked"
+fi
+lint
+[ "$rc" -eq 0 ] || fail "the fixture tree did not pass lint after the nested cases: $out"
 
 echo "lint-skills tests: passed"
