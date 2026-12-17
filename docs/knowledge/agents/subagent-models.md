@@ -10,7 +10,7 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/aaeb64d9b2f8898757623baaa0586d499a85cedd/rules/behavioral-guidelines.md
     title: "Behavioral guidelines, Subagent models"
   - id: agents
-    resource: https://github.com/jamesernet/agent-harness/blob/aaeb64d9b2f8898757623baaa0586d499a85cedd/agents/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/8461aa96678ad9a4b8df2d8017d853fa7e48ad6c/agents/README.md
     title: "Agents reference"
   - id: issue
     resource: https://github.com/jamesernet/agent-harness/issues/376
@@ -46,20 +46,20 @@ adds a model option.[^rule]
 ## Where each setting lives
 
 The rule reaches both tools through their [tool adapters](../language/tool-adapter.md).
-For Claude Code, the managed agents carry the per-role models. The figure also
-shows two Codex changes that are still open: a model for each Codex role, and a
-default for any Codex subagent that names no model. That default is a person's
-choice, so it would live in their workstation overlay, not here.
+The managed agents carry the per-role models for both tools. A Codex role pins
+its model with `codex-model:`, written into the rendered TOML.[^agents] Codex
+also applies a default to any subagent that names no model. That default is a
+person's choice, so it lives in their workstation overlay, not here.
 
-![Where each setting is defined and installed, as proposed in three open PRs: the rule in behavioral-guidelines.md is imported into Claude's CLAUDE.md and inlined into Codex's AGENTS.md; agents/*.md is copied to Claude and rendered as TOML for Codex, where scout gets gpt-6-luna; the overlay's codex/model-defaults.toml sets Codex's [agents] default subagent model.](subagent-models-placement.svg)
+![Where each setting is defined and installed: the rule in behavioral-guidelines.md is imported into Claude's CLAUDE.md and inlined into Codex's AGENTS.md; agents/*.md is copied to Claude and rendered as TOML for Codex, where scout gets gpt-6-luna and reviewer gets gpt-6.1-sol; the overlay's codex/model-defaults.toml sets Codex's [agents] default subagent model.](subagent-models-placement.svg)
 
-The Codex parts of the second figure are open changes. The Codex role model
-(`codex-model:` in an agent file) is
-[#380](https://github.com/jamesernet/agent-harness/issues/380). The `[agents]`
-default in the overlay is workstation
-[#77](https://github.com/jamesernet/workstation/issues/77). Until both land, the
-harness pins no Codex model. Codex model names carry a version, and the rule
-ranks them by version, not by a published size.[^rule]
+`scout` pins `gpt-6-luna`. `reviewer` pins the owner's Codex session model, so
+a configured default cannot replace the review that gates a merge; that pin has
+to follow the session model when it changes.[^agents] The overlay's `[agents]`
+default comes from workstation
+[#77](https://github.com/jamesernet/workstation/issues/77). Codex model names
+carry a version, and the rule ranks them by version, not by a published
+size.[^rule]
 
 [^rule]: Behavioral guidelines, Subagent models, `rules/behavioral-guidelines.md`.
 [^agents]: Agents reference, `agents/README.md`.
