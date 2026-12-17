@@ -252,11 +252,13 @@ status_tmp() {
 # Which refs "landed" is measured against: every protected branch, local AND
 # origin/, that actually exists. Local main is often behind origin/main, and
 # `rev-list` is fatal on a ref that does not exist, so both are checked first.
+# The list is read from the branch keys alone, as the branch rule reads it: a
+# bad value in another key does not change what counts as landed (#382).
 status_protected_refs() {
   local p
   STATUS_PROTECTED=""
   STATUS_PROTECTED_REFS=()
-  if llmctx_policy_resolve "$root"; then
+  if llmctx_policy_resolve_branch "$root"; then
     STATUS_PROTECTED="$LLMCTX_PROTECTED_BRANCHES"
   else
     echo "worktree.sh status: ${LLMCTX_POLICY_ERROR:-repository policy did not resolve}; measuring against main master" >&2

@@ -54,11 +54,13 @@ validate, leaves their answer unchanged, and `explain` and `repo diff` still
 report it. A value the resolver rejects in one of the four makes both
 allow.[^branch-keys]
 
-`worktree.sh new` and `agent-harness msg` read the protected list the same way:
-`new` to decide whether to check the current branch against its remote before
-choosing a base, `msg` to decide whether the branch can name the sending
-session. Where the four do not resolve, both treat `main` and `master` as
-protected, and `new` says so in one line.[^narrow-callers]
+`worktree.sh new`, `worktree.sh status` and `agent-harness msg` read the
+protected list the same way: `new` to decide whether to check the current
+branch against its remote before choosing a base, `status` to decide which
+branches count as landed, `msg` to decide whether the branch can name the
+sending session. Where the four do not resolve, all three treat `main` and
+`master` as protected, and `new` and `status` say so in one
+line.[^narrow-callers]
 
 The keys `agent-harness explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the
@@ -79,4 +81,4 @@ The keys themselves are described under
 
 [^branch-keys]: A bad value in an unrelated policy key, issue 323.
 
-[^narrow-callers]: A bad value in another policy key switches off worktree.sh new's check of the protected upstream, issue 369.
+[^narrow-callers]: A bad value in another policy key switches off worktree.sh new's check of the protected upstream, issue 369; the same for worktree.sh status, issue 382.

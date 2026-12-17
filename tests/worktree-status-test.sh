@@ -337,4 +337,29 @@ jq -e '.prSource == "gh-missing" and .prError == null' <<<"$out" >/dev/null ||
 [[ "$(jq -r '.worktrees[] | select(.branch == "feature/stranded") | .headline' <<<"$out")" = UNKNOWN ]] ||
   fail "gh-missing did not make the stranded row UNKNOWN"
 
+# 15. The protected list comes from the branch keys alone (#382). A misspelt
+# mergePolicy fails the whole-file resolver, and status used to fall back to
+# main master: in a repository that protects only `staging`, no ref existed to
+# measure against. A bad branch key still falls back, and says so.
+srepo="$tmp/org/staging-only"
+mkdir -p "$srepo"
+git -C "$srepo" init -q -b staging
+printf '%s\n' '{"schemaVersion":1,"protectedBranches":["staging"],"mergePolicy":"review_and_merge"}' >"$srepo/.llmctx.json"
+git -C "$srepo" add .llmctx.json
+gitc "$srepo" commit -q -m "policy"
+out="$(cd "$srepo" && PATH="$tmp/fakebin:$PATH" "$WT" status --json 2>"$tmp/staging.err")" ||
+  fail "status exited non-zero with a misspelt mergePolicy: $(cat "$tmp/staging.err")"
+jq -e '.protectedBranches == ["staging"]' <<<"$out" >/dev/null ||
+  fail "a misspelt mergePolicy changed the protected list: $(jq -c .protectedBranches <<<"$out")"
+if grep -q 'measuring against' "$tmp/staging.err"; then
+  fail "a misspelt mergePolicy printed a fallback message: $(cat "$tmp/staging.err")"
+fi
+printf '%s\n' '{"schemaVersion":1,"protectedBranches":["staging"],"branchPolicy":"sometimes"}' >"$srepo/.llmctx.json"
+out="$(cd "$srepo" && PATH="$tmp/fakebin:$PATH" "$WT" status --json 2>"$tmp/staging.err")" ||
+  fail "status exited non-zero with a bad branchPolicy: $(cat "$tmp/staging.err")"
+grep -q 'invalid branchPolicy.*measuring against main master' "$tmp/staging.err" ||
+  fail "a bad branchPolicy did not report its fallback: $(cat "$tmp/staging.err")"
+jq -e '.protectedBranches == ["main","master"]' <<<"$out" >/dev/null ||
+  fail "a bad branchPolicy did not fall back to main master: $(jq -c .protectedBranches <<<"$out")"
+
 echo "worktree-status tests: passed"
