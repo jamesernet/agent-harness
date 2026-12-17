@@ -29,7 +29,7 @@ set -euo pipefail
 #
 # WHAT IT LEAVES ALONE, by decision (#239): outward writes. A push to a branch
 # that is not protected, `gh pr create`, `gh issue comment` and the rest run.
-# Codex cannot ask, so gating them would refuse ordinary work every time.
+# This hook cannot request approval, so gating them would refuse ordinary work every time.
 #
 # LIMITS, stated so that one walking through is a known edge:
 #
@@ -86,7 +86,7 @@ cmd="$(printf '%s' "$input" | jq -r '
 [[ -n "$cmd" ]] || exit 0
 cwd="$(printf '%s' "$input" | jq -r '.cwd // "."' 2>/dev/null)"
 
-REFUSED="Codex cannot stop and ask, so this hook refuses where Claude Code would ask. Do not work around it: stop, and tell the person what you meant to run and why. They can run it themselves."
+REFUSED="This harness hook cannot request approval, so it refuses where Claude Code would ask. Native Codex sandbox rules still apply; native approval prompts are available only when the approval policy permits them. Do not work around it: stop, and tell the person what you meant to run and why. They can run it themselves."
 
 deny() { # <reason>
   jq -nc --arg r "$1" \
@@ -101,8 +101,8 @@ decision="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision /
 case "$decision" in
   ask | deny)
     reason="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null || true)"
-    # The gate ends by telling Claude to confirm and run it again, which Codex
-    # cannot do; everything above that line is the finding and the policy.
+    # The gate ends with Claude's confirmation-and-retry flow, which this hook
+    # cannot request; everything above that line is the finding and the policy.
     marker=$'\n\nIf this is what you meant'
     reason="${reason%%"$marker"*}"
     deny "$reason

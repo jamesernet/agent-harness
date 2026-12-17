@@ -9,6 +9,7 @@ set -euo pipefail
 #   - `name` present and matching the directory name
 #   - `description` present and <= MAX_DESC characters
 #   - cross-skill relative links resolve
+#   - no relative link leaves skills/ and vendor/
 #   - STUB-marked skills must have disable-model-invocation: true
 # Plus: duplicate-name and vendor presence checks, JSON validation, and bash -n
 # on every owned shell script.
@@ -84,6 +85,45 @@ for dir in "$SRC"/skills/*/; do
     [ -d "$SRC/skills/$target" ] || [ -d "$SRC/vendor/$target" ] ||
       err "$name" "broken link ../$target/"
   done < <(grep -o '](\.\./[a-z0-9-]*/' "$f" 2>/dev/null | sed 's/](\.\.\///; s/\/$//' | sort -u || true)
+
+  # A skill is installed as a copy of its own directory, beside the other
+  # skills and nothing else from this repository, so a relative link that
+  # climbs out of skills/ resolves in a checkout and names a file no skills
+  # install carries. The path is read as written, from the skill's own
+  # directory, and the disk is not consulted. Code is not set apart: the same
+  # text in a fenced block or a code span fails too, because telling code
+  # from prose means parsing Markdown, and each guess at that hid a link a
+  # renderer shows. A destination spelled with a backslash escape, a
+  # character entity or a percent-encoded dot is not seen.
+  while IFS= read -r target; do
+    err "$name" "link $target resolves outside skills/ and vendor/, which is all a skills install copies"
+  done < <(awk '
+    function outside(path,    seg, n, k, depth, top) {
+      depth = 2
+      top = "skills"
+      n = split(path, seg, "/")
+      for (k = 1; k <= n; k++) {
+        if (seg[k] == "" || seg[k] == ".") continue
+        if (seg[k] != "..") {
+          if (depth++ == 0) top = seg[k]
+        } else if (depth-- == 0) return 1
+      }
+      return depth == 0 || (top != "skills" && top != "vendor")
+    }
+    {
+      line = $0
+      while ((i = index(line, "](")) > 0) {
+        line = substr(line, i + 2)
+        dest = line
+        sub(/^[ \t]+/, "", dest)
+        if (sub(/^</, "", dest)) sub(/>.*/, "", dest)
+        else sub(/[ \t)].*/, "", dest)
+        if (dest ~ /^([A-Za-z][A-Za-z0-9+.-]*:|\/)/) continue
+        path = dest
+        sub(/[?#].*/, "", path)
+        if (outside(path)) print dest
+      }
+    }' "$f" | sort -u)
 
   # A stub body must not be auto-invocable — half-fires are worse than nothing.
   if grep -qi 'STUB' "$f" && ! printf '%s\n' "$fm" | grep -q 'disable-model-invocation: true'; then

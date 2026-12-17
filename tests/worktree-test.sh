@@ -310,6 +310,48 @@ custom_tip="$(git -C "$fresh_seed" rev-parse HEAD)"
 [[ "$(git -C "$custom_repo" rev-parse staging)" == "$custom_local" ]] ||
   fail "new moved the custom protected branch"
 
+# A bad value in a key the branch check does not read leaves the check on
+# (#369): only the four branch keys can stop the protected list resolving.
+typo_remote="$tmp/typo-origin.git"
+typo_seed="$tmp/typo-seed"
+typo_repo="$tmp/org/typo"
+git init -q --bare "$typo_remote"
+git init -q -b main "$typo_seed"
+printf '%s\n' '{"schemaVersion":1,"mergePolicy":"review_and_merge"}' >"$typo_seed/.llmctx.json"
+git -C "$typo_seed" add .llmctx.json
+git -C "$typo_seed" -c user.email=t@example.com -c user.name=t commit -q -m typo-policy
+git -C "$typo_seed" remote add origin "$typo_remote"
+git -C "$typo_seed" push -q -u origin main
+git clone -q --branch main "$typo_remote" "$typo_repo"
+typo_local="$(git -C "$typo_repo" rev-parse HEAD)"
+git -C "$typo_seed" -c user.email=t@example.com -c user.name=t \
+  commit -q --allow-empty -m remote-advanced
+git -C "$typo_seed" push -q origin main
+typo_tip="$(git -C "$typo_seed" rev-parse HEAD)"
+(cd "$typo_repo" && "$WT" new feature/typo >/dev/null 2>"$tmp/typo.err")
+[[ "$(git -C "$typo_repo" rev-parse feature/typo)" == "$typo_tip" ]] ||
+  fail "a misspelt mergePolicy stopped new checking the protected branch against its remote"
+if grep -q 'worktree.sh new:' "$tmp/typo.err"; then
+  fail "new complained about a key it does not read: $(cat "$tmp/typo.err")"
+fi
+
+# When the branch keys themselves do not resolve, new says so in one line and
+# checks main and master, as status measures against them.
+printf '%s\n' '{"schemaVersion":1,"branchPolicy":"stirct"}' >"$typo_repo/.llmctx.json"
+git -C "$typo_seed" -c user.email=t@example.com -c user.name=t \
+  commit -q --allow-empty -m remote-advanced-again
+git -C "$typo_seed" push -q origin main
+typo_next="$(git -C "$typo_seed" rev-parse HEAD)"
+(cd "$typo_repo" && "$WT" new feature/bad-branch-key >/dev/null 2>"$tmp/bad-branch-key.err")
+[[ "$(git -C "$typo_repo" rev-parse feature/bad-branch-key)" == "$typo_next" ]] ||
+  fail "new did not check main against its remote when the policy did not resolve"
+[[ "$(git -C "$typo_repo" rev-parse refs/heads/main)" == "$typo_local" ]] ||
+  fail "new moved the local protected branch when the policy did not resolve"
+if [[ "$(grep -c 'worktree.sh new:' "$tmp/bad-branch-key.err")" != 1 ]] ||
+  ! grep -q 'worktree.sh new: invalid branchPolicy.*main master' "$tmp/bad-branch-key.err"; then
+  fail "new did not say in one line that the policy did not resolve: $(cat "$tmp/bad-branch-key.err")"
+fi
+
 # --- reclaim (#281) -------------------------------------------------------------
 #
 # One repository, one worktree per case in #281's "done means", and a gh shim

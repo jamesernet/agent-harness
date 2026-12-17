@@ -9,7 +9,7 @@ tmp="$(cd "$tmp" && pwd)"
 fixture="$tmp/source"
 mkdir -p "$fixture/bin/lib" "$fixture/agents"
 cp "$SRC/bin/agent-harness" "$SRC/bin/agents-install.sh" "$fixture/bin/"
-cp "$SRC/bin/lib/skills.sh" "$SRC/bin/lib/accounts.sh" "$fixture/bin/lib/"
+cp "$SRC/bin/lib/skills.sh" "$SRC/bin/lib/accounts.sh" "$SRC/bin/lib/agents.sh" "$fixture/bin/lib/"
 agent() { printf -- '---\nname: %s\ndescription: %s\nmodel: haiku\n---\n\n%s\n' "$1" "$1 agent" "${2:-body}"; }
 agent alpha >"$fixture/agents/alpha.md"
 agent beta >"$fixture/agents/beta.md"
@@ -27,7 +27,7 @@ HOME="$home" "$fixture/bin/agent-harness" agents install >/dev/null
 target="$home/.claude/agents"
 [[ -f "$target/alpha.md" && -f "$target/beta.md" ]] || fail "agents were not installed"
 [[ ! -e "$target/README.md" ]] || fail "README was installed as an agent"
-[[ ! -e "$home/.codex/agents" ]] || fail "agents were installed for Codex, which has no subagent format"
+[[ ! -e "$home/.codex/agents/alpha.toml" && ! -e "$home/.codex/agents/beta.toml" ]] || fail "unsupported Codex roles were installed"
 jq -e '.schemaVersion == 1 and .managedBy == "jamesernet/llm-context" and .mode == "copy" and (.agents.alpha.contentHash | length) == 64' \
   "$target/.llmctx-managed.json" >/dev/null || fail "manifest is invalid"
 

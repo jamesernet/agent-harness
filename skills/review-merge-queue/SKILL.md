@@ -108,7 +108,7 @@ and one for clean merges of the base branch.
 
 The brief is the PR's own claims, not its diff summary. Write it per
 [BRIEF](BRIEF.md), which is the part that decides whether a verdict is worth
-anything, and size it per [the agents README](../../agents/README.md): about
+anything, and size it as that file says: about
 25 tool calls, verdict-bearing steps first, and "mark anything unreached
 *insufficient coverage*".
 

@@ -212,8 +212,8 @@ gate does not check, and the outward gate asks only where it cannot tell
 which policy applies. An invalid effective irreversible policy asks for a
 covered action and names the bad value and source. *Partial for Codex:*
 `bin/codex-hooks/codex-gate.sh`, a Codex `PreToolUse` hook, refuses what the
-irreversible gate judges and a push to a protected branch, because Codex
-cannot ask ([#239](https://github.com/jamesernet/agent-harness/issues/239)).
+irreversible gate judges and a push to a protected branch, because this harness
+hook cannot request approval ([#239](https://github.com/jamesernet/agent-harness/issues/239)).
 It leaves outward writes unjudged, by that decision. Codex runs it only once
 the owner has trusted it in `/hooks`, which `agent-harness doctor` reports,
 and a hook that errors or times out lets the command run. *Declared* for other

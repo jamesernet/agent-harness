@@ -36,6 +36,9 @@ sources:
   - id: codex
     resource: https://github.com/jamesernet/agent-harness/issues/239
     title: "R8 in Codex: refuse only what cannot be undone"
+  - id: native-approval
+    resource: https://github.com/jamesernet/agent-harness/blob/52fcf1456b1f2d1bff5ef7640da340ae2c7d9a4b/bin/build-adapters.sh
+    title: "Native approval availability follows the approval policy"
   - id: branch-keys
     resource: https://github.com/jamesernet/agent-harness/issues/323
     title: "A bad value in an unrelated policy key switches off the branch gate and the git backstop"
@@ -102,9 +105,11 @@ can also be suspended on purpose with a marker file in the account
 directory.[^readme] A gate is a strong default, not a guarantee.
 
 Codex has one gate, `bin/codex-hooks/codex-gate.sh`, installed into each
-Codex account's `hooks/` and registered in its `hooks.json`. Codex cannot stop
-and ask, so it refuses where the irreversible gate would ask: it runs that gate
-on the same command, under the same `irreversiblePolicy`. It also refuses a
+Codex account's `hooks/` and registered in its `hooks.json`. This hook cannot
+request approval, so it refuses where the irreversible gate would ask: it runs
+that gate on the same command, under the same `irreversiblePolicy`. Native Codex
+sandbox rules still apply; native approval prompts are available only when its
+approval policy permits them.[^native-approval] It also refuses a
 `git push` to a protected branch, and no policy or grant lets that through. It
 does not judge outward writes. Codex runs it only after the owner has trusted it
 in `/hooks`, and a hook that errors or times out lets the command
@@ -132,3 +137,5 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^codex]: R8 in Codex, issue 239, and the header of `bin/codex-hooks/codex-gate.sh`.
 
 [^branch-keys]: A bad value in an unrelated policy key, issue 323.
+
+[^native-approval]: The Codex adapter states the native approval-policy condition.

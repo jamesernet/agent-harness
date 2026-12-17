@@ -224,10 +224,12 @@ fi
 
 # A repository may declare that it owns the hook seam: `"hooks": "repo-owned"` in
 # .llmctx.json, on the precedent of briefs and claudeImport. The value is
-# validated HERE, not in bin/lib/policy.sh, on purpose: the managed hooks source
-# that resolver and skip their branch check when policy does not resolve, so a
-# key only this checker reads must not be able to switch the guard off with a
-# typo. A bad value is a CONFLICT of its own and then reads as undeclared.
+# validated HERE, not in bin/lib/policy.sh, on purpose: the outward and Codex
+# gates and agent-delegate read the protected list through the whole-file
+# resolver, which fails on a bad value in any key it validates, so a key only
+# this checker reads must not be able to change their answer with a typo. (The
+# branch gate and the commit backstop read only the branch keys since #323.)
+# A bad value is a CONFLICT of its own and then reads as undeclared.
 # A repo-owned declaration is honoured only over an existing directory named
 # by core.hooksPath. It never changes what the evidence grep finds: a declared hook
 # with no branch check is still MISSING. The OVERRIDE below claims ownership of

@@ -18,6 +18,9 @@ sources:
   - id: branch-keys
     resource: https://github.com/jamesernet/agent-harness/issues/323
     title: "A bad value in an unrelated policy key switches off the branch gate and the git backstop"
+  - id: narrow-callers
+    resource: https://github.com/jamesernet/agent-harness/issues/369
+    title: "A bad value in another policy key switches off worktree.sh new's check of the protected upstream"
 ---
 
 # Policy resolution
@@ -51,6 +54,12 @@ validate, leaves their answer unchanged, and `explain` and `repo diff` still
 report it. A value the resolver rejects in one of the four makes both
 allow.[^branch-keys]
 
+`worktree.sh new` and `agent-harness msg` read the protected list the same way:
+`new` to decide whether to check the current branch against its remote before
+choosing a base, `msg` to decide whether the branch can name the sending
+session. Where the four do not resolve, both treat `main` and `master` as
+protected, and `new` says so in one line.[^narrow-callers]
+
 The keys `agent-harness explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the
 repository or from the default.[^lib]
@@ -69,3 +78,5 @@ The keys themselves are described under
 [^invalid-irreversible]: Invalid irreversible-policy diagnostics and branch isolation, PR 265.
 
 [^branch-keys]: A bad value in an unrelated policy key, issue 323.
+
+[^narrow-callers]: A bad value in another policy key switches off worktree.sh new's check of the protected upstream, issue 369.
