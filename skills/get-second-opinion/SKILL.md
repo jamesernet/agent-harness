@@ -25,7 +25,7 @@ Leave out your own conclusion. An agent handed a hypothesis tends to return it c
 
 Run from the repository root. Where the repository's login is routed by direnv, prefix the command with `direnv exec .` so the call uses the same account as this session.
 
-Name the other agent's model, never its account default. Pick the smallest model that can judge this question, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session that is a gpt-6.1 model such as `gpt-6.1-sol`; from a gpt-6.2 session, `sonnet`. Ask the user before a model in your tier or above.
+Name the other agent's model, never its account default. Pick the smallest model that can judge this question, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session the largest you may pick without asking is a gpt-6.1 model such as `gpt-6.1-sol`; from a gpt-6.2 session, `sonnet`. Ask the user before a model in your tier or above.
 
 **From Claude Code, ask Codex:**
 
@@ -36,7 +36,7 @@ codex exec -m <model> --sandbox read-only --ephemeral -o "$out" "<brief>"
 cat "$out"
 
 # a review of changes: --base <branch>, --commit <sha>, or --uncommitted
-codex review -c 'model="<model>"' -c 'sandbox_mode="read-only"' --base main "<brief>"
+codex exec review -m <model> -c 'sandbox_mode="read-only"' --base main "<brief>"
 ```
 
 **From Codex, ask Claude Code:**

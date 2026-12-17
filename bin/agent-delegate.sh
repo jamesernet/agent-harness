@@ -75,14 +75,14 @@ budget=5
 timeout=3600
 model=""
 # A model name as either CLI spells one (opus[1m], gpt-6.1-sol, a Bedrock id
-# with a :0 suffix). It may not start with '-', so it cannot be read as an
-# option of the child's CLI.
-model_re='^[A-Za-z0-9][][A-Za-z0-9._:-]*$'
+# with a :0 suffix, or an inference profile ARN with a /). It may not start
+# with '-', so it cannot be read as an option of the child's CLI.
+model_re='^[A-Za-z0-9][][A-Za-z0-9._:/-]*$'
 args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --model)
-      [[ $# -ge 2 && "$2" =~ $model_re && ${#2} -le 100 ]] ||
+      [[ $# -ge 2 && "$2" =~ $model_re && ${#2} -le 200 ]] ||
         refuse "--model needs a model name, such as sonnet or gpt-6.1-sol"
       model="$2"
       shift 2
@@ -126,8 +126,6 @@ case "$agent" in
 esac
 command -v "$agent" >/dev/null 2>&1 || refuse "$agent is not installed (not on PATH)"
 command -v jq >/dev/null 2>&1 || refuse "jq is required"
-# Named by the caller, so the child does not inherit a model silently (#379).
-[[ -n "$model" ]] || refuse "--model is required: name the child's model, the smallest that can do the slice"
 
 # The worktree: a clean linked worktree, on an unprotected branch, that is not
 # the caller's own checkout.
@@ -142,6 +140,8 @@ common_dir="$(cd "$wt" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"
 # A patch from an earlier run must not be mistaken for this one's, even when
 # this run is refused.
 rm -f "$wt.patch"
+# Named by the caller, so the child does not inherit a model silently (#379).
+[[ -n "$model" ]] || refuse "--model is required: name the child's model, the smallest that can do the slice"
 own=""
 own="$(git rev-parse --show-toplevel 2>/dev/null)" && own="$(cd "$own" && pwd -P)"
 [[ "$own" != "$wt" ]] || refuse "'$wt' is your own checkout; give the child a worktree of its own"

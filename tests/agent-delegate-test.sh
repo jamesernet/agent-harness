@@ -231,7 +231,7 @@ expect_refused() { # <what> <stderr fragment>
 # --- refusals, before any child runs ---
 
 fresh_worktree
-run
+run_raw
 expect_refused "no arguments" "usage: agent-harness delegate"
 
 run gemini "$wt" "$brief"
@@ -312,14 +312,18 @@ expect_refused "bad timeout" "--timeout"
 # The child's model is named, never the account's default (#379), and a value
 # that could be read as another option is refused.
 run_raw codex "$wt" "$brief"
-expect_refused "no --model" "--model"
-[[ ! -f "$tmp/child-args" ]] || fail "a child ran without a model"
-for bad in "" "-x" "--dangerously-bypass-approvals-and-sandbox" "a b" "gpt;rm" "x\"y"; do
+expect_refused "no --model" "--model is required"
+# A refused run, this one included, leaves no earlier patch behind.
+echo old >"$wt.patch"
+run_raw codex "$wt" "$brief"
+expect_refused "no --model beside an old patch" "--model is required"
+[[ ! -e "$wt.patch" ]] || fail "a run refused for no --model left the earlier patch"
+for bad in "" "-x" "--dangerously-bypass-approvals-and-sandbox" "a b" "gpt;rm" "x\"y" "a=b" "$(printf 'm%.0s' $(seq 1 201))"; do
   run codex "$wt" "$brief" --model "$bad"
-  expect_refused "--model '$bad'" "--model"
+  expect_refused "--model '${bad:0:20}'" "needs a model name"
 done
 run_raw claude "$wt" "$brief" --model
-expect_refused "--model with no value" "--model"
+expect_refused "--model with no value" "needs a model name"
 
 rc=0
 (cd "$repo" && PATH="/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief" --model child-model) >/dev/null 2>"$tmp/err" || rc=$?
@@ -414,7 +418,8 @@ run claude "$wt" "$brief" --budget 2.5
 after "$tmp/child-args" --max-budget-usd 2.5
 
 # Model names as both CLIs spell them pass through unchanged.
-for m in sonnet "opus[1m]" claude-sonnet-5-5 us.anthropic.claude-haiku-5-5-v1:0; do
+for m in sonnet "opus[1m]" claude-sonnet-5-5 us.anthropic.claude-haiku-5-5-v1:0 \
+  arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc123; do
   fresh_worktree
   run claude "$wt" "$brief" --model "$m"
   [[ $rc == 0 ]] || fail "claude --model $m: rc=$rc $err"

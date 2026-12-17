@@ -38,7 +38,7 @@ bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
-bin/agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>]
+bin/agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>]
 bin/agent-harness session-title <name>
 ```
 
