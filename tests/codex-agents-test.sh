@@ -38,7 +38,9 @@ import sys, tomllib
 source, target = map(Path, sys.argv[1:])
 for name in ('reviewer', 'scout'):
     data = tomllib.loads((target / (name + '.toml')).read_text())
-    assert set(data) == {'name', 'description', 'developer_instructions'}, data
+    keys = {'name', 'description', 'developer_instructions', 'model'}
+    assert data['model'] == {'scout': 'gpt-6-luna', 'reviewer': 'gpt-6.1-sol'}[name], data
+    assert set(data) == keys, data
     assert data['name'] == name
     assert data['description']
     body = (source / 'agents' / (name + '.md')).read_text().split('---', 2)[2].strip('\n')
@@ -46,6 +48,12 @@ for name in ('reviewer', 'scout'):
 PY
 }
 check_content
+# scout names a small Codex model. reviewer names the owner's Codex session
+# model, so a configured default subagent model cannot replace it (#153).
+grep -q '^model = "gpt-6.1-sol"$' "$target/reviewer.toml" || fail "reviewer does not pin the session model"
+! grep -q '^model_reasoning_effort' "$target/reviewer.toml" || fail "reviewer pins an effort"
+grep -q '^model = "gpt-6-luna"$' "$target/scout.toml" || fail "scout does not pin gpt-6-luna"
+! grep -q '^model_reasoning_effort' "$target/scout.toml" || fail "scout pins an effort"
 cp "$target/.llmctx-managed.json" "$tmp/manifest.before"
 "$fixture/bin/agent-harness" agents install >/dev/null
 cmp -s "$target/.llmctx-managed.json" "$tmp/manifest.before" || fail "repeat install changed the manifest"
@@ -56,6 +64,30 @@ printf '\nA "quoted" example with \\slashes and a triple quote: """.\n' >>"$fixt
 check_content
 "$fixture/bin/agent-harness" agents install --provider codex --dev >/dev/null
 [[ ! -L "$target/reviewer.toml" ]] || fail "Codex dev mode linked Markdown instead of rendering TOML"
+
+# Pinned and unpinned roles, rendered straight from the library.
+# shellcheck source=bin/lib/agents.sh
+source "$SRC/bin/lib/agents.sh"
+roles="$tmp/roles"
+mkdir -p "$roles"
+printf '%s\n' '---' 'name: plain' 'description: Plain role.' 'model: haiku' '---' '' 'Body.' >"$roles/plain.md"
+printf 'name = "plain"\ndescription = "Plain role."\ndeveloper_instructions = "Body."\n' >"$roles/plain.expected"
+llmctx_agent_render codex "$roles/plain.md" >"$roles/plain.out"
+cmp -s "$roles/plain.out" "$roles/plain.expected" || fail "an unpinned role no longer renders as before"
+printf '%s\n' '---' 'name: pinned' 'description: Pinned role.' 'model: haiku' 'codex-model: gpt-6-luna' 'codex-effort: low' '---' '' 'Body.' >"$roles/pinned.md"
+printf 'name = "pinned"\ndescription = "Pinned role."\nmodel = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ndeveloper_instructions = "Body."\n' >"$roles/pinned.expected"
+llmctx_agent_render codex "$roles/pinned.md" >"$roles/pinned.out"
+cmp -s "$roles/pinned.out" "$roles/pinned.expected" || fail "a pinned role did not render model and effort before the instructions"
+llmctx_agent_render claude "$roles/pinned.md" | cmp -s - "$roles/pinned.md" || fail "Claude did not receive the canonical Markdown"
+# A value that needs quoting stays one TOML string.
+printf '%s\n' '---' 'name: quoted' 'description: Quoted role.' 'codex-model: a"b\c' '---' '' 'Body.' >"$roles/quoted.md"
+llmctx_agent_render codex "$roles/quoted.md" >"$roles/quoted.toml"
+python3 - "$roles/quoted.toml" <<'PY' || fail "a model needing quoting did not round-trip through TOML"
+import sys, tomllib
+d = tomllib.load(open(sys.argv[1], 'rb'))
+assert d['model'] == 'a"b\\c', d
+assert set(d) == {'name', 'description', 'model', 'developer_instructions'}, d
+PY
 
 # Doctor compares the rendered output, not the Claude Markdown bytes.
 "$fixture/bin/doctor.sh" --json >"$tmp/doctor.json" 2>/dev/null || true

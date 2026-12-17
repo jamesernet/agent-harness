@@ -117,11 +117,18 @@ A normal `agent-harness agents install` covers both providers. Use
 provider stays Claude-only. Codex files are rendered copies even with `--dev`;
 development links remain available for Claude's canonical Markdown.
 
-Native Codex roles contain only `name`, `description` and
-`developer_instructions`. The harness pins neither model nor effort: Codex uses
-its configured subagent defaults and otherwise inherits the parent's settings.
-Permissions come from the parent. Claude model aliases, tool lists and turn limits are not copied
-into unsupported Codex fields. Caller briefs still set the scope and budget.
+Native Codex roles contain `name`, `description` and
+`developer_instructions`, plus `model` and `model_reasoning_effort` when the
+canonical file sets `codex-model:` or `codex-effort:` in its frontmatter
+(`codex-effort` is one of `minimal`, `low`, `medium`, `high`, `xhigh`). Claude
+Code ignores both keys. A role that sets neither uses Codex's configured
+subagent defaults and otherwise inherits the parent's settings. `scout` pins
+`codex-model: gpt-6-luna` and no effort. `reviewer` pins `gpt-6.1-sol`, the
+owner's Codex session model, because a role that names no model would take a
+configured default subagent model, and the merge-gating reviewer keeps the
+session model (#153). Update it when the Codex session model changes. Permissions
+come from the parent. Claude model aliases, tool lists and turn limits are not
+copied into unsupported Codex fields. Caller briefs still set the scope and budget.
 Read-only role instructions are a behavior contract, not a separate sandbox;
 use a read-only parent session when that boundary must be enforced.
 
