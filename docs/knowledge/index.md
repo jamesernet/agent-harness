@@ -21,6 +21,7 @@ the names used here follow
 - What does installing this change on my machine? [Source to installed](install/data-flow.md)
 - What will it never overwrite? [What install owns](install/ownership.md)
 - Something stopped my agent from committing or pushing. What was it? [Gates](guardrails/gates.md)
+- How do Claude Code and Codex sessions work together, in one picture? [Cross-agent workflow](agents/cross-agent-workflow.md)
 - How does a Claude Code session reach a Codex session, or another Claude session? [Session messages](agents/session-messages.md)
 - How does one agent hand a slice of work to the other without widening its access? [Delegation to the other agent](agents/delegation.md)
 - Why did a setting resolve the way it did? [Policy resolution](guardrails/policy-resolution.md)
