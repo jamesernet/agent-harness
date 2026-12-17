@@ -21,9 +21,9 @@ trap 'rm -rf "$tmp"' EXIT
 
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
 : >"$GIT_CONFIG_GLOBAL"
-# Run from inside a Claude Code session, the sender would look itself up by
-# this; each case below that wants it sets it.
-unset CLAUDE_CODE_SESSION_ID
+# Run from inside a Claude Code session or a Codex thread, the sender would
+# look itself up by these; each case below that wants one sets it.
+unset CLAUDE_CODE_SESSION_ID CODEX_THREAD_ID
 
 fail() {
   echo "agent-msg test failed: $*" >&2
@@ -112,9 +112,15 @@ fi
 exit "$rc"
 EOF
 # The sqlite3 stub plays Codex's thread store: it records the database and the
-# query it was given, and answers with sqlite-out.
+# query it was given, and answers with sqlite-out. A sender's lookup of its own
+# thread, by id, is recorded and answered apart, with sqlite-self-out.
 cat >"$stub/sqlite3" <<'EOF'
 #!/usr/bin/env bash
+if [[ "${!#}" == *"t.id = '"* ]]; then
+  printf '%s\n' "$@" >"$STUB_DIR/sqlite-self-args"
+  [[ ! -f "$STUB_DIR/sqlite-self-out" ]] || cat "$STUB_DIR/sqlite-self-out"
+  exit 0
+fi
 printf '%s\n' "$@" >"$STUB_DIR/sqlite-args"
 [[ ! -f "$STUB_DIR/sqlite-out" ]] || cat "$STUB_DIR/sqlite-out"
 EOF
@@ -129,7 +135,7 @@ mkdir -p "$CODEX_HOME"
 
 reset_stubs() {
   rm -f "$tmp/claude-args" "$tmp/codex-args" "$tmp/codex-ok-id" "$tmp/codex-err" \
-    "$tmp/sqlite-out" "$tmp/sqlite-args"
+    "$tmp/sqlite-out" "$tmp/sqlite-args" "$tmp/sqlite-self-out" "$tmp/sqlite-self-args"
   echo '[{"name":"ah-12-author","kind":"interactive","status":"idle","pid":1}]' >"$tmp/claude-agents.json"
   echo ok >"$tmp/claude-mode"
   echo 0 >"$tmp/codex-rc"
@@ -367,6 +373,7 @@ for case in "ping" "doorbell 41" "release 41" "handoff-offer 12" \
 done
 
 # --- the sender's name: the session's listed name, else its branch's (#346) ------
+# Under Codex, the thread's stored name, else its id (#384).
 repo="$tmp/org/ah"
 mkdir -p "$repo"
 git -C "$repo" init -q -b feature/9-send-a-ping
@@ -378,6 +385,14 @@ send_from() {
   shift
   rc=0
   (cd "$repo" && CLAUDE_CODE_SESSION_ID="$sid" PATH="$stub:/usr/bin:/bin" "$MSG" msg "$@" >/dev/null) 2>"$tmp/err" || rc=$?
+  err="$(cat "$tmp/err")"
+}
+# codex_send_from <thread-id> <args...>: msg from a Codex thread's shell in $repo
+codex_send_from() {
+  local tid="$1"
+  shift
+  rc=0
+  (cd "$repo" && CODEX_THREAD_ID="$tid" PATH="$stub:/usr/bin:/bin" "$MSG" msg "$@" >/dev/null) 2>"$tmp/err" || rc=$?
   err="$(cat "$tmp/err")"
 }
 listing_with_me() { # listing_with_me <my listed name>
@@ -473,5 +488,69 @@ send_from "" ah-12-author ping
 [[ "$rc" == 2 ]] || fail "a sender on a detached HEAD exited $rc, wanted a refusal"
 [[ "$err" == *"protected branch, or none"* ]] || fail "a detached HEAD was not refused for having no branch: $err"
 nothing_sent "a sender on a detached HEAD"
+
+# --- a Codex sender signs with its thread's name, else its id (#384) -------------
+# Checked live on codex-cli 0.177.4: a Codex shell carries CODEX_THREAD_ID, the
+# thread's id in its store.
+git -C "$repo" checkout -q feature/9-send-a-ping
+tid=01a281c3-00bb-7760-b5c1-9fe1c6a11767
+
+# A named thread signs with the name, read from the newest store by its id.
+reset_stubs
+echo ah-7-queue >"$tmp/sqlite-self-out"
+codex_send_from "$tid" ah-12-author ping
+[[ "$rc" == 0 ]] || fail "a named Codex sender exited $rc: $err"
+contains "$tmp/claude-args" "from=ah-7-queue"
+contains "$tmp/sqlite-self-args" "state_10.sqlite"
+contains "$tmp/sqlite-self-args" "t.id = '$tid'"
+contains "$tmp/sqlite-self-args" "u.archived = 0"
+
+# A thread with no name, or a name msg cannot address, signs with its id,
+# which codex queue --thread takes, not with the branch's name.
+for out in "" "cross test"; do
+  reset_stubs
+  [[ -z "$out" ]] || echo "$out" >"$tmp/sqlite-self-out"
+  codex_send_from "$tid" ah-12-author ping
+  [[ "$rc" == 0 ]] || fail "a Codex sender named '$out' exited $rc: $err"
+  contains "$tmp/claude-args" "from=$tid"
+done
+
+# Without sqlite3 the id is still known.
+nosql="$tmp/nosql-bin"
+mkdir -p "$nosql"
+for f in claude codex jq; do ln -s "$stub/$f" "$nosql/$f"; done
+reset_stubs
+rc=0
+(cd "$repo" && CODEX_THREAD_ID="$tid" PATH="$nosql:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
+[[ "$rc" == 0 ]] || fail "a Codex sender without sqlite3 exited $rc: $(cat "$tmp/err")"
+contains "$tmp/claude-args" "from=$tid"
+
+# The id is unique, so a Codex sender on a protected branch needs no --from.
+git -C "$repo" checkout -q main
+reset_stubs
+codex_send_from "$tid" ah-12-author ping
+[[ "$rc" == 0 ]] || fail "a nameless Codex sender on main exited $rc: $err"
+contains "$tmp/claude-args" "from=$tid"
+
+# A thread id msg could not use as an address is ignored, and the old rules apply.
+reset_stubs
+codex_send_from "bad'id" ah-12-author ping
+[[ "$rc" == 2 ]] || fail "an unusable thread id on main exited $rc, wanted a refusal"
+[[ ! -f "$tmp/sqlite-self-args" ]] || fail "an unusable thread id reached the thread store query"
+nothing_sent "an unusable thread id on main"
+
+# A listed Claude name still wins: a Claude session started from a Codex shell
+# inherits CODEX_THREAD_ID, and its own listing is the better witness.
+reset_stubs
+listing_with_me ah-5-looked-up
+rc=0
+(cd "$repo" && CLAUDE_CODE_SESSION_ID=sid-me CODEX_THREAD_ID="$tid" PATH="$stub:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
+[[ "$rc" == 0 ]] || fail "a listed Claude sender with a Codex thread id exited $rc: $(cat "$tmp/err")"
+contains "$tmp/claude-args" "from=ah-5-looked-up"
+
+# --from still wins over all of it.
+reset_stubs
+codex_send_from "$tid" ah-12-author ping --from ah-5-chosen
+contains "$tmp/claude-args" "from=ah-5-chosen"
 
 echo "agent-msg: ok"
