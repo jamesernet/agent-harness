@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 # Canonical role bodies and their native representations. Claude metadata stays
 # in the Markdown source; Codex resolves native model defaults and inherits
-# parent permissions. No model or permission override is emitted here.
+# parent permissions. A role may pin a Codex model and reasoning effort with
+# codex-model and codex-effort in its frontmatter; no permission override is
+# emitted here.
 
 llmctx_agent_names() { # <source root> <provider>
   local root="$1" provider="$2" file name
@@ -17,7 +19,7 @@ llmctx_agent_names() { # <source root> <provider>
 }
 
 llmctx_agent_render() { # <provider> <canonical Markdown file>
-  local provider="$1" file="$2" name description body
+  local provider="$1" file="$2" name description body codex_model codex_effort
   if [[ "$provider" == claude ]]; then
     cat "$file"
     return
@@ -25,12 +27,20 @@ llmctx_agent_render() { # <provider> <canonical Markdown file>
   [[ "$provider" == codex ]] || return 1
   name="$(basename "$file" .md)"
   description="$(awk 'NR == 1 { next } $0 == "---" { exit } /^description:/ { sub(/^description:[[:space:]]*/, ""); print }' "$file")"
+  codex_model="$(awk 'NR == 1 { next } $0 == "---" { exit } /^codex-model:/ { sub(/^codex-model:[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); print }' "$file")"
+  codex_effort="$(awk 'NR == 1 { next } $0 == "---" { exit } /^codex-effort:/ { sub(/^codex-effort:[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); print }' "$file")"
   body="$(awk 'NR == 1 { next } !body && $0 == "---" { body=1; next } body { if (!started && $0 == "") next; started=1; print }' "$file")"
   [[ -n "$description" && -n "$body" ]] || return 1
   # JSON-quoted strings are valid TOML basic strings. Prompt quotes and newlines
   # remain data, rather than becoming TOML fields or multiline-string fences.
   printf 'name = %s\n' "$(jq -nc --arg value "$name" '$value')"
   printf 'description = %s\n' "$(jq -nc --arg value "$description" '$value')"
+  if [[ -n "$codex_model" ]]; then
+    printf 'model = %s\n' "$(jq -nc --arg value "$codex_model" '$value')"
+  fi
+  if [[ -n "$codex_effort" ]]; then
+    printf 'model_reasoning_effort = %s\n' "$(jq -nc --arg value "$codex_effort" '$value')"
+  fi
   printf 'developer_instructions = %s\n' "$(jq -nc --arg value "$body" '$value')"
 }
 
