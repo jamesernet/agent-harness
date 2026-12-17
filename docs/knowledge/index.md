@@ -38,6 +38,6 @@ the names used here follow
 - [Install](install/index.md): How files in this repository become configuration in a provider account, and who owns what afterwards.
 - [Guardrails](guardrails/index.md): The checks that stop or warn before a mistake, where each one runs, and what is left unchecked on purpose.
 - [Skills](skills/index.md): How skills are named, grouped into bundles and chained, one concept per family.
-- [Agents](agents/index.md): The three things called an agent here, which are installed and which are copied out.
+- [Agents](agents/index.md): The three things called an agent here, which are installed and which are copied out, how one running session reaches another, and how one hands the other agent a slice of work.
 - [Environments](environments/index.md): How a project declares what it needs, how a machine binds a work context to it, and what is checked at session start.
 - [Integrations](integrations/index.md): The services outside this repository that the skills and checks touch, and where the harness stops.
