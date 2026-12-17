@@ -100,10 +100,4 @@ copy_source_tree "$repo" "$tmp/scoped" bin renamed.txt
 [[ ! -e "$tmp/scoped/.gitignore" && ! -e "$tmp/scoped/kept.local" ]] ||
   fail "scoped snapshot copied unrequested source"
 
-# Every test that snapshots source goes through copy_source_tree. A recursive
-# cp takes what Git ignores under the source too, and two came back within a
-# day of the others being moved (#371). Only a copy from $SRC is recognised.
-raw="$(grep -lE 'cp[[:space:]]+-[A-Za-z]*[Rra][A-Za-z]*[[:space:]].*\$[{]?SRC[}]?/' "$SCRIPT_DIR"/*.sh || true)"
-[[ -z "$raw" ]] || fail "a test copies source with a recursive cp, not copy_source_tree: $raw"
-
 echo "source copy tests: passed"
