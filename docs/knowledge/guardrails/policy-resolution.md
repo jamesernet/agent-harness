@@ -67,9 +67,11 @@ line.[^narrow-callers]
 
 The Codex gate and `agent-harness delegate` read it the same way too: the gate
 to refuse a push to a protected branch, `delegate` to refuse a worktree on
-one. Where the four do not resolve, the gate still reads the list from Git
-config, the file or the default, so the refusal stays on, and `delegate`
-refuses. The outward gate is the exception: it reads the list with the rest
+one. With a bad value in another key, both get the list the branch gate
+gets, so the committed file outranks a global one in either direction. Where
+the four do not resolve, `delegate` refuses, and the gate reads the list
+itself: any Git config value, global included, ahead of the file, then
+`main` and `master`. The outward gate is the exception: it reads the list with the rest
 of the file, and protects every branch when the file does not
 resolve.[^outward-reads]
 

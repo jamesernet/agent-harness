@@ -171,6 +171,12 @@ printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "mergePolicy"
 git config --global llmctx.protectedBranches "elsewhere"
 want deny "the file's list outranks a global one when an unrelated key is invalid" "$repo" "$G push origin rel"
 git config --global --unset llmctx.protectedBranches
+# ...and the other way: a branch only a global list names is not protected
+# when the file declares its own list, as the branch gate reads it.
+printf '{"schemaVersion": 1, "protectedBranches": ["main"], "mergePolicy": "review_and_merge"}\n' >"$repo/.llmctx.json"
+git config --global llmctx.protectedBranches "main rel"
+want allow "a global list does not add to the file's when an unrelated key is invalid" "$repo" "$G push origin rel"
+git config --global --unset llmctx.protectedBranches
 printf '{"schemaVersion": 99}\n' >"$repo/.llmctx.json"
 want deny "push to main with a policy file that does not validate" "$repo" "$G push origin main"
 rm "$repo/.llmctx.json"
