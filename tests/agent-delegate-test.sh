@@ -188,11 +188,22 @@ fresh_worktree() {
 }
 
 # run <args...>: sets out, err and rc; runs from the main checkout
-run() {
+run_raw() {
   rc=0
   (cd "$repo" && PATH="$stub:/usr/bin:/bin" "$AH" delegate "$@") >"$tmp/out" 2>"$tmp/err" || rc=$?
   out="$(cat "$tmp/out")"
   err="$(cat "$tmp/err")"
+}
+# run: as run_raw, naming a model unless the case names its own (#379).
+run() {
+  local a
+  for a in "$@"; do
+    [[ "$a" != --model ]] || {
+      run_raw "$@"
+      return
+    }
+  done
+  run_raw "$@" --model child-model
 }
 
 contains() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
@@ -227,12 +238,12 @@ run gemini "$wt" "$brief"
 expect_refused "unknown agent" "claude or codex"
 
 rc=0
-(cd "$repo" && AGENT_HARNESS_DELEGATION_DEPTH=1 PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief") >/dev/null 2>"$tmp/err" || rc=$?
+(cd "$repo" && AGENT_HARNESS_DELEGATION_DEPTH=1 PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief" --model child-model) >/dev/null 2>"$tmp/err" || rc=$?
 err="$(cat "$tmp/err")"
 expect_refused "a delegated child" "already a delegated child"
 
 rc=0
-(cd "$repo" && AGENT_HARNESS_DELEGATION_DEPTH='' PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief") >/dev/null 2>"$tmp/err" || rc=$?
+(cd "$repo" && AGENT_HARNESS_DELEGATION_DEPTH='' PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief" --model child-model) >/dev/null 2>"$tmp/err" || rc=$?
 err="$(cat "$tmp/err")"
 expect_refused "an empty depth variable" "already a delegated child"
 
@@ -248,13 +259,13 @@ expect_refused "a subdirectory" "top of a worktree"
 rmdir "$wt/sub"
 
 rc=0
-(cd "$wt" && PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief") >/dev/null 2>"$tmp/err" || rc=$?
+(cd "$wt" && PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief" --model child-model) >/dev/null 2>"$tmp/err" || rc=$?
 err="$(cat "$tmp/err")"
 expect_refused "the caller's own worktree" "your own checkout"
 
 ln -s "$wt" "$tmp/wt-link"
 rc=0
-(cd "$tmp/wt-link" && PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$tmp/wt-link" "$brief") >/dev/null 2>"$tmp/err" || rc=$?
+(cd "$tmp/wt-link" && PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$tmp/wt-link" "$brief" --model child-model) >/dev/null 2>"$tmp/err" || rc=$?
 err="$(cat "$tmp/err")"
 expect_refused "the caller's own worktree through a symlink" "your own checkout"
 rm "$tmp/wt-link"
@@ -298,8 +309,20 @@ expect_refused "bad budget" "--budget"
 run claude "$wt" "$brief" --timeout 0
 expect_refused "bad timeout" "--timeout"
 
+# The child's model is named, never the account's default (#379), and a value
+# that could be read as another option is refused.
+run_raw codex "$wt" "$brief"
+expect_refused "no --model" "--model"
+[[ ! -f "$tmp/child-args" ]] || fail "a child ran without a model"
+for bad in "" "-x" "--dangerously-bypass-approvals-and-sandbox" "a b" "gpt;rm" "x\"y"; do
+  run codex "$wt" "$brief" --model "$bad"
+  expect_refused "--model '$bad'" "--model"
+done
+run_raw claude "$wt" "$brief" --model
+expect_refused "--model with no value" "--model"
+
 rc=0
-(cd "$repo" && PATH="/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief") >/dev/null 2>"$tmp/err" || rc=$?
+(cd "$repo" && PATH="/usr/bin:/bin" "$AH" delegate codex "$wt" "$brief" --model child-model) >/dev/null 2>"$tmp/err" || rc=$?
 err="$(cat "$tmp/err")"
 [[ $rc == 2 && "$err" == *"codex is not installed"* ]] || fail "missing CLI: rc=$rc $err"
 
@@ -312,6 +335,7 @@ a="$tmp/child-args"
 [[ "$(head -1 "$a")" == exec ]] || fail "codex: first argument is not exec"
 after "$a" -C "$wt"
 after "$a" --sandbox workspace-write
+after "$a" -m child-model
 contains "$a" --ignore-user-config
 contains "$a" --ignore-rules
 for f in apps plugins remote_plugin browser_use browser_use_external computer_use in_app_browser in_app_local_automation memories image_generation; do
@@ -367,6 +391,7 @@ after "$a" --permission-mode acceptEdits
 after "$a" --tools "Bash,Read,Edit,Write,Glob,Grep"
 after "$a" --output-format json
 after "$a" --max-budget-usd 5
+after "$a" --model child-model
 contains "$a" --strict-mcp-config
 contains "$a" --no-session-persistence
 settings="$(sed -n '/^--settings$/{n;p;}' "$a")"
@@ -387,6 +412,18 @@ contains "$a" "Add new.txt."
 fresh_worktree
 run claude "$wt" "$brief" --budget 2.5
 after "$tmp/child-args" --max-budget-usd 2.5
+
+# Model names as both CLIs spell them pass through unchanged.
+for m in sonnet "opus[1m]" claude-sonnet-5-5 us.anthropic.claude-haiku-5-5-v1:0; do
+  fresh_worktree
+  run claude "$wt" "$brief" --model "$m"
+  [[ $rc == 0 ]] || fail "claude --model $m: rc=$rc $err"
+  after "$tmp/child-args" --model "$m"
+done
+fresh_worktree
+run codex "$wt" "$brief" --model gpt-6.1-sol
+[[ $rc == 0 ]] || fail "codex --model gpt-6.1-sol: rc=$rc $err"
+after "$tmp/child-args" -m gpt-6.1-sol
 
 for mode in crash iserror badjson badshape; do
   fresh_worktree
@@ -506,7 +543,7 @@ fresh_worktree
 echo hang >"$tmp/child-mode"
 rm -f "$tmp/sleeper-pid"
 set -m
-(cd "$repo" && TMPDIR="$tmp" PATH="$stub:/usr/bin:/bin" exec "$AH" delegate claude "$wt" "$brief") >/dev/null 2>&1 &
+(cd "$repo" && TMPDIR="$tmp" PATH="$stub:/usr/bin:/bin" exec "$AH" delegate claude "$wt" "$brief" --model child-model) >/dev/null 2>&1 &
 helper=$!
 set +m
 for _ in 1 2 3 4 5 6 7 8 9 10; do

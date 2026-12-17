@@ -46,7 +46,7 @@ CODEX_OFF="apps plugins remote_plugin browser_use browser_use_external computer_
 
 usage() {
   cat <<'EOF'
-usage: agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>] [--timeout <seconds>]
+usage: agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>]
 
 Runs the other agent once on the brief, in <worktree>: a clean linked worktree
 on a feature branch (worktree.sh new makes one), never your own checkout.
@@ -54,6 +54,8 @@ Prints the child's report as JSON on stdout. Writes the child's changes as a
 patch to <worktree>.patch: read it, apply it with git apply --index in a
 worktree of your own, and run nothing in the child's worktree.
 
+--model    the child's model, as its CLI names it (sonnet, gpt-6.1-sol).
+           Required: a child never runs on its account's default model.
 --budget   caps a Claude child's spend in USD (default 5). Codex has no cap.
 --timeout  stops the child after this many seconds (default 3600).
 EOF
@@ -71,9 +73,20 @@ failed() {
 
 budget=5
 timeout=3600
+model=""
+# A model name as either CLI spells one (opus[1m], gpt-6.1-sol, a Bedrock id
+# with a :0 suffix). It may not start with '-', so it cannot be read as an
+# option of the child's CLI.
+model_re='^[A-Za-z0-9][][A-Za-z0-9._:-]*$'
 args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --model)
+      [[ $# -ge 2 && "$2" =~ $model_re && ${#2} -le 100 ]] ||
+        refuse "--model needs a model name, such as sonnet or gpt-6.1-sol"
+      model="$2"
+      shift 2
+      ;;
     --budget)
       [[ $# -ge 2 && "$2" =~ ^[0-9]+(\.[0-9]+)?$ ]] || refuse "--budget needs an amount in USD, such as 5 or 2.5"
       budget="$2"
@@ -113,6 +126,8 @@ case "$agent" in
 esac
 command -v "$agent" >/dev/null 2>&1 || refuse "$agent is not installed (not on PATH)"
 command -v jq >/dev/null 2>&1 || refuse "jq is required"
+# Named by the caller, so the child does not inherit a model silently (#379).
+[[ -n "$model" ]] || refuse "--model is required: name the child's model, the smallest that can do the slice"
 
 # The worktree: a clean linked worktree, on an unprotected branch, that is not
 # the caller's own checkout.
@@ -247,7 +262,7 @@ if [[ "$agent" == codex ]]; then
   mkdir "$work/tmp"
   off=()
   for f in $CODEX_OFF; do off+=(--disable "$f"); done
-  run_child codex exec -C "$wt" --sandbox workspace-write \
+  run_child codex exec -C "$wt" -m "$model" --sandbox workspace-write \
     --ignore-user-config --ignore-rules "${off[@]}" \
     -c sandbox_workspace_write.network_access=false -c 'web_search="disabled"' \
     -c sandbox_workspace_write.exclude_slash_tmp=true \
@@ -269,7 +284,7 @@ else
       filesystem: {denyWrite: [$pointer, $common]}
     }
   }')"
-  run_child claude -p --permission-mode acceptEdits \
+  run_child claude -p --model "$model" --permission-mode acceptEdits \
     --tools "Bash,Read,Edit,Write,Glob,Grep" --settings "$settings" \
     --strict-mcp-config --no-session-persistence --max-budget-usd "$budget" \
     --output-format json --json-schema "$(jq -c . "$SCHEMA")" "$prompt"

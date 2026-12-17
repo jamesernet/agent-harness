@@ -38,7 +38,7 @@ bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
-bin/agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>]
+bin/agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>]
 bin/agent-harness session-title <name>
 ```
 
@@ -452,11 +452,12 @@ An orchestrator can hand one slice of a ticket to the other agent, in a worktree
 
 ```sh
 bin/worktree.sh new feature/317-schema-check
-bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-check brief.md
+bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-check brief.md --model gpt-6.1-sol
 ```
 
 `delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout. It writes the child's changes as a patch to `<worktree>.patch`, and lists the files the patch changes on stderr. The patch leaves out files git ignores. It is built with every configured clean filter switched off, so a `.gitattributes` the child wrote cannot put a filter's output, such as a git-lfs pointer, in place of a file. A run that fails or is refused removes any earlier patch at that path. It refuses, before any child runs, when:
 - the session is itself a delegated child (`AGENT_HARNESS_DELEGATION_DEPTH` is set, even empty);
+- no `--model` names the child's model, or the name could be read as an option (#379); the child gets it as `codex exec -m` or `claude --model`, never its account's default;
 - the worktree is not a clean linked worktree on an unprotected branch (as the repository policy resolves `protectedBranches`), or is the caller's own checkout;
 - the repository has submodules: a child could point a submodule's `.git` file at a directory it controls, and the next `git status` would run a filter planted there;
 - the brief is empty.
