@@ -1,0 +1,60 @@
+---
+type: Concept
+title: Subagent models
+description: How an agent chooses the model a subagent runs on, the two exceptions that keep the session model, and where each model setting is defined and installed for Claude Code and Codex.
+tags: [agents, install]
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-17T01:30:00Z }
+status: draft
+sources:
+  - id: rule
+    resource: https://github.com/jamesernet/agent-harness/blob/1985637bde4f0297de82bd8d293a554f6035ff37/rules/behavioral-guidelines.md
+    title: "Behavioral guidelines, Subagent models"
+  - id: agents
+    resource: https://github.com/jamesernet/agent-harness/blob/1985637bde4f0297de82bd8d293a554f6035ff37/agents/README.md
+    title: "Agents reference"
+  - id: issue
+    resource: https://github.com/jamesernet/agent-harness/issues/376
+    title: "Subagents default to the smallest capable model"
+---
+
+# Subagent models
+
+A subagent runs on the smallest model that can do its work, named explicitly
+and smaller than the session's own model. It never inherits the session's model
+silently. Before launching one on an equal or larger model, the agent asks the
+user, giving the task, why a smaller model will not do, the model and the number
+of agents. An approval covers only that scope.[^rule]
+
+Two kinds of work keep the session model without asking: a fresh reviewer whose
+verdict gates a merge, and codebase-design's design-it-twice agents. The list is
+closed and named by role, so it holds under Codex too.
+`agents/README.md` records why each is there.[^agents] A
+[managed agent](managed-agents.md) whose pinned model is no larger than the
+session's launches on that pin without a question.[^rule]
+
+![Decision tree, as proposed in #376: a run of the other coding agent is out of scope until #379; a merge-gating reviewer or design-it-twice agent keeps the session model; a managed agent pinned at or below the session's model launches on its pin; otherwise launch the smallest capable model, or ask the user when none can be named.](subagent-models-decision.svg)
+
+A run of the other coding agent through [delegation](delegation.md) or a second
+opinion cannot name a model yet. It runs on that account's default model and is
+out of scope until [#379](https://github.com/jamesernet/agent-harness/issues/379)
+adds a model option.[^rule]
+
+## Where each setting lives
+
+The rule reaches both tools through their [tool adapters](../language/tool-adapter.md).
+The managed agents carry the per-role models. Codex also has a default for any
+subagent that names no model. That default is a person's choice, so it lives in
+their workstation overlay, not here.
+
+![Where each setting is defined and installed: the rule in behavioral-guidelines.md is imported into Claude's CLAUDE.md and inlined into Codex's AGENTS.md; agents/*.md is copied to Claude and rendered as TOML for Codex, where scout gets gpt-6-luna; the overlay's codex/model-defaults.toml sets Codex's [agents] default subagent model.](subagent-models-placement.svg)
+
+The Codex parts of the second figure are separate changes. The Codex role
+model (`codex-model:` in an agent file) is
+[#380](https://github.com/jamesernet/agent-harness/issues/380). The `[agents]`
+default in the overlay is workstation
+[#77](https://github.com/jamesernet/workstation/issues/77). Codex model names
+carry a version and are ranked by the owner's mapping to Claude tiers, not by a
+published size.
+
+[^rule]: Behavioral guidelines, Subagent models, `rules/behavioral-guidelines.md`.
+[^agents]: Agents reference, `agents/README.md`.
