@@ -96,9 +96,9 @@ than your own. Never let one inherit your model silently.
 - Rank models largest first. Claude: `fable`, `opus`, `sonnet`, `haiku`. Codex,
   by version: gpt-6.3, gpt-6.2, gpt-6.1, then older versions such as
   `gpt-6-luna`. Models of one Codex version are not ranked against each other.
-- Before launching a subagent on a model equal to or larger than yours, ask the
-  user. Say what the task is, why a smaller model is not enough, which model you
-  propose and how many agents.
+- Unless a bullet below allows it, ask the user before launching a subagent on
+  a model equal to or larger than yours. Say what the task is, why a smaller
+  model is not enough, which model you propose and how many agents.
 - If you cannot select a smaller model, or cannot tell which model is smaller,
   ask. Do not fall back to your own model.
 - An approval covers only the scope you stated. A missing tool or browser access
@@ -107,10 +107,11 @@ than your own. Never let one inherit your model silently.
   your choice when it is no larger than yours. Launch it without asking.
 - Only two kinds of work keep the session model, and they do so without asking:
   a fresh reviewer whose verdict gates a merge (the `reviewer` agent), and
-  codebase-design's design-it-twice agents. Name that model explicitly where the
-  tool would otherwise apply a default subagent model. `agents/README.md` in
-  agent-harness records why. Nothing else qualifies by declaring itself an
-  exception.
+  codebase-design's design-it-twice agents. Always launch them with the session
+  model named, whether or not a default subagent model is configured: pass it
+  at launch, or use a role that pins it. If you can do neither, or the role pins
+  a model other than yours, ask. `agents/README.md` in agent-harness records
+  why. Nothing else qualifies by declaring itself an exception.
 - A run of the other coding agent through `agent-harness delegate` or
   get-second-opinion cannot name a model yet (#379). It runs on that account's
   default model and is out of scope until it can.

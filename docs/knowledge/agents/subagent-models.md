@@ -7,7 +7,7 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-12-17T01:30:00Z }
 status: draft
 sources:
   - id: rule
-    resource: https://github.com/jamesernet/agent-harness/blob/1985637bde4f0297de82bd8d293a554f6035ff37/rules/behavioral-guidelines.md
+    resource: https://github.com/jamesernet/agent-harness/blob/ff04f575e30a11f6de712e13d4453f02c075b964/rules/behavioral-guidelines.md
     title: "Behavioral guidelines, Subagent models"
   - id: agents
     resource: https://github.com/jamesernet/agent-harness/blob/1985637bde4f0297de82bd8d293a554f6035ff37/agents/README.md
