@@ -7,7 +7,7 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-12-17T01:30:00Z }
 status: draft
 sources:
   - id: rule
-    resource: https://github.com/jamesernet/agent-harness/blob/0dcc7f5e9ef75e702eac790049df0ee914c3605d/rules/behavioral-guidelines.md
+    resource: https://github.com/jamesernet/agent-harness/blob/d0f0d5e8df270e7e8d1942d09c89f53ce559f872/rules/behavioral-guidelines.md
     title: "Behavioral guidelines, Subagent models"
   - id: agents
     resource: https://github.com/jamesernet/agent-harness/blob/8461aa96678ad9a4b8df2d8017d853fa7e48ad6c/agents/README.md
@@ -18,6 +18,9 @@ sources:
   - id: issue
     resource: https://github.com/jamesernet/agent-harness/issues/376
     title: "Subagents default to the smallest capable model"
+  - id: cross
+    resource: https://github.com/jamesernet/agent-harness/issues/379
+    title: "agent-harness delegate and get-second-opinion can name the child's model"
 ---
 
 # Subagent models
@@ -39,12 +42,14 @@ possible, or the role pins a different model, the agent asks.[^rule]
 [managed agent](managed-agents.md) whose pinned model is no larger than the
 session's launches on that pin without a question.[^rule]
 
-![Decision tree, as proposed in #377: a run of the other coding agent is out of scope until #379; a merge-gating reviewer or design-it-twice agent keeps the session model, named at launch or by a role pin that matches it, and asks if neither is possible or the role pins a different model; a managed agent pinned at or below the session's model launches on its pin; otherwise launch the smallest capable model, or ask the user when none can be named.](subagent-models-decision.svg)
+![Decision tree, as of #379: a run of the other coding agent goes through the same tree; a merge-gating reviewer or design-it-twice agent keeps the session model, named at launch or by a role pin that matches it, and asks if neither is possible or the role pins a different model; a managed agent pinned at or below the session's model launches on its pin; otherwise launch the smallest capable model, comparing the other agent's models by tier, or ask the user when none can be named.](subagent-models-decision.svg)
 
-A run of the other coding agent through [delegation](delegation.md) or a second
-opinion cannot name a model yet. It runs on that account's default model and is
-out of scope until [#379](https://github.com/jamesernet/agent-harness/issues/379)
-adds a model option.[^rule]
+A run of the other coding agent, through [delegation](delegation.md) or a second
+opinion, follows the same rule: `agent-harness delegate` requires `--model`,
+and the skills pass the model to the other CLI.[^cross] The rule compares the
+two tools' models by tier: `fable` with gpt-6.3, `opus` with gpt-6.2, `sonnet`
+with gpt-6.1, `haiku` with `gpt-6-luna` and older. The pairing is a working
+judgment, not a measurement.[^rule]
 
 ## Where each setting lives
 
@@ -65,5 +70,6 @@ size.[^rule]
 
 [^rule]: Behavioral guidelines, Subagent models, `rules/behavioral-guidelines.md`.
 [^agents]: Agents reference, `agents/README.md`.
+[^cross]: Issue #379, the model option for a run of the other coding agent.
 [^overlay]: Codex subagent defaults, workstation #77: the mechanism merged in
     workstation #78 and the owner's value in workstation-config #166.
