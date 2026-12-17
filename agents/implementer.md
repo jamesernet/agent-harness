@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Implement one well-specified slice from a brief, in its own git worktree, test-first, and report evidence per acceptance criterion. Use when work can be delegated whole — the brief has context, constraints and a "done means" list — and the caller wants to keep its own context for review.
-model: inherit
+model: sonnet
 isolation: worktree
 skills:
   - tdd

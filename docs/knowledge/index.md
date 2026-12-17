@@ -24,6 +24,7 @@ the names used here follow
 - How do Claude Code and Codex sessions work together, in one picture? [Cross-agent workflow](agents/cross-agent-workflow.md)
 - How does a Claude Code session reach a Codex session, or another Claude session? [Session messages](agents/session-messages.md)
 - How does one agent hand a slice of work to the other without widening its access? [Delegation to the other agent](agents/delegation.md)
+- Which model does a subagent run on, and when does the agent ask first? [Subagent models](agents/subagent-models.md)
 - Why did a setting resolve the way it did? [Policy resolution](guardrails/policy-resolution.md)
 - Which skills does a project get, and why not all of them? [Bundles](skills/bundles.md)
 - What should a new skill be called? [Naming a skill](skills/naming-rule.md)
