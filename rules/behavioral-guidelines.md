@@ -91,8 +91,11 @@ shell hooks. Shell syntax errors and approval-parser decisions need separate
 fixes; a shell wrapper does not replace required approvals.
 
 **Subagent models:** Launch every subagent on the smallest model that can do
-the work, named explicitly and smaller than your own. Never let one inherit your
-model silently.
+the work, named explicitly and, unless a bullet below says otherwise, smaller
+than your own. Never let one inherit your model silently.
+- Rank models largest first. Claude: `fable`, `opus`, `sonnet`, `haiku`. Codex,
+  by version: gpt-6.3, gpt-6.2, gpt-6.1, then older versions such as
+  `gpt-6-luna`. Models of one Codex version are not ranked against each other.
 - Before launching a subagent on a model equal to or larger than yours, ask the
   user. Say what the task is, why a smaller model is not enough, which model you
   propose and how many agents.
@@ -103,8 +106,9 @@ model silently.
 - A managed agent's pinned model, such as `implementer` on `sonnet`, counts as
   your choice when it is no larger than yours. Launch it without asking.
 - Only two kinds of work keep the session model, and they do so without asking:
-  a fresh reviewer whose verdict gates a merge (the `reviewer` agent in Claude
-  Code), and codebase-design's design-it-twice agents. `agents/README.md` in
+  a fresh reviewer whose verdict gates a merge (the `reviewer` agent), and
+  codebase-design's design-it-twice agents. Name that model explicitly where the
+  tool would otherwise apply a default subagent model. `agents/README.md` in
   agent-harness records why. Nothing else qualifies by declaring itself an
   exception.
 - A run of the other coding agent through `agent-harness delegate` or
