@@ -96,6 +96,10 @@ than your own. Never let one inherit your model silently.
 - Rank models largest first. Claude: `fable`, `opus`, `sonnet`, `haiku`. Codex,
   by version: gpt-6.3, gpt-6.2, gpt-6.1, then older versions such as
   `gpt-6-luna`. Models of one Codex version are not ranked against each other.
+- Across the two tools, compare by tier: `fable` with gpt-6.3, `opus` with
+  gpt-6.2, `sonnet` with gpt-6.1, `haiku` with `gpt-6-luna` and older. A model
+  in a lower tier is smaller. The pairing is a working judgment, not a
+  measurement.
 - Unless a bullet below allows it, ask the user before launching a subagent on
   a model equal to or larger than yours. Say what the task is, why a smaller
   model is not enough, which model you propose and how many agents.
@@ -114,9 +118,10 @@ than your own. Never let one inherit your model silently.
   at launch, or use a role that pins it. If you can do neither, or the role pins
   a model other than yours, ask. `agents/README.md` in agent-harness records
   why. Nothing else qualifies by declaring itself an exception.
-- A run of the other coding agent through `agent-harness delegate` or
-  get-second-opinion cannot name a model yet (#379). It runs on that account's
-  default model and is out of scope until it can.
+- A run of the other coding agent, through `agent-harness delegate` or
+  get-second-opinion, is a subagent too. Name its model with that tool's
+  option (`agent-harness delegate` requires `--model`) and compare it with
+  yours by tier.
 
 **Secrets:** Never commit secrets or print credential/env values. If you spot a hardcoded secret or key, stop and flag it — don't "fix" it silently.
 

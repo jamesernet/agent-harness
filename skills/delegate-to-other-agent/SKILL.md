@@ -41,9 +41,11 @@ The helper adds the child's limits in front of the brief, so do not repeat them.
 ## 4. Run it
 
 ```sh
-agent-harness delegate codex <worktree> <brief-file>
-agent-harness delegate claude <worktree> <brief-file> [--budget <usd>] [--timeout <seconds>]
+agent-harness delegate codex <worktree> <brief-file> --model <model> [--timeout <seconds>]
+agent-harness delegate claude <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>]
 ```
+
+`--model` is required, so the child never runs on its account's default. Pass the smallest model that can do the slice, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session that is `gpt-6.1-sol` for a Codex child; from a gpt-6.2 session, `sonnet` for a Claude child. Ask the user before a model in your tier or above.
 
 Run it from your own checkout, in the background where your tools allow, since a child can take many minutes. It stops the child after an hour unless `--timeout` says otherwise.
 
