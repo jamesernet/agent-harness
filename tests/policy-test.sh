@@ -461,19 +461,28 @@ llmctx_policy_resolve_branch "$wrepo" || fail "a list naming main beside a blank
 # gate's prompt on git config writes to these keys.
 irepo2="$tmp/includes"
 git init -q -b main "$irepo2"
-printf '[llmctx]\n\tprotectedBranches = release\n\tbranchPolicy = off\n' >"$tmp/included.gitconfig"
+none_local() { # <where>: no key the resolvers read came from repo-local config
+  llmctx_policy_resolve_branch "$irepo2" || fail "$1 broke branch resolution: $LLMCTX_POLICY_ERROR"
+  assert_eq "$LLMCTX_PROTECTED_BRANCHES" "main master"
+  llmctx_policy_resolve_irreversible "$irepo2" || fail "$1 broke irreversible resolution: $LLMCTX_POLICY_ERROR"
+  llmctx_policy_resolve_outward "$irepo2" || fail "$1 broke outward resolution: $LLMCTX_POLICY_ERROR"
+  llmctx_policy_resolve_merge "$irepo2" || fail "$1 broke merge resolution: $LLMCTX_POLICY_ERROR"
+  local key source
+  for key in PROFILE BRANCH_POLICY IRREVERSIBLE_POLICY OUTWARD_POLICY MERGE_POLICY; do
+    source="LLMCTX_${key}_SOURCE"
+    [[ "${!source}" != git-local ]] || fail "$1: repo-local ${key} outside .git/config was read"
+  done
+}
+for k in protectedBranches=release branchPolicy=off profile=client irreversiblePolicy=off outwardPolicy=off mergePolicy=queue; do
+  printf '[llmctx]\n\t%s = %s\n' "${k%%=*}" "${k#*=}"
+done >"$tmp/included.gitconfig"
 git -C "$irepo2" config --local include.path "$tmp/included.gitconfig"
-llmctx_policy_resolve_branch "$irepo2" || fail "an include in .git/config broke resolution: $LLMCTX_POLICY_ERROR"
-assert_eq "$LLMCTX_PROTECTED_BRANCHES" "main master"
-[[ "$LLMCTX_BRANCH_POLICY_SOURCE" != git-local && "$LLMCTX_BRANCH_POLICY" != off ]] ||
-  fail "a repo-local branchPolicy outside .git/config was read: $LLMCTX_BRANCH_POLICY from $LLMCTX_BRANCH_POLICY_SOURCE"
+none_local "an include in .git/config"
 git -C "$irepo2" config --local --unset include.path
 git -C "$irepo2" config --local extensions.worktreeConfig true
-git -C "$irepo2" config --worktree llmctx.protectedBranches release
-git -C "$irepo2" config --worktree llmctx.branchPolicy off
-llmctx_policy_resolve_branch "$irepo2" || fail "config.worktree broke resolution: $LLMCTX_POLICY_ERROR"
-assert_eq "$LLMCTX_PROTECTED_BRANCHES" "main master"
-[[ "$LLMCTX_BRANCH_POLICY_SOURCE" != git-local && "$LLMCTX_BRANCH_POLICY" != off ]] ||
-  fail "a repo-local branchPolicy outside .git/config was read: $LLMCTX_BRANCH_POLICY from $LLMCTX_BRANCH_POLICY_SOURCE"
+for k in protectedBranches=release branchPolicy=off profile=client irreversiblePolicy=off outwardPolicy=off mergePolicy=queue; do
+  git -C "$irepo2" config --worktree "llmctx.${k%%=*}" "${k#*=}"
+done
+none_local "config.worktree"
 
 echo "policy tests: passed"

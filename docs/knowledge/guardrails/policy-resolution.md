@@ -45,7 +45,9 @@ wins:[^policy]
 The repository's local Git configuration means `.git/config` alone. A value in
 a file it includes, or in a worktree's `config.worktree`, is not read. A
 session can edit such a file freely, so reading it would get round the outward
-gate's prompt on `git config` writes to these keys.[^local-only]
+gate's prompt on `git config` writes to `outwardPolicy` and
+`protectedBranches`.[^local-only] `llmctx.contextProfile`, which is not a
+policy key resolved here, is the exception: it is read from every scope.
 
 So a strict setting can be committed with a repository, and a local override
 stays local. `bin/lib/policy.sh` is the authority for the lookup, and both the
