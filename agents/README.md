@@ -114,7 +114,10 @@ canonical file sets `codex-model:` or `codex-effort:` in its frontmatter
 (`codex-effort` is one of `minimal`, `low`, `medium`, `high`, `xhigh`). Claude
 Code ignores both keys. A role that sets neither uses Codex's configured
 subagent defaults and otherwise inherits the parent's settings. `scout` pins
-`codex-model: gpt-6-luna` and no effort; `reviewer` pins nothing. Permissions
+`codex-model: gpt-6-luna` and no effort. `reviewer` pins `gpt-6.1-sol`, the
+owner's Codex session model, because a role that names no model would take a
+configured default subagent model, and the merge-gating reviewer keeps the
+session model (#153). Update it when the Codex session model changes. Permissions
 come from the parent. Claude model aliases, tool lists and turn limits are not
 copied into unsupported Codex fields. Caller briefs still set the scope and budget.
 Read-only role instructions are a behavior contract, not a separate sandbox;

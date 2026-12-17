@@ -36,9 +36,10 @@ read of code or a diff, `prose-reviewer` for one pass of a prose review, and
 `implementer` for one slice built from a brief. The table in `agents/README.md`
 is the routing record and the authority for each one's model, effort and turn
 budget in Claude Code. A role may pin a Codex model or effort with
-`codex-model:` and `codex-effort:` in its frontmatter; `scout` pins a small
-model and `reviewer` pins none, so native subagent defaults apply to it, with
-parent inheritance otherwise.
+`codex-model:` and `codex-effort:` in its frontmatter. `scout` pins a small
+model. `reviewer` pins the owner's Codex session model, so that a configured
+default subagent model does not replace the model of the review that gates a
+merge.
 Permissions come from the parent; read-only instructions do not create another
 sandbox.[^agents][^codex-native]
 

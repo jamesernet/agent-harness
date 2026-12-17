@@ -38,10 +38,8 @@ import sys, tomllib
 source, target = map(Path, sys.argv[1:])
 for name in ('reviewer', 'scout'):
     data = tomllib.loads((target / (name + '.toml')).read_text())
-    keys = {'name', 'description', 'developer_instructions'}
-    if name == 'scout':
-        keys |= {'model'}
-        assert data['model'] == 'gpt-6-luna', data
+    keys = {'name', 'description', 'developer_instructions', 'model'}
+    assert data['model'] == {'scout': 'gpt-6-luna', 'reviewer': 'gpt-6.1-sol'}[name], data
     assert set(data) == keys, data
     assert data['name'] == name
     assert data['description']
@@ -50,8 +48,10 @@ for name in ('reviewer', 'scout'):
 PY
 }
 check_content
-# Only scout names a Codex model; reviewer keeps the parent's.
-! grep -q '^model' "$target/reviewer.toml" || fail "reviewer pins a model"
+# scout names a small Codex model. reviewer names the owner's Codex session
+# model, so a configured default subagent model cannot replace it (#153).
+grep -q '^model = "gpt-6.1-sol"$' "$target/reviewer.toml" || fail "reviewer does not pin the session model"
+! grep -q '^model_reasoning_effort' "$target/reviewer.toml" || fail "reviewer pins an effort"
 grep -q '^model = "gpt-6-luna"$' "$target/scout.toml" || fail "scout does not pin gpt-6-luna"
 ! grep -q '^model_reasoning_effort' "$target/scout.toml" || fail "scout pins an effort"
 cp "$target/.llmctx-managed.json" "$tmp/manifest.before"
