@@ -3,6 +3,14 @@
 
 # Shared agent-harness repository policy resolution. Source this file; it does not
 # execute anything on its own. Compatible with the Bash 3.2 shipped by macOS.
+#
+# Repo-local values are read with `git config --local --get`, which reads
+# `.git/config` alone: it follows no `include` or `includeIf`, and never reads
+# a worktree's `config.worktree`. That is on purpose (#399), the same rule the
+# outward gate applies to grants. The outward gate asks before a `git config`
+# write to these keys and before an edit to `.git/config`; a value read from an
+# included file a session can edit freely would get round both. Global config
+# is still read with `--includes`; #399 left that tier as it was.
 
 LLMCTX_POLICY_SCHEMA_VERSION=1
 LLMCTX_POLICY_ERROR=""

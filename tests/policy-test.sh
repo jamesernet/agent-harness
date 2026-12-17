@@ -455,4 +455,25 @@ printf '%s\n' '{"schemaVersion":1,"protectedBranches":["main"," "]}' >"$wrepo/.l
 llmctx_policy_resolve_branch "$wrepo" || fail "a list naming main beside a blank entry did not resolve: $LLMCTX_POLICY_ERROR"
 [[ " $LLMCTX_PROTECTED_BRANCHES " == *" main "* ]] || fail "main fell out of the list: '$LLMCTX_PROTECTED_BRANCHES'"
 
+# The repo-local tier is .git/config alone (#399): a value pulled in through
+# include.path, or set in a worktree's config.worktree, is not read. A session
+# can edit an included file freely, so reading it would get round the outward
+# gate's prompt on git config writes to these keys.
+irepo2="$tmp/includes"
+git init -q -b main "$irepo2"
+printf '[llmctx]\n\tprotectedBranches = release\n\tbranchPolicy = off\n' >"$tmp/included.gitconfig"
+git -C "$irepo2" config --local include.path "$tmp/included.gitconfig"
+llmctx_policy_resolve_branch "$irepo2" || fail "an include in .git/config broke resolution: $LLMCTX_POLICY_ERROR"
+assert_eq "$LLMCTX_PROTECTED_BRANCHES" "main master"
+[[ "$LLMCTX_BRANCH_POLICY_SOURCE" != git-local && "$LLMCTX_BRANCH_POLICY" != off ]] ||
+  fail "a repo-local branchPolicy outside .git/config was read: $LLMCTX_BRANCH_POLICY from $LLMCTX_BRANCH_POLICY_SOURCE"
+git -C "$irepo2" config --local --unset include.path
+git -C "$irepo2" config --local extensions.worktreeConfig true
+git -C "$irepo2" config --worktree llmctx.protectedBranches release
+git -C "$irepo2" config --worktree llmctx.branchPolicy off
+llmctx_policy_resolve_branch "$irepo2" || fail "config.worktree broke resolution: $LLMCTX_POLICY_ERROR"
+assert_eq "$LLMCTX_PROTECTED_BRANCHES" "main master"
+[[ "$LLMCTX_BRANCH_POLICY_SOURCE" != git-local && "$LLMCTX_BRANCH_POLICY" != off ]] ||
+  fail "a repo-local branchPolicy outside .git/config was read: $LLMCTX_BRANCH_POLICY from $LLMCTX_BRANCH_POLICY_SOURCE"
+
 echo "policy tests: passed"
