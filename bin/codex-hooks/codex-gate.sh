@@ -125,18 +125,25 @@ repo="$(git -C "$scope_dir" rev-parse --show-toplevel 2>/dev/null)" || exit 0
 # The protected list comes from the branch keys alone, so a bad value in an
 # unrelated key leaves the resolver's own tiers in charge (#390). When the
 # branch keys themselves do not resolve -- a typo in branchPolicy, a policy
-# file that does not validate -- the list is still read, from git config, the
-# file or the default: such a typo must not switch this refusal off, the bug
-# irreversible-gate.sh records fixing for itself.
+# file that does not validate -- the list is still read, in the resolver's
+# order: repo-local git config, the file, global git config, the default
+# (#396). Such a typo must not switch this refusal off, the bug
+# irreversible-gate.sh records fixing for itself. A value of only spaces names
+# no branch, so it is passed over for the next source.
+names_branch() { [[ -n "${1//[[:space:]]/}" ]]; }
 if ! llmctx_policy_resolve_branch "$repo" >/dev/null 2>&1; then
   why="${LLMCTX_POLICY_ERROR:-the policy did not resolve}"
   policy_file="$(llmctx_policy_file "$repo")"
-  if LLMCTX_PROTECTED_BRANCHES="$(git -C "$repo" config --get llmctx.protectedBranches 2>/dev/null)"; then
-    LLMCTX_PROTECTED_BRANCHES_SOURCE="git config, read directly because $why"
+  if LLMCTX_PROTECTED_BRANCHES="$(git -C "$repo" config --local --get llmctx.protectedBranches 2>/dev/null)" &&
+    names_branch "$LLMCTX_PROTECTED_BRANCHES"; then
+    LLMCTX_PROTECTED_BRANCHES_SOURCE="repo-local git config, read directly because $why"
   elif [[ -f "$policy_file" ]] &&
     LLMCTX_PROTECTED_BRANCHES="$(jq -r '.protectedBranches // [] | join(" ")' "$policy_file" 2>/dev/null)" &&
-    [[ -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]]; then
+    names_branch "$LLMCTX_PROTECTED_BRANCHES"; then
     LLMCTX_PROTECTED_BRANCHES_SOURCE="$policy_file, read directly because $why"
+  elif LLMCTX_PROTECTED_BRANCHES="$(git config --global --includes --get llmctx.protectedBranches 2>/dev/null)" &&
+    names_branch "$LLMCTX_PROTECTED_BRANCHES"; then
+    LLMCTX_PROTECTED_BRANCHES_SOURCE="global git config, read directly because $why"
   else
     LLMCTX_PROTECTED_BRANCHES="main master"
     LLMCTX_PROTECTED_BRANCHES_SOURCE="built-in, because $why"

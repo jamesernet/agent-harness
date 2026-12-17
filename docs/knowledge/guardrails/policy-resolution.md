@@ -21,6 +21,9 @@ sources:
   - id: narrow-callers
     resource: https://github.com/jamesernet/agent-harness/issues/369
     title: "A bad value in another policy key switches off worktree.sh new's check of the protected upstream"
+  - id: codex-fallback
+    resource: https://github.com/jamesernet/agent-harness/issues/396
+    title: "When the branch keys do not resolve, the Codex gate's own read ranks a global protected list above the repository's file"
   - id: outward-reads
     resource: https://github.com/jamesernet/agent-harness/issues/390
     title: "The outward and Codex gates and agent-delegate still read the protected list through the whole-file resolver"
@@ -70,8 +73,9 @@ to refuse a push to a protected branch, `delegate` to refuse a worktree on
 one. With a bad value in another key, both get the list the branch gate
 gets, so the committed file outranks a global one in either direction. Where
 the four do not resolve, `delegate` refuses, and the gate reads the list
-itself: any Git config value, global included, ahead of the file, then
-`main` and `master`. The outward gate is the exception: it reads the list with the rest
+itself in the resolver's order: repo-local Git config, the file, global Git
+config, then `main` and `master`, passing over a value of only
+spaces.[^codex-fallback] The outward gate is the exception: it reads the list with the rest
 of the file, and protects every branch when the file does not
 resolve.[^outward-reads]
 
@@ -95,4 +99,5 @@ The keys themselves are described under
 [^branch-keys]: A bad value in an unrelated policy key, issue 323.
 
 [^narrow-callers]: A bad value in another policy key switches off worktree.sh new's check of the protected upstream, issue 369; the same for worktree.sh status, issue 382.
+[^codex-fallback]: When the branch keys do not resolve, the Codex gate's own read ranks a global protected list above the repository's file, issue 396.
 [^outward-reads]: The outward and Codex gates and agent-delegate still read the protected list through the whole-file resolver, issue 390.
