@@ -424,4 +424,28 @@ llmctx_policy_resolve "$orepo" || fail "resolve failed once the value was gone: 
 assert_eq "$LLMCTX_OUTWARD_POLICY" ask
 git -C "$orepo" config --local --unset llmctx.branchPolicy
 
+# A protected list of only spaces names no branch, and resolves the way an
+# empty one does: the branch rule reports it instead of protecting nothing in
+# silence (#389). A list with a real name beside a blank one still resolves.
+wrepo="$tmp/whitespace"
+git init -q -b main "$wrepo"
+git -C "$wrepo" config --local llmctx.protectedBranches " "
+if llmctx_policy_resolve_branch "$wrepo"; then
+  fail "a git-local protectedBranches of only spaces resolved to '$LLMCTX_PROTECTED_BRANCHES'"
+fi
+[[ "$LLMCTX_POLICY_ERROR" == *protectedBranches* ]] ||
+  fail "the whitespace-only error does not name the key: $LLMCTX_POLICY_ERROR"
+git -C "$wrepo" config --local --unset llmctx.protectedBranches
+printf '%s\n' '{"schemaVersion":1,"protectedBranches":[" "]}' >"$wrepo/.llmctx.json"
+if llmctx_policy_resolve_branch "$wrepo"; then
+  fail "a committed protectedBranches of only spaces resolved to '$LLMCTX_PROTECTED_BRANCHES'"
+fi
+status=0
+result="$(cd "$wrepo" && "$BASH" "$SRC/bin/git-hooks/pre-commit" 2>&1)" || status=$?
+[[ "$status" == 0 && "$result" == *'branch check skipped'*protectedBranches* ]] ||
+  fail "the backstop did not warn about a protected list of only spaces: $result"
+printf '%s\n' '{"schemaVersion":1,"protectedBranches":["main"," "]}' >"$wrepo/.llmctx.json"
+llmctx_policy_resolve_branch "$wrepo" || fail "a list naming main beside a blank entry did not resolve: $LLMCTX_POLICY_ERROR"
+[[ " $LLMCTX_PROTECTED_BRANCHES " == *" main "* ]] || fail "main fell out of the list: '$LLMCTX_PROTECTED_BRANCHES'"
+
 echo "policy tests: passed"

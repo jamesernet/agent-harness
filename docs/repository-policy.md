@@ -109,7 +109,7 @@ bin/agent-harness explain branchPolicy
 bin/agent-harness explain protectedBranches
 ```
 
-The branch gate and the pre-commit backstop decide from four keys: `schemaVersion`, `profile`, `branchPolicy` and `protectedBranches`. An invalid value in any other key, such as a misspelt `mergePolicy` or an `environment` block that does not validate, leaves their answer unchanged. A value the resolver rejects in one of the four (an unsupported `schemaVersion`, an unknown `profile`, a misspelt `branchPolicy`, an empty `protectedBranches`), or a file that is not valid JSON, makes both allow: the gate says nothing, and the backstop prints a warning that the branch check was skipped. Either way `agent-harness explain` and `agent-harness repo diff` go on reporting the invalid value.
+The branch gate and the pre-commit backstop decide from four keys: `schemaVersion`, `profile`, `branchPolicy` and `protectedBranches`. An invalid value in any other key, such as a misspelt `mergePolicy` or an `environment` block that does not validate, leaves their answer unchanged. A value the resolver rejects in one of the four (an unsupported `schemaVersion`, an unknown `profile`, a misspelt `branchPolicy`, a `protectedBranches` that is empty or holds only spaces), or a file that is not valid JSON, makes both allow: the gate says nothing, and the backstop prints a warning that the branch check was skipped. Either way `agent-harness explain` and `agent-harness repo diff` go on reporting the invalid value.
 
 ## Where a repository may live
 
