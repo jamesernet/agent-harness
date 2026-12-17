@@ -122,12 +122,13 @@ esac
 [[ -n "$scope_dir" && -d "$scope_dir" ]] || scope_dir="$cwd"
 [[ -d "$scope_dir" ]] || exit 0
 repo="$(git -C "$scope_dir" rev-parse --show-toplevel 2>/dev/null)" || exit 0
-# The protected list comes from the policy ladder. When the ladder does not
-# resolve -- a typo in branchPolicy, a policy file that does not validate -- the
-# list still does, from git config or the default: a bad value for some other
-# key must not switch this refusal off, the bug irreversible-gate.sh records
-# fixing for itself.
-if ! llmctx_policy_resolve "$repo" >/dev/null 2>&1; then
+# The protected list comes from the branch keys alone, so a bad value in an
+# unrelated key leaves the resolver's own tiers in charge (#390). When the
+# branch keys themselves do not resolve -- a typo in branchPolicy, a policy
+# file that does not validate -- the list is still read, from git config, the
+# file or the default: such a typo must not switch this refusal off, the bug
+# irreversible-gate.sh records fixing for itself.
+if ! llmctx_policy_resolve_branch "$repo" >/dev/null 2>&1; then
   why="${LLMCTX_POLICY_ERROR:-the policy did not resolve}"
   policy_file="$(llmctx_policy_file "$repo")"
   if LLMCTX_PROTECTED_BRANCHES="$(git -C "$repo" config --get llmctx.protectedBranches 2>/dev/null)"; then

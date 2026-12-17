@@ -433,9 +433,16 @@ git -C "$wrepo" config --local llmctx.protectedBranches " "
 if llmctx_policy_resolve_branch "$wrepo"; then
   fail "a git-local protectedBranches of only spaces resolved to '$LLMCTX_PROTECTED_BRANCHES'"
 fi
-[[ "$LLMCTX_POLICY_ERROR" == *protectedBranches* ]] ||
-  fail "the whitespace-only error does not name the key: $LLMCTX_POLICY_ERROR"
+[[ "$LLMCTX_POLICY_ERROR" == *"protectedBranches holds no branch name"* ]] ||
+  fail "the whitespace-only error is not the no-name one: $LLMCTX_POLICY_ERROR"
 git -C "$wrepo" config --local --unset llmctx.protectedBranches
+git config --global llmctx.protectedBranches "$(printf ' \t ')"
+if llmctx_policy_resolve_branch "$wrepo"; then
+  fail "a global protectedBranches of only spaces resolved to '$LLMCTX_PROTECTED_BRANCHES'"
+fi
+[[ "$LLMCTX_POLICY_ERROR" == *"holds no branch name"* ]] ||
+  fail "the global whitespace-only error is not the no-name one: $LLMCTX_POLICY_ERROR"
+git config --global --unset llmctx.protectedBranches
 printf '%s\n' '{"schemaVersion":1,"protectedBranches":[" "]}' >"$wrepo/.llmctx.json"
 if llmctx_policy_resolve_branch "$wrepo"; then
   fail "a committed protectedBranches of only spaces resolved to '$LLMCTX_PROTECTED_BRANCHES'"

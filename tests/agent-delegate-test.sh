@@ -280,6 +280,17 @@ run codex "$wt" "$brief"
 expect_refused "a branch .llmctx.json protects" "is on protected branch feature/7-child"
 rm "$wt/.llmctx.json"
 
+# The protected list comes from the branch keys alone (#390): a misspelt key
+# elsewhere in the file used to make delegation refuse, unable to read the list.
+echo '{"schemaVersion": 1, "protectedBranches": ["main", "feature/7-child"], "mergePolicy": "review_and_merge"}' >"$wt/.llmctx.json"
+run codex "$wt" "$brief"
+expect_refused "a protected branch beside a misspelt mergePolicy" "is on protected branch feature/7-child"
+# A bad branch key still refuses, as before: the list cannot be trusted.
+echo '{"schemaVersion": 1, "protectedBranches": ["main"], "branchPolicy": "sometimes"}' >"$wt/.llmctx.json"
+run codex "$wt" "$brief"
+expect_refused "a bad branchPolicy" "cannot read this repository's protected branches"
+rm "$wt/.llmctx.json"
+
 git -C "$wt" checkout -q --detach
 run codex "$wt" "$brief"
 expect_refused "a detached worktree" "not on a branch"

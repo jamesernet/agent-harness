@@ -148,7 +148,9 @@ own="$(git rev-parse --show-toplevel 2>/dev/null)" && own="$(cd "$own" && pwd -P
 branch="$(git -C "$wt" symbolic-ref -q --short HEAD)" || refuse "'$wt' is not on a branch"
 # shellcheck source=lib/policy.sh
 source "$SCRIPT_DIR/lib/policy.sh"
-llmctx_policy_resolve "$wt" >/dev/null 2>&1 ||
+# The branch keys alone: a bad value in an unrelated key must not stop
+# delegation (#390). A bad branch key still refuses.
+llmctx_policy_resolve_branch "$wt" >/dev/null 2>&1 ||
   refuse "cannot read this repository's protected branches: ${LLMCTX_POLICY_ERROR:-policy unreadable}"
 for p in $LLMCTX_PROTECTED_BRANCHES; do
   [[ "$branch" != "$p" ]] || refuse "'$wt' is on protected branch $branch"
