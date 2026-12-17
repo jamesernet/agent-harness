@@ -5,6 +5,7 @@ set -euo pipefail
 # degrade triggering:
 #   - SKILL.md exists (in a checkout, a directory holding only ignored files is
 #     skipped: it is what a renamed skill leaves behind)
+#   - no second SKILL.md below it in the skill's directory
 #   - YAML frontmatter present and terminated (--- ... ---)
 #   - `name` present and matching the directory name
 #   - `description` present and <= MAX_DESC characters
@@ -47,6 +48,17 @@ for dir in "$SRC"/skills/*/; do
     err "$name" "missing SKILL.md"
     continue
   fi
+
+  # A skill directory holds one SKILL.md. Codex lists one below the top of a
+  # skill directory as a skill of its own (seen in 0.177.0), and nothing here
+  # reads it, so a skill hidden at its top level could still put a second
+  # skill in front of the model. The file is found by its name on disk,
+  # ignored or not, because the install copies the whole directory. A template
+  # for another repository takes another name.
+  while IFS= read -r nested; do
+    err "$name" "${nested#"${dir%/}/"} is a second SKILL.md; Codex lists it as a skill of its own and no check here reads it, so rename it or move it out of the skill"
+  done < <(find "${dir%/}" -mindepth 2 -name SKILL.md | sort)
+
   if [ "$(head -1 "$f")" != "---" ]; then
     err "$name" "no YAML frontmatter (first line must be ---)"
     continue

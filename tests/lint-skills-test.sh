@@ -380,6 +380,12 @@ lint
 grep -q 'lint: owned: agents/openai.yaml sets policy.allow_implicit_invocation: false but ' <<<"$out" ||
   fail "a sidecar hiding a skill that says it is not slash-only was not reported: $out"
 rm -rf -- "${fixture:?}/skills/owned/agents"
+# The key counts in the frontmatter and nowhere else. A body that holds the
+# line, as a skill documenting the key would, is not slash-only and owes no
+# sidecar (the full review of #350).
+printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' '' 'disable-model-invocation: true' >"$fixture/skills/owned/SKILL.md"
+lint
+[ "$rc" -eq 0 ] || fail "a body line holding the slash-only key was read as frontmatter: $out"
 plain_skill
 
 # Codex pins on an agent: codex-model is a non-empty single-line value and
@@ -487,5 +493,28 @@ refused_link '../../agents/README.md' '1. Step' '' '    See [the agents README](
 refused_link '../../docs/adr/0001.md' 'Write it as ``[`0001`](../../docs/adr/0001.md)``.'
 rm -rf -- "${fixture:?}/agents"
 plain_skill
+
+# 21. A skill directory holds one SKILL.md. Codex lists a SKILL.md below the
+#     top of a skill directory as a skill of its own (seen in 0.177.0), and no
+#     check here reads one, so a skill hidden at its top level could still put
+#     a second skill in front of the model. A nested one fails, by skill and
+#     path, at any depth; the same file under another name passes (#362).
+reset_bundles
+mkdir -p "$fixture/skills/owned/extra" "$fixture/skills/owned/assets/deep"
+nested_skill=('---' 'name: owned-extra' 'description: A nested skill.' '---' '# Nested')
+printf '%s\n' "${nested_skill[@]}" >"$fixture/skills/owned/extra/SKILL.md"
+lint
+[ "$rc" -ne 0 ] || fail "a SKILL.md nested inside a skill directory passed lint: $out"
+grep -q 'lint: owned: extra/SKILL.md is a second SKILL.md' <<<"$out" ||
+  fail "the nested SKILL.md was not reported by skill and path: $out"
+mv "$fixture/skills/owned/extra/SKILL.md" "$fixture/skills/owned/assets/deep/SKILL.md"
+lint
+[ "$rc" -ne 0 ] || fail "a SKILL.md two levels down a skill directory passed lint: $out"
+grep -q 'lint: owned: assets/deep/SKILL.md is a second SKILL.md' <<<"$out" ||
+  fail "the deeper SKILL.md was not reported by skill and path: $out"
+mv "$fixture/skills/owned/assets/deep/SKILL.md" "$fixture/skills/owned/assets/deep/SKILL.md.tmpl"
+lint
+[ "$rc" -eq 0 ] || fail "a skill template under another name failed lint: $out"
+rm -rf -- "${fixture:?}/skills/owned/extra" "${fixture:?}/skills/owned/assets"
 
 echo "lint-skills tests: passed"
