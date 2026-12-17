@@ -27,8 +27,10 @@ from one Claude Code or Codex session to another on the same machine.[^issue]
 The address is the name the session is listed under. The owner gives it, or
 the session-title hook sets it, and `worktree.sh session-name` derives the one
 it should have from the branch it works on.[^names] A sender signs with its own
-listed name where Claude Code lists a valid one, else with its branch's; on a
-protected branch, with no listed name to use, it passes `--from`.
+listed name where Claude Code lists a valid one. A Codex thread signs with its
+stored name, or with its thread id when it has no usable name, since `msg` can
+reach a thread by either.[^nameless] Any other sender signs with its branch's
+name; on a protected branch it passes `--from`.
 
 The types are fixed: `ping`, `status`, `doorbell`, `hold`, `release` and the
 three handoff types. A message is a doorbell, not the record. The verdict, merge
@@ -87,8 +89,8 @@ Chrome at 880 px; not yet looked at on GitHub.*
 A message queued by id to a thread open in the Codex VS Code extension was
 delivered by the extension, and Codex refused to resume a second copy beside
 it; whether `msg` finds such a thread by name is unverified.[^vscode] A thread
-with no stored name cannot be found by `msg` at all, and the name it signs a
-reply with may reach nothing (open, #384).[^nameless]
+with no stored name cannot be found by `msg` by name, which is why it signs
+with its id.
 
 Because both agents usually post as one GitHub account, every PR or issue body
 and every comment an agent writes carries an `Agent:` line naming the agent
@@ -102,4 +104,4 @@ on the ticket and needs no message at all.
 [^issue]: Issue #318, the design and its verified routes.
 [^names]: Issue #312, the session naming convention.
 [^vscode]: Issue #347, the VS Code queue check of 16 Dec 2026.
-[^nameless]: Issue #384, open.
+[^nameless]: Issue #384, the nameless Codex thread, and the check that a Codex shell carries its thread id.

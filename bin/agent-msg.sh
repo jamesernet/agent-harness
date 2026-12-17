@@ -35,7 +35,9 @@ types:
   handoff-decline <issue> [<reason>]
 
 --from defaults to this session's name: under Claude Code, the one
-`claude agents --json` lists for $CLAUDE_CODE_SESSION_ID; else the branch's
+`claude agents --json` lists for $CLAUDE_CODE_SESSION_ID; under Codex, with
+no Claude session id, the thread's stored name, else its id
+($CODEX_THREAD_ID); else the branch's
 (worktree.sh session-name). On a protected branch, or with no branch, every
 session would share that name, so pass --from there.
 Text is one line of at most 200 characters.
@@ -97,15 +99,53 @@ count=$((${#args[@]} - 2))
 valid_name "$target" || refuse "'$target' is not a session name (letters, digits, '.', '_', '-')"
 
 # The sender's name is where a reply goes, so it is the session's own listed
-# name where Claude Code lists one (a name msg can address), and the branch's
-# otherwise (#346). Every session on a protected branch, or on none, would get
-# the same branch name, and a reply to it would reach no one or the wrong
-# session: there the sender has to say who it is.
+# name where Claude Code lists one (a name msg can address), the Codex thread's
+# own address under Codex (#384), and the branch's otherwise (#346). Every
+# session on a protected branch, or on none, would get the same branch name,
+# and a reply to it would reach no one or the wrong session: there the sender
+# has to say who it is.
 listed_name() {
   [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && command -v claude >/dev/null 2>&1 || return 1
   claude agents --json 2>/dev/null | jq -r --arg id "$CLAUDE_CODE_SESSION_ID" '
     if type == "array" then [.[] | select(.sessionId? == $id) | .name? | strings] else [] end
     | if length == 1 then .[0] else empty end' 2>/dev/null
+}
+
+# Codex's newest thread store: the state_N.sqlite under CODEX_HOME with the
+# highest N.
+codex_state_db() {
+  local home="${CODEX_HOME:-$HOME/.codex}" db="" best=-1 f v
+  for f in "$home"/state_*.sqlite; do
+    [[ -f "$f" ]] || continue
+    v="${f##*/state_}"
+    v="${v%.sqlite}"
+    [[ "$v" =~ ^[0-9]+$ ]] || continue
+    # Base 10: a zero-padded number is not octal, and 08 is not an error.
+    v=$((10#$v))
+    if [[ "$v" -gt "$best" ]]; then
+      best="$v"
+      db="$f"
+    fi
+  done
+  [[ -n "$db" ]] && printf '%s\n' "$db"
+}
+
+# A Codex shell carries its thread's id. The thread's stored name is its
+# address when no other unarchived top-level thread has it, since msg finds a
+# Codex thread by that name; otherwise the id is, which codex queue --thread
+# also takes. A thread with no name has no other address (#384). The id is
+# checked against valid_name first, so it is safe in the quotes.
+codex_own_address() {
+  local id="${CODEX_THREAD_ID:-}" db name=""
+  [[ -n "$id" ]] && valid_name "$id" || return 1
+  if command -v sqlite3 >/dev/null 2>&1 && db="$(codex_state_db)"; then
+    name="$(sqlite3 -readonly "$db" "select t.name from threads t where t.id = '$id' and t.archived = 0 and t.attached_thread_parent_id is null and (select count(*) from threads u where u.archived = 0 and u.attached_thread_parent_id is null and u.name = t.name) = 1;" 2>/dev/null)" || name=""
+  fi
+  if [[ -n "$name" ]] && valid_name "$name"; then
+    printf '%s\n' "$name"
+  else
+    printf '%s\n' "$id"
+  fi
 }
 
 # True with no branch too (detached HEAD, or not a repository). The full
@@ -130,7 +170,15 @@ on_protected_branch() {
 }
 
 if [[ -z "$from" ]]; then
-  from="$(listed_name || true)"
+  # A child inherits its parent's variables, so neither says which agent is
+  # innermost. A Claude session id is taken as Claude's: a Claude session that
+  # Codex started then keeps the branch rules rather than signing as its parent
+  # thread.
+  if [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]]; then
+    from="$(listed_name || true)"
+  else
+    from="$(codex_own_address || true)"
+  fi
   if [[ -z "$from" ]] || ! valid_name "$from"; then
     if on_protected_branch; then
       refuse "on a protected branch, or none, the branch does not name this session; pass --from <this session's name>"
@@ -291,21 +339,9 @@ fi
 # not retried, since a send that failed late may already have been delivered.
 # The name is limited to [A-Za-z0-9._-], so it is safe in the quotes.
 codex_thread_ids() {
-  local home="${CODEX_HOME:-$HOME/.codex}" db="" best=-1 f v
+  local db
   command -v sqlite3 >/dev/null 2>&1 || return 1
-  for f in "$home"/state_*.sqlite; do
-    [[ -f "$f" ]] || continue
-    v="${f##*/state_}"
-    v="${v%.sqlite}"
-    [[ "$v" =~ ^[0-9]+$ ]] || continue
-    # Base 10: a zero-padded number is not octal, and 08 is not an error.
-    v=$((10#$v))
-    if [[ "$v" -gt "$best" ]]; then
-      best="$v"
-      db="$f"
-    fi
-  done
-  [[ -n "$db" ]] || return 1
+  db="$(codex_state_db)" || return 1
   sqlite3 -readonly "$db" "select id from threads where archived = 0 and attached_thread_parent_id is null and name = '$target';" 2>/dev/null
 }
 
