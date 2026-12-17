@@ -99,6 +99,8 @@ Values resolve in this order:
 3. global `git config --global llmctx.*` values where supported;
 4. built-in defaults.
 
+For the policy keys above (`profile`, `branchPolicy`, `protectedBranches`, `irreversiblePolicy`, `outwardPolicy` and `mergePolicy`), the repository-local tier is `.git/config` alone. A value in a file it pulls in with `include` or `includeIf`, or in a worktree's `config.worktree`, is not read. The same rule already applied to grants. It is deliberate: the outward gate asks before a `git config` write to `outwardPolicy` or `protectedBranches`, and before an Edit or Write of `.git/config`. A value read from an included file that a session can edit freely would get round both. `llmctx.contextProfile` is the deliberate exception: it is read from every Git config scope, includes and `config.worktree` among them, so that a whole tree can share one context profile through a conditional include. A repository that wants a setting to differ between machines or worktrees puts it in `.git/config` or global config. One that wants it the same everywhere commits it to `.llmctx.json`.
+
 The built-in repository profile is `personal`. Its branch policy is `remind`. A committed `client` repository profile changes that default to `deny`. Protected branches default to `main master`.
 
 Inspect the effective value and its source with:

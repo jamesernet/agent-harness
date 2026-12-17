@@ -24,6 +24,9 @@ sources:
   - id: codex-fallback
     resource: https://github.com/jamesernet/agent-harness/issues/396
     title: "When the branch keys do not resolve, the Codex gate's own read ranks a global protected list above the repository's file"
+  - id: local-only
+    resource: https://github.com/jamesernet/agent-harness/issues/399
+    title: "The policy resolver never reads llmctx keys set through a repo-local include or config.worktree"
   - id: outward-reads
     resource: https://github.com/jamesernet/agent-harness/issues/390
     title: "The outward and Codex gates and agent-delegate still read the protected list through the whole-file resolver"
@@ -38,6 +41,13 @@ wins:[^policy]
 2. the committed `.llmctx.json`;
 3. global Git configuration, where the key supports it;
 4. the built-in default.
+
+The repository's local Git configuration means `.git/config` alone. A value in
+a file it includes, or in a worktree's `config.worktree`, is not read. A
+session can edit such a file freely, so reading it would get round the outward
+gate's prompt on `git config` writes to `outwardPolicy` and
+`protectedBranches`.[^local-only] `llmctx.contextProfile`, which is not a
+policy key resolved here, is the exception: it is read from every scope.
 
 So a strict setting can be committed with a repository, and a local override
 stays local. `bin/lib/policy.sh` is the authority for the lookup, and both the
@@ -100,4 +110,5 @@ The keys themselves are described under
 
 [^narrow-callers]: A bad value in another policy key switches off worktree.sh new's check of the protected upstream, issue 369; the same for worktree.sh status, issue 382.
 [^codex-fallback]: When the branch keys do not resolve, the Codex gate's own read ranks a global protected list above the repository's file, issue 396.
+[^local-only]: The policy resolver never reads llmctx keys set through a repo-local include or config.worktree, issue 399.
 [^outward-reads]: The outward and Codex gates and agent-delegate still read the protected list through the whole-file resolver, issue 390.

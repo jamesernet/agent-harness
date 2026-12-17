@@ -455,4 +455,34 @@ printf '%s\n' '{"schemaVersion":1,"protectedBranches":["main"," "]}' >"$wrepo/.l
 llmctx_policy_resolve_branch "$wrepo" || fail "a list naming main beside a blank entry did not resolve: $LLMCTX_POLICY_ERROR"
 [[ " $LLMCTX_PROTECTED_BRANCHES " == *" main "* ]] || fail "main fell out of the list: '$LLMCTX_PROTECTED_BRANCHES'"
 
+# The repo-local tier is .git/config alone (#399): a value pulled in through
+# include.path, or set in a worktree's config.worktree, is not read. A session
+# can edit an included file freely, so reading it would get round the outward
+# gate's prompt on git config writes to these keys.
+irepo2="$tmp/includes"
+git init -q -b main "$irepo2"
+none_local() { # <where>: no key the resolvers read came from repo-local config
+  llmctx_policy_resolve_branch "$irepo2" || fail "$1 broke branch resolution: $LLMCTX_POLICY_ERROR"
+  assert_eq "$LLMCTX_PROTECTED_BRANCHES" "main master"
+  llmctx_policy_resolve_irreversible "$irepo2" || fail "$1 broke irreversible resolution: $LLMCTX_POLICY_ERROR"
+  llmctx_policy_resolve_outward "$irepo2" || fail "$1 broke outward resolution: $LLMCTX_POLICY_ERROR"
+  llmctx_policy_resolve_merge "$irepo2" || fail "$1 broke merge resolution: $LLMCTX_POLICY_ERROR"
+  local key source
+  for key in PROFILE BRANCH_POLICY IRREVERSIBLE_POLICY OUTWARD_POLICY MERGE_POLICY; do
+    source="LLMCTX_${key}_SOURCE"
+    [[ "${!source}" != git-local ]] || fail "$1: repo-local ${key} outside .git/config was read"
+  done
+}
+for k in protectedBranches=release branchPolicy=off profile=client irreversiblePolicy=off outwardPolicy=off mergePolicy=queue; do
+  printf '[llmctx]\n\t%s = %s\n' "${k%%=*}" "${k#*=}"
+done >"$tmp/included.gitconfig"
+git -C "$irepo2" config --local include.path "$tmp/included.gitconfig"
+none_local "an include in .git/config"
+git -C "$irepo2" config --local --unset include.path
+git -C "$irepo2" config --local extensions.worktreeConfig true
+for k in protectedBranches=release branchPolicy=off profile=client irreversiblePolicy=off outwardPolicy=off mergePolicy=queue; do
+  git -C "$irepo2" config --worktree "llmctx.${k%%=*}" "${k#*=}"
+done
+none_local "config.worktree"
+
 echo "policy tests: passed"
