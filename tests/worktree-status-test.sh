@@ -362,4 +362,16 @@ grep -q 'invalid branchPolicy.*measuring against main master' "$tmp/staging.err"
 jq -e '.protectedBranches == ["main","master"]' <<<"$out" >/dev/null ||
   fail "a bad branchPolicy did not fall back to main master: $(jq -c .protectedBranches <<<"$out")"
 
+# 16. A protected list of only spaces falls back to main master and says so,
+# as an empty one does, instead of measuring against a branch named "" (#389).
+git -C "$srepo" config --local llmctx.protectedBranches " "
+printf '%s\n' '{"schemaVersion":1,"protectedBranches":["staging"]}' >"$srepo/.llmctx.json"
+out="$(cd "$srepo" && PATH="$tmp/fakebin:$PATH" "$WT" status --json 2>"$tmp/staging.err")" ||
+  fail "status exited non-zero with a protected list of only spaces: $(cat "$tmp/staging.err")"
+jq -e '.protectedBranches == ["main","master"]' <<<"$out" >/dev/null ||
+  fail "a protected list of only spaces did not fall back to main master: $(jq -c .protectedBranches <<<"$out")"
+grep -q 'protectedBranches.*measuring against main master' "$tmp/staging.err" ||
+  fail "a protected list of only spaces did not report its fallback: $(cat "$tmp/staging.err")"
+git -C "$srepo" config --local --unset llmctx.protectedBranches
+
 echo "worktree-status tests: passed"

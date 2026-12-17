@@ -318,7 +318,7 @@ llmctx_policy_resolve_merge() {
 # holds a profile, branchPolicy or protectedBranches the validator rejects:
 # the file is checked first, even for a key that repo-local Git config
 # overrides. It also returns 1 when the value that wins comes from Git config
-# and is invalid (for protectedBranches, empty). A global Git config value
+# and is invalid (for protectedBranches, empty or only spaces). A global Git config value
 # that a higher tier overrides is not read. The branch gate and the backstop
 # then allow, `worktree.sh new`, `worktree.sh status` and `agent-harness msg`
 # fall back to main and master (#369, #382), and `repo diff` reports the value. #323 kept that as it was
@@ -376,7 +376,11 @@ llmctx_policy_resolve_branch() {
     LLMCTX_PROTECTED_BRANCHES_SOURCE="built-in"
   fi
   [[ -n "$LLMCTX_PROTECTED_BRANCHES" ]] ||
-    llmctx_policy_error "resolved protectedBranches is empty"
+    llmctx_policy_error "resolved protectedBranches is empty" || return 1
+  # A list of only spaces names no branch, so it fails as an empty one does
+  # (#389); otherwise it would resolve and protect nothing.
+  [[ -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]] ||
+    llmctx_policy_error "resolved protectedBranches holds no branch name"
 }
 
 # Every key, for the callers that report or inspect: `explain`, `repo diff`,
