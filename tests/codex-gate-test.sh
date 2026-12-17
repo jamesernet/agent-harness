@@ -185,6 +185,13 @@ printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "branchPolicy
 git config --global llmctx.protectedBranches "elsewhere"
 want deny "the file's list outranks a global one when a branch key is invalid" "$repo" "$G push origin rel"
 git config --global --unset llmctx.protectedBranches
+# ...and the other way: a branch only a global list names is not protected
+# when the file declares its own list, as the resolver reads it.
+printf '{"schemaVersion": 1, "protectedBranches": ["main"], "branchPolicy": "x"}\n' >"$repo/.llmctx.json"
+git config --global llmctx.protectedBranches "main rel"
+want allow "a global list does not add to the file's when a branch key is invalid" "$repo" "$G push origin rel"
+git config --global --unset llmctx.protectedBranches
+printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "branchPolicy": "x"}\n' >"$repo/.llmctx.json"
 git -C "$repo" config llmctx.protectedBranches " "
 want deny "a local list of only spaces does not hide the file's when a branch key is invalid" "$repo" "$G push origin rel"
 git -C "$repo" config --unset llmctx.protectedBranches
