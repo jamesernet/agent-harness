@@ -1054,7 +1054,8 @@ protected_branch() { # <root, empty inside a git directory> <branch>
   if [[ -n "$1" ]]; then
     err=""
     llmctx_policy_resolve "$1" >/dev/null 2>&1 || err="${LLMCTX_POLICY_ERROR:-unknown error}"
-    # A list of nothing but spaces resolves, and protects nothing.
+    # The resolver already rejects a list of nothing but spaces (#389); this
+    # stays in case the list is ever read another way.
     [[ -n "$err" || -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]] || err="the list holds no branch name"
   fi
   if [[ -n "$err" ]]; then

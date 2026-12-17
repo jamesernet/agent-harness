@@ -164,6 +164,13 @@ git -C "$repo" config --unset llmctx.protectedBranches
 git -C "$repo" config --unset llmctx.branchPolicy
 printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "branchPolicy": "x"}\n' >"$repo/.llmctx.json"
 want deny "a policy file's list is read when another key in it is invalid" "$repo" "$G push origin rel"
+# A misspelt key outside the branch rule leaves the list to the resolver's own
+# tiers (#390): the committed file outranks a global list, as it does for the
+# branch gate. The gate's own fallback read Git config, global included, first.
+printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "mergePolicy": "review_and_merge"}\n' >"$repo/.llmctx.json"
+git config --global llmctx.protectedBranches "elsewhere"
+want deny "the file's list outranks a global one when an unrelated key is invalid" "$repo" "$G push origin rel"
+git config --global --unset llmctx.protectedBranches
 printf '{"schemaVersion": 99}\n' >"$repo/.llmctx.json"
 want deny "push to main with a policy file that does not validate" "$repo" "$G push origin main"
 rm "$repo/.llmctx.json"

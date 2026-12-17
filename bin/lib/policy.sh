@@ -318,11 +318,13 @@ llmctx_policy_resolve_merge() {
 # holds a profile, branchPolicy or protectedBranches the validator rejects:
 # the file is checked first, even for a key that repo-local Git config
 # overrides. It also returns 1 when the value that wins comes from Git config
-# and is invalid (for protectedBranches, empty or only spaces). A global Git config value
-# that a higher tier overrides is not read. The branch gate and the backstop
-# then allow, `worktree.sh new`, `worktree.sh status` and `agent-harness msg`
-# fall back to main and master (#369, #382), and `repo diff` reports the value. #323 kept that as it was
-# and narrowed which keys can cause it.
+# and is invalid (for protectedBranches, empty or only spaces). A global Git
+# config value that a higher tier overrides is not read. The branch gate and
+# the backstop then allow; `worktree.sh new`, `worktree.sh status` and
+# `agent-harness msg` fall back to main and master (#369, #382); the Codex gate
+# reads the list itself (#390); `agent-delegate` refuses (#390); and
+# `repo diff` reports the value. #323 kept that as it was and narrowed which
+# keys can cause it.
 llmctx_policy_resolve_branch() {
   local root="$1" file value profile_default
   llmctx_policy_validate_branch "$root" || return 1
@@ -384,8 +386,8 @@ llmctx_policy_resolve_branch() {
 }
 
 # Every key, for the callers that report or inspect: `explain`, `repo diff`,
-# and the outward and Codex gates' and `agent-delegate`'s read of the protected
-# list. It validates the whole file first, so unlike the
+# and the outward gate's read of the protected list, which protects every
+# branch when the whole file does not resolve. It validates the whole file first, so unlike the
 # resolver above it fails on an invalid value in any key, bar the two it
 # records below. The branch keys are checked again inside
 # llmctx_policy_resolve_branch; that costs a few jq calls and keeps one way to
