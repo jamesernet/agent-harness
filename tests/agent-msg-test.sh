@@ -504,6 +504,9 @@ contains "$tmp/claude-args" "from=ah-7-queue"
 contains "$tmp/sqlite-self-args" "state_10.sqlite"
 contains "$tmp/sqlite-self-args" "t.id = '$tid'"
 contains "$tmp/sqlite-self-args" "u.archived = 0"
+# A name another thread also has is not an address: msg refuses it.
+contains "$tmp/sqlite-self-args" "count(*)"
+contains "$tmp/sqlite-self-args" ") = 1;"
 
 # A thread with no name, or a name msg cannot address, signs with its id,
 # which codex queue --thread takes, not with the branch's name.
@@ -515,14 +518,15 @@ for out in "" "cross test"; do
   contains "$tmp/claude-args" "from=$tid"
 done
 
-# Without sqlite3 the id is still known.
+# When the store cannot be read (here the system sqlite3, where there is one,
+# finds no threads table in an empty file), the id is still known.
 nosql="$tmp/nosql-bin"
 mkdir -p "$nosql"
 for f in claude codex jq; do ln -s "$stub/$f" "$nosql/$f"; done
 reset_stubs
 rc=0
 (cd "$repo" && CODEX_THREAD_ID="$tid" PATH="$nosql:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
-[[ "$rc" == 0 ]] || fail "a Codex sender without sqlite3 exited $rc: $(cat "$tmp/err")"
+[[ "$rc" == 0 ]] || fail "a Codex sender with an unreadable store exited $rc: $(cat "$tmp/err")"
 contains "$tmp/claude-args" "from=$tid"
 
 # The id is unique, so a Codex sender on a protected branch needs no --from.
@@ -539,14 +543,29 @@ codex_send_from "bad'id" ah-12-author ping
 [[ ! -f "$tmp/sqlite-self-args" ]] || fail "an unusable thread id reached the thread store query"
 nothing_sent "an unusable thread id on main"
 
-# A listed Claude name still wins: a Claude session started from a Codex shell
-# inherits CODEX_THREAD_ID, and its own listing is the better witness.
+# With a Claude session id, the Codex thread id is not consulted: a Claude
+# session started from a Codex shell inherits CODEX_THREAD_ID, and signing with
+# it would name the parent thread. A listed name is used ...
 reset_stubs
 listing_with_me ah-5-looked-up
 rc=0
 (cd "$repo" && CLAUDE_CODE_SESSION_ID=sid-me CODEX_THREAD_ID="$tid" PATH="$stub:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
 [[ "$rc" == 0 ]] || fail "a listed Claude sender with a Codex thread id exited $rc: $(cat "$tmp/err")"
 contains "$tmp/claude-args" "from=ah-5-looked-up"
+# ... and an unlisted one keeps the branch rules: refused on main, the
+# branch's name elsewhere.
+reset_stubs
+rc=0
+(cd "$repo" && CLAUDE_CODE_SESSION_ID=sid-gone CODEX_THREAD_ID="$tid" PATH="$stub:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
+[[ "$rc" == 2 ]] || fail "an unlisted Claude session with an inherited thread id on main exited $rc, wanted a refusal"
+[[ ! -f "$tmp/sqlite-self-args" ]] || fail "a Claude session looked up an inherited Codex thread id"
+nothing_sent "an unlisted Claude session with an inherited thread id on main"
+git -C "$repo" checkout -q feature/9-send-a-ping
+reset_stubs
+rc=0
+(cd "$repo" && CLAUDE_CODE_SESSION_ID=sid-gone CODEX_THREAD_ID="$tid" PATH="$stub:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
+[[ "$rc" == 0 ]] || fail "an unlisted Claude session with an inherited thread id exited $rc: $(cat "$tmp/err")"
+contains "$tmp/claude-args" "from=ah-9-send-a-ping"
 
 # --from still wins over all of it.
 reset_stubs

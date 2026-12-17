@@ -35,8 +35,9 @@ types:
   handoff-decline <issue> [<reason>]
 
 --from defaults to this session's name: under Claude Code, the one
-`claude agents --json` lists for $CLAUDE_CODE_SESSION_ID; under Codex, the
-thread's stored name, else its id ($CODEX_THREAD_ID); else the branch's
+`claude agents --json` lists for $CLAUDE_CODE_SESSION_ID; under Codex, with
+no Claude session id, the thread's stored name, else its id
+($CODEX_THREAD_ID); else the branch's
 (worktree.sh session-name). On a protected branch, or with no branch, every
 session would share that name, so pass --from there.
 Text is one line of at most 200 characters.
@@ -169,8 +170,15 @@ on_protected_branch() {
 }
 
 if [[ -z "$from" ]]; then
-  from="$(listed_name || true)"
-  valid_name "$from" || from="$(codex_own_address || true)"
+  # A child inherits its parent's variables, so neither says which agent is
+  # innermost. A Claude session id is taken as Claude's: a Claude session that
+  # Codex started then keeps the branch rules rather than signing as its parent
+  # thread.
+  if [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]]; then
+    from="$(listed_name || true)"
+  else
+    from="$(codex_own_address || true)"
+  fi
   if [[ -z "$from" ]] || ! valid_name "$from"; then
     if on_protected_branch; then
       refuse "on a protected branch, or none, the branch does not name this session; pass --from <this session's name>"
