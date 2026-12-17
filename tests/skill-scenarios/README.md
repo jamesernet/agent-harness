@@ -1,8 +1,8 @@
 # Skill decision scenarios
 
 These probes check what an agent chooses next when it reads the actual skill
-against a fixed user request and observed state. They cover five skills and
-thirty-one situations: prior publication approval, deferred activation, missing
+against a fixed user request and observed state. They cover six skills and
+thirty-five situations: prior publication approval, deferred activation, missing
 reviewers, review-head changes, unchanged verdicts, a pull request whose
 author's own review is still running, an author's clean verdict the queue does
 not merge on, a review marker from another account, a held pull request that
@@ -17,7 +17,7 @@ capture, a finding already on its ticket, and a document left stale by a
 merged change, and a session opening that skips a draft, conflicted or
 author-reviewed pull request touching a guarded path, asks about a clean one
 ready to merge, and asks evidence-built questions. `ask_single_pick` exists
-so the earlier single-pick start-a-session can be scored.
+so the earlier single-pick start-a-session can be scored. The portability cases also cover an available native role equivalent, a client without subagents, a work label whose native address is unverified, and a Codex hook refusal despite publication approval.
 
 Prepare a prompt without its answer key:
 
@@ -50,3 +50,13 @@ A passing probe demonstrates a decision on this snapshot. It does not prove
 that a live workflow executes that decision, enforces a permission boundary, or
 generalises to other models and prompts. Keep command-level integration tests
 for execution behavior and report their results separately.
+
+For a paired tool check, give each tool the same selected cases and source
+snapshot in a fresh context. Keep the answer key outside the evaluator's
+workspace and expose only the named source files. The evaluated workflow must
+not execute: use a read-only Codex run and a Claude decision-only run with no
+tools, supplying the source text in the prompt when reads are unavailable.
+Record client versions and the models reported by the clients, prompt and
+source hashes, unedited responses, scorer output, and any unavailable side.
+A native role being discoverable, a model selecting the right action, and a
+live workflow enforcing that action are separate checks.
