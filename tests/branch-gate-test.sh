@@ -349,7 +349,7 @@ printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$protected/.llmctx.json
 [[ -z "$(hook_with "$(bash_payload "$repo" "ls && cd $feature_repo && $GC")")" ]] ||
   fail "denied a commit reached by a cd after an && prefix"
 [[ -z "$(hook_with "$(bash_payload "$repo" "lsof -ti :3211 | xargs -r kill -9; cd $feature_repo && $GC")")" ]] ||
-  fail "denied a commit reached by a cd after a pipeline and a ; (moorerunway.com#68)"
+  fail "denied a commit reached by a cd after a pipeline and a ; (reported from a client repository)"
 [[ "$(decision "$(bash_payload "$repo" "cd $feature_repo && cd $repo && $GC")")" == deny ]] ||
   fail "the LAST cd did not win: a commit on a protected branch was allowed"
 
