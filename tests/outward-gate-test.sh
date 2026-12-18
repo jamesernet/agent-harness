@@ -1327,6 +1327,71 @@ want ask "outwardPolicy kept still asks" "$repo" "git config llmctx.outward""Pol
 git -C "$repo" config --unset llmctx.outwardPolicy
 want ask "protectedBranches written still asks" "$repo" "git config llmctx.protected""Branches main"
 
+# The profile sets the built-in branchPolicy (client: deny, personal: remind),
+# so a write to it that leads to a lower branchPolicy lowers the guard (#401).
+PRK="llmctx.pro""file"
+git -C "$repo" config llmctx.profile client
+want ask "profile client to personal" "$repo" "git config $PRK personal"
+want ask "profile client unset, to personal" "$repo" "git config --unset $PRK"
+want ask "profile client to personal, spelled out" "$plain" "cd $repo && git config --replace-all \"$PRK\" 'personal'"
+want ask "profile to a value in a variable" "$repo" "git config $PRK \$V"
+want ask "profile to a value that is no profile" "$repo" "git config $PRK strict"
+want allow "profile client to client" "$repo" "git config $PRK client"
+want ask "a profile write with a flag the gate does not read" "$repo" "git config --type=bool $PRK client"
+want allow "profile read" "$repo" "git config --get $PRK"
+git -C "$repo" config llmctx.profile personal
+want allow "profile personal to client" "$repo" "git config $PRK client"
+want allow "profile personal to personal" "$repo" "git config $PRK personal"
+want allow "profile personal unset" "$repo" "git config --unset $PRK"
+# An explicit branchPolicy from any tier wins over the profile's default.
+git -C "$repo" config llmctx.profile client
+git -C "$repo" config llmctx.branchPolicy ask
+want allow "profile client to personal under an explicit branchPolicy" "$repo" "git config $PRK personal"
+git -C "$repo" config --unset llmctx.branchPolicy
+printf '%s\n' '{"schemaVersion": 1, "branchPolicy": "ask"}' >"$repo/.llmctx.json"
+want allow "profile client to personal under a committed branchPolicy" "$repo" "git config $PRK personal"
+# A committed client profile that a local personal one overrides.
+printf '%s\n' '{"schemaVersion": 1, "profile": "client"}' >"$repo/.llmctx.json"
+git -C "$repo" config llmctx.profile personal
+want allow "committed client, local personal, unset local raises" "$repo" "git config --unset $PRK"
+want allow "committed client, local personal, local client" "$repo" "git config $PRK client"
+git -C "$repo" config --unset llmctx.profile
+want ask "committed client, no local, local personal" "$repo" "git config $PRK personal"
+want allow "committed client, no local, local client" "$repo" "git config $PRK client"
+git -C "$repo" config llmctx.profile client
+want allow "committed client, local client, unset local keeps deny" "$repo" "git config --unset $PRK"
+rm -f "$repo/.llmctx.json"
+git -C "$repo" config llmctx.profile client
+reason="$(reason_of_401 "$repo" "git config $PRK personal")"
+grep -q 'lowers branchPolicy from deny to remind through the profile' <<<"$reason" ||
+  fail "a profile change does not say what it lowers: $reason"
+git -C "$repo" config llmctx.outwardPolicy off
+want allow "profile client to personal, under outwardPolicy off" "$repo" "git config $PRK personal"
+git -C "$repo" config --unset llmctx.outwardPolicy
+git -C "$repo" config --unset llmctx.profile
+
+# A read stays a read with the flags that only say where or how to read.
+for key in "$BK" "$IK" "$PRK" "$PK" "llmctx.protected""Branches"; do
+  for c in "git config --local --no-includes --get $key" "git config --includes --get $key" "git config --get --default remind $key" \
+    "git config --default remind --get $key" "git config --default=remind --get $key" "git config --file .git/config --get $key" \
+    "git config --file=.git/config --get $key" "git config -f .git/config --get $key" "git config --file .git/config $key"; do
+    want allow "read with a where-or-how flag: $c" "$repo" "$c"
+  done
+done
+# A write with those flags is still a write.
+want ask "write with --no-includes" "$repo" "git config --no-includes $BK off"
+want ask "write with --default" "$repo" "git config --default remind $BK off"
+want ask "outwardPolicy write with --no-includes" "$repo" "git config --no-includes $PK off"
+want ask "outwardPolicy write with --default" "$repo" "git config --default ask $PK off"
+want ask "outwardPolicy written to a file" "$repo" "git config --file .git/config $PK off"
+want ask "outwardPolicy written to a file, joined" "$repo" "git config --file=.git/config $PK off"
+want ask "a grant written to a file" "$repo" "git config --file .git/config --add $K push"
+
+# A key that only begins with a guarded name is another key.
+for key in "$BK" "$IK" "$PRK" "$PK" "llmctx.protected""Branches"; do
+  want allow "another key that begins with $key" "$repo" "git config ${key}Note off"
+done
+
 # A grant moves with its branch's section, so renaming or copying a branch
 # writes one wherever the repository holds any.
 grant push

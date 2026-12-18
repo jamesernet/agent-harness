@@ -126,7 +126,20 @@ set -euo pipefail
 # it with. Under `outwardPolicy off` a lowering is silent here, as a grant write
 # is; under `deny` it asks. The prompt names the guard and says from what to
 # what. outwardPolicy and protectedBranches are unchanged: they ask whatever the
-# value. Reading the guards, or naming them in text, asks nothing.
+# value. Reading the guards, or naming them in text, asks nothing: a read stays
+# a read with `--includes`, `--no-includes`, `--default <v>` and `--file <path>`,
+# for every key here. A key that only begins with one of these names is another
+# key, and asks nothing.
+#
+# THE PROFILE IS ONE OF THEM. `llmctx.profile` sets the built-in branchPolicy
+# (client: deny, personal: remind), so `git config llmctx.profile personal`, or
+# an unset that leaves the committed or built-in `personal`, lowers branchPolicy
+# from deny to remind without writing it. A write or unset of the profile is
+# judged by the branchPolicy it leads to: it asks when that is lower than the
+# one in effect, and the prompt says it lowers branchPolicy from X to Y through
+# the profile. A branchPolicy set by any tier wins over the profile, so then
+# nothing changes and it is silent. A profile that is not one of the two, a
+# variable, or a flag the gate does not read asks.
 #
 # A write that the command itself sends outside the repository it runs in --
 # `--global`, `--system`, `--file`, a clone -- asks even where the policy of
@@ -678,11 +691,14 @@ grant_branch_re="^[Bb][Rr][Aa][Nn][Cc][Hh]\\.(.+)\\.${grant_key_re}( |\$)"
 # The protected list is judged as the same kind of key: it decides where a
 # grant counts (#211).
 protected_key_re='[Pp][Rr][Oo][Tt][Ee][Cc][Tt][Ee][Dd][Bb][Rr][Aa][Nn][Cc][Hh][Ee][Ss]'
-policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)"
+policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)(\$|[^A-Za-z0-9-])"
 # The two keys of the other gates. A write to either asks only when it lowers
 # what is in effect (#401), so they are matched apart from the two above, which
 # ask whatever the value.
-lowering_key_re='[Ll][Ll][Mm][Cc][Tt][Xx]\.([Bb][Rr][Aa][Nn][Cc][Hh]|[Ii][Rr][Rr][Ee][Vv][Ee][Rr][Ss][Ii][Bb][Ll][Ee])[Pp][Oo][Ll][Ii][Cc][Yy]'
+# `profile` is one of them: it sets the built-in branchPolicy. A key that only
+# begins with one of these names is another key.
+lowering_key_re='[Ll][Ll][Mm][Cc][Tt][Xx]\.(([Bb][Rr][Aa][Nn][Cc][Hh]|[Ii][Rr][Rr][Ee][Vv][Ee][Rr][Ss][Ii][Bb][Ll][Ee])[Pp][Oo][Ll][Ii][Cc][Yy]|[Pp][Rr][Oo][Ff][Ii][Ll][Ee])($|[^A-Za-z0-9-])'
+profile_key_re='^[Ll][Ll][Mm][Cc][Tt][Xx]\.[Pp][Rr][Oo][Ff][Ii][Ll][Ee]$'
 branch_policy_key_re='^[Ll][Ll][Mm][Cc][Tt][Xx]\.[Bb][Rr][Aa][Nn][Cc][Hh][Pp][Oo][Ll][Ii][Cc][Yy]$'
 irrev_policy_key_re='^[Ll][Ll][Mm][Cc][Tt][Xx]\.[Ii][Rr][Rr][Ee][Vv][Ee][Rr][Ss][Ii][Bb][Ll][Ee][Pp][Oo][Ll][Ii][Cc][Yy]$'
 llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
@@ -1258,6 +1274,8 @@ parse_grant() { # <statement> <flag> [loose] [policy]
     esac
     case "$w" in
       --local | --global | --system | --worktree | --show-origin | --show-scope | --null | -z | --name-only | --all) ;;
+      --includes | --no-includes | --default=* | -f?* | --file=* | --blob=*) ;;
+      --default | -f | --file | --blob) i=$((i + 1)) ;;
       --get | --get-all | --get-regexp | -l | --list) action=1 ;;
       --unset | --unset-all | --remove-section)
         [[ "${4:-}" != "policy" ]] || return 0
@@ -1295,6 +1313,51 @@ policy_rank() { # <guard> <value>: 0-3, or -1 for anything else
   esac
 }
 
+# A write to `llmctx.profile` changes the built-in branchPolicy: client is
+# deny, personal is remind. It lowers the guard when the branchPolicy that
+# results is lower than the one in effect. A branchPolicy set by any tier
+# (repo-local, committed, global) wins over the profile, so then it changes
+# nothing. Same answers as lowers_guard.
+lowers_through_profile() { # <root> <value> <unset 0|1> <unreadable>
+  local root="$1" value="$2" file="" now="" source="" new_profile new_default
+  LOWER_WHY="it changes the profile, which sets the built-in branchPolicy, and the gate cannot tell whether that lowers it"
+  [[ -n "$root" ]] || return 0
+  now="$(llmctx_policy_resolve_branch "$root" >/dev/null 2>&1 && printf '%s %s' "$LLMCTX_BRANCH_POLICY" "$LLMCTX_BRANCH_POLICY_SOURCE")" || now=""
+  [[ -n "$now" ]] || {
+    LOWER_WHY="it changes the profile, and the branchPolicy in effect there cannot be resolved, so the gate cannot tell whether this lowers it"
+    return 0
+  }
+  source="${now#* }" now="${now% *}"
+  if [[ -n "$4" ]]; then
+    LOWER_WHY="it changes the profile, which sets the built-in branchPolicy (now $now), and the gate cannot read what it sets ($4), so it counts as lowering it"
+    return 0
+  fi
+  if [[ "$3" -eq 1 ]]; then
+    # What is left is the committed profile, else the built-in `personal`.
+    file="$(llmctx_policy_file "$root")"
+    new_profile=""
+    [[ ! -f "$file" ]] || new_profile="$(jq -r '.profile // empty' "$file" 2>/dev/null)" || new_profile="?"
+    [[ -n "$new_profile" ]] || new_profile="personal"
+  else
+    new_profile="$2"
+  fi
+  case "$new_profile" in
+    client) new_default="deny" ;;
+    personal) new_default="remind" ;;
+    *)
+      LOWER_WHY="it changes the profile, which is \`$new_profile\` after this and not one the gate knows (personal, client), so it counts as lowering branchPolicy, which is $now there now"
+      return 0
+      ;;
+  esac
+  # An explicit branchPolicy wins over the profile's default.
+  [[ "$source" == built-in:* ]] || return 1
+  if [[ "$(policy_rank branchPolicy "$new_default")" -lt "$(policy_rank branchPolicy "$now")" ]]; then
+    LOWER_WHY="it lowers branchPolicy from $now to $new_default through the profile ($new_profile)"
+    return 0
+  fi
+  return 1
+}
+
 lowers_guard() { # <statement> <dir>
   local words=() pos=() n i o=0 w guard="" value="" unset=0 unreadable="" root cur="" rank_new rank_cur
   LOWER_WHY=""
@@ -1329,6 +1392,8 @@ lowers_guard() { # <statement> <dir>
     guard="branchPolicy"
   elif [[ "${pos[o]:-}" =~ $irrev_policy_key_re ]]; then
     guard="irreversiblePolicy"
+  elif [[ "${pos[o]:-}" =~ $profile_key_re ]]; then
+    guard="profile"
   else
     LOWER_WHY="it writes branchPolicy or irreversiblePolicy under a key the gate cannot read, so it counts as lowering one"
     return 0
@@ -1337,6 +1402,10 @@ lowers_guard() { # <statement> <dir>
   [[ "$unset" -eq 1 || -n "$value" ]] || unreadable="no value"
   [[ $((${#pos[@]} - o)) -le 3 ]] || unreadable="more words than a key, a value and a pattern"
   root="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" || root=""
+  if [[ "$guard" == "profile" ]]; then
+    lowers_through_profile "$root" "$value" "$unset" "$unreadable"
+    return
+  fi
   if [[ -n "$root" ]]; then
     case "$guard" in
       branchPolicy) cur="$(llmctx_policy_resolve_branch "$root" >/dev/null 2>&1 && printf '%s' "$LLMCTX_BRANCH_POLICY")" || cur="" ;;
