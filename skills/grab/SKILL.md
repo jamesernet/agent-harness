@@ -209,9 +209,26 @@ session per worktree.
    a body without the link. It also carries this session's `Agent:` line, so a
    queue run by the other agent knows the author and can ring it.
 
+   **Before any merge, run the merge check**, under every policy below, and
+   also when the owner tells this session to merge a pull request it left
+   ready. Immediately before `gh pr merge`, re-read the pull request's
+   comments. Green CI and a clean `mergeStateStatus` say nothing about them. If
+   a `DO-NOT-MERGE` verdict names the current head, or a merge hold stands (a
+   `Merge hold:` line that no `Merge hold released:` has lifted, counted as
+   [review-merge-queue](../review-merge-queue/) step 1 says; a `DO-NOT-MERGE`
+   comment carries one), do not merge. Show the owner the verdict with each
+   finding still open, or the hold with its reason and its `Agent:` line, and
+   wait. Merge only on the owner's yes given after seeing it: a "merge it" or
+   a "merge on green" said earlier does not count, and neither does a policy
+   or a grant. Pin every merge with
+   `gh pr merge <N> --match-head-commit <head>`, using the full SHA of the head
+   the deciding verdict named, or of the head read at the check where no
+   verdict decides it.
+
    - **`hold`** — push, open the pull request, record the review on it, say it
      is ready, and stop. The merge is a person's, so no `merge:<N>` grant is
-     written.
+     written. If the owner then tells this session to merge, the merge check
+     above comes first.
    - **`review-and-merge`** — open the pull request with the body line
      `Review: by the authoring session`, so a queue running beside this
      session holds it rather than sending a second reviewer to the same head
@@ -220,12 +237,14 @@ session per worktree.
      the claims the PR body makes (see review-merge-queue's [BRIEF](../review-merge-queue/BRIEF.md)
      on sizing that brief), and post its verdict on the pull request naming
      the head it judged and each finding of every open `DO-NOT-MERGE`
-     marked answered or not.
+     marked answered or not. A `DO-NOT-MERGE` comment carries the line
+     `Merge hold: DO-NOT-MERGE at <head>`, and the `CLEAN` that closes it
+     carries `Merge hold released: DO-NOT-MERGE at <head>`, each with the full
+     SHA of the head the `DO-NOT-MERGE` judged, as that skill's steps 4 and 5
+     say.
      Update a behind branch before dispatching that reviewer. Merge only on a
-     clean verdict and green required CI for the same current head, with no
-     merge hold standing on the pull request (a `Merge hold:` comment that no
-     later `Merge hold released:` has lifted, counted as
-     [review-merge-queue](../review-merge-queue/) step 1 says), and write
+     clean verdict and green required CI for the same current head, once the
+     merge check above allows it, pinned to that head, and write
      `merge:<N>` only then, in its own command: that prompt is the yes for the
      merge, and this is the one policy under which it is written. If any
      commit or merge-forward changes that head afterwards, the verdict is

@@ -43,8 +43,12 @@ every commit on the first-parent path after the last one already judged is a
 two-parent, conflict-free, unamended merge of the base branch, and the pull
 request was not retargeted after the last full review's verdict.[^rmq]
 
-A `DO-NOT-MERGE` is never merged under any merge policy. It stays open until a
-`CLEAN` marks each of its findings answered.[^rmq][^brief] A `CLEAN` with no
+A `DO-NOT-MERGE` is not merged under any merge policy, and its comment places
+a merge hold. A session about to merge, on any route, re-reads the comments
+first; where a `DO-NOT-MERGE` names the head or a hold stands, it shows the
+owner the verdict and merges only on the owner's yes given after seeing it.
+The `DO-NOT-MERGE` stays open until a `CLEAN` marks each of its findings
+answered, and that `CLEAN` lifts its hold, whoever posts it.[^rmq][^brief] A `CLEAN` with no
 "insufficient coverage" line claims the whole brief was covered, and is read as
 that claim.[^agents]
 
