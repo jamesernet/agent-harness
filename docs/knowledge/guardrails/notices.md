@@ -32,12 +32,14 @@ anything.[^readme] Two are registered.[^settings]
   [work context](../language/work-context.md) declares, and notices ambient
   credentials that could override it. In any directory, bound or not, it also
   names variables whose names look like production credentials, such as
-  `STRIPE_LIVE_KEY`, for R10. Only variable names are reported.[^readme]
+  `STRIPE_LIVE_KEY`, for R10. Only variable names are reported.[^readme] It also
+  names, in one line, a `branchPolicy` or `irreversiblePolicy` that Git config
+  has set below the committed policy and profile default.[^session]
 
 For Codex, a shell, or any caller without a SessionStart notice, `agent-harness env session` runs the
 same checks and returns non-zero on an AWS finding (a production-shaped name
-is printed but does not change the status); `bin/env-session.sh` is the
-authority for what it checks.[^session]
+is printed but does not change the status; a lowered guard is named the same
+way); `bin/env-session.sh` is the authority for what it checks.[^session]
 
 These checks never call AWS, resolve a secret or change the environment.[^readme]
 See [Session preflight](../environments/session-preflight.md).

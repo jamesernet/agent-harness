@@ -54,6 +54,16 @@ if llmctx_policy_resolve "$root"; then
   add_finding profile "$profile_status" "resolved repository profile" "$LLMCTX_PROFILE" "$LLMCTX_PROFILE_SOURCE" ""
   add_finding branch-policy "$branch_status" "resolved branch policy" "$LLMCTX_BRANCH_POLICY" "$LLMCTX_BRANCH_POLICY_SOURCE" ""
   add_finding protected-branches "$protected_status" "resolved protected branches" "$LLMCTX_PROTECTED_BRANCHES" "$LLMCTX_PROTECTED_BRANCHES_SOURCE" ""
+  # A guard lowered below the committed file and profile default is a separate
+  # row, so the OVERRIDE rows above keep meaning "set here", loosened or not.
+  # LOWERED is reported like OVERRIDE: it is not in the failure list (#401).
+  while IFS=$'\t' read -r lowered_guard lowered_from lowered_to lowered_source; do
+    [[ -n "$lowered_guard" ]] || continue
+    case "$lowered_guard" in branchPolicy) lowered_id=branch-policy-lowered ;; *) lowered_id=irreversible-policy-lowered ;; esac
+    add_finding "$lowered_id" LOWERED "$lowered_guard of $lowered_from or stronger, from the committed policy and profile default" \
+      "$lowered_guard is $lowered_to, down from $lowered_from" "$lowered_source" \
+      "if the owner did not choose this, unset llmctx.$lowered_guard in the git config that sets it"
+  done < <(llmctx_policy_lowered_guards "$root")
   # Invalid gate-specific values do not fail branch resolution; report them.
   [[ -z "$LLMCTX_IRREVERSIBLE_POLICY_ERROR" ]] ||
     add_finding irreversible-policy CONFLICT "irreversiblePolicy of off, remind, ask or deny" "$LLMCTX_IRREVERSIBLE_POLICY_ERROR" "$LLMCTX_IRREVERSIBLE_POLICY_SOURCE" "fix llmctx.irreversiblePolicy in git config or $root/.llmctx.json"
