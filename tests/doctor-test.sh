@@ -423,6 +423,19 @@ jq -e 'any(.checks[]; .id == "claude-logins" and .status == "FAIL"
   and (.remediation | contains("claude auth logout"))
   and (.remediation | contains("claude auth login")))' "$tmp/logins.json" >/dev/null ||
   fail "two accounts with the same recorded organisation were not identified"
+# The default account's login is the one Claude uses with CLAUDE_CONFIG_DIR
+# unset; naming ~/.claude explicitly read a different, empty entry on macOS
+# (#374). Each command goes through env, which runs the binary and never a
+# shell function, so a shell-function wrapper cannot reroute it.
+fix="$(jq -r '.checks[] | select(.id == "claude-logins") | .remediation' "$tmp/logins.json")"
+[[ "$fix" == *"env -u CLAUDE_CONFIG_DIR claude auth status"* ]] ||
+  fail "the default account's fix line does not unset CLAUDE_CONFIG_DIR: $fix"
+[[ "$fix" != *"CLAUDE_CONFIG_DIR='$nb_home/.claude' "* && "$fix" != *"CLAUDE_CONFIG_DIR=$nb_home/.claude "* ]] ||
+  fail "the default account's fix line names ~/.claude: $fix"
+[[ "$fix" == *"env CLAUDE_CONFIG_DIR='$nb_home/.claude-acme' claude auth status"* ]] ||
+  fail "a dedicated account's fix line does not go through env: $fix"
+[[ "$fix" != *"; CLAUDE_CONFIG_DIR="* && "$fix" != "CLAUDE_CONFIG_DIR="* ]] ||
+  fail "a fix line runs claude without env: $fix"
 
 # The default record is ~/.claude.json, not ~/.claude/.claude.json.
 # A decoy at the latter path must not turn distinct logins into a duplicate.

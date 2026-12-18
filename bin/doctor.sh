@@ -888,10 +888,17 @@ if [[ -z "$account" && "$accounts" == *$'\n'* ]]; then
     else
       login_detail="$(jq -r 'map("organisation " + (.[0].organization | gsub("[[:cntrl:]]"; " "))
         + ": " + (map(.account) | join(", "))) | join("; ")' <<<"$login_duplicates")"
-      login_commands="$(jq -r 'flatten | map("CLAUDE_CONFIG_DIR=" + (.directory | @sh)
+      # The default login is the one Claude reads with CLAUDE_CONFIG_DIR unset;
+      # naming ~/.claude explicitly read a different entry, which reported
+      # logged out on macOS (#374). env runs the binary, never a shell
+      # function, so a shell-function wrapper that picks the account from the
+      # folder cannot reroute it.
+      login_commands="$(jq -r --arg default "$LLMCTX_ACCOUNT_DEFAULT_NAME" 'flatten | map(
+        if .account == $default then "env -u CLAUDE_CONFIG_DIR"
+        else "env CLAUDE_CONFIG_DIR=" + (.directory | @sh) end
         + " claude auth status") | join("; ")' <<<"$login_duplicates")"
       add_check claude-logins FAIL "$login_detail" \
-        "$login_commands; for an incorrect login, keep that CLAUDE_CONFIG_DIR set for claude auth logout, then claude auth login"
+        "$login_commands; for an incorrect login, run claude auth logout, then claude auth login, behind the same env prefix"
     fi
   fi
 fi
