@@ -100,7 +100,7 @@ is the authority, and says what the mechanism misses.
 
 | Rule | Status | What stops a breach today |
 |---|---|---|
-| R1. All work flows through pull requests | Enforced | GitHub branch protection on `main`; locally, the branch gate and the Git pre-commit backstop |
+| R1. All work flows through pull requests | Enforced | GitHub branch protection on `main`; locally, the branch gate and the Git pre-commit backstop warn, and refuse only under `deny` |
 | R2. No merge without green CI | Enforced | the required `ci` check |
 | R3. Tests precede implementation | Partial | CI's `pr-body` job, for a change under `bin/` or a skill's `scripts/` |
 | R4. An agent does not merge its own pull request | Gated for Claude Code | the outward gate asks before a merge no `merge:N` grant covers |
@@ -110,7 +110,7 @@ is the authority, and says what the mechanism misses.
 | R8. Destructive and outward actions stop and ask | Gated for Claude Code; partial for Codex | the irreversible and outward gates; the Codex gate refuses |
 | R9. Each piece of work defines its metrics before agents join it | Declared, by decision | nothing |
 | R10. Agents hold no production credentials for third-party services | Partial | the session-start environment notice names live-looking variables and warns |
-| R11. A pull request that removes a claim states its search | Declared, tried once | the reviewer brief asks for the wider search |
+| R11. A pull request that removes a claim states its search | Declared, tried once | nothing; the reviewer brief asks for the wider search |
 
 **R1. All work flows through pull requests.**
 No direct pushes to a protected branch.

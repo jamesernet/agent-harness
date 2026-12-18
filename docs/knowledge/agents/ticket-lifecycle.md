@@ -31,31 +31,33 @@ sources:
 Every meaningful choice leaves a trace a person can audit later, and the ticket
 is where most of those traces collect.[^principles] Triage moves a filed issue
 to needs info, wontfix or ready, and a ready ticket carries an agent brief
-comment and the ready label. In this repository the labels are `ready` and
-`wontfix`; needs triage and needs info have no label and are stated in the
+comment and the ready label. In this repository the state labels are `ready`
+and `wontfix`; needs triage and needs info have no label and are stated in the
 triage comment.[^triage][^agents-md]
 A session then [claims](../language/claim.md) the ticket and works on a feature
 branch in its own worktree.[^handoff][^grab] A pull request names the ticket,
 its [verdicts](../language/verdict.md) are comments on the pull request, and a
-merge with `Closes #N` closes it.[^grab] The worktree and local branch are
+merge with `Fixes #N` closes it.[^grab] A session that stops mid-flight leaves
+a handoff comment, and the owner decides who resumes: a ticket that is already
+claimed is not taken over without the owner's word.[^handoff][^grab] The worktree and local branch are
 removed once the merge is proven.[^git-workflow]
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 340}}}%%
 flowchart TB
     accTitle: A ticket's lifecycle in agent-harness, and the record each step leaves, as designed
-    accDescr: A filed issue needs triage. Triage either asks for information with a triage notes comment, and the reporter's reply returns it to triage; closes it as wontfix with a closing comment; or marks it ready with an agent brief comment and the ready label. A session claims a ready ticket by assigning it and commenting with its session and branch, and works on a feature branch in its own worktree; a session that stops mid-flight leaves a handoff comment, and the next session claims the ticket again. A pull request that names the ticket puts it in review, where each verdict is a comment naming the head it judged; a DO-NOT-MERGE sends it back for one fix commit. A CLEAN verdict, green required CI and the owner's yes merge it into main, and Closes #N closes the ticket. The worktree and local branch are then removed once the merge is proven.
+    accDescr: A filed issue needs triage. Triage either asks for information with a triage notes comment, and the reporter's reply returns it to triage; closes it as wontfix with a closing comment; or marks it ready with an agent brief comment and the ready label. A session claims a ready ticket by assigning it and commenting with its session and branch, and works on a feature branch in its own worktree. A session that stops mid-flight leaves a handoff comment; the owner decides who resumes, and that session claims the ticket again. A pull request that names the ticket puts it in review, where each verdict is a comment naming the head it judged; a DO-NOT-MERGE sends it back for one fix commit. A CLEAN verdict, green required CI and the owner's yes merge it into main, and Fixes #N closes the ticket. The worktree and local branch are then removed once the merge is proven.
     T["Needs triage"]
     I["Needs info<br/>the reporter's reply<br/>returns it to triage"]
     X["Wontfix, closed"]
     R["Ready"]
     C["Claimed"]
-    W["In progress<br/>a session that stops leaves a handoff<br/>comment; the next one claims it again"]
+    W["In progress<br/>a session that stops leaves a handoff comment;<br/>the owner decides who resumes and claims it"]
     V["In review<br/>a DO-NOT-MERGE sends it<br/>back for one fix commit"]
     M["Merged, and the ticket closed"]
     E["Cleaned up"]
-    T -->|"Triage notes<br/>comment"| I
-    T -->|"Closing<br/>comment"| X
+    T -->|"Triage notes comment"| I
+    T -->|"Closing comment"| X
     T -->|"Agent brief comment,<br/>ready label"| R
     R -->|"Assignee and<br/>claim comment"| C
     C -->|"Feature branch in<br/>its own worktree"| W
@@ -71,7 +73,7 @@ info, from a stopped session and from a `DO-NOT-MERGE`, are written in the
 node they leave from, because Mermaid ranked them above the steps they follow.
 Not shown: `ready-for-human`, and a ticket split over several pull requests,
 which say `Part of #N` and do not close it. Rendered with Mermaid in Chrome at
-its natural width of 724 px; not yet looked at on GitHub.*
+its natural width of 758 px; not yet looked at on GitHub.*
 
 The [review and merge](review-and-merge.md) concept draws the in-review step in
 detail, and the [cross-agent workflow](cross-agent-workflow.md) shows how

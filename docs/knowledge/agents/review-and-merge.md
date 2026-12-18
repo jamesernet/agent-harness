@@ -29,8 +29,10 @@ Authorship, review and merge authority sit with different parties, so that an
 agent can write a change without being the one who judges or lands it.[^principles]
 The authoring session opens the pull request and states its claims. A fresh
 reviewer, never the authoring session's own context, is briefed to falsify
-those claims and reports a [verdict](../language/verdict.md) at one head; the
-authoring session posts it on the pull request.[^grab][^rmq][^brief] A finding
+those claims and reports a [verdict](../language/verdict.md) at one head.
+Under the `review-and-merge` merge policy the authoring session dispatches that
+reviewer and posts the verdict on the pull request; under the merge queue, the
+queue's session does.[^grab][^rmq][^brief] A finding
 goes back through a fix commit and a narrow re-review by another fresh reviewer,
 for at most three rounds.[^rmq] The merge is the owner's: the owner merges, or
 says yes for a session to merge, at the outward gate's prompt or with a
@@ -39,8 +41,8 @@ says yes for a session to merge, at the outward gate's prompt or with a
 ```mermaid
 %%{init: {"sequence": {"actorMargin": 40}}}%%
 sequenceDiagram
-    accTitle: Separation of duties for one pull request, as designed
-    accDescr: The authoring session pushes its branch and opens a pull request whose body states the change's claims. It dispatches a fresh reviewer, never its own context, with a brief to falsify those claims. The reviewer reads and reports a verdict, CLEAN or DO-NOT-MERGE, at one head, and pushes nothing. The authoring session posts that verdict on the pull request, naming the head. On DO-NOT-MERGE the author pushes one fix commit and a new fresh reviewer re-reviews only that commit, for at most three rounds. Before merging, the checks need no judgment of the diff: a CLEAN at the current head, required CI green at that head, and no merge hold. The merge is the owner's: the owner merges, or says yes at the outward gate's prompt or with a merge grant, and only then does the session merge.
+    accTitle: Separation of duties for one pull request under the review-and-merge merge policy, as designed
+    accDescr: The authoring session pushes its branch and opens a pull request whose body states the change's claims. It dispatches a fresh reviewer, never its own context, with a brief to falsify those claims. The reviewer, which is told to read and push nothing, reports a verdict, CLEAN or DO-NOT-MERGE, at one head. The authoring session posts that verdict on the pull request, naming the head. On DO-NOT-MERGE the author pushes one fix commit and a new fresh reviewer re-reviews only that commit, for at most three rounds. To merge, the checks need no judgment of the diff: a CLEAN at the current head, required CI green at that head, the closing references right, and no merge hold or open DO-NOT-MERGE. The session then asks to write a merge grant; the outward gate's prompt is the owner's yes, and only then does the session merge.
     participant R as Fresh reviewer
     participant A as Authoring session
     participant P as Pull request
@@ -55,19 +57,22 @@ sequenceDiagram
         R-->>A: A verdict at the new head
         A->>P: Posts it
     end
-    Note over A,P: To merge: CLEAN at the current head,<br/>CI green there, no merge hold
-    O->>P: Merges, or says yes to the session
+    Note over A,P: To merge: CLEAN at the current head,<br/>CI green, closing references right,<br/>no hold, no open DO-NOT-MERGE
+    A->>O: Asks to write the merge grant
+    O-->>A: Says yes at the prompt
+    A->>P: Merges
 ```
 
-*The path as designed in `grab` step 6 and `review-merge-queue` steps 3 to 5;
-draft, for review, 18 Dec 2026. Baseline: `d7dce78`. Followed once, on pull
-request 429 for issue 423. A solid arrow is an action and a dashed arrow is the
-reviewer's reply, in sequence-diagram notation. Not shown: the merge queue,
-which reviews a pull request no authoring session has had reviewed, and the
-`hold`, `review-and-merge` and `queue` merge policies, which decide who
-acts on a `CLEAN`. Mermaid centres the loop's label across the loop, so the
-authoring session's lifeline crosses it. Rendered with Mermaid in Chrome at its
-natural width of 1157 px; not yet looked at on GitHub.*
+*The path under the `review-and-merge` merge policy, as designed in `grab`
+step 6 and `review-merge-queue` steps 3 to 5; draft, for review, 18 Dec 2026.
+Baseline: `d7dce78`. A solid arrow is an action and a dashed arrow is a reply,
+in sequence-diagram notation. Under `hold` the session stops once the pull
+request is ready and the owner merges; under `queue` the merge belongs to
+whoever runs the queue. Not shown: the merge queue's own review of a pull
+request no authoring session has had reviewed. Mermaid centres the loop's
+label, so the authoring session's lifeline crosses it, and the pull request's
+lifeline crosses the two messages to and from the owner. Rendered with Mermaid
+in Chrome at its natural width of 1041 px; not yet looked at on GitHub.*
 
 What stops a breach is uneven. GitHub requires no approving review, so nothing
 requires a second party to approve; under Claude Code the outward gate asks
