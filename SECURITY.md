@@ -22,3 +22,11 @@ or live credentials.
 The highest-risk surfaces are installation scripts, generated agent settings,
 tool hooks, repository-policy enforcement, skill instructions that invoke tools,
 and the third-party content selected by `vendor.lock.json`.
+
+The cross-agent helpers run another agent's CLI. `agent-harness delegate` runs
+a child with `codex exec --sandbox workspace-write` and the network off, or
+`claude -p` with Claude Code's Bash sandbox on and no unsandboxed retries; both
+are denied the repository's `.git`. `agent-harness msg` delivers to a Claude
+session through a `claude -p` relay limited by `--tools` to `ToolSearch` and
+`SendMessage`, with no MCP servers and a 0.25 USD cap. A way around any of
+these flags is in scope.
