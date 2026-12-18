@@ -125,11 +125,11 @@ set -euo pipefail
 # the policy key does, raised or lowered, since the gate has no value to compare
 # it with. Under `outwardPolicy off` a lowering is silent here, as a grant write
 # is; under `deny` it asks. The prompt names the guard, the key and value
-# written, and says from what to what. outwardPolicy and protectedBranches are unchanged: they ask whatever the
-# value. Reading the guards, or naming them in text, asks nothing: a read stays
-# a read with `--includes`, `--no-includes`, `--default <v>` and `--file <path>`,
-# for every key here. A key that only begins with one of these names is another
-# key, and asks nothing.
+# written, and says from what to what. outwardPolicy and protectedBranches are
+# unchanged: they ask whatever the value. Reading the guards, or naming them in
+# text, asks nothing: a read stays a read with `--includes`, `--no-includes`,
+# `--default <v>` and `--file <path>`, for every key here. A key that only
+# begins with one of these names is another key, and asks nothing.
 #
 # THE PROFILE IS ONE OF THEM. `llmctx.profile` sets the built-in branchPolicy
 # (client: deny, personal: remind), so `git config llmctx.profile personal`, or
