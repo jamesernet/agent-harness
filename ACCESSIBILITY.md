@@ -54,7 +54,7 @@ Not yet checked:
 - whether command output reads well with a screen reader;
 - color: a search found no color codes in the `bin/` scripts, but their output
   has not been read through a screen reader;
-- the alt text of the two SVG diagrams is long, 480 and 590 characters, and
+- the alt text of the two SVG diagrams is long, 483 and 592 characters, and
   has not been read through a screen reader;
 - colour contrast in the SVG diagrams has not been checked.
 
