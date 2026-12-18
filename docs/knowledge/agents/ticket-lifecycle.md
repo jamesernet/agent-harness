@@ -52,7 +52,7 @@ flowchart TB
     X["Wontfix, closed"]
     R["Ready"]
     C["Claimed"]
-    W["In progress<br/>a session that stops leaves a handoff comment;<br/>the owner decides who resumes and claims it"]
+    W["In progress<br/>a session that stops leaves a handoff comment;<br/>the owner decides who resumes;<br/>that session claims it"]
     V["In review<br/>a DO-NOT-MERGE sends it<br/>back for one fix commit"]
     M["Merged, and the ticket closed"]
     E["Cleaned up"]
