@@ -458,7 +458,8 @@ llmctx_policy_resolve_branch "$wrepo" || fail "a list naming main beside a blank
 # The repo-local tier is .git/config alone (#399): a value pulled in through
 # include.path, or set in a worktree's config.worktree, is not read. A session
 # can edit an included file freely, so reading it would get round the outward
-# gate's prompt on git config writes to these keys.
+# gate's prompt on git config writes to outwardPolicy and protectedBranches, and
+# to branchPolicy and irreversiblePolicy when the write lowers them (#401).
 irepo2="$tmp/includes"
 git init -q -b main "$irepo2"
 none_local() { # <where>: no key the resolvers read came from repo-local config

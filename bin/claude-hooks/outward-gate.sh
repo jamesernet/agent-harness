@@ -110,6 +110,37 @@ set -euo pipefail
 # same rule: that key decides where a grant counts, and a grant already on a
 # branch counts again once the branch leaves the list. The prompt says so.
 #
+# LOWERING A GUARD ASKS (#401). `llmctx.branchPolicy` and
+# `llmctx.irreversiblePolicy` guard other gates, and a session that can run
+# `git config` could switch either off for its repository. A `git config` write
+# to one asks when it lowers the value in effect for that repository, on off <
+# remind < ask < deny, with `remind` counted as `ask` for irreversiblePolicy as
+# that gate does. The value in effect is the one the resolver gives, whichever
+# tier it comes from, not the repo-local key alone. A write that keeps or raises
+# it is silent. What the gate cannot read counts as lowering: an unset, a value
+# that is a variable or not one of the four, a flag it does not know
+# (`--worktree`, `--type`), more words than a key, a value and a pattern, or a
+# value in effect that does not resolve. A write the command sends outside the
+# repository (`--global`, `--system`, `--file`, a clone's `-c`) asks as one to
+# the policy key does, raised or lowered, since the gate has no value to compare
+# it with. Under `outwardPolicy off` a lowering is silent here, as a grant write
+# is; under `deny` it asks. The prompt names the guard and says from what to
+# what. outwardPolicy and protectedBranches are unchanged: they ask whatever the
+# value. Reading the guards, or naming them in text, asks nothing: a read stays
+# a read with `--includes`, `--no-includes`, `--default <v>` and `--file <path>`,
+# for every key here. A key that only begins with one of these names is another
+# key, and asks nothing.
+#
+# THE PROFILE IS ONE OF THEM. `llmctx.profile` sets the built-in branchPolicy
+# (client: deny, personal: remind), so `git config llmctx.profile personal`, or
+# an unset that leaves the committed or built-in `personal`, lowers branchPolicy
+# from deny to remind without writing it. A write or unset of the profile is
+# judged by the branchPolicy it leads to: it asks when that is lower than the
+# one in effect, and the prompt says it lowers branchPolicy from X to Y through
+# the profile. A branchPolicy set by any tier wins over the profile, so then
+# nothing changes and it is silent. A profile that is not one of the two, a
+# variable, or a flag the gate does not read asks.
+#
 # A write that the command itself sends outside the repository it runs in --
 # `--global`, `--system`, `--file`, a clone -- asks even where the policy of
 # the session's repository is `off`, and so does any covered command whose
@@ -660,7 +691,16 @@ grant_branch_re="^[Bb][Rr][Aa][Nn][Cc][Hh]\\.(.+)\\.${grant_key_re}( |\$)"
 # The protected list is judged as the same kind of key: it decides where a
 # grant counts (#211).
 protected_key_re='[Pp][Rr][Oo][Tt][Ee][Cc][Tt][Ee][Dd][Bb][Rr][Aa][Nn][Cc][Hh][Ee][Ss]'
-policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)"
+policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)(\$|[^A-Za-z0-9-])"
+# The two keys of the other gates. A write to either asks only when it lowers
+# what is in effect (#401), so they are matched apart from the two above, which
+# ask whatever the value.
+# `profile` is one of them: it sets the built-in branchPolicy. A key that only
+# begins with one of these names is another key.
+lowering_key_re='[Ll][Ll][Mm][Cc][Tt][Xx]\.(([Bb][Rr][Aa][Nn][Cc][Hh]|[Ii][Rr][Rr][Ee][Vv][Ee][Rr][Ss][Ii][Bb][Ll][Ee])[Pp][Oo][Ll][Ii][Cc][Yy]|[Pp][Rr][Oo][Ff][Ii][Ll][Ee])($|[^A-Za-z0-9-])'
+profile_key_re='^[Ll][Ll][Mm][Cc][Tt][Xx]\.[Pp][Rr][Oo][Ff][Ii][Ll][Ee]$'
+branch_policy_key_re='^[Ll][Ll][Mm][Cc][Tt][Xx]\.[Bb][Rr][Aa][Nn][Cc][Hh][Pp][Oo][Ll][Ii][Cc][Yy]$'
+irrev_policy_key_re='^[Ll][Ll][Mm][Cc][Tt][Xx]\.[Ii][Rr][Rr][Ee][Vv][Ee][Rr][Ss][Ii][Bb][Ll][Ee][Pp][Oo][Ll][Ii][Cc][Yy]$'
 llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
 # A statement that can change which branch is checked out: git or gh as a word
 # of it, and after that `checkout`, `switch`, `co` (gh's own short name for
@@ -814,7 +854,7 @@ sig_of() { # <statement>
       SIG="grant"
       parse_grant "$1" "-" loose
       [[ "$SKIP" -eq 0 ]] || SIG="grant:read"
-    elif [[ "$1" =~ $policy_key_re ]] ||
+    elif [[ "$1" =~ $policy_key_re || "$1" =~ $lowering_key_re ]] ||
       { [[ "$1" =~ $section_op_re ]] && [[ "$1" =~ $llmctx_section_re ]]; }; then
       # The policy key, or its whole section removed or renamed.
       SIG="policy"
@@ -825,7 +865,7 @@ sig_of() { # <statement>
     # `git clone -c <key>=<value>` writes the key into the new repository.
     if [[ "$1" =~ $grant_key_re ]]; then
       SIG="grant"
-    elif [[ "$1" =~ $policy_key_re ]]; then
+    elif [[ "$1" =~ $policy_key_re || "$1" =~ $lowering_key_re ]]; then
       SIG="policy"
     fi
   elif [[ "$1" =~ $branch_re ]]; then
@@ -1207,6 +1247,8 @@ parse_grant() { # <statement> <flag> [loose] [policy]
   [[ "${4:-}" != "policy" ]] || WHY="it changes outwardPolicy, which decides whether a push or a GitHub write asks at all"
   [[ "${4:-}" != "policy" ]] || ! [[ "$1" =~ $protected_key_re ]] ||
     WHY="it changes which branches are protected, and a grant already on a branch counts again once the branch leaves the list"
+  [[ "${4:-}" != "policy" ]] || [[ "$1" =~ $policy_key_re ]] || ! [[ "$1" =~ $lowering_key_re ]] ||
+    WHY="it writes branchPolicy or irreversiblePolicy outside this repository's own config, where the gate cannot compare it with the value in effect"
   if ! [[ "$1" =~ $config_re ]]; then
     ELSEWHERE=1
     return 0
@@ -1232,6 +1274,8 @@ parse_grant() { # <statement> <flag> [loose] [policy]
     esac
     case "$w" in
       --local | --global | --system | --worktree | --show-origin | --show-scope | --null | -z | --name-only | --all) ;;
+      --includes | --no-includes | --default=* | -f?* | --file=* | --blob=*) ;;
+      --default | -f | --file | --blob) i=$((i + 1)) ;;
       --get | --get-all | --get-regexp | -l | --list) action=1 ;;
       --unset | --unset-all | --remove-section)
         [[ "${4:-}" != "policy" ]] || return 0
@@ -1248,6 +1292,149 @@ parse_grant() { # <statement> <flag> [loose] [policy]
   [[ "$positional" -ne 1 ]] || action=1
   [[ "$action" -eq 1 ]] || return 0
   SKIP=1 WHY=""
+}
+
+# Does a `git config` write to branchPolicy or irreversiblePolicy lower the
+# value in effect in <dir>? Returns 0 when it asks and sets LOWER_WHY to say why,
+# 1 when it keeps or raises the value (#401). The scale is off < remind < ask <
+# deny, and for irreversiblePolicy `remind` counts as `ask`, as that gate does.
+#
+# What the gate cannot read counts as lowering: an unset, a flag it does not
+# know, a value that is not written out or not one of the four, a value in
+# effect that does not resolve. The value is compared with the one in effect for
+# the repository, whichever tier gives it, not with the repo-local key alone.
+policy_rank() { # <guard> <value>: 0-3, or -1 for anything else
+  case "$1:$2" in
+    *:off) echo 0 ;;
+    irreversiblePolicy:remind | *:ask) echo 2 ;;
+    *:remind) echo 1 ;;
+    *:deny) echo 3 ;;
+    *) echo -1 ;;
+  esac
+}
+
+# A write to `llmctx.profile` changes the built-in branchPolicy: client is
+# deny, personal is remind. It lowers the guard when the branchPolicy that
+# results is lower than the one in effect. A branchPolicy set by any tier
+# (repo-local, committed, global) wins over the profile, so then it changes
+# nothing. Same answers as lowers_guard.
+lowers_through_profile() { # <root> <value> <unset 0|1> <unreadable>
+  local root="$1" value="$2" file="" now="" source="" new_profile new_default
+  LOWER_WHY="it changes the profile, which sets the built-in branchPolicy, and the gate cannot tell whether that lowers it"
+  [[ -n "$root" ]] || return 0
+  now="$(llmctx_policy_resolve_branch "$root" >/dev/null 2>&1 && printf '%s %s' "$LLMCTX_BRANCH_POLICY" "$LLMCTX_BRANCH_POLICY_SOURCE")" || now=""
+  [[ -n "$now" ]] || {
+    LOWER_WHY="it changes the profile, and the branchPolicy in effect there cannot be resolved, so the gate cannot tell whether this lowers it"
+    return 0
+  }
+  source="${now#* }" now="${now% *}"
+  if [[ -n "$4" ]]; then
+    LOWER_WHY="it changes the profile, which sets the built-in branchPolicy (now $now), and the gate cannot read what it sets ($4), so it counts as lowering it"
+    return 0
+  fi
+  if [[ "$3" -eq 1 ]]; then
+    # What is left is the committed profile, else the built-in `personal`.
+    file="$(llmctx_policy_file "$root")"
+    new_profile=""
+    [[ ! -f "$file" ]] || new_profile="$(jq -r '.profile // empty' "$file" 2>/dev/null)" || new_profile="?"
+    [[ -n "$new_profile" ]] || new_profile="personal"
+  else
+    new_profile="$2"
+  fi
+  case "$new_profile" in
+    client) new_default="deny" ;;
+    personal) new_default="remind" ;;
+    *)
+      LOWER_WHY="it changes the profile, which is \`$new_profile\` after this and not one the gate knows (personal, client), so it counts as lowering branchPolicy, which is $now there now"
+      return 0
+      ;;
+  esac
+  # An explicit branchPolicy wins over the profile's default.
+  [[ "$source" == built-in:* ]] || return 1
+  if [[ "$(policy_rank branchPolicy "$new_default")" -lt "$(policy_rank branchPolicy "$now")" ]]; then
+    LOWER_WHY="it lowers branchPolicy from $now to $new_default through the profile ($new_profile)"
+    return 0
+  fi
+  return 1
+}
+
+lowers_guard() { # <statement> <dir>
+  local words=() pos=() n i o=0 w guard="" value="" unset=0 unreadable="" root cur="" rank_new rank_cur
+  LOWER_WHY=""
+  [[ "$1" =~ $config_re ]] || return 0
+  read -r -a words <<<"${1:${#BASH_REMATCH[0]}}"
+  n=${#words[@]}
+  for ((i = 0; i < n; i++)); do
+    w="${words[i]}"
+    if is_redirect "$w"; then
+      [[ -n "$REDIRECT_TARGET" ]] || i=$((i + 1))
+      continue
+    fi
+    w="${w//[\'\"]/}"
+    case "$w" in
+      --local | --add | --replace-all) ;;
+      --unset | --unset-all) unset=1 ;;
+      -*) unreadable="a flag it does not read: $w" ;;
+      *)
+        is_literal "$w" || unreadable="a word that is not written out: $w"
+        pos+=("$w")
+        ;;
+    esac
+  done
+  case "${pos[0]:-}" in
+    set) o=1 ;;
+    unset)
+      o=1
+      unset=1
+      ;;
+  esac
+  if [[ "${pos[o]:-}" =~ $branch_policy_key_re ]]; then
+    guard="branchPolicy"
+  elif [[ "${pos[o]:-}" =~ $irrev_policy_key_re ]]; then
+    guard="irreversiblePolicy"
+  elif [[ "${pos[o]:-}" =~ $profile_key_re ]]; then
+    guard="profile"
+  else
+    LOWER_WHY="it writes branchPolicy or irreversiblePolicy under a key the gate cannot read, so it counts as lowering one"
+    return 0
+  fi
+  value="${pos[o + 1]:-}"
+  [[ "$unset" -eq 1 || -n "$value" ]] || unreadable="no value"
+  [[ $((${#pos[@]} - o)) -le 3 ]] || unreadable="more words than a key, a value and a pattern"
+  root="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" || root=""
+  if [[ "$guard" == "profile" ]]; then
+    lowers_through_profile "$root" "$value" "$unset" "$unreadable"
+    return
+  fi
+  if [[ -n "$root" ]]; then
+    case "$guard" in
+      branchPolicy) cur="$(llmctx_policy_resolve_branch "$root" >/dev/null 2>&1 && printf '%s' "$LLMCTX_BRANCH_POLICY")" || cur="" ;;
+      *) cur="$(llmctx_policy_resolve_irreversible "$root" >/dev/null 2>&1 && printf '%s' "$LLMCTX_IRREVERSIBLE_POLICY")" || cur="" ;;
+    esac
+  fi
+  if [[ -z "$cur" ]]; then
+    LOWER_WHY="it writes $guard, and the value in effect there cannot be resolved, so the gate cannot tell whether this lowers it"
+    return 0
+  fi
+  if [[ "$unset" -eq 1 ]]; then
+    LOWER_WHY="it unsets $guard, which is $cur there now, and what is left may be lower"
+    return 0
+  fi
+  if [[ -n "$unreadable" ]]; then
+    LOWER_WHY="it writes $guard, which is $cur there now, and the gate cannot read what it sets ($unreadable), so it counts as lowering it"
+    return 0
+  fi
+  rank_new="$(policy_rank "$guard" "$value")"
+  rank_cur="$(policy_rank "$guard" "$cur")"
+  if [[ "$rank_new" -lt 0 ]]; then
+    LOWER_WHY="it writes $guard, which is $cur there now, and \`$value\` is not a value the gate knows (off, remind, ask, deny), so it counts as lowering it"
+    return 0
+  fi
+  if [[ "$rank_new" -lt "$rank_cur" ]]; then
+    LOWER_WHY="it lowers $guard from $cur to $value"
+    return 0
+  fi
+  return 1
 }
 
 # The flags a covered gh command takes: VALUE holds the ones that take a value,
@@ -1851,6 +2038,16 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
       protected_branch "$root" "$granted"
       [[ -z "$PROTECTED_WHY" ]] || WHY="$WHY, and the grant will not count: $PROTECTED_WHY"
     fi
+    # branchPolicy and irreversiblePolicy ask only where the write lowers the
+    # value in effect (#401). A statement that also names outwardPolicy or the
+    # protected list, or the whole section, is judged as it was.
+    if [[ "${b_sig[k]}" == "policy" && "$text" =~ $lowering_key_re && ! "$text" =~ $policy_key_re ]] &&
+      ! { [[ "$text" =~ $section_op_re ]] && [[ "$text" =~ $llmctx_section_re ]]; } &&
+      [[ "$text" =~ $config_re ]]; then
+      lowers_guard "$text" "$DIR" || continue
+      note lower "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $LOWER_WHY"
+      continue
+    fi
     note write "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $WHY"
     continue
   fi
@@ -1904,7 +2101,7 @@ done
 # policy asks, and only an explicit `off` is silent. A grant write asks even
 # under `deny`: that prompt is how the owner says yes, and a policy that
 # refused it would leave no way to grant anything.
-decision="" uncovered="" writes="" policies=""
+decision="" uncovered="" writes="" lowers="" policies=""
 for ((k = 0; k < ${#f_why[@]}; k++)); do
   out_of_reach=0
   if ! root="$(git -C "${f_dir[k]}" rev-parse --show-toplevel 2>/dev/null)"; then
@@ -1930,7 +2127,9 @@ for ((k = 0; k < ${#f_why[@]}; k++)); do
     line="outwardPolicy could not be resolved in $root, so this asks: $LLMCTX_POLICY_ERROR"
   fi
   [[ "$decision" == "deny" ]] || decision="$want"
-  if [[ "${f_kind[k]}" == "write" || "${f_kind[k]}" == "elsewhere" ]]; then
+  if [[ "${f_kind[k]}" == "lower" ]]; then
+    lowers="$lowers$nl  ${f_why[k]}"
+  elif [[ "${f_kind[k]}" == "write" || "${f_kind[k]}" == "elsewhere" ]]; then
     writes="$writes$nl  ${f_why[k]}"
   else
     uncovered="$uncovered$nl  ${f_why[k]}"
@@ -1943,6 +2142,11 @@ reason=""
 if [[ -n "$writes" ]]; then
   reason="This changes what may be pushed or written to GitHub without asking: a grant lets its branch do that, outwardPolicy decides whether the gate asks at all, and protectedBranches decides which branches no grant counts on. A change to any of them always asks, and approving this prompt is the approval:
 $writes
+"
+fi
+if [[ -n "$lowers" ]]; then
+  reason="${reason}${reason:+$nl}This lowers a guard that other gates read, branchPolicy or irreversiblePolicy, or may do so. A session lowering its own guard is something the owner should see, and approving this prompt is the approval:
+$lowers
 "
 fi
 if [[ -n "$uncovered" ]]; then
