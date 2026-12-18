@@ -719,9 +719,11 @@ if grep -q "empty folder" <<<"$out_solo"; then
   fail "--apply reported removing the shared <repo>-worktrees folder: $out_solo"
 fi
 
-# never forced: neither flag appears in the reclaim code. The sweep section after
-# it only prints a leased delete line for the owner to run (#397).
-if sed -n '/^# --- reclaim/,/^# --- sweep/p' "$WT" | grep -nE -- 'branch -D|--force|remove -f'; then
+# never forced: neither flag appears in the reclaim code, or in the sections after
+# the sweep. The sweep section itself only prints a leased delete line for the
+# owner to run (#397), so it alone is skipped.
+if sed -n '/^# --- reclaim/,/^# --- sweep/p; /^# --- session-name/,/^case "\$cmd"/p' "$WT" |
+  grep -nE -- 'branch -D|--force|remove -f'; then
   fail "reclaim code passes --force or -D"
 fi
 
