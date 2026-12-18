@@ -67,6 +67,11 @@ Codex keeps a skill out of the model's list only when the skill ships
 slash-only skill carries that file beside its `SKILL.md`. `bin/lint-skills.sh`
 fails when a skill has one without the other.
 
+A skill directory holds one `SKILL.md`. Codex 0.177.0 listed a second one, a
+level further down, as a skill of its own, and the sidecar at the top did not
+hide it, so `bin/lint-skills.sh` fails on one at any depth. A skill that ships
+a template for another repository gives that file another name.
+
 The lint reads each side in one spelling and compares bytes. The frontmatter
 may mention the key on one line only, written exactly
 `disable-model-invocation: true` or `disable-model-invocation: false`. A
