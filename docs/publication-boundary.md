@@ -48,7 +48,10 @@ overlays merged with public defaults.
   no paths that carry them. Describe the shape ("a client account", "the second
   Mac"), not the name. The `Agent:` signature follows it too: a session in a
   checkout whose directory name is private signs with a name that does not
-  carry it, by setting `llmctx.sessionCode` there or renaming the session. No
+  carry it. The session's own name wins (the name `claude agents --json`
+  lists, or the Codex thread's name), so rename a session already named after
+  the directory. `llmctx.sessionCode` set there changes only the name a session
+  gets when it has none of its own. No
   scanner checks this text for names, so the rule is the control.
 - A way around a guardrail that is not yet fixed is reported through private
   vulnerability reporting (see `SECURITY.md`), not a public issue. Publish it
