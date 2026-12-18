@@ -5,6 +5,7 @@ set -euo pipefail
 # degrade triggering:
 #   - SKILL.md exists (in a checkout, a directory holding only ignored files is
 #     skipped: it is what a renamed skill leaves behind)
+#   - no second SKILL.md below it in the skill's directory
 #   - YAML frontmatter present and terminated (--- ... ---)
 #   - `name` present and matching the directory name
 #   - `description` present and <= MAX_DESC characters
@@ -47,6 +48,25 @@ for dir in "$SRC"/skills/*/; do
     err "$name" "missing SKILL.md"
     continue
   fi
+
+  # A skill directory holds one SKILL.md. Codex has listed one a level below
+  # the top of a skill directory as a skill of its own (seen in 0.177.0), and
+  # nothing here reads one, so a skill hidden at its top level could still put
+  # a second skill in front of the model. An entry is found by its name on
+  # disk, whatever it is and ignored or not, because the install copies the
+  # whole directory; -H searches a skill directory that is itself a symlink,
+  # which the install copies through. A symlinked directory further down is
+  # not followed. A search that fails is an error: a directory that could not
+  # be read is not one with nothing in it. A template for another repository
+  # takes another name.
+  if ! nested_found="$(find -H "${dir%/}" -mindepth 2 -name SKILL.md | sort)"; then
+    err "$name" "could not be searched for a second SKILL.md, so the lint cannot say it holds one only"
+  fi
+  while IFS= read -r nested; do
+    [ -n "$nested" ] || continue
+    err "$name" "${nested#"${dir%/}/"} is a second SKILL.md; Codex has listed a nested one as a skill of its own and no check here reads one, so rename it or move it out of the skill"
+  done <<<"$nested_found"
+
   if [ "$(head -1 "$f")" != "---" ]; then
     err "$name" "no YAML frontmatter (first line must be ---)"
     continue
