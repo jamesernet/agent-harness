@@ -133,6 +133,13 @@ and agent but cannot block execution. These checks never call AWS, resolve a
 secret or change the environment. They do not verify IAM permissions or replace
 `workstation`'s credential isolation.
 
+Both also name, in one line, a guard that Git config has lowered: `branchPolicy`
+or `irreversiblePolicy` set below what the committed `.llmctx.json` and the
+profile default give, such as `branchPolicy is off, down from deny (git-local)`.
+That is a notice only; it does not change `env session`'s exit status, and
+`agent-harness repo diff` reports the same as `LOWERED`. A value that matches or
+raises the baseline is not named.
+
 ## Data flow
 
 | Source | Installed as |

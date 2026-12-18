@@ -435,3 +435,96 @@ llmctx_policy_resolve() {
   fi
   llmctx_policy_resolve_merge "$root" || return 1
 }
+
+# off 0, remind 1, ask 2, deny 3; for irreversiblePolicy remind counts as ask.
+# An unknown word ranks 0, which can hide a lowering but never invent one. The
+# effective value is validated by its resolver before it is ranked. The branch
+# baseline is validated by llmctx_policy_validate_branch. The irreversible
+# baseline is not, so llmctx_policy_lowered_guards reads an off-ladder committed
+# value as ask, as irreversible-gate.sh does, before it ranks it.
+llmctx_policy_rank() {
+  case "$1" in
+    off) echo 0 ;;
+    remind) if [[ "${2:-}" == irreversible ]]; then echo 2; else echo 1; fi ;;
+    ask) echo 2 ;;
+    deny) echo 3 ;;
+    *) echo 0 ;;
+  esac
+}
+
+# Which guards a session's own Git config has lowered (#401). Reports only: it
+# never fails a caller, and prints nothing when nothing is lowered.
+#
+# A guard is lowered when the value in effect ranks below the value the
+# committed file and the profile default would give with no repo-local or
+# global Git config at all, on off < remind < ask < deny. The comparison is on
+# the value, not the tier: a repo-local `profile` that swaps a client deny
+# default for a personal remind one is a lowering too, and a value that only
+# restates or raises the baseline is not.
+#
+# Prints one tab-separated row per lowered guard:
+#   <guard> <baseline> <effective> <source of the effective value>
+# A branchPolicy that does not resolve is skipped, never reported. An
+# irreversiblePolicy whose resolved value is off the ladder is compared as ask,
+# as its gate reads it, and shown as written; any other failure is skipped.
+llmctx_policy_lowered_guards() (
+  local root="$1" file baseline_profile baseline value source variable effective shown
+  # A session starts anywhere in a repository, or outside one; a hook's
+  # inherited Git directory must not select another repository's policy.
+  while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
+  root="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  file="$(llmctx_policy_file "$root")"
+
+  if llmctx_policy_resolve_branch "$root" 2>/dev/null; then
+    baseline_profile=personal
+    if [[ -f "$file" ]] && value="$(jq -r '.profile // empty' "$file" 2>/dev/null)" && [[ -n "$value" ]]; then
+      baseline_profile="$value"
+    fi
+    if [[ "$baseline_profile" == "client" ]]; then baseline="deny"; else baseline="remind"; fi
+    if [[ -f "$file" ]] && value="$(jq -r '.branchPolicy // empty' "$file" 2>/dev/null)" && [[ -n "$value" ]]; then
+      baseline="$value"
+    fi
+    source="$LLMCTX_BRANCH_POLICY_SOURCE"
+    if [[ "$source" == built-in:* && "$LLMCTX_PROFILE_SOURCE" == git-local ]]; then source="git-local profile"; fi
+    if [[ "$(llmctx_policy_rank "$baseline" branch)" -gt "$(llmctx_policy_rank "$LLMCTX_BRANCH_POLICY" branch)" ]]; then
+      printf 'branchPolicy\t%s\t%s\t%s\n' "$baseline" "$LLMCTX_BRANCH_POLICY" "$source"
+    fi
+  fi
+
+  # irreversible-gate.sh reads a resolved value that is off the ladder as ask,
+  # so that is the value in effect, shown as written. The file that does not
+  # parse, or any other failure, leaves nothing to compare and is skipped.
+  effective="" shown=""
+  if llmctx_policy_resolve_irreversible "$root" 2>/dev/null; then
+    effective="$LLMCTX_IRREVERSIBLE_POLICY" shown="$effective"
+  else
+    case "$LLMCTX_POLICY_ERROR" in
+      "invalid resolved irreversiblePolicy: "*)
+        effective="ask" shown="$LLMCTX_IRREVERSIBLE_POLICY (read as ask)"
+        ;;
+    esac
+  fi
+  if [[ -n "$effective" ]]; then
+    baseline="ask"
+    if [[ -f "$file" ]] && value="$(jq -r 'if .irreversiblePolicy == null then error("unset") else .irreversiblePolicy end' "$file" 2>/dev/null)"; then
+      baseline="$value"
+    fi
+    case "$baseline" in off | remind | ask | deny) ;; *) baseline="ask" ;; esac
+    if [[ "$(llmctx_policy_rank "$baseline" irreversible)" -gt "$(llmctx_policy_rank "$effective" irreversible)" ]]; then
+      printf 'irreversiblePolicy\t%s\t%s\t%s\n' "$baseline" "$shown" "$LLMCTX_IRREVERSIBLE_POLICY_SOURCE"
+    fi
+  fi
+  return 0
+)
+
+# The same rows as one line for a session-start notice; empty when none.
+llmctx_policy_lowered_message() {
+  local rows guard from to source out="" sep=""
+  rows="$(llmctx_policy_lowered_guards "$1")"
+  [[ -n "$rows" ]] || return 0
+  while IFS=$'\t' read -r guard from to source; do
+    out="${out}${sep}${guard} is ${to}, down from ${from} (${source})"
+    sep="; "
+  done <<<"$rows"
+  printf 'Guard lowered by Git config: %s.\n' "$out"
+}

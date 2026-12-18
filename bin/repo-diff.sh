@@ -64,6 +64,22 @@ else
   add_finding policy CONFLICT "valid schemaVersion $LLMCTX_POLICY_SCHEMA_VERSION policy" "$LLMCTX_POLICY_ERROR" repo-policy "fix or remove $root/.llmctx.json"
 fi
 
+# A guard lowered below the committed file and profile default is a separate
+# row, so the OVERRIDE rows above keep meaning "set here", loosened or not.
+# LOWERED is reported like OVERRIDE: it is not in the failure list (#401). It sits
+# outside the resolve above because the notice and `env session` name a lowering
+# even when .llmctx.json does not parse, and repo diff must not say less.
+while IFS=$'\t' read -r lowered_guard lowered_from lowered_to lowered_source; do
+  [[ -n "$lowered_guard" ]] || continue
+  case "$lowered_guard" in branchPolicy) lowered_id=branch-policy-lowered ;; *) lowered_id=irreversible-policy-lowered ;; esac
+  # A repo-local profile switch lowers the default; that is the key to unset.
+  lowered_key="$lowered_guard"
+  [[ "$lowered_source" != "git-local profile" ]] || lowered_key=profile
+  add_finding "$lowered_id" LOWERED "$lowered_guard of $lowered_from or stronger, from the committed policy and profile default" \
+    "$lowered_guard is $lowered_to, down from $lowered_from" "$lowered_source" \
+    "if the owner did not choose this, unset llmctx.$lowered_key in the git config that sets it"
+done < <(llmctx_policy_lowered_guards "$root")
+
 if [[ -f "$root/AGENTS.md" ]]; then
   add_finding agents-file OK "canonical project instructions" present repository ""
 else
