@@ -95,8 +95,8 @@ sha_quoted="$(remote_branch "$quoted" "quoted")"
 sha_into_gone="$(remote_branch feature/into-gone "into gone")"
 # Merged at the tip into a branch that is still on origin, so the work survives.
 sha_into_live="$(remote_branch feature/into-live "into live")"
-# An older pull request merged at the tip, and a newer one closed unmerged: the
-# newest decides.
+# Pull requests merged at the tip, and a newer one closed unmerged listed between
+# them: the newest decides, wherever it sits in the listing.
 sha_renewed="$(remote_branch feature/renewed "renewed")"
 
 # The fake gh answers `pr list` from the fixture, or fails when told to.
@@ -134,7 +134,8 @@ jq -n --arg merged "$sha_merged" --arg old "$sha_moved_old" --arg closed "$sha_c
   {headRefName: "feature/into-gone", number: 15, state: "MERGED", headRefOid: $into_gone, baseRefName: "feature/gone"},
   {headRefName: "feature/into-live", number: 16, state: "MERGED", headRefOid: $into_live, baseRefName: "feature/no-pr"},
   {headRefName: "feature/renewed",  number: 17, state: "MERGED", headRefOid: $renewed,  baseRefName: "main"},
-  {headRefName: "feature/renewed",  number: 18, state: "CLOSED", headRefOid: $renewed,  baseRefName: "main"}
+  {headRefName: "feature/renewed",  number: 19, state: "CLOSED", headRefOid: $renewed,  baseRefName: "main"},
+  {headRefName: "feature/renewed",  number: 18, state: "MERGED", headRefOid: $renewed,  baseRefName: "main"}
 ]' >"$prs"
 
 run_sweep() { # run_sweep [args...] -> stdout and stderr in $out, status in $sweep_rc
@@ -190,7 +191,7 @@ kept feature/reopened "pull request #10 is open"
 kept feature/backport "pull request #11 is open"
 kept develop "default branch"
 kept feature/into-gone "merged into feature/gone, which is not on origin"
-kept feature/renewed "pull request #18 closed unmerged"
+kept feature/renewed "pull request #19 closed unmerged"
 [[ "$(row feature/into-live)" == DELETE* ]] ||
   fail "a branch merged into a base still on origin is not DELETE: $(row feature/into-live)"
 quoted_row="$(printf '%s\n' "$out" | grep -F " $quoted " || true)"
