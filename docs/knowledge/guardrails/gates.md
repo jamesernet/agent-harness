@@ -54,6 +54,9 @@ sources:
   - id: principles
     resource: https://github.com/jamesernet/agent-harness/blob/d7dce78361e73205e1ea1e85fff341a0938e717a/docs/agentic-operating-principles.md
     title: "Agentic Operating Principles, R1, R2 and R4"
+  - id: protection
+    resource: https://github.com/jamesernet/agent-harness/issues/436
+    title: "Branch protection on main requires a pull request"
 ---
 
 # Gates
@@ -138,24 +141,23 @@ A gate is the first of several checks a change passes on its way to `main` in
 this repository. The diagram puts them in order and says what each can do. The
 Git pre-commit backstop runs for any committer, agent or person, and chains to
 this repository's own checks.[^backstop][^local-checks] The required `ci` check
-needs every CI job to pass.[^ci] GitHub requires no approving review, so the
-outward gate's question before `gh pr merge` is where the owner's yes is
-given.[^principles] Branch protection on `main` does not require a pull request
-either: it takes a commit whose `ci` check passed, with linear history and
-resolved conversations, however it arrives. Keeping work on pull requests is the
-gates' job and the convention's.
+needs every CI job to pass.[^ci] Branch protection on `main` requires a pull
+request, administrators included, and takes it only when its `ci` check passed,
+with linear history and resolved conversations.[^protection] It requires no
+approving review, so the outward gate's question before `gh pr merge` is where
+the owner's yes is given.[^principles]
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 340}}}%%
 flowchart TB
     accTitle: The checks a change passes on its way to main in agent-harness, in order
-    accDescr: An edit, a write or a shell command that a Claude Code session makes is first judged by the Claude gates: the branch, account and outward gates judge edits, writes and shell commands, and the irreversible gate judges shell commands only. Each allows, warns, asks or refuses according to its policy. A git commit then runs the Git pre-commit backstop, which refuses a commit where gitleaks finds a secret or this repository's own checks fail, and refuses a commit on a protected branch only under the deny policy. The push and the pull request are judged by the outward gate, which by default asks unless a grant covers them. The required ci check runs on the pull request. When it is green, gh pr merge is judged by the outward gate again, which by default asks unless a merge grant covers it, so the owner's yes is the merge decision. GitHub branch protection on main then accepts only a commit whose ci check passed, with linear history and resolved conversations, refuses a force push or a deletion of main, and applies to administrators too. It does not require a pull request.
+    accDescr: An edit, a write or a shell command that a Claude Code session makes is first judged by the Claude gates: the branch, account and outward gates judge edits, writes and shell commands, and the irreversible gate judges shell commands only. Each allows, warns, asks or refuses according to its policy. A git commit then runs the Git pre-commit backstop, which refuses a commit where gitleaks finds a secret or this repository's own checks fail, and refuses a commit on a protected branch only under the deny policy. The push and the pull request are judged by the outward gate, which by default asks unless a grant covers them. The required ci check runs on the pull request. When it is green, gh pr merge is judged by the outward gate again, which by default asks unless a merge grant covers it, so the owner's yes is the merge decision. GitHub branch protection on main then accepts only a pull request whose ci check passed, with linear history and resolved conversations, refuses a force push or a deletion of main, and applies to administrators too. It requires a pull request, so it refuses a direct push to main.
     T["Agent's tool call<br/>an edit, a write or a shell command"]
     G["Claude gates<br/>branch · account · outward; irreversible on shell<br/>allow, warn, ask or refuse, by policy"]
     B["Git pre-commit backstop, on every commit<br/>refuses for a secret or a failing check;<br/>on a protected branch only under deny"]
     C["Required check: ci<br/>on the pull request"]
     R["gh pr merge<br/>the outward gate asks by default<br/>unless a merge grant covers it"]
-    H["GitHub branch protection on main<br/>takes only a commit whose ci passed;<br/>refuses a force push or a deletion"]
+    H["GitHub branch protection on main<br/>requires a pull request whose ci passed;<br/>refuses a force push or a deletion"]
     M["main"]
     T -->|"Judged before it runs"| G
     G -->|"git commit"| B
@@ -169,7 +171,7 @@ flowchart TB
 review, 18 Dec 2026. Baseline: `d7dce78`, `claude/settings.json`,
 `bin/git-hooks/pre-commit`, `bin/git-hooks/pre-commit-local.agent-harness` and
 `.github/workflows/ci.yml`; branch protection and rulesets read through the
-GitHub API on the same day. Every edge is a process step and every edge is
+GitHub API on the same day, after the change for issue 436. Every edge is a process step and every edge is
 established. Mermaid draws one arrowhead style. "Asks" is the default `ask`
 policy; under `deny` a gate refuses instead, and under `off` it stays silent.
 The secret scan runs only where gitleaks is installed. Not shown: the Codex
@@ -207,5 +209,7 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^ci]: CI workflow, the required `ci` job, `.github/workflows/ci.yml`.
 
 [^principles]: Agentic Operating Principles, R1, R2 and R4, `docs/agentic-operating-principles.md`.
+
+[^protection]: Branch protection on `main` requires a pull request, issue 436.
 
 [^native-approval]: The Codex adapter states the native approval-policy condition.
