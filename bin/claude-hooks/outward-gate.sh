@@ -124,8 +124,8 @@ set -euo pipefail
 # repository (`--global`, `--system`, `--file`, a clone's `-c`) asks as one to
 # the policy key does, raised or lowered, since the gate has no value to compare
 # it with. Under `outwardPolicy off` a lowering is silent here, as a grant write
-# is; under `deny` it asks. The prompt names the guard and says from what to
-# what. outwardPolicy and protectedBranches are unchanged: they ask whatever the
+# is; under `deny` it asks. The prompt names the guard, the key and value
+# written, and says from what to what. outwardPolicy and protectedBranches are unchanged: they ask whatever the
 # value. Reading the guards, or naming them in text, asks nothing: a read stays
 # a read with `--includes`, `--no-includes`, `--default <v>` and `--file <path>`,
 # for every key here. A key that only begins with one of these names is another
@@ -1801,19 +1801,27 @@ cover_gh() {
 
 # The key a grant or policy write names and the value it gives it, for the
 # prompt. The statement itself is cut to a line's length, and a long path in
-# front of it would leave neither showing. Sets GRANT_WHAT.
+# front of it would leave neither showing. A grant key is looked for first, so
+# a `-c llmctx.profile=...` ahead of a grant write does not take its place: the
+# protected-branch check reads the grant's key from here. Sets GRANT_WHAT.
 grant_what() { # <statement>
-  local words=() n i
+  local words=() n i pass
   GRANT_WHAT=""
   read -r -a words <<<"$1"
   n=${#words[@]}
-  for ((i = 0; i < n; i++)); do
-    [[ "${words[i]}" =~ $grant_key_re || "${words[i]}" =~ $policy_key_re ]] || continue
-    GRANT_WHAT="${words[i]}"
-    if [[ "${words[i]}" != *=* && -n "${words[i + 1]:-}" && "${words[i + 1]:-}" != -* ]]; then
-      GRANT_WHAT="$GRANT_WHAT = ${words[i + 1]}"
-    fi
-    return 0
+  for pass in grant other; do
+    for ((i = 0; i < n; i++)); do
+      if [[ "$pass" == grant ]]; then
+        [[ "${words[i]}" =~ $grant_key_re ]] || continue
+      else
+        [[ "${words[i]}" =~ $policy_key_re || "${words[i]}" =~ $lowering_key_re ]] || continue
+      fi
+      GRANT_WHAT="${words[i]}"
+      if [[ "${words[i]}" != *=* && -n "${words[i + 1]:-}" && "${words[i + 1]:-}" != -* ]]; then
+        GRANT_WHAT="$GRANT_WHAT = ${words[i + 1]}"
+      fi
+      return 0
+    done
   done
 }
 

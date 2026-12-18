@@ -1306,6 +1306,7 @@ git -C "$repo" config llmctx.branchPolicy deny
 reason="$(reason_of_401 "$repo" "git config $BK off")"
 grep -q 'branchPolicy' <<<"$reason" || fail "a lowering does not name the guard: $reason"
 grep -q 'from deny to off' <<<"$reason" || fail "a lowering does not say from what to what: $reason"
+grep -q 'llmctx.branchPolicy = off' <<<"$reason" || fail "a lowering does not name its key and value: $reason"
 reason="$(reason_of_401 "$repo" "git config --unset $BK")"
 grep -q 'branchPolicy' <<<"$reason" || fail "an unset does not name the guard: $reason"
 grep -q 'unsets branchPolicy, which is deny' <<<"$reason" || fail "an unset does not say what is in effect: $reason"
@@ -1897,6 +1898,9 @@ want ask "a grant write for a protected branch" "$prot" "git config --add $MK pu
 reason="$(reason_of "$prot" "git config --add $MK push")"
 grep -q 'will not count' <<<"$reason" || fail "a grant write for a protected branch is not told the grant will not count: $reason"
 grep -q 'main is a protected branch' <<<"$reason" || fail "a grant write for a protected branch is not told why: $reason"
+# A guarded key set with -c in front of the grant write does not hide the grant.
+reason="$(reason_of "$prot" "git -c llmctx.profile=client config --add $MK push")"
+grep -q 'will not count' <<<"$reason" || fail "a -c ahead of a grant write hides that the grant will not count: $reason"
 git -C "$prot" config llmctx.outwardPolicy deny
 want ask "a grant write for a protected branch, under deny" "$prot" "git config --add $MK push"
 git -C "$prot" config --unset llmctx.outwardPolicy
