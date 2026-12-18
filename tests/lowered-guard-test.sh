@@ -138,4 +138,59 @@ grep -q branchPolicy <<<"$(session_out "$prof/pkg/deep")" || fail "env session m
 [[ -z "$(hook_message "$tmp/notarepo")" ]] || fail "SessionStart named a guard outside a repository"
 "$CLI" env session "$tmp/notarepo" >/dev/null 2>&1 || fail "env session refused outside a repository"
 
+# --- the remediation names the key that was actually set (review of #404) ---
+jq -e 'any(.findings[]; .id == "branch-policy-lowered" and (.remediation | contains("llmctx.profile")) and (.remediation | contains("llmctx.branchPolicy") | not))' "$tmp/out.json" >/dev/null ||
+  fail "a profile override's remediation did not name llmctx.profile"
+git -C "$prof" config --local --unset llmctx.profile
+git -C "$prof" config --local llmctx.branchPolicy off
+diff_json "$prof"
+jq -e 'any(.findings[]; .id == "branch-policy-lowered" and (.remediation | contains("llmctx.branchPolicy")))' "$tmp/out.json" >/dev/null ||
+  fail "a branchPolicy override's remediation did not name llmctx.branchPolicy"
+
+# --- a committed value that is not on the ladder -----------------------------
+# irreversible-gate.sh reads an invalid committed irreversiblePolicy as ask, so
+# the baseline is ask and a local off is a lowering. Nothing may reach stderr.
+quiet() {
+  local d="$1"
+  "$CLI" repo diff "$d" --json 2>"$tmp/e1" >/dev/null || true
+  jq -cn --arg cwd "$d" '{cwd:$cwd}' | bash "$HOOK" 2>"$tmp/e2" >/dev/null || true
+  "$CLI" env session "$d" 2>"$tmp/e3" >/dev/null || true
+  [[ ! -s "$tmp/e1" && ! -s "$tmp/e2" && ! -s "$tmp/e3" ]]
+}
+for bad in '"stirct"' false; do
+  inv="$(new_repo "inv$bad" "{\"schemaVersion\":1,\"irreversiblePolicy\":$bad}")"
+  git -C "$inv" config --local llmctx.irreversiblePolicy off
+  diff_json "$inv"
+  [[ "$(lowered_ids "$tmp/out.json")" == "irreversible-policy-lowered" ]] || fail "local off over a committed $bad was not reported"
+  jq -e 'any(.findings[]; .id == "irreversible-policy-lowered" and (.actual | contains("down from ask")))' "$tmp/out.json" >/dev/null || fail "committed $bad was not read as ask"
+  [[ "$(hook_message "$inv")" == *irreversiblePolicy* ]] || fail "SessionStart missed a local off over a committed $bad"
+  quiet "$inv" || fail "a committed irreversiblePolicy $bad wrote to stderr"
+done
+# An invalid committed branchPolicy fails the branch rule's own resolver, so the
+# guard is skipped rather than reported, and nothing is printed.
+invb="$(new_repo invbranch '{"schemaVersion":1,"branchPolicy":"stirct"}')"
+git -C "$invb" config --local llmctx.branchPolicy off
+diff_json "$invb"
+[[ -z "$(lowered_ids "$tmp/out.json")" ]] || fail "an unresolvable branchPolicy was reported as lowered"
+[[ -z "$(hook_message "$invb")" ]] || fail "SessionStart reported an unresolvable branchPolicy"
+quiet "$invb" || fail "a committed branchPolicy that does not resolve wrote to stderr"
+
+# --- an unparseable committed file still shows a lowering ---------------------
+bad_file="$(new_repo badfile)"
+printf '%s\n' '{not json' >"$bad_file/.llmctx.json"
+git config --file "$GIT_CONFIG_GLOBAL" llmctx.irreversiblePolicy off
+diff_json "$bad_file"
+jq -e 'any(.findings[]; .id == "policy" and .status == "CONFLICT")' "$tmp/out.json" >/dev/null || fail "test setup: the file did not conflict"
+[[ "$(lowered_ids "$tmp/out.json")" == "irreversible-policy-lowered" ]] || fail "repo diff omitted a lowering the notice names: $(lowered_ids "$tmp/out.json")"
+[[ "$(hook_message "$bad_file")" == *irreversiblePolicy* ]] || fail "test setup: SessionStart did not name it either"
+quiet "$bad_file" || fail "an unparseable .llmctx.json wrote to stderr"
+rm -f "$GIT_CONFIG_GLOBAL"
+
+# --- a hook's inherited Git directory must not select another repository ----
+other="$(new_repo other)"
+msg="$(jq -cn --arg cwd "$prof" '{cwd:$cwd}' | GIT_DIR="$other/.git" GIT_WORK_TREE="$other" bash "$HOOK" | jq -r '.systemMessage // empty')"
+[[ "$msg" == *branchPolicy* ]] || fail "an inherited GIT_DIR hid the lowering in the session's own repository: $msg"
+msg="$(GIT_DIR="$other/.git" GIT_WORK_TREE="$other" "$CLI" env session "$prof" 2>&1 || true)"
+[[ "$msg" == *branchPolicy* ]] || fail "env session under an inherited GIT_DIR missed the lowering: $msg"
+
 echo "lowered guard tests: passed"

@@ -437,9 +437,11 @@ llmctx_policy_resolve() {
 }
 
 # off 0, remind 1, ask 2, deny 3; for irreversiblePolicy remind counts as ask.
-# An unknown word ranks 0. That can hide a lowering, never invent one: the
-# effective value is validated by its resolver before it is ranked, and a
-# baseline already has to be a value the validator accepted.
+# An unknown word ranks 0, which can hide a lowering but never invent one. The
+# effective value is validated by its resolver before it is ranked. The branch
+# baseline is validated by llmctx_policy_validate_branch. The irreversible
+# baseline is not, so llmctx_policy_lowered_guards reads an off-ladder committed
+# value as ask, as irreversible-gate.sh does, before it ranks it.
 llmctx_policy_rank() {
   case "$1" in
     off) echo 0 ;;
@@ -492,6 +494,7 @@ llmctx_policy_lowered_guards() (
     if [[ -f "$file" ]] && value="$(jq -r 'if .irreversiblePolicy == null then error("unset") else .irreversiblePolicy end' "$file" 2>/dev/null)"; then
       baseline="$value"
     fi
+    case "$baseline" in off | remind | ask | deny) ;; *) baseline="ask" ;; esac
     if [[ "$(llmctx_policy_rank "$baseline" irreversible)" -gt "$(llmctx_policy_rank "$LLMCTX_IRREVERSIBLE_POLICY" irreversible)" ]]; then
       printf 'irreversiblePolicy\t%s\t%s\t%s\n' "$baseline" "$LLMCTX_IRREVERSIBLE_POLICY" "$LLMCTX_IRREVERSIBLE_POLICY_SOURCE"
     fi
