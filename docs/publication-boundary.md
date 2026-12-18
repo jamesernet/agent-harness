@@ -39,16 +39,21 @@ overlays merged with public defaults.
   contract shipped here is the public `emergentlabs` example, built from
   `brand/`; feed lists, reviewers and private knowledge stay in the org's repo.
 - `templates/` and examples are generic by construction: placeholder names such
-  as `acme` and `example.com`, never a real client, account, repository or
-  machine. A filled-in instance lives in the private overlay or the project that
-  owns it.
+  as `acme` and `example.com`, never the name of a client, a private
+  repository, an account or a machine. Public names are fine: the
+  `emergentlabs` example above, or a link to a public repository. A filled-in
+  instance lives in the private overlay or the project that owns it.
 - The issue tracker is public too. Issue, PR and comment text follows the same
-  rule as the tree: no client, client repository, account or machine names, and
+  rule as the tree: no client, private repository, account or machine names, and
   no paths that carry them. Describe the shape ("a client account", "the second
-  Mac"), not the name. No scanner reads this text, so the rule is the control.
+  Mac"), not the name. The `Agent:` signature follows it too: a session in a
+  checkout whose directory name is private signs with a name that does not
+  carry it, by setting `llmctx.sessionCode` there or renaming the session. No
+  scanner checks this text for names, so the rule is the control.
 - A way around a guardrail that is not yet fixed is reported through private
-  vulnerability reporting (see `SECURITY.md`), not a public issue, once anyone
-  besides the owner installs the harness. Publish it when the fix lands.
+  vulnerability reporting (see `SECURITY.md`), not a public issue. Publish it
+  when the fix lands. A limit the design accepts and already documents in
+  `docs/knowledge/guardrails/not-checked.md` is not such a bypass.
 - Do not publish material you may want to license on other terms. Apache-2.0
   cannot be withdrawn from a version already pushed; making the repository
   private later protects only what has not been pushed.
@@ -62,7 +67,7 @@ overlays merged with public defaults.
 | A mutable upstream silently changes installed guidance | upstream to vendor | Tampering | High | immutable upstream commit plus verified content digest | Mitigated |
 | Public defaults overwrite private local configuration | public to private overlay | Tampering | Medium | recursive merge owns only declared top-level keys; tests preserve private keys | Mitigated |
 | Documentation exposes the names or controls of private client systems | private context to public docs | Information disclosure | Medium | generic examples and publication review | Mitigated |
-| Issue and PR text exposes client, account or machine names | private context to public tracker | Information disclosure | Medium | the tracker rule above; no scanner reads tracker text | Partly mitigated |
+| Issue and PR text exposes client, account or machine names | private context to public tracker | Information disclosure | Medium | the tracker rule above; no scanner checks tracker text for names | Partly mitigated |
 
 As of 15 Dec 2026, this repository is public. Its
 [main-branch protection](https://api.github.com/repos/jamesernet/agent-harness/branches/main/protection)
