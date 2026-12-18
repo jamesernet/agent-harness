@@ -84,6 +84,8 @@ want ask "filter-branch" "$repo" "git"" filter-branch --tree-filter x HEAD"
 want ask "force branch delete" "$repo" "git"" branch -D feature/x"
 want ask "remote branch delete" "$repo" "git"" push origin --delete feature/x"
 want ask "colon refspec delete" "$repo" "git"" push origin :feature/x"
+# The line `worktree.sh sweep` prints (#397): a leased push whose refspec deletes.
+want ask "leased colon refspec delete" "$repo" "git"" push --force-with-lease=feature/x:0123456789abcdef0123456789abcdef01234567 origin :feature/x"
 want ask "rm -rf outside repo" "$repo" "rm -rf $tmp/outside"
 want ask "rm -rf \$HOME" "$repo" 'rm -rf "$HOME"'
 want ask "rm -rf / " "$repo" "rm -rf /"

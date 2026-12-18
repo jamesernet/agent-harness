@@ -18,6 +18,10 @@ set -euo pipefail
 #                                            list finished worktrees to remove and
 #                                            idle build folders to delete, with
 #                                            sizes; changes nothing without --apply
+#   worktree.sh sweep                        list origin's branches with an action
+#                                            and a reason, and print the leased
+#                                            delete line for each one a merged PR
+#                                            left behind; deletes nothing
 #   worktree.sh session-name [--unit <unit>] [<branch-or-text>]
 #                                            print the agent session name for a
 #                                            branch, default the current one;
@@ -919,6 +923,119 @@ reclaim_report() {
   }
 }
 
+# --- sweep --------------------------------------------------------------------
+
+# One row per branch on origin, then the lines a caller may run. It reads and
+# prints; it never deletes (#397). A DELETE row means every check held, and the
+# line after the rows is `git push --force-with-lease=<branch>:<sha> origin
+# :<branch>`: the lease is the tip the checks saw, so a push that lands after
+# them makes the delete fail instead of removing new work. Running the line
+# meets the irreversible gate as any remote branch deletion does.
+#
+# A branch is DELETE only when it is neither protected nor origin's default
+# branch, the repository policy resolved, the newest pull request with that
+# head is merged and the remote tip equals its headRefOid, no open pull request
+# has it as its head or its base, no local branch of that name exists here
+# (`git branch -d` needs the remote ref, so the local branch goes first), and
+# `gh pr list` answered in full. A pull request closed unmerged is reported and
+# never listed for deletion.
+sweep_report() {
+  local limit=1000 tmpd prs gherr ls_err branch sha ref pr_number pr_state pr_oid based open_head protected p
+  local lines=() problem="" reason action protected_list default_branch=
+  command -v jq >/dev/null 2>&1 || {
+    echo "worktree.sh sweep: jq is required" >&2
+    exit 2
+  }
+  # shellcheck source=lib/policy.sh
+  source "$SCRIPT_DIR/lib/policy.sh"
+  tmpd="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-wt-sweep.XXXXXX")"
+  prs="$tmpd/prs" gherr="$tmpd/gh-err" ls_err="$tmpd/ls-err"
+  # A policy that does not resolve could be hiding a protected branch, so
+  # nothing is listed for deletion until it does.
+  if llmctx_policy_resolve_branch "$root"; then
+    protected_list="$LLMCTX_PROTECTED_BRANCHES"
+  else
+    protected_list="main master"
+    problem="the repository policy did not resolve (${LLMCTX_POLICY_ERROR:-no reason given})"
+  fi
+  printf '[]\n' >"$prs"
+  if [[ -n "$problem" ]]; then
+    :
+  elif ! command -v gh >/dev/null 2>&1; then
+    problem="gh is not installed"
+  elif ! (cd "$root" && gh pr list --state all --limit "$limit" \
+    --json headRefName,number,state,headRefOid,baseRefName >"$prs" 2>"$gherr"); then
+    problem="gh pr list failed: $(head -n 1 "$gherr")"
+  elif ! jq -e 'type == "array"' "$prs" >/dev/null 2>&1; then
+    problem="gh pr list did not return a JSON array"
+  elif [[ "$(jq length "$prs")" -ge "$limit" ]]; then
+    problem="gh pr list returned $limit rows, so it may be truncated"
+  fi
+  [[ -z "$problem" ]] || printf '[]\n' >"$prs"
+
+  if ! git -C "$root" ls-remote --heads origin >"$tmpd/heads" 2>"$ls_err"; then
+    echo "worktree.sh sweep: could not list origin's branches: $(head -n 1 "$ls_err")" >&2
+    rm -rf "$tmpd"
+    return 1
+  fi
+  # GitHub refuses to delete the default branch; the sweep does not offer it.
+  if git -C "$root" ls-remote --symref origin HEAD >"$tmpd/head" 2>/dev/null; then
+    default_branch="$(sed -n 's|^ref: refs/heads/\(.*\)	HEAD$|\1|p' "$tmpd/head")"
+  fi
+
+  while IFS=$'\t' read -r sha ref; do
+    branch="${ref#refs/heads/}"
+    action=KEEP
+    protected=0
+    for p in $protected_list; do
+      [[ "$branch" != "$p" ]] || protected=1
+    done
+    pr_number="" pr_state="" pr_oid=""
+    read -r pr_number pr_state pr_oid < <(jq -r --arg b "$branch" '
+      [.[] | select(.headRefName == $b)] | max_by(.number) // empty
+      | "\(.number) \(.state) \(.headRefOid)"' "$prs") || true
+    based="$(jq -r --arg b "$branch" '
+      [.[] | select(.state == "OPEN" and .baseRefName == $b) | .number] | first // empty' "$prs")"
+    # One head can have an open pull request into one base and a merged one
+    # into another; any open one keeps the branch, whichever is newest.
+    open_head="$(jq -r --arg b "$branch" '
+      [.[] | select(.state == "OPEN" and .headRefName == $b) | .number] | first // empty' "$prs")"
+    if [[ "$protected" -eq 1 ]]; then
+      reason="protected branch"
+    elif [[ "$branch" == "$default_branch" ]]; then
+      reason="origin's default branch"
+    elif [[ ! "$branch" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+      reason="the name needs shell quoting, so no line is printed for it"
+    elif [[ -n "$problem" ]]; then
+      reason="$problem"
+    elif [[ -z "$pr_number" ]]; then
+      reason="no pull request has this head"
+    elif [[ -n "$open_head" ]]; then
+      reason="pull request #$open_head is open"
+    elif [[ "$pr_state" != MERGED ]]; then
+      reason="pull request #$pr_number closed unmerged; the owner decides"
+    elif [[ "$pr_oid" != "$sha" ]]; then
+      reason="the tip moved after pull request #$pr_number merged"
+    elif [[ -n "$based" ]]; then
+      reason="open pull request #$based is based on it"
+    elif git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then
+      reason="a local branch exists; delete it first with git branch -d $branch"
+    else
+      action=DELETE
+      reason="pull request #$pr_number merged and the tip is what it merged"
+      lines+=("git push --force-with-lease=$branch:$sha origin :$branch")
+    fi
+    printf '%-6s %s  %s\n' "$action" "$branch" "$reason"
+  done <"$tmpd/heads"
+
+  rm -rf "$tmpd"
+  if [[ "${#lines[@]}" -gt 0 ]]; then
+    echo
+    echo "Nothing was deleted. To delete a branch above, run its line, which asks first:"
+    printf '%s\n' "${lines[@]}"
+  fi
+}
+
 # --- session-name -------------------------------------------------------------
 
 # The naming rules live in lib/session-name.sh, which the session-title hook
@@ -1155,6 +1272,10 @@ case "$cmd" in
       shift
     done
     reclaim_report "$reclaim_apply" "$reclaim_days"
+    ;;
+  sweep)
+    [[ "$#" -eq 1 ]] || usage
+    sweep_report
     ;;
   session-name)
     branch="" unit="" unit_set=0

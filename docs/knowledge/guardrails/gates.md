@@ -70,7 +70,10 @@ The irreversible gate judges the action, not the branch: force push, hard reset,
 history rewrite, force or remote branch deletion, and a recursive delete that
 reaches outside the repository. Its default is `ask` in every repository, and
 `remind` is treated as `ask`, because warning once and then allowing every
-destructive command protects nothing.[^readme]
+destructive command protects nothing.[^readme] The gate has no rule for
+`worktree.sh`; `bin/worktree.sh sweep` deletes nothing and prints, for each
+branch a merged pull request left behind, a leased `git push` line that deletes
+it, and the gate asks when that line is run.
 
 The outward gate judges what leaves the machine: `git push`,
 `gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert`,
