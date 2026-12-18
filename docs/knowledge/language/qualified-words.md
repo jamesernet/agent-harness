@@ -3,7 +3,7 @@ type: Concept
 title: Words that are always qualified
 description: Profile, context, policy, hook, target and standard each had several meanings; the qualified forms that replace them, and those for agent and brief where they could be misread.
 tags: [language, vocabulary]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-10T22:00:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-18T07:29:01Z }
 status: draft
 sources:
   - id: adr
@@ -18,6 +18,12 @@ sources:
   - id: handoff
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/rules/handoff-and-briefs.md
     title: "Handoff and briefs rule"
+  - id: triage-brief
+    resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/skills/triage/AGENT-BRIEF.md
+    title: "Writing agent briefs"
+  - id: policy
+    resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/docs/repository-policy.md
+    title: "Repository policy, the briefs key"
   - id: rmq-brief
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/skills/review-merge-queue/BRIEF.md
     title: "Briefing a reviewer for one pull request"
@@ -28,8 +34,11 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/agents/implementer.md
     title: "Managed implementer agent"
   - id: teams
-    resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/templates/teams/README.md
-    title: "Teams"
+    resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/templates/teams/opinion-gallery/README.md
+    title: "opinion-gallery"
+  - id: motion
+    resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/skills/create-motion/SKILL.md
+    title: "create-motion, code animation"
 ---
 
 # Words that are always qualified
@@ -66,21 +75,31 @@ read, write the qualified form.
 |---|---|---|
 | Claude Code, Codex, or the other coding agent | the tool a session runs in | "agent" where a session or a subagent could be meant |
 | session | one running conversation of a coding agent, reached by its name ([Session messages](../agents/session-messages.md)) | "agent" for one running conversation |
-| subagent | a run that a session starts for one task, such as a reviewer | "agent" for that run |
+| subagent | a run that a session starts for one task, such as a reviewer; a run of the other coding agent through `agent-harness delegate` or a second opinion counts as one too | "agent" for that run |
 | [managed agent](../agents/managed-agents.md) | a subagent definition under `agents/` that install puts in each account | "agent" for the definition |
 | [agent template](agent-template-and-team.md) | a persona a project copies into its own agent directory | "agent" or "agent profile" for the copied file |
-| ticket (the rules also say agent brief) | the issue an agent works from | a bare "brief" for the issue |
-| reviewer brief, delegation brief, implementer brief | the prompt or file a fresh subagent or delegated child starts from | a bare "brief" for that prompt |
-| team brief | the document all of a team's personas read | a bare "brief" |
+| ticket | the issue or pull request an agent works from, and the source of truth | a bare "brief" for the issue |
+| agent brief | the structured comment posted on the ticket when it is ready for an agent, which is the contract | a bare "brief" for the comment |
+| working brief | a copy committed under `docs/briefs/` in a repository that keeps one | a bare "brief" for the file |
+| reviewer brief; the brief for a delegated child, an implementer or a second opinion | the prompt or file a fresh subagent starts from | a bare "brief" for that prompt |
+| org brief | `shared.md` in the opinion-gallery team, which every persona reads | "team brief" |
+| animation brief | the design spec `create-motion` writes before a code animation | a bare "brief" for the spec |
 
-The two kinds of brief follow opposite rules. The ticket is pointed at and
-never restated, because a copy drifts from it.[^handoff] A brief for a fresh
+The rules name the agent brief two ways: the handoff rule says it is the
+ticket, and the triage skill says it is a comment posted on the ticket, which
+becomes the contract.[^handoff][^triage-brief] Both put it on the tracker.
+
+The ticket and a brief for a fresh agent follow opposite rules. The ticket is
+the source of truth. Where a repository keeps a working brief, the tracker wins
+any disagreement; where it declares `"briefs": "tracker"`, nothing restates the
+ticket, because a copy drifts from it.[^handoff][^policy] A brief for a fresh
 agent is written out, because it starts from nothing else: a reviewer brief
 quotes the pull request's claims and every open finding it must test, and a
 delegation brief states the slice and links the ticket.[^rmq-brief][^delegate]
 An implementer brief is the implementer's contract, which it may not
-widen.[^implementer] A team brief belongs to the team's
-own runtime and inherits nothing from the rules.[^teams]
+widen.[^implementer] The org brief and the animation brief are neither: one
+belongs to the team's own runtime, the other specifies a piece of
+work.[^teams][^motion]
 
 Where a frozen identifier uses one of these words in the old sense, the
 identifier stays and the prose uses the qualified form. See
@@ -93,4 +112,7 @@ identifier stays and the prose uses the qualified form. See
 [^rmq-brief]: Briefing a reviewer, `skills/review-merge-queue/BRIEF.md`.
 [^delegate]: delegate-to-other-agent, step 3, `skills/delegate-to-other-agent/SKILL.md`.
 [^implementer]: Managed implementer agent, `agents/implementer.md`.
-[^teams]: Teams, `templates/teams/README.md`.
+[^triage-brief]: Writing agent briefs, `skills/triage/AGENT-BRIEF.md`.
+[^policy]: Repository policy, the briefs key, `docs/repository-policy.md`.
+[^teams]: opinion-gallery, `templates/teams/opinion-gallery/README.md`.
+[^motion]: create-motion, code animation, `skills/create-motion/SKILL.md`.

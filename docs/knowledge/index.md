@@ -15,7 +15,8 @@ reviewed by the owner.
 
 A concept becomes `stable` when the owner has read it against its cited sources
 and found it true. The change that marks it sets `status: stable` and adds a
-`verified` entry, with the owner as `by` and the time of the reading as `at`,
+`verified` entry, with the owner as `by` (`human:<id>`) and the time of the
+reading as `at`,
 and its pull request names the commit the sources were read at. Only the owner
 marks a concept stable: an agent never writes `stable` or `verified`, and a
 passing knowledge test is not a verification. A later edit that changes what a

@@ -3,7 +3,7 @@ type: Concept
 title: Claim
 description: The comment that tells every other session a ticket is taken, and why the comment, not the assignee, says whose it is.
 tags: [language, tracker, sessions]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-18T07:30:00Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-18T07:29:01Z }
 status: draft
 sources:
   - id: handoff
@@ -33,13 +33,13 @@ other's claim appeared, and never posted one of its own.[^race]
 A claim is checked before and after it is made. A session that finds the ticket
 already assigned or claimed asks the owner. After posting, it reads the ticket
 again; if an earlier claim it had not seen is there, it withdraws its own and
-asks.[^handoff][^grab] Only the owner decides what happens to another session's
+asks, unless the owner had already told it to go past that claim.[^handoff][^grab] Only the owner decides what happens to another session's
 claim: a session does not resume, take over or release one on its own.[^grab]
 On a tracker the owner does not run, a claim is a public comment, so the
 session asks before making it.[^handoff]
 
-The claim is part of the record that lasts on the ticket, beside the
-[verdict](verdict.md), a merge hold and a handoff (see
+The claim is part of the record that lasts on the ticket or pull request, with
+the [verdict](verdict.md), a merge hold and a handoff (see
 [Cross-agent workflow](../agents/cross-agent-workflow.md)). A session that
 [delegates](../agents/delegation.md) a slice delegates only from a ticket it has
 claimed.
