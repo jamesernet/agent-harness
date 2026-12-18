@@ -1147,7 +1147,10 @@ git -C "$repo" config --unset llmctx.outwardPolicy
 want allow "the policy read" "$repo" "git config --get $PK"
 want allow "the policy read, bare" "$repo" "git config $PK"
 want allow "the policy explained" "$repo" "bin/agent-harness explain outwardPolicy"
-want allow "another llmctx key" "$repo" "git config llmctx.branchPolicy off"
+# branchPolicy and irreversiblePolicy ask only when a write lowers them, and
+# are tested with the rest of #401 below. Keys that guard nothing stay silent.
+want allow "another llmctx key" "$repo" "git config llmctx.mergePolicy review-and-merge"
+want allow "a key that only raises branchPolicy" "$repo" "git config llmctx.branchPolicy deny"
 # ...and no answer of the gate's tells the reader how to switch it off.
 for c in "$P origin main" "git config --add $K push"; do
   out="$(payload "$repo" "$c" | "$GATE_BASH" "$HOOK")"
@@ -1201,6 +1204,128 @@ grep -q 'counts again once the branch leaves the list' <<<"$reason" || fail "a c
 reason="$(payload "$repo" "git config $PK off" | "$GATE_BASH" "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason')"
 grep -q 'it changes outwardPolicy' <<<"$reason" || fail "a change to the policy lost its reason: $reason"
 if grep -q 'which branches are protected' <<<"$reason"; then fail "a change to the policy is told about the protected list: $reason"; fi
+
+reason_of_401() { # <cwd> <command>
+  payload "$1" "$2" | "$GATE_BASH" "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason'
+}
+
+# ===================== lowering a guard asks (#401) =====================
+# branchPolicy and irreversiblePolicy guard other gates, and a session that can
+# run `git config` can switch either off for its repository. A write asks when
+# it LOWERS the value in effect, or when the gate cannot tell. A write that
+# keeps or raises it passes. outwardPolicy and protectedBranches ask whatever
+# the value, as above.
+BK="llmctx.branch""Policy"
+IK="llmctx.irreversible""Policy"
+
+# branchPolicy: ask now.
+git -C "$repo" config llmctx.branchPolicy ask
+want ask "branchPolicy ask to off" "$repo" "git config $BK off"
+want ask "branchPolicy ask to remind" "$repo" "git config $BK remind"
+want allow "branchPolicy ask to deny" "$repo" "git config $BK deny"
+want allow "branchPolicy ask to ask" "$repo" "git config $BK ask"
+for c in "git config --add $BK off" "git config --replace-all $BK off" "git config --local $BK off" "git config set $BK off" \
+  "git config \"$BK\" off" "git config $BK \"off\"" "git config LLMCTX.BRANCHPOLICY off" "git -C $repo config $BK off"; do
+  want ask "branchPolicy lowered: $c" "$plain" "cd $repo && $c"
+done
+for c in "git config --add $BK deny" "git config --replace-all $BK deny" "git config --local $BK deny" "git config set $BK deny" \
+  "git config $BK 'deny'" "git config LLMCTX.BRANCHPOLICY deny" "git -C $repo config $BK deny"; do
+  want allow "branchPolicy raised: $c" "$plain" "cd $repo && $c"
+done
+# Unset, or a value the gate cannot read, counts against the write.
+for c in "git config --unset $BK" "git config --unset-all $BK" "git config unset $BK" "git config $BK \$V" "git config $BK \"\$V\"" \
+  "git config $BK \$(cat v)" "git config $BK strict" "git config $BK OFF"; do
+  want ask "branchPolicy unreadable or unset: $c" "$repo" "$c"
+done
+want ask "branchPolicy with a flag the gate does not know" "$repo" "git config --type=bool $BK deny"
+want ask "branchPolicy written to a worktree config" "$repo" "git config --worktree $BK deny"
+want ask "branchPolicy written with a comment flag" "$repo" "git config --comment x $BK deny"
+want ask "branchPolicy with a trailing word" "$repo" "git config $BK deny extra more"
+want ask "branchPolicy raised with outwardPolicy named beside it" "$repo" "git config $BK deny llmctx.outward""Policy"
+# Reads change nothing.
+for c in "git config --get $BK" "git config $BK" "git config get $BK" "git config --get-all $BK" "git config --global --get $BK" \
+  "echo 'set $BK in git config'" "grep -rn $BK docs" "bin/agent-harness explain branchPolicy"; do
+  want allow "branchPolicy read or only named: $c" "$repo" "$c"
+done
+# Out of this repository, it is judged as the policy key is: it asks.
+want ask "branchPolicy raised globally" "$repo" "git config --global $BK deny"
+want ask "branchPolicy lowered globally" "$repo" "git config --global $BK off"
+want ask "branchPolicy written to a file" "$repo" "git config --file $other/.git/config $BK deny"
+want ask "a clone that is handed branchPolicy" "$repo" "git clone -c $BK=off https://example.invalid/r.git"
+want ask "branchPolicy lowered elsewhere through -C" "$repo" "git -C $other config $BK off"
+# Under outwardPolicy off these writes do not ask, as a grant write does not;
+# under deny they ask like any write.
+git -C "$repo" config llmctx.outwardPolicy off
+want allow "branchPolicy lowered, under outwardPolicy off" "$repo" "git config $BK off"
+want ask "branchPolicy lowered globally, under outwardPolicy off here" "$repo" "git config --global $BK off"
+git -C "$repo" config llmctx.outwardPolicy deny
+want ask "branchPolicy lowered, under outwardPolicy deny" "$repo" "git config $BK off"
+want allow "branchPolicy raised, under outwardPolicy deny" "$repo" "git config $BK deny"
+git -C "$repo" config --unset llmctx.outwardPolicy
+
+# Unset locally, the value in effect is the committed one, then the profile's.
+git -C "$repo" config --unset llmctx.branchPolicy
+want allow "branchPolicy remind to deny" "$repo" "git config $BK deny"
+want allow "branchPolicy remind to remind" "$repo" "git config $BK remind"
+want ask "branchPolicy remind to off" "$repo" "git config $BK off"
+printf '%s\n' '{"schemaVersion": 1, "branchPolicy": "deny"}' >"$repo/.llmctx.json"
+want ask "branchPolicy committed deny to ask" "$repo" "git config $BK ask"
+want allow "branchPolicy committed deny to deny" "$repo" "git config $BK deny"
+printf '%s\n' '{"schemaVersion": 1, "profile": "client"}' >"$repo/.llmctx.json"
+want ask "branchPolicy client default deny to ask" "$repo" "git config $BK ask"
+want allow "branchPolicy client default deny to deny" "$repo" "git config $BK deny"
+# A committed file that does not resolve leaves no value to compare with.
+printf '%s\n' '{"schemaVersion": 1, "branchPolicy": "stirct"}' >"$repo/.llmctx.json"
+want ask "branchPolicy with an unresolvable committed file" "$repo" "git config $BK deny"
+rm -f "$repo/.llmctx.json"
+
+# irreversiblePolicy: `remind` counts as `ask`, as the gate treats it.
+git -C "$repo" config llmctx.irreversiblePolicy ask
+want ask "irreversiblePolicy ask to off" "$repo" "git config $IK off"
+want allow "irreversiblePolicy ask to remind" "$repo" "git config $IK remind"
+want allow "irreversiblePolicy ask to ask" "$repo" "git config $IK ask"
+want allow "irreversiblePolicy ask to deny" "$repo" "git config $IK deny"
+git -C "$repo" config llmctx.irreversiblePolicy remind
+want allow "irreversiblePolicy remind to ask" "$repo" "git config $IK ask"
+want ask "irreversiblePolicy remind to off" "$repo" "git config $IK off"
+git -C "$repo" config llmctx.irreversiblePolicy deny
+want ask "irreversiblePolicy deny to ask" "$repo" "git config $IK ask"
+git -C "$repo" config llmctx.irreversiblePolicy off
+want allow "irreversiblePolicy off to off" "$repo" "git config $IK off"
+want allow "irreversiblePolicy off to ask" "$repo" "git config $IK ask"
+git -C "$repo" config --unset llmctx.irreversiblePolicy
+want allow "irreversiblePolicy built-in ask to ask" "$repo" "git config $IK ask"
+want allow "irreversiblePolicy built-in ask to deny" "$repo" "git config $IK deny"
+want ask "irreversiblePolicy built-in ask to off" "$repo" "git config $IK off"
+want ask "irreversiblePolicy unset" "$repo" "git config --unset $IK"
+want ask "irreversiblePolicy in a variable" "$repo" "git config $IK \$V"
+want ask "irreversiblePolicy lowered globally" "$repo" "git config --global $IK off"
+
+# The prompt says which guard it lowers, from what to what.
+git -C "$repo" config llmctx.branchPolicy deny
+reason="$(reason_of_401 "$repo" "git config $BK off")"
+grep -q 'branchPolicy' <<<"$reason" || fail "a lowering does not name the guard: $reason"
+grep -q 'from deny to off' <<<"$reason" || fail "a lowering does not say from what to what: $reason"
+reason="$(reason_of_401 "$repo" "git config --unset $BK")"
+grep -q 'branchPolicy' <<<"$reason" || fail "an unset does not name the guard: $reason"
+grep -q 'unsets branchPolicy, which is deny' <<<"$reason" || fail "an unset does not say what is in effect: $reason"
+reason="$(reason_of_401 "$repo" "git config $BK strict")"
+grep -q 'not a value the gate knows' <<<"$reason" || fail "an unknown value is not said to be unknown: $reason"
+reason="$(reason_of_401 "$repo" "git config $BK \$V")"
+grep -q 'cannot read' <<<"$reason" || fail "an unreadable value is not said to be unreadable: $reason"
+git -C "$repo" config llmctx.irreversiblePolicy ask
+reason="$(reason_of_401 "$repo" "git config $IK off")"
+grep -q 'irreversiblePolicy' <<<"$reason" || fail "a lowering does not name irreversiblePolicy: $reason"
+grep -q 'from ask to off' <<<"$reason" || fail "a lowering of irreversiblePolicy does not say from what to what: $reason"
+git -C "$repo" config --unset llmctx.branchPolicy
+git -C "$repo" config --unset llmctx.irreversiblePolicy
+
+# outwardPolicy and protectedBranches ask as they did, raised or lowered.
+git -C "$repo" config llmctx.outwardPolicy ask
+want ask "outwardPolicy raised still asks" "$repo" "git config llmctx.outward""Policy deny"
+want ask "outwardPolicy kept still asks" "$repo" "git config llmctx.outward""Policy ask"
+git -C "$repo" config --unset llmctx.outwardPolicy
+want ask "protectedBranches written still asks" "$repo" "git config llmctx.protected""Branches main"
 
 # A grant moves with its branch's section, so renaming or copying a branch
 # writes one wherever the repository holds any.
