@@ -3,7 +3,7 @@ type: Concept
 title: Verdict
 description: A fresh reviewer's CLEAN or DO-NOT-MERGE on one pull request at one head, and what moving the head does to it.
 tags: [language, review, merge]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-18T07:29:01Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-18T07:40:14Z }
 status: draft
 sources:
   - id: rmq
@@ -39,9 +39,9 @@ that answers a `DO-NOT-MERGE` gets a narrow re-review. A tests-only commit that
 fills a test gap a narrow re-review found, or a clean merge of the base branch,
 carries the verdict forward once required CI passes on the new head, in a
 comment naming that head. A merge of the base needs the **base-merge proof**:
-every commit after the last one already judged is a two-parent,
-conflict-free, unamended merge of the base branch with nothing after it, and the
-pull request was not retargeted after the last full review's verdict.[^rmq]
+every commit on the first-parent path after the last one already judged is a
+two-parent, conflict-free, unamended merge of the base branch, and the pull
+request was not retargeted after the last full review's verdict.[^rmq]
 
 A `DO-NOT-MERGE` is never merged under any merge policy. It stays open until a
 `CLEAN` marks each of its findings answered.[^rmq][^brief] A `CLEAN` with no
@@ -62,10 +62,11 @@ been merged before its worktree is removed.[^git-workflow] Both use
 `git merge-base --is-ancestor`, but they answer different questions: one
 carries a verdict to a new head, the other makes a branch safe to delete.
 
-The verdict lasts on the pull request with the [claim](claim.md) and any merge
-hold (see [Cross-agent workflow](../agents/cross-agent-workflow.md)). The
-reviewer is the `reviewer` [managed agent](../agents/managed-agents.md) where
-it is installed, and its prompt is a reviewer brief (see
+The verdict lasts on the pull request, as the [claim](claim.md) and any merge
+hold do on the ticket or pull request (see
+[Cross-agent workflow](../agents/cross-agent-workflow.md)). The reviewer is the
+`reviewer` [managed agent](../agents/managed-agents.md) where it is installed,
+and its prompt is a reviewer brief (see
 [Words that are always qualified](qualified-words.md)).
 
 [^rmq]: review-merge-queue, steps 3 to 5, `skills/review-merge-queue/SKILL.md`.

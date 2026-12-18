@@ -3,7 +3,7 @@ type: Concept
 title: Words that are always qualified
 description: Profile, context, policy, hook, target and standard each had several meanings; the qualified forms that replace them, and those for agent and brief where they could be misread.
 tags: [language, vocabulary]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-18T07:29:01Z }
+generated: { by: claude-code/claude-opus-5-5, at: 2026-12-18T07:40:14Z }
 status: draft
 sources:
   - id: adr
@@ -18,6 +18,9 @@ sources:
   - id: handoff
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/rules/handoff-and-briefs.md
     title: "Handoff and briefs rule"
+  - id: subagent-rule
+    resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/rules/behavioral-guidelines.md
+    title: "Behavioral guidelines, subagent models"
   - id: triage-brief
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/skills/triage/AGENT-BRIEF.md
     title: "Writing agent briefs"
@@ -75,7 +78,7 @@ read, write the qualified form.
 |---|---|---|
 | Claude Code, Codex, or the other coding agent | the tool a session runs in | "agent" where a session or a subagent could be meant |
 | session | one running conversation of a coding agent, reached by its name ([Session messages](../agents/session-messages.md)) | "agent" for one running conversation |
-| subagent | a run that a session starts for one task, such as a reviewer; a run of the other coding agent through `agent-harness delegate` or a second opinion counts as one too | "agent" for that run |
+| subagent | a run that a session starts for one task, such as a reviewer; a run of the other coding agent through `agent-harness delegate` or a second opinion counts as one too[^subagent-rule] | "agent" for that run |
 | [managed agent](../agents/managed-agents.md) | a subagent definition under `agents/` that install puts in each account | "agent" for the definition |
 | [agent template](agent-template-and-team.md) | a persona a project copies into its own agent directory | "agent" or "agent profile" for the copied file |
 | ticket | the issue or pull request an agent works from, and the source of truth | a bare "brief" for the issue |
@@ -112,6 +115,7 @@ identifier stays and the prose uses the qualified form. See
 [^rmq-brief]: Briefing a reviewer, `skills/review-merge-queue/BRIEF.md`.
 [^delegate]: delegate-to-other-agent, step 3, `skills/delegate-to-other-agent/SKILL.md`.
 [^implementer]: Managed implementer agent, `agents/implementer.md`.
+[^subagent-rule]: Behavioral guidelines, subagent models, `rules/behavioral-guidelines.md`.
 [^triage-brief]: Writing agent briefs, `skills/triage/AGENT-BRIEF.md`.
 [^policy]: Repository policy, the briefs key, `docs/repository-policy.md`.
 [^teams]: opinion-gallery, `templates/teams/opinion-gallery/README.md`.
