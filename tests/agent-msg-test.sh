@@ -623,6 +623,10 @@ else
   real_send none u1 ah-12-author ping
   [[ "$rc" == 0 ]] || fail "a Codex sender beside subagents of its name exited $rc: $err"
   contains "$tmp/claude-args" "from=ah-7-queue"
+  # A subagent thread is not found by name, so it signs with its id.
+  real_send none s1 ah-12-author ping
+  [[ "$rc" == 0 ]] || fail "a subagent sender exited $rc: $err"
+  contains "$tmp/claude-args" "from=s1"
 fi
 
 echo "agent-msg: ok"
