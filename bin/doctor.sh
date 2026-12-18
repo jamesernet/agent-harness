@@ -889,9 +889,10 @@ if [[ -z "$account" && "$accounts" == *$'\n'* ]]; then
       login_detail="$(jq -r 'map("organisation " + (.[0].organization | gsub("[[:cntrl:]]"; " "))
         + ": " + (map(.account) | join(", "))) | join("; ")' <<<"$login_duplicates")"
       # The default login is the one Claude reads with CLAUDE_CONFIG_DIR unset;
-      # naming ~/.claude explicitly reads a different entry, which reports
-      # logged out (#374). env runs the binary, never a shell function, so a
-      # wrapper that picks the account from the folder cannot reroute it.
+      # naming ~/.claude explicitly read a different entry, which reported
+      # logged out on macOS (#374). env runs the binary, never a shell
+      # function, so a shell-function wrapper that picks the account from the
+      # folder cannot reroute it.
       login_commands="$(jq -r --arg default "$LLMCTX_ACCOUNT_DEFAULT_NAME" 'flatten | map(
         if .account == $default then "env -u CLAUDE_CONFIG_DIR"
         else "env CLAUDE_CONFIG_DIR=" + (.directory | @sh) end

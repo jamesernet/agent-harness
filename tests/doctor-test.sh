@@ -424,9 +424,9 @@ jq -e 'any(.checks[]; .id == "claude-logins" and .status == "FAIL"
   and (.remediation | contains("claude auth login")))' "$tmp/logins.json" >/dev/null ||
   fail "two accounts with the same recorded organisation were not identified"
 # The default account's login is the one Claude uses with CLAUDE_CONFIG_DIR
-# unset; naming ~/.claude explicitly reads a different, empty entry (#374). Each
-# command goes through env, which runs the binary and never a shell function,
-# so a wrapper that picks the account from the folder cannot reroute it.
+# unset; naming ~/.claude explicitly read a different, empty entry on macOS
+# (#374). Each command goes through env, which runs the binary and never a
+# shell function, so a shell-function wrapper cannot reroute it.
 fix="$(jq -r '.checks[] | select(.id == "claude-logins") | .remediation' "$tmp/logins.json")"
 [[ "$fix" == *"env -u CLAUDE_CONFIG_DIR claude auth status"* ]] ||
   fail "the default account's fix line does not unset CLAUDE_CONFIG_DIR: $fix"
