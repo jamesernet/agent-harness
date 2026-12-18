@@ -19,7 +19,10 @@ works in a linked worktree of its own, and its work comes back as a patch. The
 caller reads the report and the patch, applies the patch in a worktree of its
 own, and commits, pushes and opens the PR there under its own gates. It runs
 nothing in the child's worktree, following the `delegate-to-other-agent` skill
-(`skills/delegate-to-other-agent/SKILL.md`).[^issue]
+(`skills/delegate-to-other-agent/SKILL.md`).[^issue] `delegate` requires
+`--model`: the caller names the child's model, and the child never runs on its
+account's default. The [subagent model rule](subagent-models.md) says how to
+choose it.
 
 The child cannot take an outward or irreversible action, because the caller's
 gates would not see it.[^issue] A Codex child runs in Codex's `workspace-write`

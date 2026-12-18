@@ -87,6 +87,13 @@ Independent installation steps can succeed even when another step fails;
 inspect the installer summary and resolve conflicts before treating the
 installation as complete.
 
+The Codex `reviewer` and `scout` roles ship with the owner's model pins
+(`codex-model:` in `agents/reviewer.md` and `agents/scout.md`). Edit them
+before installing if your Codex account does not offer those models, and set
+`reviewer` to your own Codex session model, because the merge-gating reviewer
+keeps the session model. See
+[Codex installation](../agents/README.md#codex-installation).
+
 ### Review Codex hook trust
 
 When using Codex, open each intended Codex account and use `/hooks` to review

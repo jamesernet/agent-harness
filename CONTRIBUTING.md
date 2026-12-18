@@ -84,6 +84,9 @@ tests/run.sh
 pre-commit run --all-files
 ```
 
+Read [ACCESSIBILITY.md](ACCESSIBILITY.md) before changing anything a person
+reads or uses, and follow its contributor expectations.
+
 Also run `actionlint .github/workflows/ci.yml` after changing CI, and run
 `bin/agent-harness repo diff .` after changing repository-policy conventions.
 

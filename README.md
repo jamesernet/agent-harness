@@ -78,7 +78,7 @@ trust the managed hook in `/hooks`; `doctor` reports its state.
 | Standards | on-demand guidance for diagrams, findings, reports and accessibility | [Standards](standards/README.md) |
 | Guardrails | tool hooks and Git checks for covered actions | [Coverage and limits](#capabilities-and-limits) |
 | Skills | procedures for design, research, audits and implementation | [Skill catalogue](skills/README.md) |
-| Agents and templates | Managed subagent definitions and copyable prompts and teams | [Agents](agents/README.md) and [templates](templates/agents/README.md) |
+| Agents and templates | Managed subagent definitions, the [subagent model rule](docs/knowledge/agents/subagent-models.md), and copyable prompts and teams | [Agents](agents/README.md) and [templates](templates/agents/README.md) |
 | Diagnostics | installation, repository and environment checks | [Daily commands](#daily-commands) |
 
 ## Capabilities and limits

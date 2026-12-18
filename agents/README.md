@@ -17,12 +17,16 @@ work: hooks can observe a subagent start but cannot change its model. A caller
 can still override these per invocation, so this is a default, not a cap; a
 hard cap belongs in managed settings and is a follow-up.
 
-| agent | model | effort | turns | job |
-|---|---|---|---|---|
-| `scout` | haiku | — | 25 | enumeration, read-only; lists not judgments |
-| `reviewer` | inherit | high | 40 | unanchored read of code or a diff, evidence per finding |
-| `prose-reviewer` | sonnet | high | 10 | one lens of review-prose's three; fixed output contract |
-| `implementer` | sonnet | inherit | 150 | one slice from a brief in its own worktree, test-first |
+| agent | Claude model | Codex model | Claude effort | turns | job |
+|---|---|---|---|---|---|
+| `scout` | haiku | `gpt-6-luna` | — | 25 | enumeration, read-only; lists not judgments |
+| `reviewer` | inherit | `gpt-6.1-sol` | high | 40 | unanchored read of code or a diff, evidence per finding |
+| `prose-reviewer` | sonnet | — | high | 10 | one lens of review-prose's three; fixed output contract |
+| `implementer` | sonnet | — | inherit | 150 | one slice from a brief in its own worktree, test-first |
+
+Only `reviewer` and `scout` are installed into Codex; a dash in the Codex model
+column means no Codex role. A Codex role sets no effort unless it pins
+`codex-effort:`. See [Codex installation](#codex-installation).
 
 For Claude Code, this table is the routing record: which model and effort each kind of
 delegated work gets. Two kinds of work are not in it because no file here sets

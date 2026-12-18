@@ -143,7 +143,7 @@ secret or change the environment. They do not verify IAM permissions or replace
 | `bin/claude-hooks/` | `<claude-account>/hooks/` |
 | `bin/codex-hooks/` | `<codex-account>/hooks/` and one entry in `<codex-account>/hooks.json` |
 | `skills/` and `vendor/` | `<claude-account>/skills/` and `<codex-account>/skills/` |
-| `agents/` | `<claude-account>/agents/` |
+| `agents/` | `<claude-account>/agents/` and TOML rendered into `<codex-account>/agents/` |
 | `brand/` | existing publication repositories, only when published explicitly |
 
 The default accounts and every registered account are covered by a normal install.
@@ -392,10 +392,11 @@ Managed subagent definitions live in `agents/`. Registered Claude accounts recei
 canonical Markdown; registered Codex accounts receive native TOML for `reviewer`
 and `scout`, rendered from the same instruction bodies. The ownership contract
 uses a sidecar `.llmctx-managed.json` because an agent is one file rather than a
-directory. Claude frontmatter supplies model, effort and turn defaults. Codex
-files pin neither model nor effort: native configured defaults apply, otherwise
-parent settings are inherited. Permissions come from the parent; a read-only
-prompt does not create a separate sandbox. See [`agents/README.md`](../agents/README.md)
+directory. Claude frontmatter supplies model, effort and turn defaults. A role
+may pin a Codex model and effort with `codex-model:` and `codex-effort:`; one
+that pins neither takes Codex's configured subagent default, otherwise the
+parent's settings. `reviewer` and `scout` pin a model. Permissions come from
+the parent; a read-only prompt does not create a separate sandbox. See [`agents/README.md`](../agents/README.md)
 for the role set and provider differences.
 
 A normal `agents install` covers both providers. `--provider codex --account <name>`
