@@ -175,6 +175,27 @@ diff_json "$invb"
 [[ -z "$(hook_message "$invb")" ]] || fail "SessionStart reported an unresolvable branchPolicy"
 quiet "$invb" || fail "a committed branchPolicy that does not resolve wrote to stderr"
 
+# An off-ladder value that is itself the EFFECTIVE one is read as ask by the
+# gate. Committed alone, the baseline is ask too, so nothing is lowered: no
+# override, no row, no notice, no line.
+only="$(new_repo onlyinvalid '{"schemaVersion":1,"irreversiblePolicy":"stirct"}')"
+diff_json "$only"
+[[ -z "$(lowered_ids "$tmp/out.json")" ]] || fail "a committed off-ladder irreversiblePolicy with no override was reported as lowered: $(lowered_ids "$tmp/out.json")"
+[[ -z "$(hook_message "$only")" ]] || fail "SessionStart invented a lowering from a committed off-ladder irreversiblePolicy"
+! grep -qi 'lowered' <<<"$(session_out "$only")" || fail "env session invented a lowering from a committed off-ladder irreversiblePolicy"
+# Committed deny, with a local off-ladder value: the gate runs at ask, below
+# deny, so that is a lowering, shown with the value as written.
+inve="$(new_repo effinvalid '{"schemaVersion":1,"irreversiblePolicy":"deny"}')"
+git -C "$inve" config --local llmctx.irreversiblePolicy stirct
+msg="$(hook_message "$inve")"
+[[ "$msg" == *"irreversiblePolicy is stirct (read as ask), down from deny"* ]] || fail "SessionStart did not name an off-ladder effective value: $msg"
+[[ "$(lines "$msg")" == 1 ]] || fail "the off-ladder notice is not one line: $msg"
+grep -q 'stirct (read as ask), down from deny' <<<"$(session_out "$inve")" || fail "env session did not name an off-ladder effective value"
+diff_json "$inve"
+jq -e 'any(.findings[]; .id == "irreversible-policy-lowered" and (.actual | contains("stirct (read as ask)")) and (.actual | contains("down from deny")))' "$tmp/out.json" >/dev/null ||
+  fail "repo diff did not report an off-ladder effective value as lowered"
+quiet "$inve" || fail "an off-ladder effective irreversiblePolicy wrote to stderr"
+
 # --- an unparseable committed file still shows a lowering ---------------------
 bad_file="$(new_repo badfile)"
 printf '%s\n' '{not json' >"$bad_file/.llmctx.json"

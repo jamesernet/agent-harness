@@ -464,9 +464,11 @@ llmctx_policy_rank() {
 #
 # Prints one tab-separated row per lowered guard:
 #   <guard> <baseline> <effective> <source of the effective value>
-# A guard whose own key does not resolve is skipped, never reported.
+# A branchPolicy that does not resolve is skipped, never reported. An
+# irreversiblePolicy whose resolved value is off the ladder is compared as ask,
+# as its gate reads it, and shown as written; any other failure is skipped.
 llmctx_policy_lowered_guards() (
-  local root="$1" file baseline_profile baseline value source variable
+  local root="$1" file baseline_profile baseline value source variable effective shown
   # A session starts anywhere in a repository, or outside one; a hook's
   # inherited Git directory must not select another repository's policy.
   while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
@@ -489,14 +491,27 @@ llmctx_policy_lowered_guards() (
     fi
   fi
 
+  # irreversible-gate.sh reads a resolved value that is off the ladder as ask,
+  # so that is the value in effect, shown as written. The file that does not
+  # parse, or any other failure, leaves nothing to compare and is skipped.
+  effective="" shown=""
   if llmctx_policy_resolve_irreversible "$root" 2>/dev/null; then
+    effective="$LLMCTX_IRREVERSIBLE_POLICY" shown="$effective"
+  else
+    case "$LLMCTX_POLICY_ERROR" in
+      "invalid resolved irreversiblePolicy: "*)
+        effective="ask" shown="$LLMCTX_IRREVERSIBLE_POLICY (read as ask)"
+        ;;
+    esac
+  fi
+  if [[ -n "$effective" ]]; then
     baseline="ask"
     if [[ -f "$file" ]] && value="$(jq -r 'if .irreversiblePolicy == null then error("unset") else .irreversiblePolicy end' "$file" 2>/dev/null)"; then
       baseline="$value"
     fi
     case "$baseline" in off | remind | ask | deny) ;; *) baseline="ask" ;; esac
-    if [[ "$(llmctx_policy_rank "$baseline" irreversible)" -gt "$(llmctx_policy_rank "$LLMCTX_IRREVERSIBLE_POLICY" irreversible)" ]]; then
-      printf 'irreversiblePolicy\t%s\t%s\t%s\n' "$baseline" "$LLMCTX_IRREVERSIBLE_POLICY" "$LLMCTX_IRREVERSIBLE_POLICY_SOURCE"
+    if [[ "$(llmctx_policy_rank "$baseline" irreversible)" -gt "$(llmctx_policy_rank "$effective" irreversible)" ]]; then
+      printf 'irreversiblePolicy\t%s\t%s\t%s\n' "$baseline" "$shown" "$LLMCTX_IRREVERSIBLE_POLICY_SOURCE"
     fi
   fi
   return 0
