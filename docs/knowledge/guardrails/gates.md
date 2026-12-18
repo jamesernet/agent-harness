@@ -85,7 +85,10 @@ silently when the branch's local Git configuration holds a grant for it, under
 `merge:N`. Where no grant covers the action it obeys `outwardPolicy`, `ask` by
 default. Writing a grant asks under every policy but `off`, because that prompt
 is the owner's approval, and so does an edit or a write to a repository's
-`.git/config`.[^adr4][^outward]
+`.git/config`.[^adr4][^outward] A `git config` write that lowers `branchPolicy` or
+`irreversiblePolicy` asks too, directly or through `llmctx.profile`, which sets the
+built-in `branchPolicy`; a write to the repository's own config that keeps or raises
+the value in effect is silent.[^outward]
 
 No grant counts on a protected branch. A grant is removed only with its branch,
 and a protected branch is never deleted, so every action the outward gate judges
