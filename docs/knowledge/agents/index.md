@@ -9,3 +9,5 @@ The three things called an agent here, which are installed and which are copied 
 - [Teams](teams.md): Several personas with a shared brief and their own runtime, copied whole into an organisation's repository.
 - [Session messages](session-messages.md): How a Claude Code or Codex session reaches another on the same machine by session name, with a fixed set of messages whose record stays on the PR or ticket.
 - [Delegation to the other agent](delegation.md): How a Claude Code or Codex session hands one slice of a ticket to the other agent's CLI, sandboxed in a worktree of its own, and keeps every commit, push and PR for itself.
+- [Review and merge](review-and-merge.md): Who authors a pull request, who reviews it and who merges it, and the records that pass between them, with a diagram of the sequence.
+- [Ticket lifecycle](ticket-lifecycle.md): The states a ticket passes through from triage to cleanup, and the comment, label or commit each step leaves, with a diagram.
