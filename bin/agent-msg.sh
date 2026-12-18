@@ -130,8 +130,17 @@ codex_state_db() {
   [[ -n "$db" ]] && printf '%s\n' "$db"
 }
 
+# A thread a user can be messaged in, as SQL over Codex's threads table, for
+# the alias given: unarchived, and not one Codex started for a subagent or a
+# guardian review. Codex marks those in thread_source; attached_thread_parent_id
+# marks none of them, and a user's own thread can carry it (#394). A row with
+# no thread_source counts as a user's.
+codex_user_thread() {
+  printf "%sarchived = 0 and coalesce(%sthread_source, '') not in ('subagent', 'guardian_review')" "$1" "$1"
+}
+
 # A Codex shell carries its thread's id. The thread's stored name is its
-# address when no other unarchived top-level thread has it, since msg finds a
+# address when no other thread a user can be messaged in has it, since msg finds a
 # Codex thread by that name; otherwise the id is, which codex queue --thread
 # also takes. A thread with no name has no other address (#384). The id is
 # checked against valid_name first, so it is safe in the quotes.
@@ -139,7 +148,7 @@ codex_own_address() {
   local id="${CODEX_THREAD_ID:-}" db name=""
   [[ -n "$id" ]] && valid_name "$id" || return 1
   if command -v sqlite3 >/dev/null 2>&1 && db="$(codex_state_db)"; then
-    name="$(sqlite3 -readonly "$db" "select t.name from threads t where t.id = '$id' and t.archived = 0 and t.attached_thread_parent_id is null and (select count(*) from threads u where u.archived = 0 and u.attached_thread_parent_id is null and u.name = t.name) = 1;" 2>/dev/null)" || name=""
+    name="$(sqlite3 -readonly "$db" "select t.name from threads t where t.id = '$id' and $(codex_user_thread t.) and (select count(*) from threads u where $(codex_user_thread u.) and u.name = t.name) = 1;" 2>/dev/null)" || name=""
   fi
   if [[ -n "$name" ]] && valid_name "$name"; then
     printf '%s\n' "$name"
@@ -335,14 +344,14 @@ fi
 # codex queue finds a thread by name only while it is loaded on Codex's local
 # daemon; by id, --resume loads it. So a name it reports no active session for
 # is looked up in Codex's own thread store, and queued by id when exactly one
-# unarchived top-level thread (not a subagent's) has it. Any other failure is
+# thread a user can be messaged in has it (codex_user_thread). Any other failure is
 # not retried, since a send that failed late may already have been delivered.
 # The name is limited to [A-Za-z0-9._-], so it is safe in the quotes.
 codex_thread_ids() {
   local db
   command -v sqlite3 >/dev/null 2>&1 || return 1
   db="$(codex_state_db)" || return 1
-  sqlite3 -readonly "$db" "select id from threads where archived = 0 and attached_thread_parent_id is null and name = '$target';" 2>/dev/null
+  sqlite3 -readonly "$db" "select id from threads where $(codex_user_thread "") and name = '$target';" 2>/dev/null
 }
 
 if [[ $have_codex == 1 ]]; then

@@ -57,12 +57,12 @@ with the repository's scope, with each session's ticket and state.
 %%{init: {"flowchart": {"wrappingWidth": 260}}}%%
 flowchart TB
     accTitle: How agent-harness msg finds the session a message is for
-    accDescr: Two live lists hold the sessions a message can reach. Claude Code lists every running Claude session in claude agents --json, with its name, working directory, kind and state; the name comes from claude -n, /rename, the session-title hook or the session's branch. Codex records every thread in the threads table of its state database, with its id, name, archived flag and parent, and its daemon holds the threads it has loaded; Codex's rename-thread gives a thread its name. agent-harness msg accepts only a name of letters, digits, dots, underscores and hyphens. It first counts the Claude sessions with exactly that name: one means a relay delivers with SendMessage; more than one means the message is not sent. With none it asks codex queue for the name: if the Codex daemon has it, the message is queued by name. If Codex answers that no session is active, msg filters the newest thread store for unarchived top-level threads with exactly that name: one id means it is queued by id and the thread's client delivers it; none or several means it is not sent.
+    accDescr: Two live lists hold the sessions a message can reach. Claude Code lists every running Claude session in claude agents --json, with its name, working directory, kind and state; the name comes from claude -n, /rename, the session-title hook or the session's branch. Codex records every thread in the threads table of its state database, with its id, name, archived flag and the kind of thread it is, and its daemon holds the threads it has loaded; Codex's rename-thread gives a thread its name. agent-harness msg accepts only a name of letters, digits, dots, underscores and hyphens. It first counts the Claude sessions with exactly that name: one means a relay delivers with SendMessage; more than one means the message is not sent. With none it asks codex queue for the name: if the Codex daemon has it, the message is queued by name. If Codex answers that no session is active, msg filters the newest thread store for unarchived threads with exactly that name that are not a subagent's: one id means it is queued by id and the thread's client delivers it; none or several means it is not sent.
     CS["A Claude session starts,<br/>named by claude -n, /rename,<br/>session-title hook or its branch"]
     XS["A Codex thread starts;<br/>rename-thread names it"]
     CL["Claude's live list<br/>claude agents --json:<br/>name, cwd, kind, state"]
     XD["Codex daemon<br/>threads it has loaded"]
-    XT["Codex thread store<br/>threads table: id, name,<br/>archived, parent"]
+    XT["Codex thread store<br/>threads table: id, name,<br/>archived, thread_source"]
     M["agent-harness msg<br/>name: letters, digits, . _ -"]
     CS -->|"Listed while it runs"| CL
     XS -->|"Recorded"| XT
@@ -74,7 +74,7 @@ flowchart TB
     D1 -->|"None"| D2{"Does the Codex<br/>daemon have it?"}
     XD -->|"Searched"| D2
     D2 -->|"Yes"| QN["Queued by name"]
-    D2 -->|"No active session"| F["Filter: unarchived,<br/>top-level, exact name"]
+    D2 -->|"No active session"| F["Filter: unarchived,<br/>not a subagent, exact name"]
     XT -->|"Searched,<br/>newest store"| F
     F -->|"One id"| QI["Queued by id;<br/>its client delivers"]
     F -->|"None or several"| X
