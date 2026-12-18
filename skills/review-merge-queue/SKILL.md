@@ -171,10 +171,10 @@ reviewer runs or while CI is waited for. If a `DO-NOT-MERGE` is open, which
 is one no `CLEAN` has closed (step 5), whichever head it named, or a merge
 hold stands (step 1), do not merge. Show the owner the
 verdict with each finding still open, or the hold with its reason and its
-`Agent:` line, and wait. Merge only on the owner's yes given after seeing it.
-A "merge it" or a "merge on green" said earlier does not count, and neither
-does a policy or a grant. This does not refuse the owner; it makes sure the
-owner has seen what stands against the merge.
+`Agent:` line, name the current head, and wait. Merge only on the owner's yes
+given after seeing it. A "merge it" or a "merge on green" said earlier does
+not count, and neither does a policy or a grant. This does not refuse the
+owner; it makes sure the owner has seen what stands against the merge.
 
 Every merge is pinned to the head read at that check:
 `gh pr merge <n> --match-head-commit <head>`, with the full SHA that
@@ -182,8 +182,9 @@ Every merge is pinned to the head read at that check:
 short SHA in a comment. Where a `CLEAN` decides the merge, that head must be
 the one the `CLEAN` names, or the one a step 5 comment carried it to. Where
 the owner says yes over a `DO-NOT-MERGE` or a hold, it is the head the owner
-was shown. A head that moves after the check is then refused by GitHub, not
-merged.
+was shown. If the head has moved since the showing, show the owner again; do
+not merge a head the owner was not shown. A head that moves after the check
+is then refused by GitHub, not merged.
 
 On 2026-12-18 an authoring session merged two PRs on the owner's earlier
 "merge once CI is green", each within a minute of a `DO-NOT-MERGE`. It had

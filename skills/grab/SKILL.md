@@ -218,14 +218,17 @@ session per worktree.
    no `Merge hold released:` has lifted, counted as
    [review-merge-queue](../review-merge-queue/) step 1 says; a `DO-NOT-MERGE`
    comment carries one), do not merge. Show the owner the verdict with each
-   finding still open, or the hold with its reason and its `Agent:` line, and
-   wait. Merge only on the owner's yes given after seeing it: a "merge it" or
-   a "merge on green" said earlier does not count, and neither does a policy
-   or a grant. Pin every merge to the head read at that check:
+   finding still open, or the hold with its reason and its `Agent:` line, name
+   the current head, and wait. Merge only on the owner's yes given after
+   seeing it: a "merge it" or a "merge on green" said earlier does not count,
+   and neither does a policy or a grant. Pin every merge to the head read at
+   that check:
    `gh pr merge <N> --match-head-commit <head>`, with the full SHA that
    `gh pr view <N> --json headRefOid` prints, never one expanded by hand from
    a short SHA in a comment. Where a `CLEAN` decides the merge, that head must
-   be the one the `CLEAN` names or was carried to.
+   be the one the `CLEAN` names or was carried to. Where the owner says yes
+   over a `DO-NOT-MERGE` or a hold, it must be the head the owner was shown; if
+   the head has moved since the showing, show the owner again.
 
    - **`hold`** — push, open the pull request, record the review on it, say it
      is ready, and stop. The merge is a person's, so no `merge:<N>` grant is
