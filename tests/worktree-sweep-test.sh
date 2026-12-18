@@ -90,6 +90,14 @@ git -C "$origin" symbolic-ref HEAD refs/heads/develop
 # A name that would run a command if the printed line were pasted unquoted.
 quoted='feat$(id)'
 sha_quoted="$(remote_branch "$quoted" "quoted")"
+# Merged at the tip into a stack parent that is no longer on origin: once this
+# branch goes, no branch on origin holds the work.
+sha_into_gone="$(remote_branch feature/into-gone "into gone")"
+# Merged at the tip into a branch that is still on origin, so the work survives.
+sha_into_live="$(remote_branch feature/into-live "into live")"
+# An older pull request merged at the tip, and a newer one closed unmerged: the
+# newest decides.
+sha_renewed="$(remote_branch feature/renewed "renewed")"
 
 # The fake gh answers `pr list` from the fixture, or fails when told to.
 mkdir -p "$tmp/fakebin"
@@ -107,7 +115,8 @@ chmod +x "$tmp/fakebin/gh"
 jq -n --arg merged "$sha_merged" --arg old "$sha_moved_old" --arg closed "$sha_closed" \
   --arg parent "$sha_parent" --arg local "$sha_local" --arg release "$sha_release" \
   --arg child "$sha_child" --arg reopened "$sha_reopened" --arg backport "$sha_backport" \
-  --arg develop "$sha_develop" --arg quoted "$sha_quoted" --arg qname "$quoted" '[
+  --arg develop "$sha_develop" --arg quoted "$sha_quoted" --arg qname "$quoted" \
+  --arg into_gone "$sha_into_gone" --arg into_live "$sha_into_live" --arg renewed "$sha_renewed" '[
   {headRefName: "feature/merged",   number: 1,  state: "MERGED", headRefOid: $merged,   baseRefName: "main"},
   {headRefName: "feature/moved",    number: 2,  state: "MERGED", headRefOid: $old,      baseRefName: "main"},
   {headRefName: "feature/closed",   number: 3,  state: "CLOSED", headRefOid: $closed,   baseRefName: "main"},
@@ -121,7 +130,11 @@ jq -n --arg merged "$sha_merged" --arg old "$sha_moved_old" --arg closed "$sha_c
   {headRefName: "feature/backport", number: 11, state: "OPEN",   headRefOid: $backport, baseRefName: "release"},
   {headRefName: "feature/backport", number: 12, state: "MERGED", headRefOid: $backport, baseRefName: "main"},
   {headRefName: "develop",          number: 13, state: "MERGED", headRefOid: $develop,  baseRefName: "main"},
-  {headRefName: $qname,             number: 14, state: "MERGED", headRefOid: $quoted,   baseRefName: "main"}
+  {headRefName: $qname,             number: 14, state: "MERGED", headRefOid: $quoted,   baseRefName: "main"},
+  {headRefName: "feature/into-gone", number: 15, state: "MERGED", headRefOid: $into_gone, baseRefName: "feature/gone"},
+  {headRefName: "feature/into-live", number: 16, state: "MERGED", headRefOid: $into_live, baseRefName: "feature/no-pr"},
+  {headRefName: "feature/renewed",  number: 17, state: "MERGED", headRefOid: $renewed,  baseRefName: "main"},
+  {headRefName: "feature/renewed",  number: 18, state: "CLOSED", headRefOid: $renewed,  baseRefName: "main"}
 ]' >"$prs"
 
 run_sweep() { # run_sweep [args...] -> stdout and stderr in $out, status in $sweep_rc
@@ -152,11 +165,12 @@ want_line="git push --force-with-lease=feature/merged:$sha_merged origin :featur
 # --- every branch gets a row; each kept one shows no line ------------------------
 
 for b in main release feature/merged feature/moved feature/closed feature/parent feature/child \
-  feature/local feature/no-pr feature/open feature/reopened feature/backport develop; do
+  feature/local feature/no-pr feature/open feature/reopened feature/backport develop \
+  feature/into-gone feature/into-live feature/renewed; do
   [[ -n "$(row "$b")" ]] || fail "no row for $b"
 done
-[[ "$(printf '%s\n' "$out" | grep -cE '^(DELETE|KEEP) ')" -eq 14 ]] ||
-  fail "expected one row for each of the 14 remote branches: $out"
+[[ "$(printf '%s\n' "$out" | grep -cE '^(DELETE|KEEP) ')" -eq 17 ]] ||
+  fail "expected one row for each of the 17 remote branches: $out"
 
 kept() { # kept <branch> <reason-fragment>
   [[ "$(row "$1")" == KEEP* ]] || fail "$1 is not KEEP: $(row "$1")"
@@ -175,11 +189,15 @@ kept feature/open "is open"
 kept feature/reopened "pull request #10 is open"
 kept feature/backport "pull request #11 is open"
 kept develop "default branch"
+kept feature/into-gone "merged into feature/gone, which is not on origin"
+kept feature/renewed "pull request #18 closed unmerged"
+[[ "$(row feature/into-live)" == DELETE* ]] ||
+  fail "a branch merged into a base still on origin is not DELETE: $(row feature/into-live)"
 quoted_row="$(printf '%s\n' "$out" | grep -F " $quoted " || true)"
 [[ "$quoted_row" == KEEP* && "$quoted_row" == *"needs shell quoting"* ]] ||
   fail "a name that needs quoting is not KEEP: $quoted_row"
 [[ -z "$(line_for "$quoted")" ]] || fail "a delete line was printed for $quoted"
-[[ "$(printf '%s\n' "$out" | grep -c 'origin :')" -eq 1 ]] || fail "expected exactly one delete line: $out"
+[[ "$(printf '%s\n' "$out" | grep -c 'origin :')" -eq 2 ]] || fail "expected exactly two delete lines: $out"
 
 # --- the lease is the checked tip ------------------------------------------------
 
@@ -214,13 +232,13 @@ run_sweep
 [[ "$sweep_rc" -eq 0 ]] || fail "a failed gh listing should still report, exit $sweep_rc: $out"
 [[ -z "$(printf '%s\n' "$out" | grep 'origin :' || true)" ]] || fail "gh failed but a delete line was printed: $out"
 [[ "$(row feature/merged)" == *"gh pr list failed: gh: not logged in"* ]] || fail "gh failure not named: $(row feature/merged)"
-[[ "$(printf '%s\n' "$out" | grep -cE '^KEEP ')" -eq 14 ]] || fail "gh failed but not every branch is KEEP: $out"
+[[ "$(printf '%s\n' "$out" | grep -cE '^KEEP ')" -eq 17 ]] || fail "gh failed but not every branch is KEEP: $out"
 rm -f "$tmp/gh-fails"
 
 all_kept() { # all_kept <reason-fragment> <what>
   [[ -z "$(printf '%s\n' "$out" | grep 'origin :' || true)" ]] || fail "$2 but a delete line was printed: $out"
   [[ "$(row feature/merged)" == *"$1"* ]] || fail "$2 not named: $(row feature/merged)"
-  [[ "$(printf '%s\n' "$out" | grep -cE '^KEEP ')" -eq 14 ]] || fail "$2 but not every branch is KEEP: $out"
+  [[ "$(printf '%s\n' "$out" | grep -cE '^KEEP ')" -eq 17 ]] || fail "$2 but not every branch is KEEP: $out"
 }
 cp "$prs" "$tmp/prs-good.json"
 printf '{}\n' >"$prs"

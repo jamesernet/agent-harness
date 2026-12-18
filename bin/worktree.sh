@@ -934,13 +934,13 @@ reclaim_report() {
 #
 # A branch is DELETE only when it is neither protected nor origin's default
 # branch, the repository policy resolved, the newest pull request with that
-# head is merged and the remote tip equals its headRefOid, no open pull request
-# has it as its head or its base, no local branch of that name exists here
+# head is merged and the remote tip equals its headRefOid, the branch it merged
+# into is still on origin, no open pull request has it as its head or its base, no local branch of that name exists here
 # (`git branch -d` needs the remote ref, so the local branch goes first), and
 # `gh pr list` answered in full. A pull request closed unmerged is reported and
 # never listed for deletion.
 sweep_report() {
-  local limit=1000 tmpd prs gherr ls_err branch sha ref pr_number pr_state pr_oid based open_head protected p
+  local limit=1000 tmpd prs gherr ls_err branch sha ref pr_number pr_state pr_oid pr_base based open_head protected p
   local lines=() problem="" reason action protected_list default_branch=
   command -v jq >/dev/null 2>&1 || {
     echo "worktree.sh sweep: jq is required" >&2
@@ -990,10 +990,10 @@ sweep_report() {
     for p in $protected_list; do
       [[ "$branch" != "$p" ]] || protected=1
     done
-    pr_number="" pr_state="" pr_oid=""
-    read -r pr_number pr_state pr_oid < <(jq -r --arg b "$branch" '
+    pr_number="" pr_state="" pr_oid="" pr_base=""
+    read -r pr_number pr_state pr_oid pr_base < <(jq -r --arg b "$branch" '
       [.[] | select(.headRefName == $b)] | max_by(.number) // empty
-      | "\(.number) \(.state) \(.headRefOid)"' "$prs") || true
+      | "\(.number) \(.state) \(.headRefOid) \(.baseRefName)"' "$prs") || true
     based="$(jq -r --arg b "$branch" '
       [.[] | select(.state == "OPEN" and .baseRefName == $b) | .number] | first // empty' "$prs")"
     # One head can have an open pull request into one base and a merged one
@@ -1016,6 +1016,10 @@ sweep_report() {
       reason="pull request #$pr_number closed unmerged; the owner decides"
     elif [[ "$pr_oid" != "$sha" ]]; then
       reason="the tip moved after pull request #$pr_number merged"
+    elif ! grep -qxF "refs/heads/$pr_base" < <(cut -f2 "$tmpd/heads"); then
+      # A stack parent deleted without landing: this branch is then the only
+      # one on origin that holds the work.
+      reason="pull request #$pr_number merged into $pr_base, which is not on origin"
     elif [[ -n "$based" ]]; then
       reason="open pull request #$based is based on it"
     elif git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then
@@ -1031,7 +1035,8 @@ sweep_report() {
   rm -rf "$tmpd"
   if [[ "${#lines[@]}" -gt 0 ]]; then
     echo
-    echo "Nothing was deleted. To delete a branch above, run its line, which asks first:"
+    echo "Nothing was deleted. To delete a branch above, run its line. The irreversible gate"
+    echo "asks before it runs unless irreversiblePolicy is off; a plain terminal does not ask:"
     printf '%s\n' "${lines[@]}"
   fi
 }
