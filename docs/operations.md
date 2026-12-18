@@ -91,7 +91,7 @@ That directory is **installed into and never pruned**, on purpose: a hook you wr
 
 ```sh
 git config --global --add llmctx.accountHook my-own-guard.sh
-git config --global --add llmctx.accountHook.verse client-only-guard.sh
+git config --global --add llmctx.accountHook.acme client-only-guard.sh
 ```
 
 `account remove` unregisters a directory. It never deletes one — dropping a credential store as a side effect of a config change is not a trade this tool makes for you.
