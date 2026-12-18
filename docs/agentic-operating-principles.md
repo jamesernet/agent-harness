@@ -100,7 +100,7 @@ is the authority, and says what the mechanism misses.
 
 | Rule | Status | What stops a breach today |
 |---|---|---|
-| R1. All work flows through pull requests | Enforced | GitHub branch protection on `main` takes only a commit whose `ci` passed, but does not require a pull request; locally, the branch gate and the Git pre-commit backstop warn by default, and refuse only under `deny` |
+| R1. All work flows through pull requests | Enforced | GitHub branch protection on `main` requires a pull request whose `ci` passed, administrators included; locally, the branch gate and the Git pre-commit backstop warn by default, and refuse only under `deny` |
 | R2. No merge without green CI | Enforced | the required `ci` check |
 | R3. Tests precede implementation | Partial | CI's `pr-body` job, for a change under `bin/` or a skill's `scripts/` |
 | R4. An agent does not merge its own pull request | Gated for Claude Code | the outward gate asks before a merge no `merge:N` grant covers |
@@ -114,10 +114,8 @@ is the authority, and says what the mechanism misses.
 
 **R1. All work flows through pull requests.**
 No direct pushes to a protected branch.
-*Enforced:* GitHub branch protection refuses a direct push of a commit whose
-`ci` has not passed, admins included, and refuses a force push. It does not
-require a pull request, so the rest is the local gates' job and the
-convention's. Locally, the branch gate
+*Enforced:* GitHub branch protection requires a pull request, so it refuses a
+direct push, admins included, and refuses a force push. Locally, the branch gate
 (`bin/claude-hooks/branch-gate.sh`) and the Git pre-commit backstop
 (`bin/git-hooks/pre-commit`) warn by default and refuse only where
 `llmctx.branchPolicy` is `deny`.
