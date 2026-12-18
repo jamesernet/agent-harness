@@ -21,6 +21,8 @@ SYNC_MAP=(
   "rules/communication-style.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-communication.md"
   "rules/handoff-and-briefs.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-handoff.md"
   "docs/agentic-operating-principles.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agentic-operating-principles.md"
+  "standards/written-deliverables.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/written-deliverables.md"
+  "standards/findings-and-evidence.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/findings-and-evidence.md"
 )
 
 extract_block() {
