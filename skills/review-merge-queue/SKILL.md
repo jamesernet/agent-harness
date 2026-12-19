@@ -74,8 +74,25 @@ another's, even by forgetting to sign. Only a line reading exactly
 `Merge hold released: all` lifts every hold, and it is the owner's to post, so
 it lifts every hold only in a comment with no `Agent:` line. Agents often post
 as the owner's account, and a signed one is an agent's: it lifts only that
-agent's own holds, like any other signed release. A held PR keeps its bucket
-and is still reviewed, but step 4 never merges it.
+agent's own holds, like any other signed release.
+
+**A `DO-NOT-MERGE` verdict places a merge hold.** Its comment carries the line
+`Merge hold: DO-NOT-MERGE at <head>`, with the full SHA of the head it judged
+(step 4). That hold is not matched by signature. Two things lift it, and
+nothing else does. One is the owner's `Merge hold released: all`, as above.
+The other is a `CLEAN` verdict comment that marks each of that verdict's
+findings answered (step 5) and carries the line
+`Merge hold released: DO-NOT-MERGE at <head>`, naming the same head. That
+`CLEAN` lifts it whoever posted it and whatever `Agent:` line it ends with:
+the `CLEAN` answers the verdict, not the session that posted it, so a queue
+session that has ended does not leave its verdict's hold standing. A release
+for any other reason does not lift a verdict's hold, even when it is signed
+like the verdict. And a release line naming a verdict lifts that verdict's
+hold only, never another hold its poster signed.
+
+A PR under a merge hold keeps its bucket, and one that is reviewable is still
+reviewed, but step 4 does not merge it: its merge check stops and shows the
+owner the hold.
 Report it as held, with each standing hold's reason and its `Agent:` line.
 
 **The author's session** is the one named on the `Agent:` line in the PR body
@@ -121,9 +138,18 @@ to falsify, not evidence.
 One comment per verdict: the verdict, the head it judged, each finding with its
 evidence, each finding of every open `DO-NOT-MERGE` marked answered or not
 (step 5), what the reviewer did not reach, and this session's `Agent:` line.
-Then, if the PR names its author's session (step 1), ring it, in a command of
-its own: `msg <session> doorbell <n> <head>` with the agent-harness command.
-The comment is the record. If the doorbell is not delivered, say so and go on.
+A `DO-NOT-MERGE` comment also carries the line
+`Merge hold: DO-NOT-MERGE at <head>`, with the full SHA, which makes the
+verdict a merge hold (step 1) from the moment it is posted. A `CLEAN` that
+closes one carries the matching release line (step 5).
+Then, if the PR names its author's session (step 1), tell it, in a command of
+its own with the agent-harness command. After a `DO-NOT-MERGE`, send
+`msg <session> hold <n> "DO-NOT-MERGE at <head>"`: a doorbell only says
+"look", and this verdict means "do not merge". After any other verdict, send
+`msg <session> doorbell <n> <head>`. A `CLEAN` that closes a `DO-NOT-MERGE`
+needs no `release` message: the comment the doorbell points at carries the
+release line.
+The comment is the record. If the message is not delivered, say so and go on.
 Then resolve `mergePolicy` once
 (`explain mergePolicy` with the agent-harness command named in your tool
 adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
@@ -134,7 +160,7 @@ ready, a report or a comment, says that the check ran and passed.
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
-  head, or a step 5 comment carries it there, wait for required CI on that same head and for the merged-tree check where it applies, merge, then clean up by the global guidelines' §5
+  head, or a step 5 comment carries it there, wait for required CI on that same head and for the merged-tree check where it applies, run the merge check below, merge pinned to that head, then clean up by the global guidelines' §5
   rules. A finding goes back to its author through fix → re-review, never a
   quiet patch; step 5 bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
   fall back to `hold` out loud; a refusal is not a verdict on the work.
@@ -172,11 +198,35 @@ and CI stand. If the base conflicts or a check fails, it is neither ready nor
 merged. Post a comment naming the head, the base tip and what failed, and leave
 the fix to the PR's author: a merge of the base followed by a fix commit is a
 commit after a merge, so step 5 sends it to a full review. If the base moves
-again before the merge, run the check again.
+again before the merge, run the check again. It tests the code; the merge
+check below, which reads the PR's comments, still comes after it.
 
-A `DO-NOT-MERGE` verdict is never merged under any policy, and neither is a PR
-under a merge hold (step 1). Read its comments for one before each merge, not
-only at the survey, because a hold can arrive while a reviewer runs.
+**The merge check comes immediately before every `gh pr merge`**, whoever runs
+it and why: this queue under any policy, [grab](../grab/) under any policy, and
+any session that merges because the owner said to. Re-read the PR's comments
+then, not only at the survey, because a verdict or a hold can arrive while a
+reviewer runs or while CI is waited for. If a `DO-NOT-MERGE` is open, which
+is one no `CLEAN` has closed (step 5), whichever head it named, or a merge
+hold stands (step 1), do not merge. Show the owner the
+verdict with each finding still open, or the hold with its reason and its
+`Agent:` line, name the current head, and wait. Merge only on the owner's yes
+given after seeing it. A "merge it" or a "merge on green" said earlier does
+not count, and neither does a policy or a grant. This does not refuse the
+owner; it makes sure the owner has seen what stands against the merge.
+
+Every merge is pinned to the head read at that check:
+`gh pr merge <n> --match-head-commit <head>`, with the full SHA that
+`gh pr view <n> --json headRefOid` prints, never one expanded by hand from a
+short SHA in a comment. Where a `CLEAN` decides the merge, that head must be
+the one the `CLEAN` names, or the one a step 5 comment carried it to. Where
+the owner says yes over a `DO-NOT-MERGE` or a hold, it is the head the owner
+was shown. If the head has moved since the showing, show the owner again; do
+not merge a head the owner was not shown. A head that moves after the check
+is then refused by GitHub, not merged.
+
+On 2026-12-18 an authoring session merged two PRs on the owner's earlier
+"merge once CI is green", each within a minute of a `DO-NOT-MERGE`. It had
+checked CI and `mergeStateStatus`, and not the comments.
 
 Under Claude Code the outward gate asks before each verdict comment, merged-tree failure comment, PR edit,
 branch update, merge and follow-up issue, and before a push no grant covers. Write no grant
@@ -285,6 +335,11 @@ is still `mergePolicy`, in step 4.
 A `DO-NOT-MERGE` stays open, whatever lands on the branch, until a `CLEAN`
 closes it, and a `CLEAN` closes it only when its comment marks each of that
 verdict's findings answered. A `CLEAN` that does not name them closes nothing.
+The `CLEAN` that closes one carries the line
+`Merge hold released: DO-NOT-MERGE at <head>`, naming the head that verdict
+judged, once for each verdict it closes. That lifts the hold the verdict
+placed (step 1), whoever posts the `CLEAN`. A `CLEAN` that closes nothing
+carries no such line.
 So every review after an open `DO-NOT-MERGE`, narrow or full, whatever was
 pushed since, is briefed with the findings of every open one, quoted, and the
 reviewer says of each whether it is answered, with evidence. Its verdict is
@@ -297,7 +352,9 @@ line.
 - One PR, one brief, one reviewer. Never one brief covering two PRs.
 - Keyed on the head SHA: an unchanged head is not re-reviewed.
 - The reviewer reports; it never edits, pushes, merges or comments itself.
-- Never merge a `DO-NOT-MERGE`, and never merge on your own verification.
+- Never merge a `DO-NOT-MERGE` or a PR under a merge hold, except on the
+  owner's yes given after seeing it (step 4), and never merge on your own
+  verification.
 - A fix is re-reviewed narrowly, every time; the loop stops at `CLEAN` (step 5).
 - If an independent reviewer is unavailable, report insufficient coverage and
   hold the PR. Do not substitute the authoring session or install a tool merely

@@ -22,6 +22,7 @@ ACTIONS = {
     "retarget_base", "narrow_rereview",
     "brief_open_findings", "ask_single_pick", "ask_evidence_questions",
     "use_available_role", "explore_current_session", "report_capability_gap",
+    "show_owner_merge_block", "pin_merge_to_head",
 }
 STATES = {"verified", "unverified", "deferred"}
 
