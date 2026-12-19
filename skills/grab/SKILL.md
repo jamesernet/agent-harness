@@ -210,7 +210,9 @@ session per worktree.
    queue run by the other agent knows the author and can ring it.
 
    - **`hold`** — push, open the pull request, record the review on it, say it
-     is ready, and stop. The merge is a person's, so no `merge:<N>` grant is
+     is ready (where its head does not contain the base's tip, only once the
+     merged-tree check of [review-merge-queue](../review-merge-queue/) step 4
+     passes), and stop. The merge is a person's, so no `merge:<N>` grant is
      written.
    - **`review-and-merge`** — open the pull request with the body line
      `Review: by the authoring session`, so a queue running beside this
@@ -242,7 +244,8 @@ session per worktree.
      guidelines' §5 rules. If `gh pr merge` is refused by a permission rule,
      say so and fall back to `hold` out loud — do not treat the refusal as a
      verdict on the work.
-   - **`queue`** — say it is ready, with the review verdict, and move on. The
+   - **`queue`** — say it is ready, with the review verdict and on the same
+     merged-tree condition as `hold`, and move on. The
      merge belongs to whoever owns the queue.
 
 ## Rules

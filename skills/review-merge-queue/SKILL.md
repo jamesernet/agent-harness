@@ -129,8 +129,8 @@ Then resolve `mergePolicy` once
 adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
 [grab](../grab/) does, except that no grant is written (below). Under every
 policy, a `CLEAN` PR whose head does not contain the base's tip is called ready
-or merged only after the merged-tree check below passes, and its result is
-reported with the verdict.
+or merged only after the merged-tree check below passes, and whatever calls it
+ready, a report or a comment, says that the check ran and passed.
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
@@ -148,6 +148,7 @@ or merged, test what will land. After `git fetch origin` and
 
 ```sh
 test -s "$(git rev-parse --git-path info/attributes)" && echo "info/attributes is set"
+git config --get merge.default >/dev/null && echo "merge.default is set"
 E=$(git hash-object -t tree /dev/null)   # an empty tree, so no attributes
 if t=$(GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null --attr-source="$E" \
     merge-tree --write-tree origin/<base> <head>); then
@@ -160,7 +161,10 @@ else
 fi
 ```
 
-Its first line must print nothing, as in step 5's proof. The tree is the one a
+Its first two lines must print nothing, as in step 5's proof, and
+`--attr-source` needs git 2.41 or later. If either line prints, or git is
+older, clear that setting or update git and run the check again: that is this
+machine's problem, not a failure of the PR. The tree is the one a
 squash merge lands, with merge drivers and attributes switched off; a rebase
 merge can, rarely, land a different one. If the checks pass, the PR is ready,
 and under `review-and-merge` it merges: nothing moved the head, so its verdict
@@ -174,7 +178,7 @@ A `DO-NOT-MERGE` verdict is never merged under any policy, and neither is a PR
 under a merge hold (step 1). Read its comments for one before each merge, not
 only at the survey, because a hold can arrive while a reviewer runs.
 
-Under Claude Code the outward gate asks before each verdict comment, PR edit,
+Under Claude Code the outward gate asks before each verdict comment, merged-tree failure comment, PR edit,
 branch update, merge and follow-up issue, and before a push no grant covers. Write no grant
 for any of them, whichever tool is running this, not even the `merge:<N>` that
 [grab](../grab/) step 6 writes under `review-and-merge`: the queue is normally
