@@ -41,7 +41,7 @@ this skill's value:
 | held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first, by the PR's author, never by the queue: resolving a conflict is a change to the diff. A review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
-| behind | `BEHIND` | `gh pr update-branch <n>`. GitHub reports `BEHIND` where the base branch's protection requires an up-to-date branch, so the merge waits for the update; where it does not, a PR behind its base shows as `CLEAN` and sorts further down |
+| behind | `BEHIND`; or no verdict names the head yet and, after `git fetch origin`, `git merge-base --is-ancestor origin/<base> <headRefOid>` fails | `gh pr update-branch <n>`, so the reviewer judges the diff against the current base. GitHub reports `BEHIND` only where the base branch's protection requires an up-to-date branch; where it does not, a PR behind its base shows as `CLEAN`, so the ancestry test is what finds it. A judged head that has fallen behind is not updated here: step 4's merged-tree check tests what will land instead |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
 | **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved after a verdict only by a fix, a tests-only commit or a merge of the base branch is judged by step 5 instead |
 
@@ -131,11 +131,33 @@ adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
-  head, or a step 5 comment carries it there, wait for required CI on that same head, merge, then clean up by the global guidelines' §5
+  head, or a step 5 comment carries it there, wait for required CI on that same head, run the merged-tree check below if the head does not contain the base's tip, merge, then clean up by the global guidelines' §5
   rules. A finding goes back to its author through fix → re-review, never a
   quiet patch; step 5 bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
   fall back to `hold` out loud; a refusal is not a verdict on the work.
 - **`queue`** — say which are ready, with verdicts, and stop.
+
+**Merged-tree check.** Where protection does not require an up-to-date
+branch, a head's CI ran against an older base, so before merging test what
+will land. After `git fetch origin` and `git fetch origin "pull/<n>/head"`, if
+`git merge-base --is-ancestor origin/<base> <head>` fails:
+
+```sh
+if t=$(git merge-tree --write-tree origin/<base> <head>); then
+  c=$(git commit-tree "$t" -p origin/<base> -p <head> -m "merged-tree check")
+  git worktree add --detach <scratch-dir> "$c"
+  # in <scratch-dir>, run the checks the repository's instructions name for a complete change
+  git worktree remove <scratch-dir>
+else
+  echo "conflicts with the base"
+fi
+```
+
+If the checks pass, merge: nothing moved the head, so its verdict and CI
+stand. If the base conflicts or a check fails, do not merge. Post a comment
+naming the head, the base tip and what failed, and leave the fix to the PR's
+author: a merge of the base and a fix commit are judged by step 5's table. If
+the base moves again before the merge, run the check again.
 
 A `DO-NOT-MERGE` verdict is never merged under any policy, and neither is a PR
 under a merge hold (step 1). Read its comments for one before each merge, not

@@ -221,8 +221,11 @@ session per worktree.
      on sizing that brief), and post its verdict on the pull request naming
      the head it judged and each finding of every open `DO-NOT-MERGE`
      marked answered or not.
-     Update a behind branch before dispatching that reviewer. Merge only on a
-     clean verdict and green required CI for the same current head, with no
+     Update a branch that is behind, by [review-merge-queue](../review-merge-queue/)
+     step 1's `behind` test, before dispatching that reviewer. Merge only on a
+     clean verdict and green required CI for the same current head, and, if
+     that head does not contain the base's tip, a passing merged-tree check
+     ([review-merge-queue](../review-merge-queue/) step 4), with no
      merge hold standing on the pull request (a `Merge hold:` comment that no
      later `Merge hold released:` has lifted, counted as
      [review-merge-queue](../review-merge-queue/) step 1 says), and write
