@@ -233,8 +233,8 @@ session per worktree.
    - **`hold`** — push, open the pull request, record the review on it, say it
      is ready (where its head does not contain the base's tip, only once the
      merged-tree check of [review-merge-queue](../review-merge-queue/) step 4
-     passes, and saying that it ran and passed), and stop. The merge is a person's, so no `merge:<N>` grant is
-     written. If the owner then tells this session to merge, the merge check
+     passes, and saying that it ran and passed), and stop. The merge is a
+     person's, so no `merge:<N>` grant is written. If the owner then tells this session to merge, the merge check
      above comes first.
    - **`review-and-merge`** — open the pull request with the body line
      `Review: by the authoring session`, so a queue running beside this
@@ -268,9 +268,10 @@ session per worktree.
      guidelines' §5 rules. If `gh pr merge` is refused by a permission rule,
      say so and fall back to `hold` out loud — do not treat the refusal as a
      verdict on the work.
-   - **`queue`** — say it is ready, with the review verdict and on the same
-     merged-tree condition as `hold`, and move on. The
-     merge belongs to whoever owns the queue.
+   - **`queue`** — say it is ready, with the review verdict, on the same
+     merged-tree condition as `hold` and saying, as there, that the check ran
+     and passed where it ran, and move on. The merge belongs to whoever owns
+     the queue.
 
 ## Rules
 - One grab = one branch = one worktree = one brief. No batching.
