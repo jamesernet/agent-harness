@@ -42,7 +42,7 @@ says yes for a session to merge, at the outward gate's prompt or with a
 %%{init: {"sequence": {"actorMargin": 40}}}%%
 sequenceDiagram
     accTitle: Separation of duties for one pull request under the review-and-merge merge policy, as designed
-    accDescr: The authoring session pushes its branch and opens a pull request whose body states the change's claims. It dispatches a fresh reviewer, never its own context, with a brief to falsify those claims. The reviewer, which is told to read and push nothing, reports a verdict, CLEAN or DO-NOT-MERGE, at one head. The authoring session posts that verdict on the pull request, naming the head. On DO-NOT-MERGE the author pushes one fix commit and a new fresh reviewer re-reviews only that commit, for at most three rounds. To merge, the checks need no judgment of the diff: a CLEAN at the current head, required CI green at that head, the closing references right, and no merge hold or open DO-NOT-MERGE. The session then asks to write a merge grant; the outward gate's prompt is the owner's yes, and only then does the session merge.
+    accDescr: The authoring session pushes its branch and opens a pull request whose body states the change's claims. It dispatches a fresh reviewer, never its own context, with a brief to falsify those claims. The reviewer, which is told to read and push nothing, reports a verdict, CLEAN or DO-NOT-MERGE, at one head. The authoring session posts that verdict on the pull request, naming the head. On DO-NOT-MERGE the author pushes one fix commit and a new fresh reviewer re-reviews only that commit, for at most three rounds. To merge, the checks need no judgment of the diff: a CLEAN at the current head, required CI green at that head, the merged tree passing the repository's checks where that head does not contain the base's tip, the closing references right, and no merge hold or open DO-NOT-MERGE. The session then asks to write a merge grant; the outward gate's prompt is the owner's yes, and only then does the session merge.
     participant R as Fresh reviewer
     participant A as Authoring session
     participant P as Pull request
@@ -57,7 +57,7 @@ sequenceDiagram
         R-->>A: A verdict at the new head
         A->>P: Posts it
     end
-    Note over A,P: To merge: CLEAN at the current head,<br/>CI green, closing references right,<br/>no hold, no open DO-NOT-MERGE
+    Note over A,P: To merge: CLEAN at the current head,<br/>CI green, closing references right,<br/>merged tree checked if behind,<br/>no hold, no open DO-NOT-MERGE
     A->>O: Asks to write the merge grant
     O-->>A: Says yes at the prompt
     A->>P: Merges
@@ -65,7 +65,7 @@ sequenceDiagram
 
 *The path under the `review-and-merge` merge policy, as designed in `grab`
 step 6 and `review-merge-queue` steps 3 to 5; draft, for review, 18 Dec 2026.
-Baseline: `d7dce78`. A solid arrow is an action and a dashed arrow is a reply,
+Baseline: `d7dce78`, with the merged-tree check added for issue 441. A solid arrow is an action and a dashed arrow is a reply,
 in sequence-diagram notation. Under `hold` the session stops once the pull
 request is ready and the owner merges; under `queue` the merge belongs to
 whoever runs the queue. Not shown: the merge queue's own review of a pull

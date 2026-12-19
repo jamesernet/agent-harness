@@ -146,8 +146,9 @@ and the queue does not review it again. Before merging such a pull request,
 the merging session checks only what needs no judgment of the diff: a fresh
 reviewer's `CLEAN` verdict, posted by the author on the pull request, names the
 current head (or a comment carries it to that head, as the review-merge-queue
-skill allows after a tests-only commit or a clean merge of the base), every required check is green at that head, the closing
-references are right, and no comment in the thread holds it, an unclosed
+skill allows after a tests-only commit or a clean merge of the base), every required check is green at that head, the merged
+tree passes the repository's checks where that head does not contain the base's
+tip, the closing references are right, and no comment in the thread holds it, an unclosed
 `DO-NOT-MERGE` included. On a
 path the repository assigns to its owner, such as a `CODEOWNERS` entry, the
 merging session posts "ready at `<sha>`" and merges only on the owner's word.
