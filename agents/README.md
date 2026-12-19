@@ -53,7 +53,10 @@ the session model, and each records why.
 Its verdict is what gates a merge, so it gets the model the person chose for
 the session and not a cheaper one. The cost is a dearer review when the
 session runs on a larger model; the stated budgets, about 25 calls for a
-verdict and 15 or fewer for a re-review of a fix, are what bound it.
+verdict and 15 or fewer for a re-review of a fix, are what bound it. The
+exception is for a verdict that gates a merge. A review of a pull request that
+has already merged gates none, so the caller asks before running it on a model
+equal to or larger than its own (decided 2026-12-18, #426).
 
 Design subagents (codebase-design's design-it-twice) stay on the session model
 on purpose: alternative interfaces are judgment work, and a cheaper model there

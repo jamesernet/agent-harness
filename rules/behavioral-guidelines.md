@@ -116,7 +116,10 @@ than your own. Never let one inherit your model silently.
   codebase-design's design-it-twice agents. Always launch them with the session
   model named, whether or not a default subagent model is configured: pass it
   at launch, or use a role that pins it. If you can do neither, or the role pins
-  a model other than yours, ask. `agents/README.md` in agent-harness records
+  a model other than yours, ask. A review of a pull request that has already
+  merged gates no merge, so it is not covered: ask before running it on a model
+  equal to or larger than yours, even through a role that pins or inherits
+  that model. `agents/README.md` in agent-harness records
   why. Nothing else qualifies by declaring itself an exception.
 - A run of the other coding agent, through `agent-harness delegate` or
   get-second-opinion, is a subagent too. Name its model with that tool's
