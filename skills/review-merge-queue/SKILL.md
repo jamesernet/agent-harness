@@ -41,7 +41,7 @@ this skill's value:
 | held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first, by the PR's author, never by the queue: resolving a conflict is a change to the diff. A review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
-| behind | `BEHIND` | `gh pr update-branch <n>`; branch protection requires it before merge anyway |
+| behind | `BEHIND` | `gh pr update-branch <n>`. GitHub reports `BEHIND` where the base branch's protection requires an up-to-date branch, so the merge waits for the update; where it does not, a PR behind its base shows as `CLEAN` and sorts further down |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
 | **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved after a verdict only by a fix, a tests-only commit or a merge of the base branch is judged by step 5 instead |
 
