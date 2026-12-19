@@ -259,7 +259,13 @@ contains "$args" "queue"
 after "$args" "--thread" "ah-7-queue"
 contains "$args" "--resume"
 contains "$args" "[agent-msg v1] type=hold from=ah-12-author ref=#41 :: Merge hold on #41: CI is red on main."
-contains "$args" 'until the session that placed it releases it, or the owner posts "Merge hold released: all".'
+contains "$args" 'do not merge until a "Merge hold released:" comment lifts it.'
+
+# The reason review-merge-queue step 4 sends after a DO-NOT-MERGE verdict.
+reset_stubs
+run "$stub" ah-7-queue hold 41 "DO-NOT-MERGE at 0123456789abcdef0123456789abcdef01234567" --from ah-12-author
+[[ "$rc" == 0 ]] || fail "hold for a DO-NOT-MERGE verdict exited $rc: $err"
+contains "$tmp/codex-args" "type=hold from=ah-12-author ref=#41 :: Merge hold on #41: DO-NOT-MERGE at 0123456789abcdef0123456789abcdef01234567."
 
 reset_stubs
 echo 1 >"$tmp/codex-rc"
