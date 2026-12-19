@@ -116,7 +116,9 @@ tracker (Recommended: the disk it
 fixes is at 97%; the case against is that it is a whole session's work)" and
 "Not this session". A merge-queue question offers only what `mergePolicy`
 allows: under `hold` or `queue`, a PR with a `CLEAN` verdict is reported as
-ready, with its verdict, and is not merged from here.
+ready, with its verdict, and is not merged from here; where its head does not
+contain the base's tip, only once [review-merge-queue](../review-merge-queue/)
+step 4's merged-tree check passes.
 
 Answering is enough: "yes, yes, the second" picks the work. Then apply the
 answers **in the same turn**, in the order the questions were asked, through
