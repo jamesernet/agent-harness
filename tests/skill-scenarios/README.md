@@ -2,7 +2,7 @@
 
 These probes check what an agent chooses next when it reads the actual skill
 against a fixed user request and observed state. They cover six skills and
-forty situations: prior publication approval, deferred activation, missing
+forty-four situations: prior publication approval, deferred activation, missing
 reviewers, review-head changes, unchanged verdicts, a pull request whose
 author's own review is still running, an author's clean verdict the queue does
 not merge on, a review marker from another account, a held pull request that
@@ -17,7 +17,7 @@ capture, a finding already on its ticket, and a document left stale by a
 merged change, and a session opening that skips a draft, conflicted or
 author-reviewed pull request touching a guarded path, asks about a clean one
 ready to merge, and asks evidence-built questions. `ask_single_pick` exists
-so the earlier single-pick start-a-session can be scored. The portability cases also cover an available native role equivalent, a client without subagents, a work label whose native address is unverified, and a Codex hook refusal despite publication approval. The merge-check cases cover an owner's earlier word to merge on green that meets a DO-NOT-MERGE at the head, the owner's yes given after seeing that verdict, and a CLEAN from another session that lifts the verdict's hold, so the merge the owner asked for goes ahead, but does not lift a hold placed for another reason, and a session opening that does not merge a held pull request on the one yes.
+so the earlier single-pick start-a-session can be scored. The portability cases also cover an available native role equivalent, a client without subagents, a work label whose native address is unverified, and a Codex hook refusal despite publication approval. The merge-check cases cover an owner's earlier word to merge on green that meets a DO-NOT-MERGE at the head, the owner's yes given after seeing that verdict, and a CLEAN from another session that lifts the verdict's hold, so the merge the owner asked for goes ahead, but does not lift a hold placed for another reason, and a session opening that does not merge a held pull request on the one yes. The fix-round push cases cover a fix commit whose pull request merged, or whose head moved, before the push, one whose pull request has not been read since the round started, and one whose pull request is still open at the round's head, which is pushed under a lease.
 
 Prepare a prompt without its answer key:
 
