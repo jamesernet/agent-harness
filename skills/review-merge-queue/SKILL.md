@@ -234,6 +234,50 @@ rounds.
    and the PR stays `DO-NOT-MERGE`. The change is not converging, and whether
    to continue, split it or rethink it is the user's decision.
 
+**Before pushing a commit to the PR's branch, check that the PR can still
+take it.** This covers a round's fix commit and item 4's tests-only commit.
+Immediately before the push, read the PR again:
+
+```sh
+gh pr view <n> --json state,headRefOid,headRefName
+```
+
+Push only when `state` is `OPEN` and `headRefOid` is the commit's parent, the
+head the commit was made on. For a fix commit that is the head the round
+started from: the head the verdict it answers named, or the head a comment
+carried that verdict to (the table below). For a tests-only commit it is the
+head the narrow re-review judged. Then push under a lease on that head, with
+the full SHA and the full ref name, so the remote refuses what changed after
+the read:
+
+```sh
+git push --force-with-lease=<branch>:<head> <remote> <commit>:refs/heads/<branch>
+```
+
+`<branch>` is the `headRefName` just read, and `<remote>` is the remote that
+holds it, which is `origin` unless the PR comes from a fork. The lease refuses
+a branch that was deleted or has moved, with `! [rejected] ... (stale info)`.
+A plain push does not: to a deleted branch it prints `* [new branch]` and
+creates the branch again. On 2026-12-18 a fix round did that to a PR that had
+merged a minute earlier.
+
+If the check refuses, the round stops. If the remote refuses with
+`(stale info)`, read the PR once more, and the round stops on what that read
+shows. Either way, do not push, do not retry, and do not push another way.
+Report what the read found: the PR merged, the PR was closed, or its head
+moved to `<sha>`. The commit stays local, the finding it answered stays
+unfixed on the PR, and it goes back to the PR's author: tell the user who ran
+this skill, naming the author, as in item 5. A push that fails for another
+reason, such as the network or a credential, is not a refusal. Nothing on the
+PR has changed, and the push can be run again after a new check.
+
+The leased push is spelled as a force push, so the irreversible gate judges
+it. Under Claude Code that gate asks, and its prompt is the owner's yes for
+this one push. Where the push is refused or declined, as it is under Codex
+and under `irreversiblePolicy` `deny`, the round stops in the same way: the
+commit stays local and the finding goes back to the author. Say that the gate
+refused the push, and do not fall back to a plain one.
+
 Every one of these commits moves the head. Once a PR has a verdict, what the
 new head needs depends on what was pushed since that verdict:
 
@@ -318,6 +362,8 @@ line.
   owner's yes given after seeing it (step 4), and never merge on your own
   verification.
 - A fix is re-reviewed narrowly, every time; the loop stops at `CLEAN` (step 5).
+- A round's commit is pushed only to an open PR still at the head the commit
+  was made on, under a lease on that head (step 5).
 - If an independent reviewer is unavailable, report insufficient coverage and
   hold the PR. Do not substitute the authoring session or install a tool merely
   to satisfy the named workflow.
