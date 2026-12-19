@@ -233,7 +233,7 @@ session per worktree.
    - **`hold`** — push, open the pull request, record the review on it, say it
      is ready (where its head does not contain the base's tip, only once the
      merged-tree check of [review-merge-queue](../review-merge-queue/) step 4
-     passes), and stop. The merge is a person's, so no `merge:<N>` grant is
+     passes, and saying that it ran and passed), and stop. The merge is a person's, so no `merge:<N>` grant is
      written. If the owner then tells this session to merge, the merge check
      above comes first.
    - **`review-and-merge`** — open the pull request with the body line
