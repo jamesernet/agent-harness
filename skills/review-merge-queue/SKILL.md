@@ -162,7 +162,8 @@ ready, a report or a comment, says that the check ran and passed.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
   head, or a step 5 comment carries it there, wait for required CI on that same head and for the merged-tree check where it applies, run the merge check below, merge pinned to that head, then clean up by the global guidelines' §5
   rules. A finding goes back to its author through fix → re-review, never a
-  quiet patch; step 5 bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
+  quiet patch. The queue makes the fix itself only when the owner asked it to
+  run fix rounds; step 5 says how it claims the PR first, and bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
   fall back to `hold` out loud; a refusal is not a verdict on the work.
 - **`queue`** — say which are ready, with verdicts, and stop.
 
@@ -249,6 +250,45 @@ fix commit answers every defect in the verdict before it, so a verdict with
 three defects still starts one round, not three. There are at most three
 rounds.
 
+**The queue fixes only when the owner asked it to run fix rounds.** Without
+that ask, under every policy, the queue posts the verdict (step 4) and makes
+no fix: the finding goes back to the PR's author. The same holds where the
+irreversible gate refuses the leased push outright (below), because a queue
+that cannot push a fix has none to claim: say so in the report. Otherwise the
+queue claims the PR before its first fix commit there:
+
+- Post one comment that says the queue is fixing this PR, carries the line
+  `Merge hold: fix round by <session>`, with this session's name, and ends
+  with this session's `Agent:` line.
+- Then, if the PR names its author's session (step 1), send
+  `msg <author's session> hold <n> "fix round by <session>"`, in a command of
+  its own.
+- Do not check whether the author's session is live. A session list shows one
+  machine, a Codex thread between turns has no process to see, and a busy
+  session may be busy with something else. The hold tells a live author to
+  stand down, and the lease below catches one who pushes anyway.
+
+That hold is an ordinary one, lifted by signature (step 1), not a verdict's
+hold. Lift it once the queue has nothing more to push to this PR, whatever the
+reason, with the line `Merge hold released: fix round by <session>` in a
+comment that ends with the same `Agent:` line:
+
+- where the rounds end at `CLEAN`, the `CLEAN` comment, or after item 4's
+  tests-only commit the comment that carries that `CLEAN` to its head;
+- where item 5 stops the loop, round three's verdict comment;
+- for any other stop, such as a refused push (below), the owner calling the
+  rounds off or no reviewer for a re-review, a comment of its own. Then, if
+  the PR names its author's session, send `msg <session> doorbell <n> <head>`.
+
+It does not lift the verdict's hold, which only that verdict's `CLEAN` or the
+owner lifts. If the session ends without lifting its own, only the owner's
+`Merge hold released: all` does (step 1).
+
+An agent launched to make a fix commit runs on `sonnet`, or under Codex a
+model of that tier, named at launch. It need not be the `implementer` agent.
+Where that model is not smaller than the launching session's, the subagent
+model rule's ask comes first.
+
 1. **Say the stop condition before starting**: defects are fixed, in at most
    three rounds; anything else is recorded and not fixed in this PR. A defect
    is wrong behaviour, a claim the change makes that is false, or a step two
@@ -272,12 +312,14 @@ rounds.
    and the PR stays `DO-NOT-MERGE`. The change is not converging, and whether
    to continue, split it or rethink it is the user's decision.
 
-**Before pushing a commit to the PR's branch, check that the PR can still
-take it.** This covers a round's fix commit and item 4's tests-only commit.
+**Before the queue pushes a commit to a PR's branch, check that the PR can
+still take it.** This covers its fix commits and item 4's tests-only commit,
+which go to a branch another session opened. It does not change how an
+authoring session pushes a fix to its own branch ([grab](../grab/) step 6).
 Immediately before the push, read the PR again:
 
 ```sh
-gh pr view <n> --json state,headRefOid,headRefName
+gh pr view <n> --json state,headRefOid,headRefName,isCrossRepository,headRepositoryOwner
 ```
 
 Push only when `state` is `OPEN` and `headRefOid` is the commit's parent, the
@@ -285,36 +327,48 @@ head the commit was made on. For a fix commit that is the head the round
 started from: the head the verdict it answers named, or the head a comment
 carried that verdict to (the table below). For a tests-only commit it is the
 head the narrow re-review judged. Then push under a lease on that head, with
-the full SHA and the full ref name, so the remote refuses what changed after
-the read:
+the full SHA and the full ref name, so that a branch deleted or moved after
+the read is refused at the remote:
 
 ```sh
 git push --force-with-lease=<branch>:<head> <remote> <commit>:refs/heads/<branch>
 ```
 
 `<branch>` is the `headRefName` just read, and `<remote>` is the remote that
-holds it, which is `origin` unless the PR comes from a fork. The lease refuses
-a branch that was deleted or has moved, with `! [rejected] ... (stale info)`.
+holds it: `origin`, or where `isCrossRepository` is true the fork that
+`headRepositoryOwner` names.
+The lease refuses a branch that was deleted or has moved, with
+`! [rejected] ... (stale info)`.
 A plain push does not: to a deleted branch it prints `* [new branch]` and
 creates the branch again. On 2026-12-18 a fix round did that to a PR that had
 merged a minute earlier.
 
-If the check refuses, the round stops. If the remote refuses with
-`(stale info)`, read the PR once more, and the round stops on what that read
-shows. Either way, do not push, do not retry, and do not push another way.
-Report what the read found: the PR merged, the PR was closed, or its head
-moved to `<sha>`. The commit stays local, the finding it answered stays
-unfixed on the PR, and it goes back to the PR's author: tell the user who ran
-this skill, naming the author, as in item 5. A push that fails for another
-reason, such as the network or a credential, is not a refusal. Nothing on the
-PR has changed, and the push can be run again after a new check.
+If the check refuses, the queue stops fixing this PR. If the remote refuses
+with `(stale info)`, read the PR once more, and the queue stops fixing on what
+that read shows. Either way, do not push, do not retry, and do not push
+another way: never force past the lease, and never lease again on the head
+the branch moved to. Report what the read found: the PR merged, the PR was
+closed, its head moved to `<sha>`, which most often means its author pushed,
+or it is still open at `<head>`, in which case name the remote and ref the
+push went to. The commit stays local, and the finding it answered stays
+unfixed on the PR and goes back to the PR's author. Lift the fix-round hold
+(above), tell the user who ran this skill, naming the author, and sort a PR
+that is still open again by step 1: a moved head is a new head, judged by the
+table below.
+The queue does not claim that PR again in this run: a later `DO-NOT-MERGE`
+there goes to its author, unless the owner asks again.
+A push that fails for another reason, such as the network or a credential, is
+not a refusal. Nothing on the PR has changed, and the push can be run again
+after a new check.
 
 The leased push is spelled as a force push, so the irreversible gate judges
 it. Under Claude Code that gate asks, and its prompt is the owner's yes for
-this one push. Where the push is refused or declined, as it is under Codex
-and under `irreversiblePolicy` `deny`, the round stops in the same way: the
-commit stays local and the finding goes back to the author. Say that the gate
-refused the push, and do not fall back to a plain one.
+this one push. Under Codex, and under `irreversiblePolicy` `deny`, the gate
+refuses it outright, so a queue there makes no fix and no claim (above).
+Where the prompt is declined, or a refusal was not foreseen, the queue stops
+fixing in the same way as after a refused check: the commit stays local, the
+fix-round hold is lifted and the finding goes back to the author. Say that the
+gate refused the push, and do not fall back to a plain one.
 
 Every one of these commits moves the head. Once a PR has a verdict, what the
 new head needs depends on what was pushed since that verdict:
@@ -400,8 +454,11 @@ line.
   owner's yes given after seeing it (step 4), and never merge on your own
   verification.
 - A fix is re-reviewed narrowly, every time; the loop stops at `CLEAN` (step 5).
-- A round's commit is pushed only to an open PR still at the head the commit
-  was made on, under a lease on that head (step 5).
+- The queue fixes only when the owner asked for fix rounds, and claims the PR
+  with a merge hold before its first fix commit (step 5).
+- The queue pushes a commit only to an open PR still at the head the commit
+  was made on, under a lease on that head, and never forces past a refusal
+  (step 5).
 - If an independent reviewer is unavailable, report insufficient coverage and
   hold the PR. Do not substitute the authoring session or install a tool merely
   to satisfy the named workflow.
