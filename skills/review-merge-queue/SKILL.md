@@ -41,7 +41,7 @@ this skill's value:
 | held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first, by the PR's author, never by the queue: resolving a conflict is a change to the diff. A review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
-| behind | `BEHIND` | `gh pr update-branch <n>`. GitHub reports `BEHIND` where the base branch's protection requires an up-to-date branch, so the merge waits for the update; where it does not, a PR behind its base shows as `CLEAN` and sorts further down |
+| behind | `BEHIND`; or no verdict names the head yet and, after `git fetch origin` and `git fetch origin "pull/<n>/head"`, `git merge-base --is-ancestor origin/<base> <headRefOid>` exits 1 (any other status is an error, not "behind") | `gh pr update-branch <n>`, so the reviewer judges the diff against the current base. GitHub reports `BEHIND` only where the base branch's protection requires an up-to-date branch; there a judged head is updated too, and step 5 carries its verdict. Where protection does not require it, a PR behind its base shows as `CLEAN`, so the ancestry test is what finds it, and a judged head that has fallen behind is not updated: step 4's merged-tree check tests what will land before the PR is called ready or merged |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
 | **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved after a verdict only by a fix, a tests-only commit or a merge of the base branch is judged by step 5 instead |
 
@@ -153,15 +153,53 @@ The comment is the record. If the message is not delivered, say so and go on.
 Then resolve `mergePolicy` once
 (`explain mergePolicy` with the agent-harness command named in your tool
 adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
-[grab](../grab/) does, except that no grant is written (below):
+[grab](../grab/) does, except that no grant is written (below). Under every
+policy, a `CLEAN` PR whose head does not contain the base's tip is called ready
+or merged only after the merged-tree check below passes, and whatever calls it
+ready, a report or a comment, says that the check ran and passed.
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
-  head, or a step 5 comment carries it there, wait for required CI on that same head, run the merge check below, merge pinned to that head, then clean up by the global guidelines' §5
+  head, or a step 5 comment carries it there, wait for required CI on that same head and for the merged-tree check where it applies, run the merge check below, merge pinned to that head, then clean up by the global guidelines' §5
   rules. A finding goes back to its author through fix → re-review, never a
   quiet patch; step 5 bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
   fall back to `hold` out loud; a refusal is not a verdict on the work.
 - **`queue`** — say which are ready, with verdicts, and stop.
+
+**Merged-tree check.** Where protection does not require an up-to-date
+branch, a head's CI ran against an older base, so before a PR is called ready
+or merged, test what will land. After `git fetch origin` and
+`git fetch origin "pull/<n>/head"`, if
+`git merge-base --is-ancestor origin/<base> <head>` exits 1:
+
+```sh
+test -s "$(git rev-parse --git-path info/attributes)" && echo "info/attributes is set"
+git config --get merge.default >/dev/null && echo "merge.default is set"
+E=$(git hash-object -t tree /dev/null)   # an empty tree, so no attributes
+if t=$(GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null --attr-source="$E" \
+    merge-tree --write-tree origin/<base> <head>); then
+  c=$(git commit-tree "$t" -p origin/<base> -p <head> -m "merged-tree check")
+  git worktree add --detach <scratch-dir> "$c"
+  # in <scratch-dir>, run the checks the repository's instructions name for a complete change
+  git worktree remove --force <scratch-dir>
+else
+  printf 'no merged tree, a conflict or an error:\n%s\n' "$t"
+fi
+```
+
+Its first two lines must print nothing, as in step 5's proof, and
+`--attr-source` needs git 2.41 or later. If either line prints, or git is
+older, clear that setting or update git and run the check again: that is this
+machine's problem, not a failure of the PR. The tree is the one a
+squash merge lands, with merge drivers and attributes switched off; a rebase
+merge can, rarely, land a different one. If the checks pass, the PR is ready,
+and under `review-and-merge` it merges: nothing moved the head, so its verdict
+and CI stand. If the base conflicts or a check fails, it is neither ready nor
+merged. Post a comment naming the head, the base tip and what failed, and leave
+the fix to the PR's author: a merge of the base followed by a fix commit is a
+commit after a merge, so step 5 sends it to a full review. If the base moves
+again before the merge, run the check again. It tests the code; the merge
+check below, which reads the PR's comments, still comes after it.
 
 **The merge check comes immediately before every `gh pr merge`**, whoever runs
 it and why: this queue under any policy, [grab](../grab/) under any policy, and
@@ -190,7 +228,7 @@ On 2026-12-18 an authoring session merged two PRs on the owner's earlier
 "merge once CI is green", each within a minute of a `DO-NOT-MERGE`. It had
 checked CI and `mergeStateStatus`, and not the comments.
 
-Under Claude Code the outward gate asks before each verdict comment, PR edit,
+Under Claude Code the outward gate asks before each verdict comment, merged-tree failure comment, PR edit,
 branch update, merge and follow-up issue, and before a push no grant covers. Write no grant
 for any of them, whichever tool is running this, not even the `merge:<N>` that
 [grab](../grab/) step 6 writes under `review-and-merge`: the queue is normally

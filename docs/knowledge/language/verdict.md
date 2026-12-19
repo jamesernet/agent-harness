@@ -55,11 +55,12 @@ that claim.[^agents]
 Before merging a pull request whose author had it reviewed, marked
 `Review: by the authoring session`, the merging session checks only what needs
 no judgment of the diff: that a `CLEAN` names the current head or a comment
-carries it there, that required checks are green at that head, that the closing
-references are right, and that nothing in the thread holds it, an unclosed
+carries it there, that required checks are green at that head, that the merged
+tree passes the repository's checks where that head does not contain the base's
+tip, that the closing references are right, and that nothing in the thread holds it, an unclosed
 `DO-NOT-MERGE` included. On a path the repository assigns to its owner, it
 merges only on the owner's word.[^principles] The queue makes the same head,
-check and hold checks before it merges any other pull request.[^rmq]
+check, merged-tree and hold checks before it merges any other pull request.[^rmq]
 
 The base-merge proof is not the proof, in the Git workflow, that a branch has
 been merged before its worktree is removed.[^git-workflow] Both use
