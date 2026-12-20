@@ -24,7 +24,12 @@ export async function dependency(name) {
   return Object.assign({}, module.default, module);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+// The script this process was run as, with symlinks resolved; '' where argv[1] names no file.
+function invokedURL() {
+  try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return ''; }
+}
+
+if (process.argv[1] && import.meta.url === invokedURL()) {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--path') console.log(runtimeDir);
   else if (args.length === 1 && args[0] === '--check') {

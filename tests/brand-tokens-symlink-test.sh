@@ -37,6 +37,10 @@ fi
 expect "runtime.mjs --check with no runtime" 1 \
   env BRAND_TOKENS_RUNTIME="$tmp/empty" node "$PACK/runtime.mjs" --check
 
+# Imported from a process whose argument names no file, the module loads.
+expect "runtime.mjs imported with an argument that is not a file" 0 \
+  node --input-type=module -e "await import('$PACK/runtime.mjs')" not-a-file
+
 # Outside CI, the brand-token test skips when the runtime is missing.
 expect "brand-tokens-test.sh with no runtime, outside CI" 0 \
   env -u CI BRAND_TOKENS_RUNTIME="$tmp/empty" bash "$tmp/link/tests/brand-tokens-test.sh"
@@ -49,6 +53,8 @@ fi
 # brand-tokens.mjs loads the runtime before it reads its arguments.
 if node "$ROOT/skills/site-visual-baseline/scripts/runtime.mjs" --check >/dev/null 2>&1; then
   expect "brand-tokens.mjs with no arguments" 2 node "$PACK/brand-tokens.mjs"
+  expect "brand-tokens.mjs imported with an argument that is not a file" 0 \
+    node --input-type=module -e "await import('$PACK/brand-tokens.mjs')" not-a-file
 elif [[ -n ${CI:-} ]]; then
   echo "FAIL: brand-token runtime missing in CI"
   fail=1

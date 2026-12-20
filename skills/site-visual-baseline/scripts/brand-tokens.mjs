@@ -458,7 +458,12 @@ export async function extract(url, { out, browser: suppliedBrowser } = {}) {
   } finally { await context.close(); if (!suppliedBrowser) await browser.close(); }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+// The script this process was run as, with symlinks resolved; '' where argv[1] names no file.
+function invokedURL() {
+  try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return ''; }
+}
+
+if (process.argv[1] && import.meta.url === invokedURL()) {
   const [, , url, flag, out] = process.argv;
   if (!url || flag !== '--out' || !out || process.argv.length !== 5) {
     console.error('usage: node brand-tokens.mjs <http(s)-url> --out <new-directory>'); process.exitCode = 2;
