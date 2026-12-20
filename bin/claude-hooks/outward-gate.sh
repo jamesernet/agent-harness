@@ -66,6 +66,8 @@ set -euo pipefail
 #              repository and the gate does not resolve which one that names.
 #              `--admin` and `--delete-branch` ask: they do more than merge or
 #              close pull request N. `gh pr new` is `gh pr create`.
+#              A merge of a pull request under a merge hold asks whatever is
+#              granted (#428, below).
 #   gh issue comment|edit|close|reopen|lock|unlock|pin|unpin N      with `issue:N`, for every number
 #              named; the repository rule above applies.
 #
@@ -102,6 +104,40 @@ set -euo pipefail
 # other four ways above ask as they did and do not say it, and neither does a
 # write made from inside a git directory for a branch that only the committed
 # list protects.
+#
+# A MERGE IS READ FOR MERGE HOLDS FIRST (#428). A `merge:N` grant is the
+# owner's yes given before any verdict existed, and where a merge asked, the
+# prompt showed the command and nothing that stood against it. So before any
+# `gh pr merge` the gate reads the pull request's comments, with one
+# `gh pr view --json number,url,comments` run where the merge runs and given
+# the same pull request and repository, so gh resolves both as it will for the
+# merge. It applies the merge-hold rules of review-merge-queue step 1, which
+# HOLD_JQ below spells out. If the two disagree, the skill's text decides.
+#
+#   * A hold that stands asks, whatever is granted, and the answer quotes each
+#     hold line with the signature of its comment and the comment's URL. A hold
+#     never refuses: under `deny` a granted merge under a hold asks, and one no
+#     grant covers is refused as before, with the hold shown.
+#   * A read that fails, takes longer than about five seconds or prints what
+#     the rules cannot be applied to asks, and the answer says the pull request
+#     was not checked. So does a merge whose pull request the gate cannot
+#     tell: more than one named, an expansion, a flag it does not know, a
+#     directory it cannot place, no number named behind a branch change. And
+#     a merge in a command that sets `GH_TOKEN`, `GITHUB_TOKEN`, either
+#     enterprise token or `GH_CONFIG_DIR`: it may run as another account than
+#     the hook reads with, and which account wrote a comment is half of what
+#     the rules trust. These are answers of the gate's own, apart from the
+#     error path below.
+#   * The five seconds are for the whole command. A merge that comes after
+#     they are spent is not read, and is said to be not checked.
+#   * `gh pr merge N --disable-auto` merges nothing and is read all the same,
+#     so under a hold it asks too.
+#   * Under `off` no read is made and nothing is added.
+#   * No verdict prose is parsed. A DO-NOT-MERGE is seen only through the
+#     `Merge hold:` line its comment carries.
+#
+# It costs one call to GitHub before each merge, and a merge needs GitHub too,
+# so a failed read rarely stops a merge that would have worked.
 #
 # SO DOES CHANGING THE POLICY: a `git config` that sets or unsets
 # `llmctx.outwardPolicy`, or removes or renames the `llmctx` section. The key
@@ -323,6 +359,13 @@ set -euo pipefail
 #     remote, and nothing here gates `git remote add` or a `pushurl`.
 #   * Config that makes a push carry more than the branch, such as
 #     `push.followTags`.
+#   * A merge hold on a merge the gate does not read as `gh pr merge N`: a
+#     `gh api` call to a merge endpoint, `gh pr --body x merge 12`, a merge
+#     behind a wrapper, in `bash -c` or in quoted text. Those ask or pass as
+#     they did. Nor a hold posted after the read, which is one moment before
+#     the merge, nor one by an account the rules do not trust. Nor a merge
+#     that runs as another account by a way the gate does not read: `sudo -u`,
+#     `gh auth switch` earlier in the command.
 #   * A `gh` alias, an extension, and every `gh` command not listed above:
 #     `gh release`, `gh repo`, `gh workflow run` and the rest
 #     write to GitHub and are not judged. Nor is how often a grant is used:
@@ -727,14 +770,15 @@ gh_words=" api create new comment edit review ready close merge reopen lock unlo
 
 # Which gh command the words after `gh` spell. Sets GH_KEY -- `pr:merge` and
 # the like, empty when it is not a covered command, `?` when the gate cannot
-# tell -- GH_VERB_END, how many of the words the verb took, and GH_NAMED_REPO.
+# tell -- GH_VERB_END, how many of the words the verb took, GH_NAMED_REPO, and
+# GH_REPO_VALUE, the repository the last such flag named.
 #
 # Only `-R <repo>` and `--repo <repo>` are read past in front of the verb. Any
 # other flag there may or may not take the next word as its value, so the verb
 # is no longer certain: `gh pr --body x merge 12` merges.
 gh_command() { # <words after gh>
   local words=() n i=0 w group="" verb="" unsure=0
-  GH_KEY="" GH_VERB_END=0 GH_NAMED_REPO=0
+  GH_KEY="" GH_VERB_END=0 GH_NAMED_REPO=0 GH_REPO_VALUE=""
   read -r -a words <<<"$1"
   n=${#words[@]}
   while ((i < n)); do
@@ -743,9 +787,17 @@ gh_command() { # <words after gh>
     case "$w" in
       -R | --repo)
         GH_NAMED_REPO=1
+        GH_REPO_VALUE="${words[i]:-}"
         i=$((i + 1))
         ;;
-      -R* | --repo=*) GH_NAMED_REPO=1 ;;
+      --repo=*)
+        GH_NAMED_REPO=1
+        GH_REPO_VALUE="${w#--repo=}"
+        ;;
+      -R*)
+        GH_NAMED_REPO=1
+        GH_REPO_VALUE="${w#-R}"
+        ;;
       -*) unsure=1 ;;
       *)
         if [[ -z "$group" ]]; then
@@ -1445,7 +1497,10 @@ lowers_guard() { # <statement> <dir>
 # in the wrong list would point the gate at the wrong one. A flag in neither
 # list is "cannot read", and two are left out on purpose: `--admin` merges past
 # the branch's protections, and `-d`/`--delete-branch` deletes the remote
-# branch, which is more than merging or closing pull request N.
+# branch, which is more than merging or closing pull request N. The hold read
+# (below) sets HOLD_FLAGS to have a merge's two counted as switches: such a
+# merge still asks, and the read needs only to find the pull request it names.
+HOLD_FLAGS=0
 gh_flags() { # <key>
   case "$1" in
     pr:create)
@@ -1475,6 +1530,7 @@ gh_flags() { # <key>
     pr:merge)
       VALUE=" -A --author-email -b --body -F --body-file --match-head-commit -t --subject "
       SWITCH=" --auto --disable-auto -m --merge -r --rebase -s --squash "
+      [[ "$HOLD_FLAGS" -eq 0 ]] || SWITCH="$SWITCH--admin -d --delete-branch "
       ;;
     issue:create)
       VALUE=" -a --assignee --attach --blocked-by --blocking -b --body -F --body-file -l --label -m --milestone --parent -p --project --recover -T --template -t --title --type "
@@ -1646,7 +1702,10 @@ gh_arguments() { # <key> <words after gh> <how many of them the verb took>
         ARG_METHOD_SET=1
         ;;
       api:-f | api:--raw-field | api:-F | api:--field | api:--input) ARG_FIELDS=1 ;;
-      *:-R | *:--repo) GH_NAMED_REPO=1 ;;
+      *:-R | *:--repo)
+        GH_NAMED_REPO=1
+        GH_REPO_VALUE="$value"
+        ;;
     esac
   done
 }
@@ -1799,6 +1858,179 @@ cover_gh() {
   esac
 }
 
+# ---------------------------------------------------------------- merge holds
+
+# Which pull request a merge names, in the words `gh pr view` takes: HOLD_SEL
+# is a number, a pull request's URL or a branch, empty for the branch's own;
+# HOLD_REPO is the repository a flag names, if one does. HOLD_CANT says why
+# the gate cannot tell, and then nothing is read. Only words that are written
+# out are handed on: an expansion, a quoted word with a space in it, or a URL
+# that is not `https://<host>/<owner>/<repository>/pull/<number>` and nothing
+# more, is "cannot tell".
+#
+# It reads the statement itself, with gh_command and gh_arguments, so it runs
+# before parse_gh, which then leaves those results as the judging needs them.
+hold_url_re='^https://[A-Za-z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[1-9][0-9]*$'
+hold_word_re='^[A-Za-z0-9._][A-Za-z0-9._/:-]*$'
+hold_repo_re='^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){1,2}$'
+hold_target() { # <statement> <flag>
+  local rest
+  HOLD_SEL="" HOLD_REPO="" HOLD_CANT=""
+  if ! [[ "$1" =~ $gh_re ]]; then
+    HOLD_CANT="the gate cannot read the command"
+    return 0
+  fi
+  rest="${1:${#BASH_REMATCH[0]}}"
+  gh_command "$rest"
+  if [[ "$GH_KEY" != "pr:merge" ]]; then
+    HOLD_CANT="the gate cannot read the command"
+    return 0
+  fi
+  HOLD_FLAGS=1
+  gh_arguments "$GH_KEY" "$rest" "$GH_VERB_END"
+  HOLD_FLAGS=0
+  if [[ -n "$ARG_BAD" ]]; then
+    HOLD_CANT="$ARG_BAD, so the gate cannot tell which pull request this names"
+  elif [[ "$2" == *u* ]]; then
+    HOLD_CANT="an unquoted expansion decides its arguments"
+  elif [[ "${#ARG_POS[@]}" -gt 1 ]]; then
+    HOLD_CANT="it names more than one pull request"
+  elif [[ "${#ARG_POS[@]}" -eq 1 && "${ARG_POS[0]}" == *://* ]] && ! [[ "${ARG_POS[0]}" =~ $hold_url_re ]]; then
+    HOLD_CANT="the gate reads a pull request's URL only as https://<host>/<owner>/<repository>/pull/<number>"
+  elif [[ "${#ARG_POS[@]}" -eq 1 ]] && ! [[ "${ARG_POS[0]}" =~ $hold_word_re ]]; then
+    HOLD_CANT="the gate cannot read which pull request ${ARG_POS[0]} names"
+  elif [[ "$GH_NAMED_REPO" -eq 1 ]] && ! [[ "$GH_REPO_VALUE" =~ $hold_repo_re ]]; then
+    HOLD_CANT="the gate cannot read the repository it names"
+  fi
+  [[ -z "$HOLD_CANT" ]] || return 0
+  HOLD_SEL="${ARG_POS[0]:-}"
+  [[ "$GH_NAMED_REPO" -eq 0 ]] || HOLD_REPO="$GH_REPO_VALUE"
+}
+
+# The hold rules of review-merge-queue step 1, over what `gh pr view --json
+# number,url,comments` prints. If the two ever disagree, the skill's text
+# decides and this changes.
+#
+#   * A hold is a line starting `Merge hold:`, a release one starting `Merge
+#     hold released:`. Both count only in a comment by the account gh is signed
+#     in as (`viewerDidAuthor`) or by the repository's owner (`authorAssociation`
+#     `OWNER`). Who GitHub calls the owner of an organisation's repository is
+#     GitHub's to say; step 1 does not settle it, and neither does this.
+#   * The line starts the line, with nothing in front of it. One inside a code
+#     fence counts like any other: the skill's rule knows no fences, and a hold
+#     too many asks, where one too few would not.
+#   * A comment's signature is its last line that is not blank, when that line
+#     starts `Agent:`. A release lifts the holds of earlier comments with the
+#     same signature, and an unsigned one lifts unsigned holds.
+#   * A line reading exactly `Merge hold released: all`, in a comment with no
+#     `Agent:` line anywhere, lifts every earlier hold.
+#   * A hold `DO-NOT-MERGE at <head>` is a verdict's. Only a release line
+#     naming the same head lifts it, whoever signs that, or the unsigned `all`.
+#     Such a release lifts nothing else.
+#
+# The skill has that release line carried by a `CLEAN` that marks each finding
+# answered. Whether a comment is one is prose, and the gate parses no verdict
+# prose (#428, decision 2): the line is enough here.
+#
+# Prints the pull request's URL, then a line for each standing hold: the line
+# itself, the signature of its comment, and the comment's URL. An answer with
+# no URL line at all was not read, whatever gh's exit status says.
+HOLD_JQ='
+def tidy: sub("[ \t\r]+$"; "");
+def after($p): ltrimstr($p) | sub("^[ \t]+"; "");
+def head_of: if test("^DO-NOT-MERGE at [^ \t]") then capture("^DO-NOT-MERGE at (?<h>[^ \t]+)").h else null end;
+def short: if length > 240 then .[0:240] + "..." else . end;
+if type != "object" or (.url | type) != "string" or (.comments | type) != "array"
+then error("not a pull request with its comments") else . end
+| .url as $pr
+| reduce (.comments | sort_by(.createdAt // "") | .[]
+          | select(.viewerDidAuthor == true or .authorAssociation == "OWNER")) as $c
+    ([];
+      (($c.body // "") | split("\n") | map(tidy)) as $lines
+      | ([$lines[] | select(length > 0)] | last // "") as $last
+      | (if ($last | startswith("Agent:")) then $last else "" end) as $sig
+      | (any($lines[]; startswith("Agent:")) | not) as $bare
+      | [$lines[] | select(startswith("Merge hold released:")) | after("Merge hold released:")] as $released
+      | (any($lines[]; . == "Merge hold released: all") and $bare) as $all
+      | [$released[] | head_of | select(. != null)] as $heads
+      | any($released[]; head_of == null) as $plain
+      | map(select(
+          if $all then false
+          elif .head != null then (.head as $h | any($heads[]; . == $h) | not)
+          else (($plain and .sig == $sig) | not)
+          end))
+      + [$lines[] | select(startswith("Merge hold:"))
+          | {line: ., sig: $sig, url: ($c.url // ""), head: (after("Merge hold:") | head_of)}]
+    )
+| $pr, (.[] | "`\(.line | short)`, \(if .sig == "" then "unsigned" else .sig | short end), in \(.url)")
+'
+
+# Read a pull request's comments and say which merge holds stand on it. Sets
+# HOLD_PR and HOLD_LINES when one does, HOLD_FAIL when the read failed, took
+# longer than about five seconds or printed what the rules cannot be applied
+# to, and neither of the last two when no hold stands.
+#
+# One `gh pr view`, run where the merge runs and given the same pull request
+# and repository, so gh resolves both as it will for the merge. macOS has no
+# `timeout` and the hook runs under bash 3.2, so the wait is a loop here: gh
+# runs in the background with nothing of the hook's to write to, and is killed
+# when its time is up. Whether it still runs is asked of the shell's own job
+# table, not of the process number, which the system may have given to another
+# process once gh has gone.
+#
+# The five seconds are for the whole command, not for each merge in it: a
+# command of many merges must not keep the hook past the time Claude Code
+# allows one, since a hook that is cut off says nothing at all. A merge that
+# comes after the time is spent is not read, and the answer says so.
+HOLD_TICKS=0
+hold_running() { # <pid>
+  local p
+  for p in $(jobs -pr); do
+    [[ "$p" != "$1" ]] || return 0
+  done
+  return 1
+}
+hold_read() { # <dir> <selector> <repository>
+  local work pid rc out args=()
+  HOLD_PR="" HOLD_LINES="" HOLD_FAIL=""
+  if [[ "$HOLD_TICKS" -ge 50 ]]; then
+    HOLD_FAIL="the gate had spent its five seconds on the merges before it in this command"
+    return 0
+  fi
+  if ! work="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-outward-hold.XXXXXX" 2>/dev/null)"; then
+    HOLD_FAIL="it has nowhere to keep gh's answer"
+    return 0
+  fi
+  [[ -z "$2" ]] || args+=("$2")
+  [[ -z "$3" ]] || args+=(-R "$3")
+  (cd "$1" && GH_PROMPT_DISABLED=1 exec gh pr view ${args[@]+"${args[@]}"} --json number,url,comments) \
+    >"$work/out" 2>"$work/err" </dev/null &
+  pid=$!
+  while hold_running "$pid"; do
+    if [[ "$HOLD_TICKS" -ge 50 ]]; then
+      kill -9 "$pid" 2>/dev/null || true
+      HOLD_FAIL="gh had not read its comments when the gate's five seconds were up"
+      break
+    fi
+    sleep 0.1
+    HOLD_TICKS=$((HOLD_TICKS + 1))
+  done
+  wait "$pid" 2>/dev/null && rc=0 || rc=$?
+  if [[ -z "$HOLD_FAIL" && "$rc" -ne 0 ]]; then
+    out="$(LC_ALL=C tr -d '\000-\037' <"$work/err" 2>/dev/null | LC_ALL=C cut -c1-200)" || out=""
+    HOLD_FAIL="gh could not read its comments${out:+: $out}"
+  fi
+  if [[ -z "$HOLD_FAIL" ]]; then
+    if out="$(jq -r "$HOLD_JQ" "$work/out" 2>/dev/null)" && [[ -n "$out" ]]; then
+      HOLD_PR="${out%%$nl*}"
+      [[ "$out" != *"$nl"* ]] || HOLD_LINES="${out#*$nl}"
+    else
+      HOLD_FAIL="gh's answer is not one the gate can read"
+    fi
+  fi
+  rm -rf "$work"
+}
+
 # The key a grant or policy write names and the value it gives it, for the
 # prompt. The statement itself is cut to a line's length, and a long path in
 # front of it would leave neither showing. A grant key is looked for first, so
@@ -1906,6 +2138,25 @@ if [[ "$cmd" == *GH_* || "$cmd" == *GIT_* || "$cmd" == *HOME* || "$cmd" == *CDPA
     done
   done
 fi
+# The variables that decide which account gh acts as. A merge under one may run
+# as another account than the hook reads with, and "the account gh is signed in
+# as" is half of who the hold rules trust, so such a merge is not read for holds.
+auth_names='GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR'
+auth_assign_re="^($auth_names)[+]?="
+auth_default_re="[{]($auth_names):?="
+auth_set=""
+if [[ "$cmd" == *GH_* || "$cmd" == *GITHUB_* ]]; then
+  for ((k = 0; k < ${#b_text[@]}; k++)); do
+    read -r -a env_words <<<"${b_text[k]}"
+    declaring=0
+    case "${env_words[0]:-}" in export | declare | typeset | readonly | local | read | printf | for | select) declaring=1 ;; esac
+    for w in ${env_words[@]+"${env_words[@]}"}; do
+      if [[ "$w" =~ $auth_assign_re ]] || [[ "$w" =~ $auth_default_re ]] || { [[ "$declaring" -eq 1 ]] && [[ "$w" =~ ^($auth_names)$ ]]; }; then
+        auth_set="${BASH_REMATCH[1]}"
+      fi
+    done
+  done
+fi
 sets_env() { # <names, as a regex alternation>: sets ENV_HIT
   local re=" ($1) "
   [[ "$env_set" =~ $re ]] || return 1
@@ -1954,11 +2205,24 @@ done
 
 # Findings: what is not covered, or what writes a grant, and where its policy
 # is read from.
-f_kind=() f_dir=() f_why=()
+f_kind=() f_dir=() f_why=() f_sel=() f_repo=() f_label=()
 note() { # <uncovered|write> <dir> <why>
   f_kind+=("$1")
   f_dir+=("$2")
   f_why+=("$3")
+  f_sel+=("")
+  f_repo+=("")
+  f_label+=("")
+}
+# A merge, to be read for merge holds once its repository's policy is known
+# not to be `off`. With a reason it cannot be read, that is what is said.
+note_merge() { # <dir> <statement> <selector> <repository> <why it cannot be read>
+  f_kind+=("merge")
+  f_dir+=("$1")
+  f_why+=("$5")
+  f_sel+=("$3")
+  f_repo+=("$4")
+  f_label+=("$2")
 }
 grant_hint=""
 refusal=""
@@ -1990,15 +2254,28 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   # What it is, before where it runs: a statement that turns out not to be an
   # outward action must not ask because its directory is unknown.
   SKIP=0 ELSEWHERE=0 WHY="" NEED="" kind="uncovered"
+  HOLD_ON=0 HOLD_SEL="" HOLD_REPO="" HOLD_CANT=""
   case "${b_sig[k]}" in grant | policy | move) kind="write" ;; esac
   GRANT_WHAT=""
   case "${b_sig[k]}" in grant | policy) grant_what "$text" ;; esac
   if [[ "$heredoc_read" -eq 1 && "${b_flag[k]}" == *h* ]]; then
     WHY="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read of this one. Run \`$label\` as a command of its own"
     [[ "${b_sig[k]}" != gh:* ]] || WHY="$WHY, or pass its text with --body-file"
+    if [[ "${b_sig[k]}" == "gh:pr:merge" ]]; then
+      HOLD_ON=1
+      HOLD_CANT="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read of this one"
+    fi
   else
     case "${b_sig[k]}" in
-      gh:*) parse_gh "$text" "${b_flag[k]}" ;;
+      gh:*)
+        if [[ "${b_sig[k]}" == "gh:pr:merge" ]]; then
+          HOLD_ON=1
+          hold_target "$text" "${b_flag[k]}"
+          [[ -n "$HOLD_CANT" || -z "$auth_set" ]] ||
+            HOLD_CANT="the command sets $auth_set, so the merge may run as another account than the one the gate reads with"
+        fi
+        parse_gh "$text" "${b_flag[k]}"
+        ;;
       grant)
         parse_grant "$text" "${b_flag[k]}"
         [[ "$SKIP" -eq 1 || "$text" =~ $grant_key_re || "$text" =~ $rename_op_re || "$text" =~ $clone_re ]] ||
@@ -2024,6 +2301,7 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     # session's own repository says off.
     if [[ "$kind" == "uncovered" ]]; then kind="unplaced"; else kind="elsewhere"; fi
     note "$kind" "$cwd" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: ${WHY:-${DIR_WHY:-the gate cannot tell which directory it runs in}}"
+    [[ "$HOLD_ON" -eq 0 ]] || note_merge "$cwd" "$label" "" "" "${DIR_WHY:-the gate cannot tell which directory it runs in}"
     continue
   fi
   if [[ "$kind" == "elsewhere" ]]; then
@@ -2068,8 +2346,17 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     [[ "$j" -lt "$k" || "${b_flag[k]}" == *[fl]* ]] || continue
     [[ ! "${b_text[j]}" =~ $branch_change_re ]] || moved="${b_text[j]}"
   done
+  [[ -z "$moved" || "${#moved}" -le 60 ]] || moved="${moved:0:60}..."
+  # A merge is read for holds whatever is granted, and whether or not it asks
+  # for another reason: the owner approving it should see a hold either way.
+  # With no pull request named, gh merges the one of the branch checked out
+  # when the merge runs, which a branch change in front leaves unknown.
+  if [[ "$HOLD_ON" -eq 1 ]]; then
+    [[ -z "$moved" || -n "$HOLD_SEL" || -n "$HOLD_CANT" ]] ||
+      HOLD_CANT="it names no pull request, and \`$moved\` in this command can change the branch whose pull request it merges"
+    note_merge "$DIR" "$label" "$HOLD_SEL" "$HOLD_REPO" "$HOLD_CANT"
+  fi
   if [[ -n "$moved" ]]; then
-    [[ "${#moved}" -le 60 ]] || moved="${moved:0:60}..."
     note uncovered "$DIR" "\`$label\`: \`$moved\` in this command can change the branch before this runs, and the gate reads the branch before either does. Run this command on its own"
     continue
   fi
@@ -2109,7 +2396,13 @@ done
 # policy asks, and only an explicit `off` is silent. A grant write asks even
 # under `deny`: that prompt is how the owner says yes, and a policy that
 # refused it would leave no way to grant anything.
-decision="" uncovered="" writes="" lowers="" policies=""
+#
+# A merge is read for merge holds here, once its repository's policy is known
+# not to be `off`: under `off` no read is made and nothing is added. A hold
+# that stands asks, and so does a pull request the gate could not check. Neither
+# refuses, under `deny` either: a grant still decides whether the merge is
+# covered, and a hold only puts the owner's yes after the sight of it.
+decision="" uncovered="" writes="" lowers="" holds="" unchecked="" policies=""
 for ((k = 0; k < ${#f_why[@]}; k++)); do
   out_of_reach=0
   if ! root="$(git -C "${f_dir[k]}" rev-parse --show-toplevel 2>/dev/null)"; then
@@ -2134,8 +2427,21 @@ for ((k = 0; k < ${#f_why[@]}; k++)); do
   else
     line="outwardPolicy could not be resolved in $root, so this asks: $LLMCTX_POLICY_ERROR"
   fi
+  if [[ "${f_kind[k]}" == "merge" ]]; then
+    HOLD_PR="" HOLD_LINES="" HOLD_FAIL="${f_why[k]}"
+    [[ -n "$HOLD_FAIL" ]] || hold_read "${f_dir[k]}" "${f_sel[k]}" "${f_repo[k]}"
+    # No hold stands: the merge is as it was, and this adds nothing.
+    [[ -n "$HOLD_LINES$HOLD_FAIL" ]] || continue
+  fi
   [[ "$decision" == "deny" ]] || decision="$want"
-  if [[ "${f_kind[k]}" == "lower" ]]; then
+  if [[ "${f_kind[k]}" == "merge" && -n "$HOLD_LINES" ]]; then
+    holds="$holds$nl  \`${f_label[k]}\` merges $HOLD_PR, where:"
+    while IFS= read -r hold_line; do
+      holds="$holds$nl    $hold_line"
+    done <<<"$HOLD_LINES"
+  elif [[ "${f_kind[k]}" == "merge" ]]; then
+    unchecked="$unchecked$nl  \`${f_label[k]}\`: $HOLD_FAIL"
+  elif [[ "${f_kind[k]}" == "lower" ]]; then
     lowers="$lowers$nl  ${f_why[k]}"
   elif [[ "${f_kind[k]}" == "write" || "${f_kind[k]}" == "elsewhere" ]]; then
     writes="$writes$nl  ${f_why[k]}"
@@ -2160,6 +2466,16 @@ fi
 if [[ -n "$uncovered" ]]; then
   reason="${reason}${reason:+$nl}An outward action that no grant on the branch covers:
 $uncovered
+"
+fi
+if [[ -n "$holds" ]]; then
+  reason="${reason}${reason:+$nl}A merge hold stands on the pull request this merges, and a merge grant does not cover merging past one. Each hold is quoted below with the signature of its comment and the comment's address. Read them before approving: only the session that placed a hold, a verdict's own release or the owner lifts one:
+$holds
+"
+fi
+if [[ -n "$unchecked" ]]; then
+  reason="${reason}${reason:+$nl}The gate could not check the pull request this merges for merge holds, so it was not checked, and a hold or a DO-NOT-MERGE verdict may stand on it. Read its comments before approving:
+$unchecked
 "
 fi
 reason="$reason$policies"
