@@ -210,18 +210,39 @@ if [[ "$tool" == "Bash" ]]; then
   # with its own value walked a commit on a protected branch straight past the
   # gate -- found by the review of #103, after the same gap had been fixed in
   # the resolver and, this morning, in the sibling hook.
-  if ! printf '%s' "$cmd" |
-    grep -qE "(^|[;&|]|&&|\|\||[[:space:]]&|^[[:space:]]*)[[:space:]]*${LLMCTX_CMD_PREFIX_RE}git[[:space:]]+${git_opts}(commit|push)([[:space:]]|\$)"; then
-    exit 0
-  fi
+  #
+  # The command is read one statement at a time, through lib/target.sh's
+  # statement reader, as the irreversible, outward and Codex gates read it
+  # (#413). Matching the raw text at a place a command can start missed 15
+  # spellings those gates caught: a subshell, a brace group, an `if` or loop
+  # body, a function body, `!`, a continued line, `$( )` and backticks, a
+  # quoted or backslashed `git`, `/usr/bin/git` and `op run --`. Quotes and
+  # backslashes are spelling, so they are removed before the verb is matched,
+  # and the verb must start the statement, behind the prefixes a shell allows:
+  # `echo git commit` and `grep -r "git push" .` are echo's and grep's.
+  # The reader splits at `(` even inside quotes, so text such as
+  # `--body "run (git push) later"` reads as a push and asks, as it does at the
+  # sibling gates.
+  prefix_re="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
+  git_re="${prefix_re}git[[:space:]]+${git_opts}"
+  violation=0
+  while IFS= read -r raw; do
+    [[ -n "${raw//[[:space:]]/}" ]] || continue
+    st="$(printf '%s' "$raw" | tr -d '\\"'"'"'')"
+    if printf '%s' "$st" | grep -qE "${git_re}commit([[:space:]]|\$)"; then
+      violation=1
+      break
+    fi
+    printf '%s' "$st" | grep -qE "${git_re}push([[:space:]]|\$)" || continue
 
-  # A push that NAMES an unprotected branch is not a trunk violation — pushing
-  # `feature/x` from a checkout that happens to sit on main is the normal way to
-  # publish work, and denying it was the second false block this hook produced.
-  # Only an explicit refspec counts: a bare `git push` on a protected branch
-  # still pushes the protected branch, and is still caught.
-  if printf '%s' "$cmd" | grep -qE "git[[:space:]]+${git_opts}push([[:space:]]|\$)"; then
-    pushed_ref="$(printf '%s' "$cmd" |
+    # A push that NAMES an unprotected branch is not a trunk violation — pushing
+    # `feature/x` from a checkout that happens to sit on main is the normal way to
+    # publish work, and denying it was the second false block this hook produced.
+    # Only an explicit refspec counts: a bare `git push` on a protected branch
+    # still pushes the protected branch, and is still caught. The exemption
+    # covers that push statement alone: a commit beside it in the same command
+    # is still a commit on the protected branch.
+    pushed_ref="$(printf '%s' "$st" |
       sed -n 's/.*push[[:space:]]\{1,\}\(-[^[:space:]]*[[:space:]]\{1,\}\)*[^[:space:]-][^[:space:]]*[[:space:]]\{1,\}\([^[:space:]]\{1,\}\).*/\2/p' | head -1)"
     pushed_ref="${pushed_ref#*:}" # src:dst — the destination is what lands
     if [[ -n "$pushed_ref" ]]; then
@@ -229,9 +250,12 @@ if [[ "$tool" == "Bash" ]]; then
       for b in $LLMCTX_PROTECTED_BRANCHES; do
         [[ "$pushed_ref" == "$b" || "$pushed_ref" == "refs/heads/$b" ]] && ref_protected=1 && break
       done
-      [[ "$ref_protected" -eq 1 ]] || exit 0
+      [[ "$ref_protected" -eq 1 ]] || continue
     fi
-  fi
+    violation=1
+    break
+  done <<<"$(llmctx_target_action_statements "$cmd")"
+  [[ "$violation" -eq 1 ]] || exit 0
 fi
 
 # `remind`: fire once per (session, repo), then get out of the way. Keyed on the
