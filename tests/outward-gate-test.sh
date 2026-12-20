@@ -99,9 +99,9 @@ GH="g""h"
 # A stub gh, first on PATH for the whole of this file. Before a merge the gate
 # reads the pull request's comments for merge holds (#428), and no test may
 # reach GitHub. The stub records each call and answers as $tmp/gh-mode says:
-# the JSON in $tmp/gh-answer, a failure, text that is not JSON, or nothing for
-# longer than the gate waits. Where a test says nothing, the pull request has
-# no comments.
+# the JSON in $tmp/gh-answer, a failure, text that is not JSON, nothing for
+# longer than the gate waits, or its own death by SIGKILL. Where a test says
+# nothing, the pull request has no comments.
 mkdir -p "$tmp/bin"
 cat >"$tmp/bin/$GH" <<EOF
 #!/bin/sh
@@ -113,6 +113,7 @@ case "\$(cat "$tmp/gh-mode")" in
     ;;
   garbage) echo "<html>not json</html>" ;;
   hang) exec sleep 20 ;;
+  killed) kill -9 \$\$ ;;
   *) cat "$tmp/gh-answer" ;;
 esac
 EOF
@@ -2393,6 +2394,43 @@ reason="$(reason_of "$repo" "$M")"
 says "the other hold" "$reason" 'Merge hold: fix round by one'
 if grep -q 'DO-NOT-MERGE at' <<<"$reason"; then fail "the released verdict hold is still quoted: $reason"; fi
 
+# Each release line naming a head lifts one hold at that head, the earliest.
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold: DO-NOT-MERGE at $SHA
+
+$TWO" me "Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE"
+want ask "one release line lifts one of two verdict holds at a head" "$repo" "$M"
+says "the hold left standing" "$(reason_of "$repo" "$M")" 'DO-NOT-MERGE at'
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold: DO-NOT-MERGE at $SHA
+
+$TWO" me "Merge hold released: DO-NOT-MERGE at $SHA
+Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE"
+want allow "two release lines in one comment lift two verdict holds at a head" "$repo" "$M"
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold: DO-NOT-MERGE at $SHA
+
+$TWO" me "Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE"
+want allow "two release comments lift two verdict holds at a head" "$repo" "$M"
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold released: DO-NOT-MERGE at $SHA
+Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE"
+want allow "an extra release line for a head is harmless" "$repo" "$M"
+
 # Only a line that starts with the words counts, and a Windows line ending
 # changes nothing.
 gh_says me "> Merge hold: quoted from elsewhere
@@ -2413,7 +2451,7 @@ want ask "a hold with CRLF line endings" "$repo" "$M"
 # A read that fails, takes too long or cannot be parsed asks, and says the
 # pull request was not checked.
 gh_says
-for mode in fail garbage hang; do
+for mode in fail garbage hang killed; do
   echo "$mode" >"$tmp/gh-mode"
   : >"$tmp/gh-calls"
   # The wait is for the whole command: a second merge behind one that used it
@@ -2427,6 +2465,10 @@ for mode in fail garbage hang; do
     fail "a read that ends in $mode does not ask: $answer"
   says "a $mode read" "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$answer")" \
     'could not check' 'merge holds' 'not checked'
+  # The second merge of the hang case is not read: the first used the time.
+  [[ "$mode" != hang ]] ||
+    says "the merge behind a hang" "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$answer")" \
+      'had spent its five seconds on the merges before it'
 done
 # What gh said goes into the answer, so the owner can see why.
 echo fail >"$tmp/gh-mode"

@@ -363,9 +363,14 @@ set -euo pipefail
 #     `gh api` call to a merge endpoint, `gh pr --body x merge 12`, a merge
 #     behind a wrapper, in `bash -c` or in quoted text. Those ask or pass as
 #     they did. Nor a hold posted after the read, which is one moment before
-#     the merge, nor one by an account the rules do not trust. Nor a merge
-#     that runs as another account by a way the gate does not read: `sudo -u`,
+#     the merge, nor one by an account the rules do not trust. Nor a hold
+#     line in a review's body or an inline review comment: only the pull
+#     request's own comments are read. Nor a merge that runs as another
+#     account by a way the gate does not read: `sudo`, `unset GH_TOKEN`, a
 #     `gh auth switch` earlier in the command.
+#   * A verdict's release that does not name the head exactly as its hold
+#     does: a short SHA on either side, or a full stop after it, leaves the
+#     hold standing, and the merge asks until the owner releases all.
 #   * A `gh` alias, an extension, and every `gh` command not listed above:
 #     `gh release`, `gh repo`, `gh workflow run` and the rest
 #     write to GitHub and are not judged. Nor is how often a grant is used:
@@ -1926,7 +1931,9 @@ hold_target() { # <statement> <flag>
 #     `Agent:` line anywhere, lifts every earlier hold.
 #   * A hold `DO-NOT-MERGE at <head>` is a verdict's. Only a release line
 #     naming the same head lifts it, whoever signs that, or the unsigned `all`.
-#     Such a release lifts nothing else.
+#     Such a release lifts nothing else. Each release line naming a head lifts
+#     one hold at that head, the earliest, so a `CLEAN` carries the line once
+#     for each verdict it closes.
 #
 # The skill has that release line carried by a `CLEAN` that marks each finding
 # answered. Whether a comment is one is prose, and the gate parses no verdict
@@ -1954,11 +1961,14 @@ then error("not a pull request with its comments") else . end
       | (any($lines[]; . == "Merge hold released: all") and $bare) as $all
       | [$released[] | head_of | select(. != null)] as $heads
       | any($released[]; head_of == null) as $plain
-      | map(select(
+      | (map(select(
           if $all then false
-          elif .head != null then (.head as $h | any($heads[]; . == $h) | not)
+          elif .head != null then true
           else (($plain and .sig == $sig) | not)
           end))
+         | reduce $heads[] as $h (.;
+             (map(.head == $h) | index(true)) as $i
+             | if $i == null then . else del(.[$i]) end))
       + [$lines[] | select(startswith("Merge hold:"))
           | {line: ., sig: $sig, url: ($c.url // ""), head: (after("Merge hold:") | head_of)}]
     )
@@ -2429,7 +2439,9 @@ for ((k = 0; k < ${#f_why[@]}; k++)); do
   fi
   if [[ "${f_kind[k]}" == "merge" ]]; then
     HOLD_PR="" HOLD_LINES="" HOLD_FAIL="${f_why[k]}"
-    [[ -n "$HOLD_FAIL" ]] || hold_read "${f_dir[k]}" "${f_sel[k]}" "${f_repo[k]}"
+    # Its stderr goes nowhere: bash itself reports a gh that died of a signal,
+    # and a hook that is noisy there is noise before the command.
+    [[ -n "$HOLD_FAIL" ]] || hold_read "${f_dir[k]}" "${f_sel[k]}" "${f_repo[k]}" 2>/dev/null
     # No hold stands: the merge is as it was, and this adds nothing.
     [[ -n "$HOLD_LINES$HOLD_FAIL" ]] || continue
   fi
