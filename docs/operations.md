@@ -370,6 +370,14 @@ its own value, so approving a pull request never approves its merge. Writing a
 grant asks under every policy but `off`, because that prompt is the approval,
 and `git branch -d` removes the grants with the branch.
 
+A merge grant does not cover merging past a merge hold. Before a `gh pr merge`
+the gate reads the pull request's comments, and a hold that stands there makes
+the merge ask whatever is granted, with each hold line, its `Agent:` line and
+its comment's address in the prompt. Where the read fails or takes longer than
+about five seconds, the merge asks and the prompt says the pull request was not
+checked. Under `off` the gate makes no read. The hold rules are those of
+[`review-merge-queue`](../skills/review-merge-queue/SKILL.md) step 1.
+
 No grant counts on a protected branch. A protected branch is never deleted, so
 a grant written there would never go, and every action the gate covers gets the
 policy there whatever the branch holds: it asks under `ask` and is refused
