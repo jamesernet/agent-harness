@@ -96,6 +96,53 @@ no_grants() {
 P="git"" push"
 GH="g""h"
 
+# A stub gh, first on PATH for the whole of this file. Before a merge the gate
+# reads the pull request's comments for merge holds (#428), and no test may
+# reach GitHub. The stub records each call and answers as $tmp/gh-mode says:
+# the JSON in $tmp/gh-answer, a failure, text that is not JSON, nothing for
+# longer than the gate waits, or its own death by SIGKILL. Where a test says
+# nothing, the pull request has no comments.
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/$GH" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$tmp/gh-calls"
+case "\$(cat "$tmp/gh-mode")" in
+  fail)
+    echo "could not resolve to a PullRequest" >&2
+    exit 1
+    ;;
+  garbage) echo "<html>not json</html>" ;;
+  hang) exec sleep 20 ;;
+  killed) kill -9 \$\$ ;;
+  *) cat "$tmp/gh-answer" ;;
+esac
+EOF
+chmod +x "$tmp/bin/$GH"
+export PATH="$tmp/bin:$PATH"
+PR_URL="https://github.com/o/r/pull/12"
+# What the stub answers: the comments on pull request 12, oldest first. Each
+# is given as who wrote it and its body: `me` is the account gh is signed in
+# as, `owner` the repository's owner, `other` anyone else.
+gh_says() { # [<me|owner|other> <body>]...
+  local json i=0 mine assoc
+  json="$(jq -nc --arg u "$PR_URL" '{number: 12, url: $u, comments: []}')"
+  while [[ "$#" -gt 1 ]]; do
+    i=$((i + 1))
+    mine=false assoc=CONTRIBUTOR
+    case "$1" in
+      me) mine=true assoc=MEMBER ;;
+      owner) assoc=OWNER ;;
+    esac
+    json="$(jq -c --arg b "$2" --arg u "$PR_URL#issuecomment-$i" --arg a "$assoc" --argjson m "$mine" --arg t "2026-12-18T10:00:0${i}Z" \
+      '.comments += [{author: {login: "someone"}, authorAssociation: $a, viewerDidAuthor: $m, body: $b, url: $u, createdAt: $t}]' <<<"$json")"
+    shift 2
+  done
+  printf '%s\n' "$json" >"$tmp/gh-answer"
+  echo answer >"$tmp/gh-mode"
+}
+gh_says
+: >"$tmp/gh-calls"
+
 # Additional GitHub writes (#210), using the same item-grant contract.
 want ask "a repository brace value can turn list off" "$repo" "$GH issue develop --list --repo {cli/cli,--list=false} 12"
 want ask "a global repository brace value can turn list off" "$repo" "$GH --repo {cli/cli,--list=false} issue develop --list 12"
@@ -2178,6 +2225,320 @@ want allow "ls" "$repo" "ls -la"
 want allow "handed to another shell is a stated limit" "$repo" "bash -c '$P origin main'"
 want allow "eval is a stated limit" "$repo" "eval '$P origin main'"
 want allow "a verb in a variable is a stated limit" "$repo" "g=git; \$g push origin main"
+
+# ======================= merge holds (#428) =======================
+# Before a merge the gate reads the pull request's comments and applies the
+# hold rules of review-merge-queue step 1. A standing hold asks, and the answer
+# quotes it, even where a merge:N grant covers the merge.
+no_grants
+grant merge:12
+M="$GH pr merge 12 --squash"
+SHA="0123456789abcdef0123456789abcdef01234567"
+ONE="Agent: claude-code one"
+TWO="Agent: claude-code two"
+# The whole answer for one run of the hook, so a case that waits on the stub
+# waits once.
+answer_of() { # <cwd> <command>
+  payload "$1" "$2" | "$GATE_BASH" "$HOOK" 2>"$tmp/stderr"
+}
+says() { # <description> <reason> <text>...
+  local d="$1" r="$2" t
+  shift 2
+  for t in "$@"; do
+    grep -qF -- "$t" <<<"$r" || fail "$d: the reason does not say '$t': $r"
+  done
+}
+
+: >"$tmp/gh-calls"
+want allow "a pull request with no comments leaves the grant to decide" "$repo" "$M"
+grep -qx 'pr view 12 --json number,url,comments' "$tmp/gh-calls" ||
+  fail "the gate did not read pull request 12's comments: $(cat "$tmp/gh-calls")"
+
+gh_says me "The queue is fixing this.
+
+Merge hold: fix round by one
+
+$ONE"
+want ask "a standing hold under merge:12" "$repo" "$M"
+reason="$(reason_of "$repo" "$M")"
+says "a standing hold" "$reason" 'Merge hold: fix round by one' "$ONE" "$PR_URL#issuecomment-1" "$PR_URL"
+if grep -q 'no grant on the branch covers' <<<"$reason"; then fail "a granted merge under a hold is called uncovered: $reason"; fi
+
+# The same hold where the merge already asks: the prompt shows it there too.
+no_grants
+want ask "a standing hold with no grant" "$repo" "$M"
+reason="$(reason_of "$repo" "$M")"
+says "a hold with no grant" "$reason" 'Merge hold: fix round by one' 'it needs the grant `merge:12`'
+want ask "a standing hold, --admin" "$repo" "$M --admin"
+says "a hold, --admin" "$(reason_of "$repo" "$M --admin")" 'Merge hold: fix round by one'
+says "a hold, --delete-branch" "$(reason_of "$repo" "$M -d")" 'Merge hold: fix round by one'
+grant merge:12
+
+# Lifted by a later release with the same signature, and by nothing else.
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "Done.
+
+Merge hold released: fix round by one
+
+$ONE"
+want allow "a hold lifted by its own session's release" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "Merge hold released: fix round by one
+
+$TWO"
+want ask "a release signed by another session lifts nothing" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "Merge hold released: fix round by one"
+want ask "an unsigned release does not lift a signed hold" "$repo" "$M"
+gh_says me "Merge hold: wait for the owner" me "Merge hold released: the owner answered"
+want allow "an unsigned release lifts an unsigned hold" "$repo" "$M"
+gh_says me "Merge hold: wait for the owner" me "Merge hold released: fix round by one
+
+$ONE"
+want ask "a signed release does not lift an unsigned hold" "$repo" "$M"
+says "an unsigned hold" "$(reason_of "$repo" "$M")" 'Merge hold: wait for the owner' 'unsigned'
+gh_says me "Merge hold released: fix round by one
+
+$ONE" me "Merge hold: fix round by one
+
+$ONE"
+want ask "a release posted before the hold does not lift it" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+Merge hold released: fix round by one
+
+$ONE"
+want ask "a release in the hold's own comment does not lift it" "$repo" "$M"
+
+# Hold and release lines count only from the account gh is signed in as and
+# from the repository's owner.
+gh_says other "Merge hold: an outside commenter says no
+
+$ONE"
+want allow "a hold by an untrusted author is ignored" "$repo" "$M"
+gh_says owner "Merge hold: fix round by one
+
+$ONE" other "Merge hold released: fix round by one
+
+$ONE"
+want ask "a release by an untrusted author lifts nothing" "$repo" "$M"
+gh_says owner "Merge hold: not before Monday"
+want ask "a hold by the repository owner counts" "$repo" "$M"
+
+# The owner's unsigned `all` lifts every hold, a verdict's included. A signed
+# one is an agent's, and lifts only that agent's own.
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "Verdict.
+
+Merge hold: DO-NOT-MERGE at $SHA
+
+$TWO" owner "Merge hold released: all"
+want allow "the owner's unsigned release of all" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "Merge hold: DO-NOT-MERGE at $SHA
+
+$TWO" me "Merge hold released: all
+
+$ONE"
+want ask "a signed release of all lifts only its own" "$repo" "$M"
+reason="$(reason_of "$repo" "$M")"
+says "a signed release of all" "$reason" "Merge hold: DO-NOT-MERGE at $SHA" "$TWO"
+if grep -q 'fix round by one`' <<<"$reason"; then fail "a signed release of all left its own hold standing: $reason"; fi
+gh_says me "Merge hold: wait for the owner" me "The owner said: Merge hold released: all"
+want ask "a release of all that is not the whole line" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "Merge hold released: all
+$TWO
+then more text"
+want ask "a release of all in a comment that carries an Agent line" "$repo" "$M"
+
+# A verdict's hold is lifted by a release line naming the same head, whoever
+# signs it, and by no other release.
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE"
+want ask "a verdict's hold" "$repo" "$M"
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "CLEAN.
+
+Merge hold released: DO-NOT-MERGE at $SHA
+
+$TWO"
+want allow "a CLEAN's release line lifts the verdict's hold, whoever signs it" "$repo" "$M"
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold released: DO-NOT-MERGE at ${SHA%7}8
+
+$ONE"
+want ask "a release naming another head lifts nothing" "$repo" "$M"
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold released: fix round by one
+
+$ONE"
+want ask "a release for another reason, signed like the verdict, does not lift its hold" "$repo" "$M"
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+Merge hold: fix round by one
+
+$ONE" me "Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE"
+want ask "a verdict's release lifts no other hold its poster signed" "$repo" "$M"
+reason="$(reason_of "$repo" "$M")"
+says "the other hold" "$reason" 'Merge hold: fix round by one'
+if grep -q 'DO-NOT-MERGE at' <<<"$reason"; then fail "the released verdict hold is still quoted: $reason"; fi
+
+# Each release line naming a head lifts one hold at that head, the earliest.
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold: DO-NOT-MERGE at $SHA
+
+$TWO" me "Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE"
+want ask "one release line lifts one of two verdict holds at a head" "$repo" "$M"
+says "the hold left standing" "$(reason_of "$repo" "$M")" 'DO-NOT-MERGE at'
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold: DO-NOT-MERGE at $SHA
+
+$TWO" me "Merge hold released: DO-NOT-MERGE at $SHA
+Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE"
+want allow "two release lines in one comment lift two verdict holds at a head" "$repo" "$M"
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold: DO-NOT-MERGE at $SHA
+
+$TWO" me "Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE"
+want allow "two release comments lift two verdict holds at a head" "$repo" "$M"
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold released: DO-NOT-MERGE at $SHA
+Merge hold released: DO-NOT-MERGE at $SHA
+
+$ONE"
+want allow "an extra release line for a head is harmless" "$repo" "$M"
+
+# Only a line that starts with the words counts, and a Windows line ending
+# changes nothing.
+gh_says me "> Merge hold: quoted from elsewhere
+The line \`Merge hold: x\` goes in the comment.
+  Merge hold: indented"
+want allow "hold words that do not start a line" "$repo" "$M"
+gh_says me "An example:
+
+\`\`\`
+Merge hold: fix round by <session>
+\`\`\`"
+want ask "a hold line inside a code fence counts" "$repo" "$M"
+gh_says me $'Merge hold: fix round by one\r\n\r\nAgent: claude-code one\r\n' me $'Merge hold released: fix round by one\r\n\r\nAgent: claude-code one\r\n'
+want allow "CRLF line endings" "$repo" "$M"
+gh_says me $'Merge hold: fix round by one\r\n\r\nAgent: claude-code one\r\n'
+want ask "a hold with CRLF line endings" "$repo" "$M"
+
+# A read that fails, takes too long or cannot be parsed asks, and says the
+# pull request was not checked.
+gh_says
+for mode in fail garbage hang killed; do
+  echo "$mode" >"$tmp/gh-mode"
+  : >"$tmp/gh-calls"
+  # The wait is for the whole command: a second merge behind one that used it
+  # up is not read, so many merges cannot hold the hook past its own time.
+  c="$M"
+  [[ "$mode" != hang ]] || c="$M; $M"
+  answer="$(answer_of "$repo" "$c")"
+  [[ "$(wc -l <"$tmp/gh-calls")" -eq 1 ]] || fail "a $mode read: expected one call to gh, got: $(cat "$tmp/gh-calls")"
+  [[ ! -s "$tmp/stderr" ]] || fail "the hook wrote to stderr on a $mode read: $(cat "$tmp/stderr")"
+  [[ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$answer")" == "ask" ]] ||
+    fail "a read that ends in $mode does not ask: $answer"
+  says "a $mode read" "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$answer")" \
+    'could not check' 'merge holds' 'not checked'
+  # The second merge of the hang case is not read: the first used the time.
+  [[ "$mode" != hang ]] ||
+    says "the merge behind a hang" "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$answer")" \
+      'had spent its five seconds on the merges before it'
+done
+# What gh said goes into the answer, so the owner can see why.
+echo fail >"$tmp/gh-mode"
+says "a failed read" "$(reason_of "$repo" "$M")" 'could not resolve to a PullRequest'
+echo '{"number": 12, "url": "u"}' >"$tmp/gh-answer"
+echo answer >"$tmp/gh-mode"
+want ask "an answer with no comments list" "$repo" "$M"
+gh_says
+
+# Which pull request, and where: the gate asks gh the way the merge does.
+gh_says me "Merge hold: fix round by one
+
+$ONE"
+: >"$tmp/gh-calls"
+want ask "a hold on the branch's own pull request" "$repo" "$GH pr merge --squash"
+grep -qx 'pr view --json number,url,comments' "$tmp/gh-calls" || fail "a merge with no number did not read the branch's own pull request: $(cat "$tmp/gh-calls")"
+: >"$tmp/gh-calls"
+says "a hold in a named repository" "$(reason_of "$repo" "$M -R o/r")" 'Merge hold: fix round by one'
+grep -qx 'pr view 12 -R o/r --json number,url,comments' "$tmp/gh-calls" || fail "a named repository was not the one read: $(cat "$tmp/gh-calls")"
+: >"$tmp/gh-calls"
+says "a hold in a repository named before the verb" "$(reason_of "$repo" "$GH --repo=o/r pr merge 12")" 'Merge hold: fix round by one'
+grep -qx 'pr view 12 -R o/r --json number,url,comments' "$tmp/gh-calls" || fail "a repository named before the verb was not the one read: $(cat "$tmp/gh-calls")"
+: >"$tmp/gh-calls"
+says "a hold on a pull request named by URL" "$(reason_of "$repo" "$GH pr merge $PR_URL --squash")" 'Merge hold: fix round by one'
+grep -qx "pr view $PR_URL --json number,url,comments" "$tmp/gh-calls" || fail "a pull request URL was not the one read: $(cat "$tmp/gh-calls")"
+# What the gate cannot read it does not guess at: it says the pull request was
+# not checked, and asks gh nothing.
+: >"$tmp/gh-calls"
+for c in "$GH pr merge \$PR --squash" "$GH pr merge 12 13" "$GH pr merge 12 -R \$REPO" "$GH pr merge 12 --no-such-flag" \
+  "cd \$SOMEWHERE && $M" "git checkout other && $GH pr merge --squash" "$GH pr merge $PR_URL/files" \
+  "$GH pr merge http://github.com/o/r/pull/12" "GH_TOKEN=\$BOT $M" "export GH_CONFIG_DIR=/elsewhere; $M" \
+  "GITHUB_TOKEN=x $M"; do
+  want ask "a merge the gate cannot place: $c" "$repo" "$c"
+  says "a merge the gate cannot place: $c" "$(reason_of "$repo" "$c")" 'could not check' 'not checked'
+done
+[[ ! -s "$tmp/gh-calls" ]] || fail "the gate asked gh about a merge it could not read: $(cat "$tmp/gh-calls")"
+want ask "a merge by its branch is read" "$repo" "$GH pr merge feature/x --squash"
+says "a merge by its branch" "$(reason_of "$repo" "$GH pr merge feature/x --squash")" 'Merge hold: fix round by one'
+gh_says
+want allow "another gh variable does not stop the read" "$repo" "GH_PAGER=cat $M"
+gh_says me "Merge hold: fix round by one
+
+$ONE"
+want ask "a numbered merge after a branch change is still read" "$repo" "git checkout other && $M"
+says "a numbered merge after a branch change" "$(reason_of "$repo" "git checkout other && $M")" 'Merge hold: fix round by one'
+
+# A hold asks; it never refuses. Under deny a granted merge asks, and one no
+# grant covers is refused as before.
+git -C "$repo" config llmctx.outwardPolicy deny
+want ask "a standing hold under deny, granted" "$repo" "$M"
+no_grants
+want deny "a standing hold under deny, not granted" "$repo" "$M"
+says "a refused merge under a hold" "$(reason_of "$repo" "$M")" 'Merge hold: fix round by one'
+grant merge:12
+# Under off the gate makes no read and adds nothing.
+git -C "$repo" config llmctx.outwardPolicy off
+: >"$tmp/gh-calls"
+want allow "a standing hold under off" "$repo" "$M"
+want allow "a standing hold under off, no number" "$repo" "$GH pr merge --squash"
+[[ ! -s "$tmp/gh-calls" ]] || fail "the gate called gh under outwardPolicy off: $(cat "$tmp/gh-calls")"
+git -C "$repo" config --unset llmctx.outwardPolicy
+# On a protected branch the merge asks whatever is granted, and shows the hold.
+want ask "a standing hold on a protected branch" "$prot" "$M"
+says "a hold on a protected branch" "$(reason_of "$prot" "$M")" 'Merge hold: fix round by one' 'protected branch'
+# A call for help merges nothing, so nothing is read.
+: >"$tmp/gh-calls"
+want allow "a merge's help" "$repo" "$GH pr merge --help"
+[[ ! -s "$tmp/gh-calls" ]] || fail "the gate read comments for a call for help: $(cat "$tmp/gh-calls")"
+gh_says
+no_grants
 
 [[ "$failures" -eq 0 ]] || exit 1
 

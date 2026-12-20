@@ -27,6 +27,9 @@ sources:
   - id: invalid-irreversible
     resource: https://github.com/jamesernet/agent-harness/issues/255
     title: "Invalid irreversible policy values ask instead of disabling the gate"
+  - id: holds
+    resource: https://github.com/jamesernet/agent-harness/issues/428
+    title: "The outward gate's merge prompt does not show a DO-NOT-MERGE verdict or merge hold standing on the pull request"
   - id: expanded
     resource: https://github.com/jamesernet/agent-harness/issues/210
     title: "Additional GitHub writes after the pinned hook revision"
@@ -105,6 +108,15 @@ is the owner's approval, and so does an edit or a write to a repository's
 `irreversiblePolicy` asks too, directly or through `llmctx.profile`, which sets the
 built-in `branchPolicy`; a write to the repository's own config that keeps or raises
 the value in effect is silent.[^outward]
+
+Before a `gh pr merge` the outward gate also reads the pull request's comments
+for merge holds, by the rules of `review-merge-queue` step 1. A hold that stands
+makes the merge ask even where a `merge:N` grant covers it, and the prompt
+quotes each hold line with its `Agent:` line and its comment's address. A read
+that fails or takes longer than about five seconds asks too, and says the pull
+request was not checked. Under `outwardPolicy` `off` no read is made. The gate
+parses no verdict prose: it sees a `DO-NOT-MERGE` only through the hold line
+its comment carries.[^holds]
 
 No grant counts on a protected branch. A grant is removed only with its branch,
 and a protected branch is never deleted, so every action the outward gate judges
@@ -193,6 +205,7 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^retired]: Retired hook names, `bin/claude-hooks/retired.conf`.
 [^account]: Account gate, `bin/claude-hooks/account-gate.sh`.
 [^outward]: Outward gate, header, `bin/claude-hooks/outward-gate.sh`.
+[^holds]: The merge prompt shows a standing merge hold, issue 428.
 
 [^expanded]: Additional GitHub writes, issue 210.
 
