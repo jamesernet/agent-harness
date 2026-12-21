@@ -18,6 +18,9 @@ sources:
   - id: hook
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/git-hooks/pre-commit
     title: "Git pre-commit backstop"
+  - id: forms
+    resource: https://github.com/jamesernet/agent-harness/issues/413
+    title: "Gate forms table, issue 413"
   - id: rules
     resource: https://github.com/jamesernet/agent-harness/blob/a0b3e19c5a436177e4d919fd8e95350706db6ab8/rules/behavioral-guidelines.md
     title: "Behavioral guidelines, Operating safety"
@@ -39,9 +42,15 @@ nothing. Several things are left unchecked for that reason.[^readme]
 **Limits of the checks that exist**
 
 - The outward [gate](gates.md) judges `git push` and a named set of `gh`
-  commands. Every other `gh` command that writes, a command handed to another
-  shell, and a write to `.git/config` from the shell that does not go through
-  `git config` are not judged.[^adr4]
+  commands. Every other `gh` command that writes, and a write to `.git/config`
+  from the shell that does not go through `git config`, are not judged.[^adr4]
+- No gate reads a command passed as a string to another shell, or held in a
+  variable: `eval "…"`, `bash -c '…'`, `sh -c`, `zsh -c`, a command piped into
+  `bash`, `xargs … sh -c '…'`, or `c='…'; $c`. This holds for the outward,
+  irreversible, branch and Codex gates alike, because judging those means
+  evaluating shell, which no gate does. A table runs every gate against each
+  of these forms and the others it reads, and gives the reason for each form a
+  gate does not read.[^forms]
 - A [notice](notices.md) cannot block. It informs.[^readme]
 - The [Git backstop](git-backstop.md) cannot prompt, so `ask` and `remind`
   degrade to a warning there.[^hook]
@@ -67,3 +76,4 @@ do check are in [Gates](gates.md).
 [^readme]: README, Repository policy and Environments, `README.md`.
 [^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.
 [^rules]: Behavioral guidelines, Operating safety, `rules/behavioral-guidelines.md`.
+[^forms]: Gate forms table, `tests/gate-forms-test.sh`, issue 413.
