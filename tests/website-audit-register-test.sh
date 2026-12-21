@@ -187,6 +187,18 @@ grep -q 'made_up_check' <<<"$out" || fail "build did not name the unknown check:
 if out="$(build --inventory "$tmp/does-not-exist.py" 2>&1)"; then fail "build succeeded without its measuring tool"; fi
 grep -q 'does-not-exist.py' <<<"$out" || fail "build did not name the missing tool: $out"
 [[ ! -e "$reg" ]] || fail "build without a tool wrote a register"
+# A missing decision tree is the same kind of error: the severity sources would
+# cite a file the build cannot hash. A copy of the skill whose sibling
+# audit-metadata has its tool but no tree must stop with exit 2 and name the path.
+mkdir -p "$tmp/notree/audit-metadata/scripts"
+cp -R "$SRC/skills/website-audit-package" "$tmp/notree/"
+cp "$INV" "$tmp/notree/audit-metadata/scripts/"
+rc=0
+out="$(python3 "$tmp/notree/website-audit-package/scripts/register.py" build "$pkg" 2>&1)" || rc=$?
+[[ $rc -eq 2 ]] || fail "build without its decision tree exited $rc, not 2: $out"
+grep -q 'decision tree not found: .*notree/audit-metadata/references/decision-tree.md' <<<"$out" ||
+  fail "build did not name the missing decision tree: $out"
+[[ ! -e "$reg" ]] || fail "build without a decision tree wrote a register"
 
 # 14. No evidence at all is not a register of zero findings about nothing, and an
 #     unusable package is exit 2, distinct from a refused register's 1.
@@ -443,6 +455,14 @@ grep -q 'both before and after' <<<"$out" || fail "the mixed citations were not 
 cp "$tmp/tree-field-old-lines.json" "$reg"
 if out="$(check 2>&1)"; then fail "check passed pre-lists lines in a register that records the current tree"; fi
 grep -q 'records the decision tree' <<<"$out" || fail "the old lines under decisionTree were not explained: $out"
+# A decisionTree that is present must be well formed. null is not the same as
+# absent, so it cannot open the way to pre-lists lines, and the hash is hex.
+jq '.decisionTree = null' "$tmp/before-lists.json" >"$reg"
+if out="$(check 2>&1)"; then fail "check passed a null decisionTree"; fi
+grep -q 'decisionTree must give' <<<"$out" || fail "the null decisionTree was not explained: $out"
+jq '.decisionTree.sha256 = ("z" * 64)' "$tmp/reg.bak" >"$reg"
+if out="$(check 2>&1)"; then fail "check passed a decisionTree hash that is not hex"; fi
+grep -q 'decisionTree must give' <<<"$out" || fail "the non-hex hash was not explained: $out"
 jq '.findings += [.findings[0]]' "$tmp/reg.bak" >"$reg"
 if out="$(check 2>&1)"; then fail "check passed two findings with one id"; fi
 grep -q 'duplicate id' <<<"$out" || fail "the duplicate id was not named: $out"

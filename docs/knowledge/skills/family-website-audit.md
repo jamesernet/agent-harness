@@ -15,6 +15,9 @@ sources:
   - id: register
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/skills/website-audit-package/scripts/register.py
     title: "Audit register builder"
+  - id: tree-hash
+    resource: https://github.com/jamesernet/agent-harness/issues/459
+    title: "The audit register records the decision tree it cites, and validate refuses mixed-era citations"
 ---
 
 # Website audit skills
@@ -39,7 +42,7 @@ layer.[^package] Its register cites the `audit-metadata` decision tree by path
 and line. It accepts the path under that skill's earlier name, and the lines
 the tree had before it was rewritten as lists, so a package built before
 either change still validates. One register may not mix old and new lines, and
-a register built from #461 on records the tree's hash.[^register]
+a register built since the hash was added records it.[^register][^tree-hash]
 
 One reviews prose. `review-prose` runs three independent readers and reports
 where they agree; it uses a [managed agent](../agents/managed-agents.md) for
@@ -48,3 +51,4 @@ each pass.[^catalogue]
 [^catalogue]: Skill catalogue, `skills/README.md`.
 [^package]: website-audit-package skill, `skills/website-audit-package/SKILL.md`.
 [^register]: Audit register builder, `skills/website-audit-package/scripts/register.py`.
+[^tree-hash]: Issue #459, the recorded tree hash and the one-tree rule.

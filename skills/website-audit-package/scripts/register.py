@@ -24,7 +24,11 @@ existing register.json against the package: every evidence pointer must resolve
 to a file inside the finding's own page directory, with the sha256 the register
 recorded when it was measured; no finding may lack a measured sentence, a
 falsifier, a state or a measuredBy; and each finding's id, gate, severity, source
-and cited inputs must be what the severity table gives its check. `check` does
+and cited inputs must be what the severity table gives its check. The register
+records the decision tree its sources cite (`decisionTree`, its path and sha256),
+and one register cites one version of that tree: the current lines, or, in a
+register built before the field existed, all of them the lines from before the
+tree was rewritten as lists. `check` does
 not re-measure: a changed evidence file is refused by hash, and `build` is how a
 register is brought back in line. A finding's asOf is the capture time: the
 one-line `captured` file (ISO 8601 with a timezone) if saved, else the last Date
@@ -32,7 +36,7 @@ header in headers.txt, else the page file's own timestamp, and asOfSource says
 which. Exit 0 on success, 1 when the register is refused, 2 when the package or
 the tool is not usable: no evidence directory, nothing measured, an input that
 resolves outside the package, a captured file without a timezone, the tool
-missing or failing. A refused or failed build removes a register.json and
+missing or failing, the decision tree missing. A refused or failed build removes a register.json and
 register.md left by an earlier build, because they no longer describe the
 evidence; a build that cannot even find the evidence directory touches nothing.
 """
@@ -64,6 +68,9 @@ TREE_BEFORE_RENAME = "metadata-audit/references/decision-tree.md"
 # A register cites one tree: all its findings use the current lines or all use the
 # old ones. A register that records `decisionTree` was built after the rewrite and
 # may cite only the current lines.
+# The next change that moves cited lines, or renames the tree, must not refuse the
+# registers built before it: choose the lines a register may cite by the sha256 in
+# its `decisionTree`, keeping one table of citations per recorded tree.
 LINES_BEFORE_LISTS = {
     "37-38": "35-36", "37": "35", "34": "31", "47": "45", "58": "55", "61": "58",
     "62": "59", "79": "76", "76-78": "73-75", "169": "170", "170": "171", "172": "173",
@@ -774,10 +781,14 @@ def validate(register, pkg):
             continue
         for ptr in ev:
             problems.extend(pointer_problems("page {}:".format(p.get("slug")), ptr))
+    # Present means present: a null field is malformed, not absent, so it cannot
+    # admit the lines from before the tree was rewritten.
+    has_tree = "decisionTree" in register
     tree_field = register.get("decisionTree")
-    if tree_field is not None and not (
+    if has_tree and not (
             isinstance(tree_field, dict) and tree_field.get("path") == TREE
-            and isinstance(tree_field.get("sha256"), str) and len(tree_field["sha256"]) == 64):
+            and isinstance(tree_field.get("sha256"), str) and len(tree_field["sha256"]) == 64
+            and set(tree_field["sha256"]) <= set("0123456789abcdef")):
         problems.append("decisionTree must give the path {} and its sha256".format(TREE))
     # Which tree each finding's severitySource cites: the current lines, or the
     # lines from before the tree was rewritten as lists.
@@ -858,7 +869,7 @@ def validate(register, pkg):
                     if prefix + need not in ev:
                         problems.append(where + " evidence does not cite {}, which `{}` is "
                                                 "measured from".format(prefix + need, mb["check"]))
-    if tree_field is not None and eras["before lists"]:
+    if has_tree and eras["before lists"]:
         problems.append("the register records the decision tree it cites, yet {} cite its lines "
                         "from before it was rewritten as lists: {}".format(
                             _plural(len(eras["before lists"]), "finding"),
