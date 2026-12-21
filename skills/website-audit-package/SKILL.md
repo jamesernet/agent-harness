@@ -73,8 +73,10 @@ files saved under `evidence/` and writes `register.json` and a one-page
 `register.md` at the package root. Every finding carries the three-state label,
 a severity with the decision-tree line it comes from, the measured sentence with
 its number, the evidence files the tool actually read, why it matters, and how we
-would know we are wrong. **A finding whose evidence pointer does not resolve
-cannot be emitted**, and `scripts/register.py check <package>` refuses a register
+would know we are wrong. The register records the sha256 of the decision tree
+those lines refer to, so a reader can tell which version of the tree they mean.
+**A finding whose evidence pointer does not resolve cannot be emitted**, and
+`scripts/register.py check <package>` refuses a register
 that has been edited into that state, or whose evidence files have changed since
 they were measured (it records their hashes; it does not re-measure, `build`
 does). A refused or failed `build` removes the register an earlier build left,
