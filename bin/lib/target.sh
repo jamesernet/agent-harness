@@ -13,7 +13,7 @@
 #
 #   llmctx_target_from_command "<command text>"
 #   llmctx_target_action_statements "<command text>"   (one statement per line, nothing removed)
-#   llmctx_target_strip_quotes "<statement>"   (quotes and backslashes removed, a quoted span kept one word)
+#   llmctx_target_strip_quotes "<statement>"   (quotes and escapes removed, a quoted span kept one word)
 #   $LLMCTX_GIT_GLOBAL_OPTS_RE   (an ERE fragment, see below)
 #   $LLMCTX_CMD_PREFIX_RE        (an ERE fragment, see below)
 #
@@ -94,8 +94,11 @@ LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]
 # `git -c "user.name=a b" commit` the fragment above takes `user.name=a_b` for
 # -c's value, where removing the quotes alone left `b` to read as the
 # subcommand (#413). An escaped quote is a character, not a quote, and is
-# removed. A quote that does not close in the statement -- the reader splits on
-# `;` even inside quotes -- is removed and its text kept as words, as before.
+# removed; inside double quotes it does not close the span. An escaped
+# backslash outside quotes leaves one backslash, as the shell does, where `tr`
+# removed both. A quote that does not close in the statement -- the reader
+# splits on `;` even inside quotes -- is removed and its text kept as words, as
+# before.
 llmctx_target_strip_quotes() { # <statement>
   printf '%s' "$1" | LC_ALL=C awk -v sq="'" 'BEGIN { RS = "\001" } {
     s = $0; n = length(s); out = ""; i = 1
@@ -108,14 +111,20 @@ llmctx_target_strip_quotes() { # <statement>
         continue
       }
       if (c == "\"" || c == sq) {
-        j = index(substr(s, i + 1), c)
-        if (j == 0) { i++; continue }
-        span = substr(s, i + 1, j - 1)
+        # The closing quote: inside double quotes a backslash escapes the next
+        # character, so `\"` does not close the span.
+        j = i + 1
+        while (j <= n && substr(s, j, 1) != c) {
+          if (c == "\"" && substr(s, j, 1) == "\\") j++
+          j++
+        }
+        if (j > n) { i++; continue }
+        span = substr(s, i + 1, j - i - 1)
         gsub(/\\/, "", span)
         gsub("[\"" sq "]", "", span)
         gsub(/[ \t\n]/, "_", span)
         out = out span
-        i += j + 1
+        i = j + 1
         continue
       }
       out = out c
