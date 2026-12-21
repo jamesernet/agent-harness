@@ -320,16 +320,18 @@ git_finding() { # <statement>
 # starts a word ends the text, since the rest is a comment.
 unquoted_text() { # <raw statement>
   printf '%s\n' "$1" | awk -v sq="'" '{
-    out = ""; q = ""
+    # prev is the character before this one as the shell sees it: an escaped
+    # space is part of a word, so a `#` after it does not start a comment.
+    out = ""; q = ""; prev = " "
     for (i = 1; i <= length($0); i++) {
       c = substr($0, i, 1)
       if (q == "") {
-        if (c == "#" && (i == 1 || substr($0, i - 1, 1) ~ /[ \t]/)) break
-        if (c == "\\") { i++; out = out substr($0, i, 1); continue }
-        if (c == "\"" || c == sq) { q = c; out = out " "; continue }
-        out = out c
+        if (c == "#" && prev ~ /[ \t]/) break
+        if (c == "\\") { i++; out = out substr($0, i, 1); prev = "x"; continue }
+        if (c == "\"" || c == sq) { q = c; out = out " "; prev = c; continue }
+        out = out c; prev = c
       } else if (q == "\"" && c == "\\") { i++ }
-      else if (c == q) { q = "" }
+      else if (c == q) { q = ""; prev = c }
     }
     print out
   }'

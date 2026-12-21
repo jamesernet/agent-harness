@@ -18,8 +18,9 @@ set -euo pipefail
 #     outside the repository -- by running that gate on the same command. It
 #     is installed beside this file, so the command is parsed once, by the
 #     parser the Claude Code gate already tests. One rule of that gate is
-#     skipped: a Git action that is not the statement's verb, as in `xargs git
-#     branch -D`, asks there as "cannot tell", and this gate would refuse it.
+#     skipped: a Git action it finds among a statement's words rather than
+#     reading it as the command, as in `xargs git branch -D`, asks there as
+#     "cannot tell", and this gate would refuse it.
 #     The payload names this gate as the caller, and that rule stays off
 #     (#413). llmctx.irreversiblePolicy still decides: `off` lets those
 #     through, and `ask` and `deny` both refuse.
