@@ -102,9 +102,10 @@ for action in "$PF origin main" "$RH HEAD~3" "git branch -D feature/x" "rm -rf $
   want ask "until condition" "$repo" "until $action; do break; done"
   want ask "op run wrapper" "$repo" "op run -- $action"
 done
-# A Git verb that is among a statement's unquoted words but is not its verb,
-# behind a command the prefix list does not know: the gate cannot tell what
-# runs, so it asks, as the outward gate does (#413 F2). Text in quotes is text.
+# A Git action among a statement's unquoted words that the gate does not read
+# as the command, such as one behind a command the prefix list does not know:
+# the gate cannot tell what runs, so it asks, as the outward gate does
+# (#413 F2). Text in quotes is text.
 want ask "force push behind xargs" "$repo" "echo feature/x | xargs $PF origin"
 want ask "hard reset behind mise exec" "$repo" "mise exec -- $RH HEAD~1"
 want ask "force branch delete behind find -exec" "$repo" "find . -maxdepth 0 -exec git"" branch -D old \\;"

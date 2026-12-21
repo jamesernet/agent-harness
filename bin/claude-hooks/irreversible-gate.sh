@@ -48,10 +48,11 @@ set -euo pipefail
 # first version anchored every rule on `^git` and `^rm`, and `sudo rm -rf /`
 # walked straight through it.
 #
-# A Git action that is among a statement's unquoted words but is not its verb,
-# behind a command the list above does not know (`xargs`, `find … -exec`,
-# `mise exec --`, `direnv exec .`), is "cannot tell" and asks, as the outward
-# gate's rule does (#413). The cost is the outward gate's too: an unquoted
+# A Git action among a statement's unquoted words that the gate does not read
+# as the command -- behind a command the list above does not know (`xargs`,
+# `find … -exec`, `mise exec --`, `direnv exec .`), or behind a prefix
+# spelled in a way the list does not follow (`sudo -u "a b"`) -- is "cannot
+# tell" and asks, as the outward gate's rule does (#413). The cost is the outward gate's too: an unquoted
 # `echo git reset --hard HEAD~1` asks, and the quoted form does not. A
 # recursive delete keeps the limit below, and the Codex gate keeps it for Git
 # actions, because it denies where this asks: it marks the payload it sends
@@ -337,9 +338,10 @@ unquoted_text() { # <raw statement>
   }'
 }
 
-# A Git action among the statement's unquoted words that is not its verb,
-# behind `xargs`, `find … -exec`, `mise exec --` or any command the prefix
-# list does not know. The gate cannot tell what runs, so it asks (#413).
+# A Git action among the statement's unquoted words that the gate does not
+# read as the command: behind `xargs`, `find … -exec`, `mise exec --`, any
+# command the prefix list does not know, or a prefix spelled in a way it does
+# not follow. The gate cannot tell what runs, so it asks (#413).
 git_word_re='(^|/)git$'
 stray_git_finding() { # <raw statement>
   local words=() n i
