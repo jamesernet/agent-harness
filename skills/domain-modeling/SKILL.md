@@ -17,7 +17,7 @@ layouts include:
 `docs/adr/` (here `0001-event-sourced-orders.md` and
 `0002-postgres-for-write-model.md`), and code in `src/`:
 
-```
+```text
 /
 ├── CONTEXT.md
 ├── docs/
@@ -31,7 +31,7 @@ layouts include:
 System-wide ADRs go in `docs/adr/`. Each context under `src/`, here `ordering/` and
 `billing/`, has its own `CONTEXT.md` and a `docs/adr/` for its own decisions:
 
-```
+```text
 /
 ├── CONTEXT-MAP.md
 ├── docs/
@@ -52,7 +52,7 @@ repos also maintain an entity map at `docs/architecture/domain-model.md`, beside
 `principles.md`. Where the repo keeps ADRs as files, they go in `docs/adr/` as
 `NNN-slug.md` with a `README.md`. Code is in `src/` or `app/`:
 
-```
+```text
 /
 ├── docs/
 │   ├── knowledge/{index.md, <area>/{index.md, <concept>.md}}

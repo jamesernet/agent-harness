@@ -18,7 +18,7 @@ the others when `setup-skills` writes this file for a real repo.
 For example, with two ADRs, `0001-event-sourced-orders.md` and
 `0002-postgres-for-write-model.md`, and code in `src/`:
 
-```
+```text
 /
 ├── CONTEXT.md
 ├── docs/adr/
@@ -34,7 +34,7 @@ For example, with two ADRs, `0001-event-sourced-orders.md` and
 
 For example, with two contexts, `ordering` and `billing`, under `src/`:
 
-```
+```text
 /
 ├── CONTEXT-MAP.md
 ├── docs/adr/                          ← system-wide decisions
@@ -61,7 +61,7 @@ only the default. Preserve the bundle's declared version and authoring profile.
 The layout: `index.md` at the knowledge root, and one folder per area holding its own
 `index.md` and one file per concept:
 
-```
+```text
 <knowledge-root>/
 ├── index.md
 └── <area>/
