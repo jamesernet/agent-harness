@@ -13,6 +13,7 @@
 #
 #   llmctx_target_from_command "<command text>"
 #   llmctx_target_action_statements "<command text>"   (one statement per line, nothing removed)
+#   llmctx_target_strip_quotes "<statement>"   (quotes and backslashes removed, a quoted span kept one word)
 #   $LLMCTX_GIT_GLOBAL_OPTS_RE   (an ERE fragment, see below)
 #   $LLMCTX_CMD_PREFIX_RE        (an ERE fragment, see below)
 #
@@ -86,6 +87,43 @@ LLMCTX_CMD_PREFIX_RE='((sudo|doas|command|exec|nohup|nice|ionice|time)[[:space:]
 # `commit\b` matches `commit-graph` and `commit-tree`.
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
 LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--[a-z][a-z-]*(=[^[:space:]]*)?[[:space:]]+([^-[:space:]][^[:space:]]*[[:space:]]+)?)*'
+
+# A statement with its quotes and backslashes removed, for the ACTION matchers:
+# `"git" push`, `\git push` and `git\ push` all run git. Whitespace inside a
+# quoted span that closes becomes `_`, so the span stays one word: in
+# `git -c "user.name=a b" commit` the fragment above takes `user.name=a_b` for
+# -c's value, where removing the quotes alone left `b` to read as the
+# subcommand (#413). An escaped quote is a character, not a quote, and is
+# removed. A quote that does not close in the statement -- the reader splits on
+# `;` even inside quotes -- is removed and its text kept as words, as before.
+llmctx_target_strip_quotes() { # <statement>
+  printf '%s' "$1" | LC_ALL=C awk -v sq="'" 'BEGIN { RS = "\001" } {
+    s = $0; n = length(s); out = ""; i = 1
+    while (i <= n) {
+      c = substr(s, i, 1)
+      if (c == "\\") {
+        d = substr(s, i + 1, 1)
+        if (d != "\"" && d != sq) out = out d
+        i += 2
+        continue
+      }
+      if (c == "\"" || c == sq) {
+        j = index(substr(s, i + 1), c)
+        if (j == 0) { i++; continue }
+        span = substr(s, i + 1, j - 1)
+        gsub(/\\/, "", span)
+        gsub("[\"" sq "]", "", span)
+        gsub(/[ \t\n]/, "_", span)
+        out = out span
+        i += j + 1
+        continue
+      }
+      out = out c
+      i++
+    }
+    printf "%s", out
+  }'
+}
 
 # The shell expands $HOME and ${HOME} to the same directory as ~, and the hook
 # runs with the session's HOME (#136). A path spelled $HOME/... must resolve

@@ -51,9 +51,11 @@ set -euo pipefail
 # A Git action among a statement's unquoted words that the gate does not read
 # as the command -- behind a command the list above does not know (`xargs`,
 # `find … -exec`, `mise exec --`, `direnv exec .`), or behind a prefix
-# spelled in a way the list does not follow (`sudo -u "a b"`) -- is "cannot
-# tell" and asks, as the outward gate's rule does (#413). The cost is the outward gate's too: an unquoted
-# `echo git reset --hard HEAD~1` asks, and the quoted form does not. A
+# spelled in a way the list does not follow (`timeout -k 5 60`) -- is "cannot
+# tell" and asks, as the outward gate's rule does (#413). A quoted word with
+# no space in it counts, as it does there: `xargs "git" branch -D` asks. The
+# cost is the outward gate's too: an unquoted `echo git reset --hard HEAD~1`
+# asks, and the quoted form does not. A
 # recursive delete keeps the limit below, and the Codex gate keeps it for Git
 # actions, because it denies where this asks: it marks the payload it sends
 # here with `"llmctx_caller": "codex-gate"`.
@@ -316,24 +318,31 @@ git_finding() { # <statement>
 }
 
 # The statement with its quoted text blanked out, so that only its unquoted
-# words remain. A backslash outside quotes keeps the character it escapes, a
-# quote left open by the statement splitter runs to the end, and a `#` that
-# starts a word ends the text, since the rest is a comment.
+# words remain. A quoted span with no whitespace in it is spelling, not text,
+# and keeps its characters: `xargs "git" branch -D` and `git reset "--hard"`
+# run git as the unquoted words would, as the outward gate reads them (#413).
+# A backslash outside quotes keeps the character it escapes, a quote left open
+# by the statement splitter runs to the end, and a `#` that starts a word ends
+# the text, since the rest is a comment.
 unquoted_text() { # <raw statement>
   printf '%s\n' "$1" | awk -v sq="'" '{
     # prev is the character before this one as the shell sees it: an escaped
     # space is part of a word, so a `#` after it does not start a comment.
-    out = ""; q = ""; prev = " "
+    out = ""; q = ""; span = ""; prev = " "
     for (i = 1; i <= length($0); i++) {
       c = substr($0, i, 1)
       if (q == "") {
         if (c == "#" && prev ~ /[ \t]/) break
         if (c == "\\") { i++; out = out substr($0, i, 1); prev = "x"; continue }
-        if (c == "\"" || c == sq) { q = c; out = out " "; prev = c; continue }
+        if (c == "\"" || c == sq) { q = c; span = ""; prev = c; continue }
         out = out c; prev = c
-      } else if (q == "\"" && c == "\\") { i++ }
-      else if (c == q) { q = ""; prev = c }
+      } else if (q == "\"" && c == "\\") { i++; span = span substr($0, i, 1) }
+      else if (c == q) {
+        out = out (span ~ /[ \t]/ ? " " : span)
+        q = ""; prev = c
+      } else span = span c
     }
+    if (q != "") out = out " "
     print out
   }'
 }
@@ -365,9 +374,10 @@ while IFS= read -r raw; do
   [[ -n "${raw//[[:space:]]/}" ]] || continue
   # Quotes and backslashes are spelling, not meaning: `"git" push`, `\git push`
   # and `git\ push` all run git. They are removed for matching the verb and
-  # its flags; rm targets are read from the raw statement below and have their
-  # own quote handling.
-  st="$(printf '%s' "$raw" | tr -d '\\"'"'"'')"
+  # its flags, and a quoted span with a space in it stays one word, so
+  # `git -c "user.name=a b" reset --hard` is read (#413). rm targets are read
+  # from the raw statement below and have their own quote handling.
+  st="$(llmctx_target_strip_quotes "$raw")"
 
   if git_finding "$st"; then break; fi
   if stray_git_finding "$raw"; then break; fi
