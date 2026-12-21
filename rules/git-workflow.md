@@ -95,10 +95,12 @@ gh pr edit  <child> --base <trunk>     # nothing does this for you
 gh pr merge <child> --merge
 ```
 
-The example shows only the retarget. Each `gh pr merge` in it still comes after the
-merge check in `review-merge-queue` step 4: re-read the PR's comments, do not merge past
-an open `DO-NOT-MERGE` or a standing merge hold, and pin the merge to the head read there
-with `--match-head-commit`.
+The example shows only the retarget. Immediately before each `gh pr merge` in it, run
+the merge check in `review-merge-queue` step 4: re-read the PR's comments, and if a
+`DO-NOT-MERGE` is open or a merge hold stands, show the owner what stands, name the
+current head, and merge only on a yes given after seeing it. Pin the merge with
+`--match-head-commit` to the full `headRefOid` that `gh pr view <n> --json headRefOid`
+returned at that check, never a short SHA expanded by hand.
 
 Measured on 2026-09-24 against a real two-PR stack: the parent merged **without**
 `--delete-branch`, per the rule above, and the child's base was unchanged afterwards;

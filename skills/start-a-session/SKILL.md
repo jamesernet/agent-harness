@@ -119,7 +119,9 @@ allows: under `hold` or `queue`, a PR with a `CLEAN` verdict is reported as
 ready, with its verdict, only once
 [review-merge-queue](../review-merge-queue/) step 4's merged-tree check passes
 where its head does not contain the base's tip, saying that it ran and passed where it ran,
-and is not merged from here.
+and is not merged from here; one under a standing merge hold is reported as
+under that hold instead, with each hold's reason and its `Agent:` line, as
+review-merge-queue step 1 says.
 
 Answering is enough: "yes, yes, the second" picks the work. Then apply the
 answers **in the same turn**, in the order the questions were asked, through
