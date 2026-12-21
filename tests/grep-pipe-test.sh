@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# No script that sets pipefail pipes into a quiet grep (#471).
+# No shell script in this repository pipes into a quiet grep (#471, #473).
 #
 # `producer | grep -q pattern` stops reading at the first match. A producer
 # still writing then gets a broken pipe and exits non-zero, and pipefail makes
@@ -12,6 +12,11 @@ set -euo pipefail
 # Write `grep -q pattern <<<"$text"` for text already in a variable, or
 # `producer | grep pattern >/dev/null` for a command's output: grep then reads
 # to the end, and nothing is left writing into a closed pipe.
+#
+# Every tracked shell script is checked, not only those that set pipefail: a
+# library under bin/lib runs under its caller's pipefail without saying so, and
+# the safe forms cost nothing where pipefail is off. vendor/ is left out because
+# it is upstream content this repository does not edit.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -52,16 +57,39 @@ for good in 'grep -q foo <<<"$x"' 'cmd | grep foo >/dev/null' 'grep -q foo "$fil
   [[ -z "$(scan <<<"$good")" ]] || fail "the check flags a safe line: $good"
 done
 
+# A shell script is a .sh or .bash file, the justfile (its recipes are bash), or
+# a file whose #! line runs sh or bash.
+shebang='^#!.*(/|env +)(ba)?sh([[:space:]]|$)'
+is_shell() {
+  local first=""
+  case "$1" in
+    vendor/*) return 1 ;;
+    *.sh | *.bash | justfile) return 0 ;;
+  esac
+  IFS= read -r first <"$SRC/$1" || true
+  [[ "$first" =~ $shebang ]]
+}
+
 found=""
+scanned=$'\n'
 while IFS= read -r -d '' file; do
   [[ -f "$SRC/$file" ]] || continue
   [[ "$file" != tests/grep-pipe-test.sh ]] || continue # its examples above
-  grep -q 'pipefail' "$SRC/$file" || continue
+  is_shell "$file" || continue
+  scanned+="$file"$'\n'
   hits="$(scan <"$SRC/$file")"
   [[ -z "$hits" ]] || found+="$(sed "s|^|$file:|" <<<"$hits")"$'\n'
-done < <(git -C "$SRC" ls-files -z -- bin tests)
+done < <(git -C "$SRC" ls-files -z)
 
-[[ -z "$found" ]] || fail "a pipe into a quiet grep under pipefail; read the comment at the top of this test:
+# One file of each kind the scan once left out, so the list cannot shrink
+# unnoticed: a library that does not set pipefail, a script outside bin/ and
+# tests/, the justfile, and a script known only by its #! line.
+for want in bin/lib/policy.sh install.sh skills/review-shopify-storefront/scripts/storefront-prices.sh \
+  justfile bin/agent-harness; do
+  [[ "$scanned" == *$'\n'"$want"$'\n'* ]] || fail "the scan does not read $want"
+done
+
+[[ -z "$found" ]] || fail "a pipe into a quiet grep; read the comment at the top of this test:
 $found"
 
 echo "grep pipe tests: passed"
