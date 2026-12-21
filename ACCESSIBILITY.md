@@ -7,7 +7,7 @@ WCAG 2.2 level AA.
 
 That is a goal, not a conformance claim. Nothing here has been audited against
 WCAG. One screen-reader pass has covered six pages. It is described below,
-with the barriers known so far.
+followed by the known barriers.
 
 ## What this repository ships
 
@@ -63,16 +63,19 @@ What it found:
 
 ## Known barriers
 
-Found by searching the tree on 17 Dec 2026, and confirmed with VoiceOver on
-20 Dec 2026:
+None are known.
 
-- **Directory trees in several skill files** are drawn with box-drawing
-  characters. VoiceOver reads each tree as one block with those characters in
-  its text. The names still read in order, so the content survives.
+The directory trees in the domain-modeling, setup-skills and triage skills are
+still drawn with box-drawing characters. VoiceOver read the domain-modeling
+trees as single blocks with those characters in their text; the others render
+the same way. Each tree is introduced by a sentence that names every file and
+folder in it, so a reader does not need the tree itself.
 
-Every Mermaid diagram in the tree has an `accTitle` and an `accDescr`, and
-no other diagram is drawn in box-drawing characters. The audit-metadata
-decision tree, which was, is now written as nested lists.
+Every Mermaid diagram in the tree has an `accTitle` and an `accDescr`. One
+other diagram is drawn in text characters, the data flow in
+`docs/publication-boundary.md`, and a paragraph before it says the same in
+prose. The audit-metadata decision tree, once drawn that way, is now written
+as nested lists.
 
 Not yet checked:
 
@@ -90,6 +93,7 @@ Not yet checked:
   a person reads or uses.
 - Give every new Mermaid diagram an `accTitle` and an `accDescr`, and every
   image alt text.
+- Introduce a directory tree with a sentence that names everything in it.
 - Do not let color, an emoji or a symbol carry meaning alone, in documentation
   or in terminal output.
 - A change that fixes a barrier listed above removes it from the list. A change

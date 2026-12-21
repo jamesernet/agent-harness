@@ -15,6 +15,9 @@ the others when `setup-skills` writes this file for a real repo.
 - **Vocabulary** — `CONTEXT.md` at the repo root (a glossary; see the `/domain-modeling` `CONTEXT-FORMAT.md`).
 - **Decisions** — `docs/adr/`.
 
+For example, with two ADRs, `0001-event-sourced-orders.md` and
+`0002-postgres-for-write-model.md`, and code in `src/`:
+
 ```
 /
 ├── CONTEXT.md
@@ -28,6 +31,8 @@ the others when `setup-skills` writes this file for a real repo.
 
 - **Vocabulary** — `CONTEXT-MAP.md` at the root points at one `CONTEXT.md` per context. Read each one relevant to the topic.
 - **Decisions** — `docs/adr/` (system-wide) plus `src/<context>/docs/adr/` (context-scoped).
+
+For example, with two contexts, `ordering` and `billing`, under `src/`:
 
 ```
 /
@@ -52,6 +57,9 @@ only the default. Preserve the bundle's declared version and authoring profile.
 - **Vocabulary** — `<knowledge-root>/index.md`, then the relevant area indexes and concepts.
 - **Decisions** — the repo's existing ADR convention: record the actual directory or tracker links here.
 - **Optional supporting docs** — name an entity map, principles document or test scenario matrix only when the repo already maintains it. Use its actual path.
+
+The layout: `index.md` at the knowledge root, and one folder per area holding its own
+`index.md` and one file per concept:
 
 ```
 <knowledge-root>/
