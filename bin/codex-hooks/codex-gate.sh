@@ -15,10 +15,15 @@ set -euo pipefail
 #
 #   * Everything irreversible-gate.sh judges -- force push, history rewrite,
 #     branch and ref deletion, recovery pruning, a recursive delete reaching
-#     outside the repository -- by running that gate on the same command. It is
-#     installed beside this file, so the command is parsed once, by the parser
-#     the Claude Code gate already tests. llmctx.irreversiblePolicy still
-#     decides: `off` lets those through, and `ask` and `deny` both refuse.
+#     outside the repository -- by running that gate on the same command. It
+#     is installed beside this file, so the command is parsed once, by the
+#     parser the Claude Code gate already tests. One rule of that gate is
+#     skipped: a Git action it finds among a statement's words rather than
+#     reading it as the command, as in `xargs git branch -D`, asks there as
+#     "cannot tell", and this gate would refuse it.
+#     The payload names this gate as the caller, and that rule stays off
+#     (#413). llmctx.irreversiblePolicy still decides: `off` lets those
+#     through, and `ask` and `deny` both refuse.
 #   * A `git push` whose destination is a protected branch
 #     (llmctx.protectedBranches, default `main master`): a refspec whose
 #     destination is one, `HEAD` or `@` or no refspec at all while one is checked
@@ -95,7 +100,7 @@ deny() { # <reason>
 }
 
 # --- What the Claude Code gate judges, through the gate itself.
-out="$(jq -nc --arg c "$cmd" --arg d "$cwd" '{tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' |
+out="$(jq -nc --arg c "$cmd" --arg d "$cwd" '{tool_name: "Bash", cwd: $d, tool_input: {command: $c}, llmctx_caller: "codex-gate"}' |
   bash "$GATE" 2>/dev/null || true)"
 decision="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // empty' 2>/dev/null || true)"
 case "$decision" in

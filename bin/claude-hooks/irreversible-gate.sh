@@ -48,6 +48,16 @@ set -euo pipefail
 # first version anchored every rule on `^git` and `^rm`, and `sudo rm -rf /`
 # walked straight through it.
 #
+# A Git action among a statement's unquoted words that the gate does not read
+# as the command -- behind a command the list above does not know (`xargs`,
+# `find … -exec`, `mise exec --`, `direnv exec .`), or behind a prefix
+# spelled in a way the list does not follow (`sudo -u "a b"`) -- is "cannot
+# tell" and asks, as the outward gate's rule does (#413). The cost is the outward gate's too: an unquoted
+# `echo git reset --hard HEAD~1` asks, and the quoted form does not. A
+# recursive delete keeps the limit below, and the Codex gate keeps it for Git
+# actions, because it denies where this asks: it marks the payload it sends
+# here with `"llmctx_caller": "codex-gate"`.
+#
 # WHAT IT DELIBERATELY DOES NOT JUDGE, because a guard that is wrong half the
 # time gets switched off and then protects nothing (guidelines §5 says exactly
 # this about the branch policy):
@@ -77,9 +87,13 @@ set -euo pipefail
 #     unquoted body runs, and bash 3.2 can end a body inside `$( )` early at an
 #     unbalanced `)`, such as a `1)` list item, and run what follows.
 #   * A command string handed to another interpreter: `eval "…"`, `bash -c "…"`,
-#     `sh -c '…'`, `xargs rm -rf`, `find / -delete`. Judging those means
-#     evaluating shell, which this deliberately never does. The limit is named
-#     here so that an `eval` walking through is a known edge, not a surprise.
+#     `sh -c '…'`. Judging those means evaluating shell, which this
+#     deliberately never does. The limit is named here so that an `eval`
+#     walking through is a known edge, not a surprise.
+#   * A recursive delete run by another command: `xargs rm -rf`, `find …
+#     -exec rm -rf {} \;`, `find / -delete`. `rm` is read only as a
+#     statement's verb, and in these forms its target is on stdin or a
+#     placeholder (#413).
 #   * A verb or a target held in a variable or a substitution: `$g push
 #     --force`, `rm -rf "$BUILD"`, `rm -rf "$(pwd)/.."`. Only the two literal
 #     spellings of home ($HOME, ${HOME}) are known by name; every other `$` is
@@ -124,6 +138,10 @@ tool="$(printf '%s' "$input" | jq -r '.tool_name // ""' 2>/dev/null)"
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // ""' 2>/dev/null)"
 [[ -n "$cmd" ]] || exit 0
 cwd="$(printf '%s' "$input" | jq -r '.cwd // "."' 2>/dev/null)"
+# codex-gate.sh runs this gate on the same command and refuses where this asks,
+# so it marks its payload and keeps the limit the "cannot tell" rule lifts
+# (#413). Claude Code writes its own payloads, so a command cannot set this.
+caller="$(printf '%s' "$input" | jq -r '.llmctx_caller // ""' 2>/dev/null)"
 
 # Judge the TARGET's repository, not the session's, exactly as the other two
 # hooks do. bin/lib/target.sh is the shared resolver.
@@ -212,17 +230,10 @@ push_is_dry_run() { # <statement>
   has_short "${1#*push}" n
 }
 
-finding=""
-detail=""
-
-while IFS= read -r raw; do
-  [[ -n "${raw//[[:space:]]/}" ]] || continue
-  # Quotes and backslashes are spelling, not meaning: `"git" push`, `\git push`
-  # and `git\ push` all run git. They are removed for matching the verb and
-  # its flags; rm targets are read from the raw statement below and have their
-  # own quote handling.
-  st="$(printf '%s' "$raw" | tr -d '\\"'"'"'')"
-
+# The Git actions this gate judges, in one statement with its quotes and
+# backslashes removed. Sets finding and detail at the first, and returns 0.
+git_finding() { # <statement>
+  local st="$1"
   # --- git, by subcommand.
   if is_git "$st" push && ! push_is_dry_run "$st"; then
     # `+refspec` is the oldest spelling of a forced update, and a short cluster
@@ -231,32 +242,32 @@ while IFS= read -r raw; do
       has_short "$st" f || printf '%s' " $st " | grep -qE '[[:space:]]\+[^[:space:]]+'; then
       finding="force push"
       detail="a force push overwrites published history; whatever it replaced is gone for anyone who had fetched it"
-      break
+      return 0
     fi
     if has_flag "$st" '--delete' '--prune' '--mirror' || has_short "$st" d; then
       finding="remote branch deletion"
       detail="this deletes a branch on the remote, which the guidelines say never happens without an explicit request"
-      break
+      return 0
     fi
     # A colon refspec with an empty left side pushes nothing to the ref, which
     # is the older spelling of a delete.
     if printf '%s' "$st" | grep -qE '[[:space:]]:[^[:space:]]+'; then
       finding="remote branch deletion"
       detail="a refspec with an empty left side (:ref) deletes that ref on the remote"
-      break
+      return 0
     fi
   fi
 
   if is_git "$st" reset && has_flag "$st" '--hard'; then
     finding="hard reset"
     detail="a hard reset discards uncommitted work in the working tree and index, which nothing else holds a copy of"
-    break
+    return 0
   fi
 
   if is_git "$st" 'filter-branch|filter-repo'; then
     finding="history rewrite"
     detail="this rewrites every commit it touches, so every existing commit id for them becomes wrong"
-    break
+    return 0
   fi
 
   # The recovery path. A hard reset leaves its commits dangling and findable;
@@ -266,7 +277,7 @@ while IFS= read -r raw; do
     { is_git "$st" gc && has_flag "$st" '--prune=now' '--prune=all'; }; then
     finding="recovery pruning"
     detail="this removes the dangling commits and objects that a reset or a deleted branch could still be recovered from"
-    break
+    return 0
   fi
 
   # Deleting a ref directly is a quieter spelling of `branch -D`, without even
@@ -274,7 +285,7 @@ while IFS= read -r raw; do
   if is_git "$st" update-ref && { has_flag "$st" '-d' '--delete' || has_short "$st" d; }; then
     finding="ref deletion"
     detail="update-ref -d deletes a branch or tag ref outright; -D would at least refuse an unmerged branch"
-    break
+    return 0
   fi
 
   # A forced move of a branch: -M renames over an existing name, and
@@ -285,7 +296,7 @@ while IFS= read -r raw; do
     { has_short "$st" M || has_flag "$st" '--force' || has_short "$st" f; }; then
     finding="forced branch move"
     detail="-M or -f points a branch name at a different commit; whatever it pointed to is unreachable afterwards"
-    break
+    return 0
   fi
 
   # `-D`, or `--delete` and `--force` in either order. A remote-tracking ref
@@ -298,8 +309,68 @@ while IFS= read -r raw; do
         { has_flag "$st" '--force' || has_short "$st" f; }; }; }; then
     finding="force branch deletion"
     detail="-D deletes a branch git believes is unmerged; the guidelines reserve force-delete for an explicit request, and -d is the safe form"
-    break
+    return 0
   fi
+
+  return 1
+}
+
+# The statement with its quoted text blanked out, so that only its unquoted
+# words remain. A backslash outside quotes keeps the character it escapes, a
+# quote left open by the statement splitter runs to the end, and a `#` that
+# starts a word ends the text, since the rest is a comment.
+unquoted_text() { # <raw statement>
+  printf '%s\n' "$1" | awk -v sq="'" '{
+    # prev is the character before this one as the shell sees it: an escaped
+    # space is part of a word, so a `#` after it does not start a comment.
+    out = ""; q = ""; prev = " "
+    for (i = 1; i <= length($0); i++) {
+      c = substr($0, i, 1)
+      if (q == "") {
+        if (c == "#" && prev ~ /[ \t]/) break
+        if (c == "\\") { i++; out = out substr($0, i, 1); prev = "x"; continue }
+        if (c == "\"" || c == sq) { q = c; out = out " "; prev = c; continue }
+        out = out c; prev = c
+      } else if (q == "\"" && c == "\\") { i++ }
+      else if (c == q) { q = ""; prev = c }
+    }
+    print out
+  }'
+}
+
+# A Git action among the statement's unquoted words that the gate does not
+# read as the command: behind `xargs`, `find … -exec`, `mise exec --`, any
+# command the prefix list does not know, or a prefix spelled in a way it does
+# not follow. The gate cannot tell what runs, so it asks (#413).
+git_word_re='(^|/)git$'
+stray_git_finding() { # <raw statement>
+  local words=() n i
+  [[ "$caller" != codex-gate && "$1" == *git* ]] || return 1
+  read -r -a words <<<"$(unquoted_text "$1")"
+  n=${#words[@]}
+  for ((i = 1; i < n; i++)); do
+    [[ "${words[i]}" =~ $git_word_re ]] || continue
+    if git_finding "${words[*]:i}"; then
+      detail="$detail. The gate found it among the statement's words, after ${words[i - 1]}, not as the command it reads, so it cannot tell what runs"
+      return 0
+    fi
+  done
+  return 1
+}
+
+finding=""
+detail=""
+
+while IFS= read -r raw; do
+  [[ -n "${raw//[[:space:]]/}" ]] || continue
+  # Quotes and backslashes are spelling, not meaning: `"git" push`, `\git push`
+  # and `git\ push` all run git. They are removed for matching the verb and
+  # its flags; rm targets are read from the raw statement below and have their
+  # own quote handling.
+  st="$(printf '%s' "$raw" | tr -d '\\"'"'"'')"
+
+  if git_finding "$st"; then break; fi
+  if stray_git_finding "$raw"; then break; fi
 
   # --- rm -r
   if printf '%s' "$st" | grep -qE "$rm_re" &&
