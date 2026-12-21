@@ -71,6 +71,18 @@ either way.
 `-D` is only reached for a branch that never left the machine, and there "merged" is not
 a question git can answer at all — so it is still not the answer.
 
+**A merged pull request leaves its remote branch behind, and `worktree.sh sweep` finds
+it.** Run it from inside the repository: it lists every branch on `origin` with an action
+and a reason, deletes nothing, and prints one line,
+`git push --force-with-lease=<branch>:<sha> origin :<branch>`, for each branch whose
+pull request merged at that exact tip, with no open pull request from or onto it.
+**Delete the local branch first** (`git branch -d <branch>`): the branch is `KEEP`
+while a local one exists, because the remote ref is what lets `-d` succeed. The sweep has no waiting
+period, so a local branch for the same pull request on **another machine** loses that
+ref once the line runs, and `-d` then refuses it there. The line meets the
+irreversible gate, and it is run only on the owner's explicit request, as the end of
+this section says.
+
 **A stack merges parent-first, and the child does not follow on its own.** Where one
 branch is based on another and both have PRs, merging the parent leaves the child still
 based on a branch that is now in the trunk. Retarget it explicitly, between the two

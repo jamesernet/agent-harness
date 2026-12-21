@@ -39,7 +39,7 @@ installation steps.[^builder]
 | `bin/claude-hooks/` | a Claude account's `hooks/` | copied |
 | `bin/codex-hooks/` | a Codex account's `hooks/` and one entry in `hooks.json` | copied and registered; Codex requires trust |
 | `skills/` and `vendor/` | the account's `skills/` | copied with an ownership marker |
-| `agents/` | a Claude account's `agents/` | copied with an ownership marker |
+| `agents/` | a Claude account's `agents/`, and TOML rendered into a Codex account's `agents/` | copied or rendered with an ownership marker |
 
 `brand/` is not on this list. It reaches other repositories only through an
 explicit [publish](../language/mirror-and-publish.md).[^readme]

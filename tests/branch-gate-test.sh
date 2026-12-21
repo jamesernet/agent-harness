@@ -206,6 +206,16 @@ for c in \
     '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
   [[ -z "$(hook_with "$payload")" ]] || fail "denied '$c', which pushes an unprotected branch"
 done
+# The exemption covers that push alone. A commit in the same command is still a
+# commit on the protected branch, and reading the whole text let it through (#413).
+payload="$(jq -nc --arg c "$repo" --arg cmd "git commit -m x && git push origin feature/x" \
+  '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
+[[ "$(decision "$payload")" == deny ]] ||
+  fail "allowed a commit on a protected branch beside a push of a feature branch (#413)"
+# A heredoc that writes a line starting `git commit` to a file is data (#413).
+payload="$(jq -nc --arg c "$repo" --arg cmd "$(printf "cat > notes.md <<'X'\ngit commit -m x\nX")" \
+  '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
+[[ -z "$(hook_with "$payload")" ]] || fail "denied a heredoc that writes 'git commit' into a file"
 # --- judged where the command ACTS, from a cwd that is not there (#103) -----
 #
 # #96 taught the gate `--git-dir` and `GIT_DIR=`; its test payloads stood IN
@@ -349,7 +359,7 @@ printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$protected/.llmctx.json
 [[ -z "$(hook_with "$(bash_payload "$repo" "ls && cd $feature_repo && $GC")")" ]] ||
   fail "denied a commit reached by a cd after an && prefix"
 [[ -z "$(hook_with "$(bash_payload "$repo" "lsof -ti :3211 | xargs -r kill -9; cd $feature_repo && $GC")")" ]] ||
-  fail "denied a commit reached by a cd after a pipeline and a ; (moorerunway.com#68)"
+  fail "denied a commit reached by a cd after a pipeline and a ; (reported from a client repository)"
 [[ "$(decision "$(bash_payload "$repo" "cd $feature_repo && cd $repo && $GC")")" == deny ]] ||
   fail "the LAST cd did not win: a commit on a protected branch was allowed"
 

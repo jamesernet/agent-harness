@@ -29,7 +29,9 @@ rules names its own.
 A prompt states intent. A check stops the action. If a rule matters, put it
 where it is hard to skip: a branch protection, a required CI check, a hook
 that refuses the command. A guard that is wrong on ordinary work gets switched
-off, so a gate must be precise before it is strict.
+off, so a gate must be precise before it is strict. The
+[order of checks](https://github.com/jamesernet/agent-harness/blob/main/docs/knowledge/guardrails/gates.md) draws where each one stops a
+change in this repository.
 
 **2. Agent-agnostic by design.**
 No workflow, rule or piece of context depends on one vendor, model or tool.
@@ -49,6 +51,8 @@ read it (RM5).
 Every meaningful choice leaves a trace a person can audit later: a decision
 record, a pull request that explains why, an issue with its rationale. That
 trace is what lets several agents work without reopening settled questions.
+The [ticket lifecycle](https://github.com/jamesernet/agent-harness/blob/main/docs/knowledge/agents/ticket-lifecycle.md) draws the record
+each step leaves.
 
 **5. Trust is earned through verification.**
 Agent output is a claim, not a fact, until a test proves it. A failing test
@@ -65,7 +69,8 @@ review and merge authority sit with different parties. A reviewer reports its
 doubts and never pushes. Only a pull request's author pushes changes to its
 work; the one exception is bringing a branch that has fallen behind up to
 date with its base. Independent review is not a bottleneck; it is what makes
-autonomous authorship safe.
+autonomous authorship safe. [Review and merge](https://github.com/jamesernet/agent-harness/blob/main/docs/knowledge/agents/review-and-merge.md)
+draws who does what.
 
 **7. Humans move up the work tree.**
 People own intent, priorities and judgment calls. Agents do the work inside
@@ -90,10 +95,27 @@ are, and the status line says which.
 private project in December 2026. That shows it can be followed, not that it
 is right.
 
+The table is a summary for comparing the rules. The status line under each rule
+is the authority, and says what the mechanism misses.
+
+| Rule | Status | What stops a breach today |
+|---|---|---|
+| R1. All work flows through pull requests | Enforced | GitHub branch protection on `main` requires a pull request whose `ci` passed, administrators included; locally, the branch gate and the Git pre-commit backstop warn by default, and refuse only under `deny` |
+| R2. No merge without green CI | Enforced | the required `ci` check |
+| R3. Tests precede implementation | Partial | CI's `pr-body` job, for a change under `bin/` or a skill's `scripts/` |
+| R4. An agent does not merge its own pull request | Gated for Claude Code | the outward gate asks before a merge no `merge:N` grant covers |
+| R5. Every pull request traces to an issue | Enforced | CI's `pr-body` job (`bin/check-pr-body.sh`) |
+| R6. Decisions that would draw a "why?" get a decision record | Partial | CI's `pr-body` job, for `vendor.lock.json` or a new top-level directory |
+| R7. Context is layered and never duplicated downward | Partial | `repo diff` reports copied rules; the mirror drift and knowledge path checks |
+| R8. Destructive and outward actions stop and ask | Gated for Claude Code; partial for Codex | the irreversible and outward gates; the Codex gate refuses |
+| R9. Each piece of work defines its metrics before agents join it | Declared, by decision | nothing |
+| R10. Agents hold no production credentials for third-party services | Partial | the session-start environment notice names live-looking variables and warns |
+| R11. A pull request that removes a claim states its search | Declared, tried once | nothing; the reviewer brief asks for the wider search |
+
 **R1. All work flows through pull requests.**
 No direct pushes to a protected branch.
-*Enforced:* GitHub branch protection refuses a direct push, admins included,
-and refuses a force push. Locally, the branch gate
+*Enforced:* GitHub branch protection requires a pull request, so it refuses a
+direct push, admins included, and refuses a force push. Locally, the branch gate
 (`bin/claude-hooks/branch-gate.sh`) and the Git pre-commit backstop
 (`bin/git-hooks/pre-commit`) warn by default and refuse only where
 `llmctx.branchPolicy` is `deny`.
@@ -124,8 +146,9 @@ and the queue does not review it again. Before merging such a pull request,
 the merging session checks only what needs no judgment of the diff: a fresh
 reviewer's `CLEAN` verdict, posted by the author on the pull request, names the
 current head (or a comment carries it to that head, as the review-merge-queue
-skill allows after a tests-only commit or a clean merge of the base), every required check is green at that head, the closing
-references are right, and no comment in the thread holds it, an unclosed
+skill allows after a tests-only commit or a clean merge of the base), every required check is green at that head, the merged
+tree passes the repository's checks where that head does not contain the base's
+tip, the closing references are right, and no comment in the thread holds it, an unclosed
 `DO-NOT-MERGE` included. On a
 path the repository assigns to its owner, such as a `CODEOWNERS` entry, the
 merging session posts "ready at `<sha>`" and merges only on the owner's word.

@@ -21,6 +21,15 @@ sources:
   - id: narrow-callers
     resource: https://github.com/jamesernet/agent-harness/issues/369
     title: "A bad value in another policy key switches off worktree.sh new's check of the protected upstream"
+  - id: codex-fallback
+    resource: https://github.com/jamesernet/agent-harness/issues/396
+    title: "When the branch keys do not resolve, the Codex gate's own read ranks a global protected list above the repository's file"
+  - id: local-only
+    resource: https://github.com/jamesernet/agent-harness/issues/399
+    title: "The policy resolver never reads llmctx keys set through a repo-local include or config.worktree"
+  - id: outward-reads
+    resource: https://github.com/jamesernet/agent-harness/issues/390
+    title: "The outward and Codex gates and agent-delegate still read the protected list through the whole-file resolver"
 ---
 
 # Policy resolution
@@ -32,6 +41,14 @@ wins:[^policy]
 2. the committed `.llmctx.json`;
 3. global Git configuration, where the key supports it;
 4. the built-in default.
+
+The repository's local Git configuration means `.git/config` alone. A value in
+a file it includes, or in a worktree's `config.worktree`, is not read. A
+session can edit such a file freely, so reading it would get round the outward
+gate's prompt on `git config` writes to `outwardPolicy` and
+`protectedBranches`, and to `branchPolicy` and `irreversiblePolicy` when a write
+lowers them.[^local-only] `llmctx.contextProfile`, which is not a
+policy key resolved here, is the exception: it is read from every scope.
 
 So a strict setting can be committed with a repository, and a local override
 stays local. `bin/lib/policy.sh` is the authority for the lookup, and both the
@@ -62,6 +79,17 @@ sending session. Where the four do not resolve, all three treat `main` and
 `master` as protected, and `new` and `status` say so in one
 line.[^narrow-callers]
 
+The Codex gate and `agent-harness delegate` read it the same way too: the gate
+to refuse a push to a protected branch, `delegate` to refuse a worktree on
+one. With a bad value in another key, both get the list the branch gate
+gets, so the committed file outranks a global one in either direction. Where
+the four do not resolve, `delegate` refuses, and the gate reads the list
+itself in the resolver's order: repo-local Git config, the file, global Git
+config, then `main` and `master`, passing over a value of only
+spaces.[^codex-fallback] The outward gate is the exception: it reads the list with the rest
+of the file, and protects every branch when the file does not
+resolve.[^outward-reads]
+
 The keys `agent-harness explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the
 repository or from the default.[^lib]
@@ -82,3 +110,6 @@ The keys themselves are described under
 [^branch-keys]: A bad value in an unrelated policy key, issue 323.
 
 [^narrow-callers]: A bad value in another policy key switches off worktree.sh new's check of the protected upstream, issue 369; the same for worktree.sh status, issue 382.
+[^codex-fallback]: When the branch keys do not resolve, the Codex gate's own read ranks a global protected list above the repository's file, issue 396.
+[^local-only]: The policy resolver never reads llmctx keys set through a repo-local include or config.worktree, issue 399.
+[^outward-reads]: The outward and Codex gates and agent-delegate still read the protected list through the whole-file resolver, issue 390.

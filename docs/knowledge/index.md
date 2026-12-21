@@ -11,7 +11,18 @@ The code, `README.md` and the `docs/` references stay the authority; nothing
 here restates a value that lives there.
 
 Every concept is a draft: written from the source at one commit and not yet
-reviewed by the owner. Decisions are recorded as issues titled `ADR-NNN`, and
+reviewed by the owner.
+
+A concept becomes `stable` when the owner has read it against its cited sources
+and found it true. The change that marks it sets `status: stable` and adds a
+`verified` entry, with the owner as `by` (`human:<id>`) and the time of the
+reading as `at`,
+and its pull request names the commit the sources were read at. Only the owner
+marks a concept stable: an agent never writes `stable` or `verified`, and a
+passing knowledge test is not a verification. A later edit that changes what a
+concept says sets it back to `draft`, unless the owner verifies it again in the
+same change. Review starts with [Language](language/index.md), because the
+other areas use its words. Decisions are recorded as issues titled `ADR-NNN`, and
 the names used here follow
 [ADR-003](https://github.com/jamesernet/agent-harness/issues/159).
 
@@ -30,6 +41,9 @@ the names used here follow
 - What should a new skill be called? [Naming a skill](skills/naming-rule.md)
 - How should a chart or a diagram be made, whatever draws it? [Deliverable standard](language/deliverable-standard.md)
 - A word here means something specific. Which meaning? [Words that are always qualified](language/qualified-words.md)
+- What does a term like claim, verdict, grant or brief mean here? [Terms A–Z, in Language](language/index.md)
+- Who holds this ticket, and how does a session take one? [Claim](language/claim.md)
+- What does a pull request need before it can merge? [Verdict](language/verdict.md)
 - Why is the configuration still called llmctx? [Frozen names](language/frozen-names.md)
 - How does a project say what it needs to run and deploy? [Environment declaration](environments/environment-declaration.md)
 - Which outside services does any of this call? [External services](integrations/external-services.md)

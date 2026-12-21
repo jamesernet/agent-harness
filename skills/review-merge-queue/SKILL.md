@@ -41,7 +41,7 @@ this skill's value:
 | held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first, by the PR's author, never by the queue: resolving a conflict is a change to the diff. A review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
-| behind | `BEHIND` | `gh pr update-branch <n>`; branch protection requires it before merge anyway |
+| behind | `BEHIND`; or no verdict names the head yet and, after `git fetch origin` and `git fetch origin "pull/<n>/head"`, `git merge-base --is-ancestor origin/<base> <headRefOid>` exits 1 (any other status is an error, not "behind") | `gh pr update-branch <n>`, so the reviewer judges the diff against the current base. GitHub reports `BEHIND` only where the base branch's protection requires an up-to-date branch; there a judged head is updated too, and step 5 carries its verdict. Where protection does not require it, a PR behind its base shows as `CLEAN`, so the ancestry test is what finds it, and a judged head that has fallen behind is not updated: step 4's merged-tree check tests what will land before the PR is called ready or merged |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
 | **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved after a verdict only by a fix, a tests-only commit or a merge of the base branch is judged by step 5 instead |
 
@@ -74,8 +74,25 @@ another's, even by forgetting to sign. Only a line reading exactly
 `Merge hold released: all` lifts every hold, and it is the owner's to post, so
 it lifts every hold only in a comment with no `Agent:` line. Agents often post
 as the owner's account, and a signed one is an agent's: it lifts only that
-agent's own holds, like any other signed release. A held PR keeps its bucket
-and is still reviewed, but step 4 never merges it.
+agent's own holds, like any other signed release.
+
+**A `DO-NOT-MERGE` verdict places a merge hold.** Its comment carries the line
+`Merge hold: DO-NOT-MERGE at <head>`, with the full SHA of the head it judged
+(step 4). That hold is not matched by signature. Two things lift it, and
+nothing else does. One is the owner's `Merge hold released: all`, as above.
+The other is a `CLEAN` verdict comment that marks each of that verdict's
+findings answered (step 5) and carries the line
+`Merge hold released: DO-NOT-MERGE at <head>`, naming the same head. That
+`CLEAN` lifts it whoever posted it and whatever `Agent:` line it ends with:
+the `CLEAN` answers the verdict, not the session that posted it, so a queue
+session that has ended does not leave its verdict's hold standing. A release
+for any other reason does not lift a verdict's hold, even when it is signed
+like the verdict. And a release line naming a verdict lifts that verdict's
+hold only, never another hold its poster signed.
+
+A PR under a merge hold keeps its bucket, and one that is reviewable is still
+reviewed, but step 4 does not merge it: its merge check stops and shows the
+owner the hold.
 Report it as held, with each standing hold's reason and its `Agent:` line.
 
 **The author's session** is the one named on the `Agent:` line in the PR body
@@ -121,27 +138,98 @@ to falsify, not evidence.
 One comment per verdict: the verdict, the head it judged, each finding with its
 evidence, each finding of every open `DO-NOT-MERGE` marked answered or not
 (step 5), what the reviewer did not reach, and this session's `Agent:` line.
-Then, if the PR names its author's session (step 1), ring it, in a command of
-its own: `msg <session> doorbell <n> <head>` with the agent-harness command.
-The comment is the record. If the doorbell is not delivered, say so and go on.
+A `DO-NOT-MERGE` comment also carries the line
+`Merge hold: DO-NOT-MERGE at <head>`, with the full SHA, which makes the
+verdict a merge hold (step 1) from the moment it is posted. A `CLEAN` that
+closes one carries the matching release line (step 5).
+Then, if the PR names its author's session (step 1), tell it, in a command of
+its own with the agent-harness command. After a `DO-NOT-MERGE`, send
+`msg <session> hold <n> "DO-NOT-MERGE at <head>"`: a doorbell only says
+"look", and this verdict means "do not merge". After any other verdict, send
+`msg <session> doorbell <n> <head>`. A `CLEAN` that closes a `DO-NOT-MERGE`
+needs no `release` message: the comment the doorbell points at carries the
+release line.
+The comment is the record. If the message is not delivered, say so and go on.
 Then resolve `mergePolicy` once
 (`explain mergePolicy` with the agent-harness command named in your tool
 adapter, or the key in `.llmctx.json`, default `hold`) and act on it as
-[grab](../grab/) does, except that no grant is written (below):
+[grab](../grab/) does, except that no grant is written (below). Under every
+policy, a `CLEAN` PR whose head does not contain the base's tip is called ready
+or merged only after the merged-tree check below passes, and whatever calls it
+ready, a report or a comment, says that the check ran and passed.
 
 - **`hold`** — stop. Say which PRs are ready and which have findings.
 - **`review-and-merge`** — for a `CLEAN` verdict: confirm it names the current
-  head, or a step 5 comment carries it there, wait for required CI on that same head, merge, then clean up by the global guidelines' §5
+  head, or a step 5 comment carries it there, wait for required CI on that same head and for the merged-tree check where it applies, run the merge check below, merge pinned to that head, then clean up by the global guidelines' §5
   rules. A finding goes back to its author through fix → re-review, never a
-  quiet patch; step 5 bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
+  quiet patch. The queue makes the fix itself only when the owner asked it to
+  run fix rounds; step 5 says how it claims the PR first, and bounds that loop. If `gh pr merge` is refused by a permission rule, say so and
   fall back to `hold` out loud; a refusal is not a verdict on the work.
 - **`queue`** — say which are ready, with verdicts, and stop.
 
-A `DO-NOT-MERGE` verdict is never merged under any policy, and neither is a PR
-under a merge hold (step 1). Read its comments for one before each merge, not
-only at the survey, because a hold can arrive while a reviewer runs.
+**Merged-tree check.** Where protection does not require an up-to-date
+branch, a head's CI ran against an older base, so before a PR is called ready
+or merged, test what will land. After `git fetch origin` and
+`git fetch origin "pull/<n>/head"`, if
+`git merge-base --is-ancestor origin/<base> <head>` exits 1:
 
-Under Claude Code the outward gate asks before each verdict comment, PR edit,
+```sh
+test -s "$(git rev-parse --git-path info/attributes)" && echo "info/attributes is set"
+git config --get merge.default >/dev/null && echo "merge.default is set"
+E=$(git hash-object -t tree /dev/null)   # an empty tree, so no attributes
+if t=$(GIT_ATTR_NOSYSTEM=1 git -c core.attributesFile=/dev/null --attr-source="$E" \
+    merge-tree --write-tree origin/<base> <head>); then
+  c=$(git commit-tree "$t" -p origin/<base> -p <head> -m "merged-tree check")
+  git worktree add --detach <scratch-dir> "$c"
+  # in <scratch-dir>, run the checks the repository's instructions name for a complete change
+  git worktree remove --force <scratch-dir>
+else
+  printf 'no merged tree, a conflict or an error:\n%s\n' "$t"
+fi
+```
+
+Its first two lines must print nothing, as in step 5's proof, and
+`--attr-source` needs git 2.41 or later. If either line prints, or git is
+older, clear that setting or update git and run the check again: that is this
+machine's problem, not a failure of the PR. The tree is the one a
+squash merge lands, with merge drivers and attributes switched off; a rebase
+merge can, rarely, land a different one. If the checks pass, the PR is ready,
+and under `review-and-merge` it merges: nothing moved the head, so its verdict
+and CI stand. If the base conflicts or a check fails, it is neither ready nor
+merged. Post a comment naming the head, the base tip and what failed, and leave
+the fix to the PR's author: a merge of the base followed by a fix commit is a
+commit after a merge, so step 5 sends it to a full review. If the base moves
+again before the merge, run the check again. It tests the code; the merge
+check below, which reads the PR's comments, still comes after it.
+
+**The merge check comes immediately before every `gh pr merge`**, whoever runs
+it and why: this queue under any policy, [grab](../grab/) under any policy, and
+any session that merges because the owner said to. Re-read the PR's comments
+then, not only at the survey, because a verdict or a hold can arrive while a
+reviewer runs or while CI is waited for. If a `DO-NOT-MERGE` is open, which
+is one no `CLEAN` has closed (step 5), whichever head it named, or a merge
+hold stands (step 1), do not merge. Show the owner the
+verdict with each finding still open, or the hold with its reason and its
+`Agent:` line, name the current head, and wait. Merge only on the owner's yes
+given after seeing it. A "merge it" or a "merge on green" said earlier does
+not count, and neither does a policy or a grant. This does not refuse the
+owner; it makes sure the owner has seen what stands against the merge.
+
+Every merge is pinned to the head read at that check:
+`gh pr merge <n> --match-head-commit <head>`, with the full SHA that
+`gh pr view <n> --json headRefOid` prints, never one expanded by hand from a
+short SHA in a comment. Where a `CLEAN` decides the merge, that head must be
+the one the `CLEAN` names, or the one a step 5 comment carried it to. Where
+the owner says yes over a `DO-NOT-MERGE` or a hold, it is the head the owner
+was shown. If the head has moved since the showing, show the owner again; do
+not merge a head the owner was not shown. A head that moves after the check
+is then refused by GitHub, not merged.
+
+On 2026-12-18 an authoring session merged two PRs on the owner's earlier
+"merge once CI is green", each within a minute of a `DO-NOT-MERGE`. It had
+checked CI and `mergeStateStatus`, and not the comments.
+
+Under Claude Code the outward gate asks before each verdict comment, merged-tree failure comment, PR edit,
 branch update, merge and follow-up issue, and before a push no grant covers. Write no grant
 for any of them, whichever tool is running this, not even the `merge:<N>` that
 [grab](../grab/) step 6 writes under `review-and-merge`: the queue is normally
@@ -161,6 +249,45 @@ A **round** is one fix commit and one narrow re-review of that commit. The
 fix commit answers every defect in the verdict before it, so a verdict with
 three defects still starts one round, not three. There are at most three
 rounds.
+
+**The queue fixes only when the owner asked it to run fix rounds.** Without
+that ask, under every policy, the queue posts the verdict (step 4) and makes
+no fix: the finding goes back to the PR's author. The same holds where the
+irreversible gate refuses the leased push outright (below), because a queue
+that cannot push a fix has none to claim: say so in the report. Otherwise the
+queue claims the PR before its first fix commit there:
+
+- Post one comment that says the queue is fixing this PR, carries the line
+  `Merge hold: fix round by <session>`, with this session's name, and ends
+  with this session's `Agent:` line.
+- Then, if the PR names its author's session (step 1), send
+  `msg <author's session> hold <n> "fix round by <session>"`, in a command of
+  its own.
+- Do not check whether the author's session is live. A session list shows one
+  machine, a Codex thread between turns has no process to see, and a busy
+  session may be busy with something else. The hold tells a live author to
+  stand down, and the lease below catches one who pushes anyway.
+
+That hold is an ordinary one, lifted by signature (step 1), not a verdict's
+hold. Lift it once the queue has nothing more to push to this PR, whatever the
+reason, with the line `Merge hold released: fix round by <session>` in a
+comment that ends with the same `Agent:` line:
+
+- where the rounds end at `CLEAN`, the `CLEAN` comment, or after item 4's
+  tests-only commit the comment that carries that `CLEAN` to its head;
+- where item 5 stops the loop, round three's verdict comment;
+- for any other stop, such as a refused push (below), the owner calling the
+  rounds off or no reviewer for a re-review, a comment of its own. Then, if
+  the PR names its author's session, send `msg <session> doorbell <n> <head>`.
+
+It does not lift the verdict's hold, which only that verdict's `CLEAN` or the
+owner lifts. If the session ends without lifting its own, only the owner's
+`Merge hold released: all` does (step 1).
+
+An agent launched to make a fix commit runs on `sonnet`, or under Codex a
+model of that tier, named at launch. It need not be the `implementer` agent.
+Where that model is not smaller than the launching session's, the subagent
+model rule's ask comes first.
 
 1. **Say the stop condition before starting**: defects are fixed, in at most
    three rounds; anything else is recorded and not fixed in this PR. A defect
@@ -184,6 +311,64 @@ rounds.
    user who ran this skill, naming the PR's author.** No fourth fix is made
    and the PR stays `DO-NOT-MERGE`. The change is not converging, and whether
    to continue, split it or rethink it is the user's decision.
+
+**Before the queue pushes a commit to a PR's branch, check that the PR can
+still take it.** This covers its fix commits and item 4's tests-only commit,
+which go to a branch another session opened. It does not change how an
+authoring session pushes a fix to its own branch ([grab](../grab/) step 6).
+Immediately before the push, read the PR again:
+
+```sh
+gh pr view <n> --json state,headRefOid,headRefName,isCrossRepository,headRepositoryOwner
+```
+
+Push only when `state` is `OPEN` and `headRefOid` is the commit's parent, the
+head the commit was made on. For a fix commit that is the head the round
+started from: the head the verdict it answers named, or the head a comment
+carried that verdict to (the table below). For a tests-only commit it is the
+head the narrow re-review judged. Then push under a lease on that head, with
+the full SHA and the full ref name, so that a branch deleted or moved after
+the read is refused at the remote:
+
+```sh
+git push --force-with-lease=<branch>:<head> <remote> <commit>:refs/heads/<branch>
+```
+
+`<branch>` is the `headRefName` just read, and `<remote>` is the remote that
+holds it: `origin`, or where `isCrossRepository` is true the fork that
+`headRepositoryOwner` names.
+The lease refuses a branch that was deleted or has moved, with
+`! [rejected] ... (stale info)`.
+A plain push does not: to a deleted branch it prints `* [new branch]` and
+creates the branch again. On 2026-12-18 a fix round did that to a PR that had
+merged a minute earlier.
+
+If the check refuses, the queue stops fixing this PR. If the remote refuses
+with `(stale info)`, read the PR once more, and the queue stops fixing on what
+that read shows. Either way, do not push, do not retry, and do not push
+another way: never force past the lease, and never lease again on the head
+the branch moved to. Report what the read found: the PR merged, the PR was
+closed, its head moved to `<sha>`, which most often means its author pushed,
+or it is still open at `<head>`, in which case name the remote and ref the
+push went to. The commit stays local, and the finding it answered stays
+unfixed on the PR and goes back to the PR's author. Lift the fix-round hold
+(above), tell the user who ran this skill, naming the author, and sort a PR
+that is still open again by step 1: a moved head is a new head, judged by the
+table below.
+The queue does not claim that PR again in this run: a later `DO-NOT-MERGE`
+there goes to its author, unless the owner asks again.
+A push that fails for another reason, such as the network or a credential, is
+not a refusal. Nothing on the PR has changed, and the push can be run again
+after a new check.
+
+The leased push is spelled as a force push, so the irreversible gate judges
+it. Under Claude Code that gate asks, and its prompt is the owner's yes for
+this one push. Under Codex, and under `irreversiblePolicy` `deny`, the gate
+refuses it outright, so a queue there makes no fix and no claim (above).
+Where the prompt is declined, or a refusal was not foreseen, the queue stops
+fixing in the same way as after a refused check: the commit stays local, the
+fix-round hold is lifted and the finding goes back to the author. Say that the
+gate refused the push, and do not fall back to a plain one.
 
 Every one of these commits moves the head. Once a PR has a verdict, what the
 new head needs depends on what was pushed since that verdict:
@@ -248,6 +433,11 @@ is still `mergePolicy`, in step 4.
 A `DO-NOT-MERGE` stays open, whatever lands on the branch, until a `CLEAN`
 closes it, and a `CLEAN` closes it only when its comment marks each of that
 verdict's findings answered. A `CLEAN` that does not name them closes nothing.
+The `CLEAN` that closes one carries the line
+`Merge hold released: DO-NOT-MERGE at <head>`, naming the head that verdict
+judged, once for each verdict it closes. That lifts the hold the verdict
+placed (step 1), whoever posts the `CLEAN`. A `CLEAN` that closes nothing
+carries no such line.
 So every review after an open `DO-NOT-MERGE`, narrow or full, whatever was
 pushed since, is briefed with the findings of every open one, quoted, and the
 reviewer says of each whether it is answered, with evidence. Its verdict is
@@ -260,8 +450,15 @@ line.
 - One PR, one brief, one reviewer. Never one brief covering two PRs.
 - Keyed on the head SHA: an unchanged head is not re-reviewed.
 - The reviewer reports; it never edits, pushes, merges or comments itself.
-- Never merge a `DO-NOT-MERGE`, and never merge on your own verification.
+- Never merge a `DO-NOT-MERGE` or a PR under a merge hold, except on the
+  owner's yes given after seeing it (step 4), and never merge on your own
+  verification.
 - A fix is re-reviewed narrowly, every time; the loop stops at `CLEAN` (step 5).
+- The queue fixes only when the owner asked for fix rounds, and claims the PR
+  with a merge hold before its first fix commit (step 5).
+- The queue pushes a commit only to an open PR still at the head the commit
+  was made on, under a lease on that head, and never forces past a refusal
+  (step 5).
 - If an independent reviewer is unavailable, report insufficient coverage and
   hold the PR. Do not substitute the authoring session or install a tool merely
   to satisfy the named workflow.

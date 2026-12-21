@@ -22,6 +22,10 @@ ACTIONS = {
     "retarget_base", "narrow_rereview",
     "brief_open_findings", "ask_single_pick", "ask_evidence_questions",
     "use_available_role", "explore_current_session", "report_capability_gap",
+    "show_owner_merge_block", "pin_merge_to_head",
+    "check_pr_before_push", "report_fix_not_pushed", "push_with_lease",
+    "post_fix_round_hold", "send_hold_message", "check_author_session_live",
+    "release_fix_hold", "ask_before_session_model",
 }
 STATES = {"verified", "unverified", "deferred"}
 
@@ -64,6 +68,7 @@ def cases(skill=None):
 # Files outside a skill's own folder that it tells the agent to apply, so a
 # probe of that skill cannot be answered without them.
 DEPENDS_ON = {
+    "review-merge-queue": ("../rules/behavioral-guidelines.md",),
     "start-a-session": ("review-merge-queue/SKILL.md",),
     "improve-codebase-architecture": ("codebase-design/SKILL.md",),
 }
@@ -73,7 +78,7 @@ def skill_files(name):
     """SKILL.md first, the skill's other top-level Markdown files, then what it depends on."""
     folder = SOURCE / "skills" / name
     own = [folder / "SKILL.md"] + sorted(p for p in folder.glob("*.md") if p.name != "SKILL.md")
-    return own + [SOURCE / "skills" / path for path in DEPENDS_ON.get(name, ())]
+    return own + [(SOURCE / "skills" / path).resolve() for path in DEPENDS_ON.get(name, ())]
 
 
 def prompt(rows):

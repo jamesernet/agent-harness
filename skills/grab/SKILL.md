@@ -209,9 +209,33 @@ session per worktree.
    a body without the link. It also carries this session's `Agent:` line, so a
    queue run by the other agent knows the author and can ring it.
 
+   **Before any merge, run the merge check**, under every policy below, and
+   also when the owner tells this session to merge a pull request it left
+   ready. Immediately before `gh pr merge`, re-read the pull request's
+   comments. Green CI and a clean `mergeStateStatus` say nothing about them. If
+   a `DO-NOT-MERGE` verdict is open, which is one no `CLEAN` has closed,
+   whichever head it named, or a merge hold stands (a `Merge hold:` line that
+   no `Merge hold released:` has lifted, counted as
+   [review-merge-queue](../review-merge-queue/) step 1 says; a `DO-NOT-MERGE`
+   comment carries one), do not merge. Show the owner the verdict with each
+   finding still open, or the hold with its reason and its `Agent:` line, name
+   the current head, and wait. Merge only on the owner's yes given after
+   seeing it: a "merge it" or a "merge on green" said earlier does not count,
+   and neither does a policy or a grant. Pin every merge to the head read at
+   that check:
+   `gh pr merge <N> --match-head-commit <head>`, with the full SHA that
+   `gh pr view <N> --json headRefOid` prints, never one expanded by hand from
+   a short SHA in a comment. Where a `CLEAN` decides the merge, that head must
+   be the one the `CLEAN` names or was carried to. Where the owner says yes
+   over a `DO-NOT-MERGE` or a hold, it must be the head the owner was shown; if
+   the head has moved since the showing, show the owner again.
+
    - **`hold`** — push, open the pull request, record the review on it, say it
-     is ready, and stop. The merge is a person's, so no `merge:<N>` grant is
-     written.
+     is ready (where its head does not contain the base's tip, only once the
+     merged-tree check of [review-merge-queue](../review-merge-queue/) step 4
+     passes, and saying that it ran and passed), and stop. The merge is a
+     person's, so no `merge:<N>` grant is written. If the owner then tells this session to merge, the merge check
+     above comes first.
    - **`review-and-merge`** — open the pull request with the body line
      `Review: by the authoring session`, so a queue running beside this
      session holds it rather than sending a second reviewer to the same head
@@ -220,12 +244,17 @@ session per worktree.
      the claims the PR body makes (see review-merge-queue's [BRIEF](../review-merge-queue/BRIEF.md)
      on sizing that brief), and post its verdict on the pull request naming
      the head it judged and each finding of every open `DO-NOT-MERGE`
-     marked answered or not.
-     Update a behind branch before dispatching that reviewer. Merge only on a
-     clean verdict and green required CI for the same current head, with no
-     merge hold standing on the pull request (a `Merge hold:` comment that no
-     later `Merge hold released:` has lifted, counted as
-     [review-merge-queue](../review-merge-queue/) step 1 says), and write
+     marked answered or not. A `DO-NOT-MERGE` comment carries the line
+     `Merge hold: DO-NOT-MERGE at <head>`, and the `CLEAN` that closes it
+     carries `Merge hold released: DO-NOT-MERGE at <head>`, each with the full
+     SHA of the head the `DO-NOT-MERGE` judged, as that skill's steps 4 and 5
+     say.
+     Update a branch that is behind, by [review-merge-queue](../review-merge-queue/)
+     step 1's `behind` test, before dispatching that reviewer. Merge only on a
+     clean verdict and green required CI for the same current head, and, if
+     that head does not contain the base's tip, a passing merged-tree check
+     ([review-merge-queue](../review-merge-queue/) step 4), once the merge
+     check above allows it, pinned to that head, and write
      `merge:<N>` only then, in its own command: that prompt is the yes for the
      merge, and this is the one policy under which it is written. If any
      commit or merge-forward changes that head afterwards, the verdict is
@@ -239,8 +268,10 @@ session per worktree.
      guidelines' §5 rules. If `gh pr merge` is refused by a permission rule,
      say so and fall back to `hold` out loud — do not treat the refusal as a
      verdict on the work.
-   - **`queue`** — say it is ready, with the review verdict, and move on. The
-     merge belongs to whoever owns the queue.
+   - **`queue`** — say it is ready, with the review verdict, on the same
+     merged-tree condition as `hold` and saying, as there, that the check ran
+     and passed where it ran, and move on. The merge belongs to whoever owns
+     the queue.
 
 ## Rules
 - One grab = one branch = one worktree = one brief. No batching.

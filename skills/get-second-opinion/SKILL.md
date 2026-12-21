@@ -25,22 +25,24 @@ Leave out your own conclusion. An agent handed a hypothesis tends to return it c
 
 Run from the repository root. Where the repository's login is routed by direnv, prefix the command with `direnv exec .` so the call uses the same account as this session.
 
+Name the other agent's model, never its account default. Pick the smallest model that can judge this question, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session the largest you may pick without asking is a gpt-6.1 model such as `gpt-6.1-sol`; from a gpt-6.2 session, `sonnet`. Ask the user before a model in your tier or above.
+
 **From Claude Code, ask Codex:**
 
 ```sh
 # a question, a design, a diagnosis
 out="$(mktemp)"
-codex exec --sandbox read-only --ephemeral -o "$out" "<brief>"
+codex exec -m <model> --sandbox read-only --ephemeral -o "$out" "<brief>"
 cat "$out"
 
 # a review of changes: --base <branch>, --commit <sha>, or --uncommitted
-codex review -c 'sandbox_mode="read-only"' --base main "<brief>"
+codex exec review -m <model> -c 'sandbox_mode="read-only"' --base main "<brief>"
 ```
 
 **From Codex, ask Claude Code:**
 
 ```sh
-claude -p --permission-mode plan "<brief>"
+claude -p --model <model> --permission-mode plan "<brief>"
 ```
 
 In plan mode, Claude can read files and run read-only commands such as `git log`, but it refuses edits and writes. Inside Codex's sandbox, `claude` cannot reach its sign-in and answers "Not logged in". So run this one command outside the sandbox and approve it when Codex asks; plan mode is what keeps it read-only.

@@ -164,6 +164,43 @@ git -C "$repo" config --unset llmctx.protectedBranches
 git -C "$repo" config --unset llmctx.branchPolicy
 printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "branchPolicy": "x"}\n' >"$repo/.llmctx.json"
 want deny "a policy file's list is read when another key in it is invalid" "$repo" "$G push origin rel"
+# A misspelt key outside the branch rule leaves the list to the resolver's own
+# tiers (#390): the committed file outranks a global list, as it does for the
+# branch gate. The gate's own fallback read Git config, global included, first.
+printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "mergePolicy": "review_and_merge"}\n' >"$repo/.llmctx.json"
+git config --global llmctx.protectedBranches "elsewhere"
+want deny "the file's list outranks a global one when an unrelated key is invalid" "$repo" "$G push origin rel"
+git config --global --unset llmctx.protectedBranches
+# ...and the other way: a branch only a global list names is not protected
+# when the file declares its own list, as the branch gate reads it.
+printf '{"schemaVersion": 1, "protectedBranches": ["main"], "mergePolicy": "review_and_merge"}\n' >"$repo/.llmctx.json"
+git config --global llmctx.protectedBranches "main rel"
+want allow "a global list does not add to the file's when an unrelated key is invalid" "$repo" "$G push origin rel"
+git config --global --unset llmctx.protectedBranches
+# When the branch keys do not resolve, the gate's own read ranks sources as
+# the resolver does: repo-local Git config, the file, then global (#396). It
+# used to take any Git config value first, so a global list outranked the
+# repository's file, and a local value of only spaces skipped the file.
+printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "branchPolicy": "x"}\n' >"$repo/.llmctx.json"
+git config --global llmctx.protectedBranches "elsewhere"
+want deny "the file's list outranks a global one when a branch key is invalid" "$repo" "$G push origin rel"
+git config --global --unset llmctx.protectedBranches
+# ...and the other way: a branch only a global list names is not protected
+# when the file declares its own list, as the resolver reads it.
+printf '{"schemaVersion": 1, "protectedBranches": ["main"], "branchPolicy": "x"}\n' >"$repo/.llmctx.json"
+git config --global llmctx.protectedBranches "main rel"
+want allow "a global list does not add to the file's when a branch key is invalid" "$repo" "$G push origin rel"
+git config --global --unset llmctx.protectedBranches
+printf '{"schemaVersion": 1, "protectedBranches": ["main", "rel"], "branchPolicy": "x"}\n' >"$repo/.llmctx.json"
+git -C "$repo" config llmctx.protectedBranches " "
+want deny "a local list of only spaces does not hide the file's when a branch key is invalid" "$repo" "$G push origin rel"
+git -C "$repo" config --unset llmctx.protectedBranches
+rm "$repo/.llmctx.json"
+git -C "$repo" config llmctx.branchPolicy stirct
+git config --global llmctx.protectedBranches "rel"
+want deny "a global list is read when a branch key is invalid and nothing outranks it" "$repo" "$G push origin rel"
+git config --global --unset llmctx.protectedBranches
+git -C "$repo" config --unset llmctx.branchPolicy
 printf '{"schemaVersion": 99}\n' >"$repo/.llmctx.json"
 want deny "push to main with a policy file that does not validate" "$repo" "$G push origin main"
 rm "$repo/.llmctx.json"

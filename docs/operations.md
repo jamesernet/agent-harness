@@ -14,7 +14,7 @@ Installation covers every registered Claude account, not only `~/.claude`. Regis
 
 The `claude-model` check, named per account the same way, reports each account's `model`, `effortLevel` and any `availableModels`/`maxEffortLevel` ceiling. It always passes: those keys are machine-local and this repository does not manage them. It reads the account's `settings.json` only, so `unset` means that file sets nothing, not that a session runs the default: an environment variable, a project setting or `/model` can still choose. With more than one account, `claude-model-agreement` says whether they match and lists them when they differ; if any account's file could not be read it says so and compares nothing.
 
-With multiple accounts in scope, `claude-logins` fails when readable recorded logins share an `organizationUuid`, naming the organisation and the matching accounts. It reads `oauthAccount` in `~/.claude.json` for `default` and `<account-directory>/.claude.json` for other accounts. Missing or unreadable metadata is omitted; fewer than two recorded logins are reported as not compared. `--account` skips the comparison. This is the last recorded login, not live authentication: use the reported `CLAUDE_CONFIG_DIR` with `claude auth status` to inspect it, and with `claude auth logout` / `claude auth login` to correct it.
+With multiple accounts in scope, `claude-logins` fails when readable recorded logins share an `organizationUuid`, naming the organisation and the matching accounts. It reads `oauthAccount` in `~/.claude.json` for `default` and `<account-directory>/.claude.json` for other accounts. Missing or unreadable metadata is omitted; fewer than two recorded logins are reported as not compared. `--account` skips the comparison. This is the last recorded login, not live authentication: run the printed `claude auth status` command to inspect it, and `claude auth logout` / `claude auth login` behind the same prefix to correct it. The default account's command is `env -u CLAUDE_CONFIG_DIR claude auth status`: Claude keeps the default login under the entry it reads with the variable unset, and naming `~/.claude` explicitly reported logged out on macOS (#374). Each command goes through `env`, which runs the binary and never a shell function, so a shell-function wrapper that picks the account from the folder cannot reroute it.
 
 The `claude-imports` check, named per account the same way, reads the `@import` lines out of each account's generated `CLAUDE.md` and fails on a target that is not on disk. Claude Code reports nothing for an unresolved import — the session runs without those rules — so without this the loss is invisible. It checks **direct** imports only, which the PASS line says in as many words; a target that imports further files is not followed. `build-adapters.sh --check` runs the same scan and reports it separately from drift, because an unresolvable target is the case where the installed file matches what would be generated and is still wrong. References an adapter links without importing — the Git workflow, and the deliverable standards under `standards/` — are not imports and are outside this check; the build and `build-adapters.sh --check` refuse one that is missing, empty or unreadable.
 
@@ -38,7 +38,7 @@ bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
-bin/agent-harness delegate <claude|codex> <worktree> <brief-file> [--budget <usd>]
+bin/agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>]
 bin/agent-harness session-title <name>
 ```
 
@@ -91,7 +91,7 @@ That directory is **installed into and never pruned**, on purpose: a hook you wr
 
 ```sh
 git config --global --add llmctx.accountHook my-own-guard.sh
-git config --global --add llmctx.accountHook.verse client-only-guard.sh
+git config --global --add llmctx.accountHook.acme client-only-guard.sh
 ```
 
 `account remove` unregisters a directory. It never deletes one — dropping a credential store as a side effect of a config change is not a trade this tool makes for you.
@@ -133,6 +133,13 @@ and agent but cannot block execution. These checks never call AWS, resolve a
 secret or change the environment. They do not verify IAM permissions or replace
 `workstation`'s credential isolation.
 
+Both also name, in one line, a guard that Git config has lowered: `branchPolicy`
+or `irreversiblePolicy` set below what the committed `.llmctx.json` and the
+profile default give, such as `branchPolicy is off, down from deny (git-local)`.
+That is a notice only; it does not change `env session`'s exit status, and
+`agent-harness repo diff` reports the same as `LOWERED`. A value that matches or
+raises the baseline is not named.
+
 ## Data flow
 
 | Source | Installed as |
@@ -143,7 +150,7 @@ secret or change the environment. They do not verify IAM permissions or replace
 | `bin/claude-hooks/` | `<claude-account>/hooks/` |
 | `bin/codex-hooks/` | `<codex-account>/hooks/` and one entry in `<codex-account>/hooks.json` |
 | `skills/` and `vendor/` | `<claude-account>/skills/` and `<codex-account>/skills/` |
-| `agents/` | `<claude-account>/agents/` |
+| `agents/` | `<claude-account>/agents/` and TOML rendered into `<codex-account>/agents/` |
 | `brand/` | existing publication repositories, only when published explicitly |
 
 The default accounts and every registered account are covered by a normal install.
@@ -363,6 +370,14 @@ its own value, so approving a pull request never approves its merge. Writing a
 grant asks under every policy but `off`, because that prompt is the approval,
 and `git branch -d` removes the grants with the branch.
 
+A merge grant does not cover merging past a merge hold. Before a `gh pr merge`
+the gate reads the pull request's comments, and a hold that stands there makes
+the merge ask whatever is granted, with each hold line, its `Agent:` line and
+its comment's address in the prompt. Where the read fails or takes longer than
+about five seconds, the merge asks and the prompt says the pull request was not
+checked. Under `off` the gate makes no read. The hold rules are those of
+[`review-merge-queue`](../skills/review-merge-queue/SKILL.md) step 1.
+
 No grant counts on a protected branch. A protected branch is never deleted, so
 a grant written there would never go, and every action the gate covers gets the
 policy there whatever the branch holds: it asks under `ask` and is refused
@@ -392,10 +407,11 @@ Managed subagent definitions live in `agents/`. Registered Claude accounts recei
 canonical Markdown; registered Codex accounts receive native TOML for `reviewer`
 and `scout`, rendered from the same instruction bodies. The ownership contract
 uses a sidecar `.llmctx-managed.json` because an agent is one file rather than a
-directory. Claude frontmatter supplies model, effort and turn defaults. Codex
-files pin neither model nor effort: native configured defaults apply, otherwise
-parent settings are inherited. Permissions come from the parent; a read-only
-prompt does not create a separate sandbox. See [`agents/README.md`](../agents/README.md)
+directory. Claude frontmatter supplies model, effort and turn defaults. A role
+may pin a Codex model and effort with `codex-model:` and `codex-effort:`; one
+that pins neither takes Codex's configured subagent default, otherwise the
+parent's settings. `reviewer` and `scout` pin a model. Permissions come from
+the parent; a read-only prompt does not create a separate sandbox. See [`agents/README.md`](../agents/README.md)
 for the role set and provider differences.
 
 A normal `agents install` covers both providers. `--provider codex --account <name>`
@@ -411,6 +427,7 @@ bin/worktree.sh new feature/example
 bin/worktree.sh ls
 bin/worktree.sh status          # what is in flight: dirty, unlanded, PR, merge proof
 bin/worktree.sh reclaim         # finished worktrees and idle build folders, with sizes; --apply acts
+bin/worktree.sh sweep           # origin's branches with an action and a reason; prints the delete line for each one a merged PR left behind
 bin/worktree.sh rm feature/example
 bin/worktree.sh session-name    # name for this branch's agent session; --unit pr309 <branch> for a review
 bin/worktree.sh sessions        # this repo's live sessions: ticket, worktree, planning/active/parked/done
@@ -444,19 +461,20 @@ bin/agent-harness msg ah-305-grab-claims-first doorbell 316 33f3d2b
 bin/agent-harness msg ah-7-queue hold 316 "release notes not written yet"
 ```
 
-The set is fixed: `ping`, `status`, `doorbell`, `hold`, `release`, `handoff-offer`, `handoff-accept` and `handoff-decline`. Anything else is refused before a message is sent, and so is a malformed number, SHA or text (one line, at most 200 characters). A message is a doorbell, not the record. The verdict, merge hold or handoff it points at is a comment on the PR or ticket, which carries an `Agent: claude-code|codex <session>` line, because both agents usually post as one GitHub account. `review-merge-queue` rings a PR's author after each verdict and never merges a PR under a `Merge hold:` comment; `grab` honours the same hold. The rules a receiver follows are in `rules/handoff-and-briefs.md`.
+The set is fixed: `ping`, `status`, `doorbell`, `hold`, `release`, `handoff-offer`, `handoff-accept` and `handoff-decline`. Anything else is refused before a message is sent, and so is a malformed number, SHA or text (one line, at most 200 characters). A message is a doorbell, not the record. The verdict, merge hold or handoff it points at is a comment on the PR or ticket, which carries an `Agent: claude-code|codex <session>` line, because both agents usually post as one GitHub account. `review-merge-queue` tells a PR's author after each verdict, with `hold` after a `DO-NOT-MERGE` and `doorbell` otherwise. Neither it nor `grab` merges a PR under a `Merge hold:` comment or an open `DO-NOT-MERGE` without the owner's yes given after seeing it. The rules a receiver follows are in `rules/handoff-and-briefs.md`.
 
-Claude Code has no command that delivers into a running session, and `claude --bg --resume` would start a second copy of one. So a message to a Claude session, which `claude agents --json` lists, goes through a one-shot `claude -p` relay on haiku. `--tools` gives it only `ToolSearch` and `SendMessage`, so no other tool exists in it whatever the message says, and it has no MCP servers and a $0.25 cap. It runs under the account's own hooks and settings and takes a few seconds. It counts as delivered only when its `stream-json` output shows one `SendMessage` call, to that name, with that exact text, and that call's own result reports success; the relay model's account of it is not consulted. Message text may not contain `<<<` or `>>>`, which fence it in the relay's prompt. If `claude agents --json` fails, the message is not sent. A name Claude does not list goes to `codex queue --thread <name> --resume`. Codex finds a thread by name only while it is loaded on its local daemon, so when it refuses the name, the helper looks it up among the unarchived threads in Codex's newest `state_*.sqlite` (under `CODEX_HOME`, default `~/.codex`) and queues by the thread's id, which `--resume` loads; two threads with the name are refused. Only that refusal is retried by id; any other failure is reported as it is, since a send that failed late may already have been delivered. Both agents' CLIs need the machine's sign-ins and sockets, so run the helper outside a sandbox: inside Codex's, neither CLI can see the other's sessions. The helper names the sandbox when Codex reports "Operation not permitted"; a Claude listing that fails there is reported only as a failed listing. A thread open in a Codex client with its own app-server, such as the VS Code extension, is not on the daemon, so it is reached only through the id. `--resume` then does not run it a second time: Codex refuses the resume because that client is already the thread's writer, and the message stays queued for the client, which delivers it (checked with the VS Code extension, 16 Dec 2026, #347). The receiver sees the relay's name as the sender, so the `from=` field in the message is the address to answer. It is `--from` where given, else the sending session's own name: under Claude Code the one `claude agents --json` lists for `$CLAUDE_CODE_SESSION_ID`, when it is a valid session name (letters, digits, `.`, `_` and `-`); under Codex, where there is no `$CLAUDE_CODE_SESSION_ID` (a child inherits its parent's, so a Claude session id is taken as Claude's), the thread's name in the newest `state_*.sqlite`, read by the id in `$CODEX_THREAD_ID`, which a Codex shell carries, when it is a valid session name that no other unarchived top-level thread has, else the id itself, which `codex queue --thread` takes, so a thread with no name can still be answered (#384); else the branch's `session-name`. On a protected branch, or with no branch, every session would share the branch's name, so there a sender that cannot look itself up is refused until it passes `--from` (#346). A Codex sender is never refused there, since its thread id is unique. Whether a shell in the Codex VS Code extension carries `$CODEX_THREAD_ID` is unchecked; without it, the branch rules apply.
+Claude Code has no command that delivers into a running session, and `claude --bg --resume` would start a second copy of one. So a message to a Claude session, which `claude agents --json` lists, goes through a one-shot `claude -p` relay on haiku. `--tools` gives it only `ToolSearch` and `SendMessage`, so no other tool exists in it whatever the message says, and it has no MCP servers and a $0.25 cap. It runs under the account's own hooks and settings and takes a few seconds. It counts as delivered only when its `stream-json` output shows one `SendMessage` call, to that name, with that exact text, and that call's own result reports success; the relay model's account of it is not consulted. Message text may not contain `<<<` or `>>>`, which fence it in the relay's prompt. If `claude agents --json` fails, the message is not sent. A name Claude does not list goes to `codex queue --thread <name> --resume`. Codex finds a thread by name only while it is loaded on its local daemon, so when it refuses the name, the helper looks it up in Codex's newest `state_*.sqlite` (under `CODEX_HOME`, default `~/.codex`) and queues by the thread's id, which `--resume` loads; two threads with the name are refused. Only a thread a user can be messaged in counts: unarchived, and not one Codex started for a subagent or a guardian review, which it marks in `thread_source` (#394). Only Codex's refusal of the name is retried by id; any other failure is reported as it is, since a send that failed late may already have been delivered. Both agents' CLIs need the machine's sign-ins and sockets, so run the helper outside a sandbox: inside Codex's, neither CLI can see the other's sessions. The helper names the sandbox when Codex reports "Operation not permitted"; a Claude listing that fails there is reported only as a failed listing. A thread open in a Codex client with its own app-server, such as the VS Code extension, is not on the daemon, so it is reached only through the id. `--resume` then does not run it a second time: Codex refuses the resume because that client is already the thread's writer, and the message stays queued for the client, which delivers it (checked with the VS Code extension, 16 Dec 2026, #347). The receiver sees the relay's name as the sender, so the `from=` field in the message is the address to answer. It is `--from` where given, else the sending session's own name: under Claude Code the one `claude agents --json` lists for `$CLAUDE_CODE_SESSION_ID`, when it is a valid session name (letters, digits, `.`, `_` and `-`); under Codex, where there is no `$CLAUDE_CODE_SESSION_ID` (a child inherits its parent's, so a Claude session id is taken as Claude's), the thread's name in the newest `state_*.sqlite`, read by the id in `$CODEX_THREAD_ID`, which a Codex shell carries, when it is a valid session name that no other such thread has, else the id itself, which `codex queue --thread` takes, so a thread with no name can still be answered (#384); else the branch's `session-name`. On a protected branch, or with no branch, every session would share the branch's name, so there a sender that cannot look itself up is refused until it passes `--from` (#346). A Codex sender is never refused there, since its thread id is unique. A shell in the Codex VS Code extension carries it too: a thread opened there, with no stored name, printed its id, which the thread store holds with source `vscode` (checked 18 Dec 2026). Without the variable, the branch rules apply.
 
 An orchestrator can hand one slice of a ticket to the other agent, in a worktree of its own:
 
 ```sh
 bin/worktree.sh new feature/317-schema-check
-bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-check brief.md
+bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-check brief.md --model gpt-6.1-sol
 ```
 
-`delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout. It writes the child's changes as a patch to `<worktree>.patch`, and lists the files the patch changes on stderr. The patch leaves out files git ignores. It is built with every configured clean filter switched off, so a `.gitattributes` the child wrote cannot put a filter's output, such as a git-lfs pointer, in place of a file. A run that fails or is refused removes any earlier patch at that path. It refuses, before any child runs, when:
+`delegate` runs the child once and prints its report (a summary, the files changed, each check with its exit status, open questions) as JSON on stdout. It writes the child's changes as a patch to `<worktree>.patch`, and lists the files the patch changes on stderr. The patch leaves out files git ignores. It is built with every configured clean filter switched off, so a `.gitattributes` the child wrote cannot put a filter's output, such as a git-lfs pointer, in place of a file. A run that fails, or is refused once the worktree is known to be a linked worktree, removes any earlier patch at that path; a refusal before that (a missing or invalid argument, a delegated child, an unknown agent, a missing CLI or `jq`, or a path that is not a linked worktree) leaves it. It refuses, before any child runs, when:
 - the session is itself a delegated child (`AGENT_HARNESS_DELEGATION_DEPTH` is set, even empty);
+- no `--model` names the child's model, or the name could be read as an option (#379); the child gets it as `codex exec -m` or `claude --model`, never its account's default;
 - the worktree is not a clean linked worktree on an unprotected branch (as the repository policy resolves `protectedBranches`), or is the caller's own checkout;
 - the repository has submodules: a child could point a submodule's `.git` file at a directory it controls, and the next `git status` would run a filter planted there;
 - the brief is empty.
@@ -487,6 +505,8 @@ From inside Codex's sandbox, `claude` cannot reach its sign-in, so run `delegate
 `sessions` joins `claude agents --json`, `status --json` and each unit's ticket into one row per live session in this repository, taken by working directory or by a name that starts with the scope. Its state is derived, never stored in the name: `planning` (a name with no unit), `active` (its ticket open), `parked` (its ticket open, the session idle, and the latest claim-or-handoff comment one that starts `Handed off:`, as the handoff skill writes it), `done` (the ticket closed or the pull request merged), `unmatched` (a session here whose name does not follow the convention) or `unknown` (a lookup failed). A missing or failing `claude` or `gh`, or a failed worktree read, is reported as unknown, never as an empty list. `--json` gives close-out the same report. It reads only.
 
 `status` is read-only and exists because finished work was invisible: it reports, per worktree and per branch with commits not yet on a protected branch, the dirty state, the commits, the upstream, the pull request for the branch and — when that PR has merged — whether this tip is what merged (`merged-exact`, `merged-ancestor`) or has moved past it (`diverged`). The line that matters is `STRANDED`: commits and no pull request. `--json` gives a skill the same report. It deletes nothing and suggests nothing.
+
+`sweep` lists every branch on `origin` with an action and a reason, and deletes nothing: it has no `--apply`. For each branch it marks `DELETE` it prints one line, `git push --force-with-lease=<branch>:<sha> origin :<branch>`. Running a line is the owner's decision: the irreversible gate asks before it runs unless `irreversiblePolicy` is `off`, and a plain terminal does not ask. A branch is `DELETE` only when it is neither protected nor `origin`'s default branch, the repository policy resolved, the newest pull request with that head is merged and the remote tip equals its `headRefOid`, the branch it merged into is still on `origin`, no open pull request has it as its head or its base, no local branch of that name exists in this repository, and one `gh pr list` answered in full. A pull request closed unmerged, a tip that moved after the merge, a merge into a branch no longer on `origin`, a policy that does not resolve, a failed, missing or truncated `gh` listing, and a name that would need shell quoting are each `KEEP` with the reason, and no line. The lease is the tip the checks saw, so a push that lands before the line runs makes the delete fail instead of removing it. There is no waiting period: a local branch for the same pull request on another machine loses the remote ref `git branch -d` needs, and then needs `-D` ([`rules/git-workflow.md`](../rules/git-workflow.md) says why the local branch goes first). Deleting a remote branch still needs the owner's explicit request.
 
 `reclaim` acts on that proof and nothing weaker. It lists for removal each worktree whose tip `status` proves merged, that has been idle (14 days by default, `--idle-days N`) and that holds no other worktree or repository, and for idle worktrees that stay it lists ignored `node_modules`, `.next`, `.open-next`, `.turbo` and `.venv` folders to delete, unless one holds a git repository. Each row has its size, and a removal names any other ignored file it would take with the worktree, such as a `.env.local`. It changes nothing without `--apply`. It skips a worktree with any uncommitted or untracked file, or one a process has its working directory in, and says why; it sees only this user's processes, and when it cannot read them it skips everything. The idle period covers an agent thread between turns, such as a Codex task, which has no process to see. After a removal, the folder the worktree sat in is removed if it is now empty, unless it is `<repo>-worktrees`; otherwise the row says what is left. A locked worktree is unlocked to be removed. It never uses `--force` or `-D`: a branch `git branch -d` refuses is kept and reported. `--registered` runs it in every `llmctx.repo` entry that is an absolute path to the top of a work tree.
 

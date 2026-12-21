@@ -66,6 +66,8 @@ set -euo pipefail
 #              repository and the gate does not resolve which one that names.
 #              `--admin` and `--delete-branch` ask: they do more than merge or
 #              close pull request N. `gh pr new` is `gh pr create`.
+#              A merge of a pull request under a merge hold asks whatever is
+#              granted (#428, below).
 #   gh issue comment|edit|close|reopen|lock|unlock|pin|unpin N      with `issue:N`, for every number
 #              named; the repository rule above applies.
 #
@@ -103,12 +105,77 @@ set -euo pipefail
 # write made from inside a git directory for a branch that only the committed
 # list protects.
 #
+# A MERGE IS READ FOR MERGE HOLDS FIRST (#428). A `merge:N` grant is the
+# owner's yes given before any verdict existed, and where a merge asked, the
+# prompt showed the command and nothing that stood against it. So before any
+# `gh pr merge` the gate reads the pull request's comments, with one
+# `gh pr view --json number,url,comments` run where the merge runs and given
+# the same pull request and repository, so gh resolves both as it will for the
+# merge. It applies the merge-hold rules of review-merge-queue step 1, which
+# HOLD_JQ below spells out. If the two disagree, the skill's text decides.
+#
+#   * A hold that stands asks, whatever is granted, and the answer quotes each
+#     hold line with the signature of its comment and the comment's URL. A hold
+#     never refuses: under `deny` a granted merge under a hold asks, and one no
+#     grant covers is refused as before, with the hold shown.
+#   * A read that fails, takes longer than about five seconds or prints what
+#     the rules cannot be applied to asks, and the answer says the pull request
+#     was not checked. So does a merge whose pull request the gate cannot
+#     tell: more than one named, an expansion, a flag it does not know, a
+#     directory it cannot place, no number named behind a branch change. And
+#     a merge in a command that sets `GH_TOKEN`, `GITHUB_TOKEN`, either
+#     enterprise token or `GH_CONFIG_DIR`: it may run as another account than
+#     the hook reads with, and which account wrote a comment is half of what
+#     the rules trust. These are answers of the gate's own, apart from the
+#     error path below.
+#   * The five seconds are for the whole command. A merge that comes after
+#     they are spent is not read, and is said to be not checked.
+#   * `gh pr merge N --disable-auto` merges nothing and is read all the same,
+#     so under a hold it asks too.
+#   * Under `off` no read is made and nothing is added.
+#   * No verdict prose is parsed. A DO-NOT-MERGE is seen only through the
+#     `Merge hold:` line its comment carries.
+#
+# It costs one call to GitHub before each merge, and a merge needs GitHub too,
+# so a failed read rarely stops a merge that would have worked.
+#
 # SO DOES CHANGING THE POLICY: a `git config` that sets or unsets
 # `llmctx.outwardPolicy`, or removes or renames the `llmctx` section. The key
 # decides whether the gate asks at all, and the reasoning is the same. A
 # `git config` that sets or unsets `llmctx.protectedBranches` is judged by the
 # same rule: that key decides where a grant counts, and a grant already on a
 # branch counts again once the branch leaves the list. The prompt says so.
+#
+# LOWERING A GUARD ASKS (#401). `llmctx.branchPolicy` and
+# `llmctx.irreversiblePolicy` guard other gates, and a session that can run
+# `git config` could switch either off for its repository. A `git config` write
+# to one asks when it lowers the value in effect for that repository, on off <
+# remind < ask < deny, with `remind` counted as `ask` for irreversiblePolicy as
+# that gate does. The value in effect is the one the resolver gives, whichever
+# tier it comes from, not the repo-local key alone. A write that keeps or raises
+# it is silent. What the gate cannot read counts as lowering: an unset, a value
+# that is a variable or not one of the four, a flag it does not know
+# (`--worktree`, `--type`), more words than a key, a value and a pattern, or a
+# value in effect that does not resolve. A write the command sends outside the
+# repository (`--global`, `--system`, `--file`, a clone's `-c`) asks as one to
+# the policy key does, raised or lowered, since the gate has no value to compare
+# it with. Under `outwardPolicy off` a lowering is silent here, as a grant write
+# is; under `deny` it asks. The prompt names the guard, the key and value
+# written, and says from what to what. outwardPolicy and protectedBranches are
+# unchanged: they ask whatever the value. Reading the guards, or naming them in
+# text, asks nothing: a read stays a read with `--includes`, `--no-includes`,
+# `--default <v>` and `--file <path>`, for every key here. A key that only
+# begins with one of these names is another key, and asks nothing.
+#
+# THE PROFILE IS ONE OF THEM. `llmctx.profile` sets the built-in branchPolicy
+# (client: deny, personal: remind), so `git config llmctx.profile personal`, or
+# an unset that leaves the committed or built-in `personal`, lowers branchPolicy
+# from deny to remind without writing it. A write or unset of the profile is
+# judged by the branchPolicy it leads to: it asks when that is lower than the
+# one in effect, and the prompt says it lowers branchPolicy from X to Y through
+# the profile. A branchPolicy set by any tier wins over the profile, so then
+# nothing changes and it is silent. A profile that is not one of the two, a
+# variable, or a flag the gate does not read asks.
 #
 # A write that the command itself sends outside the repository it runs in --
 # `--global`, `--system`, `--file`, a clone -- asks even where the policy of
@@ -292,6 +359,18 @@ set -euo pipefail
 #     remote, and nothing here gates `git remote add` or a `pushurl`.
 #   * Config that makes a push carry more than the branch, such as
 #     `push.followTags`.
+#   * A merge hold on a merge the gate does not read as `gh pr merge N`: a
+#     `gh api` call to a merge endpoint, `gh pr --body x merge 12`, a merge
+#     behind a wrapper, in `bash -c` or in quoted text. Those ask or pass as
+#     they did. Nor a hold posted after the read, which is one moment before
+#     the merge, nor one by an account the rules do not trust. Nor a hold
+#     line in a review's body or an inline review comment: only the pull
+#     request's own comments are read. Nor a merge that runs as another
+#     account by a way the gate does not read: `sudo`, `unset GH_TOKEN`, a
+#     `gh auth switch` earlier in the command.
+#   * A verdict's release that does not name the head exactly as its hold
+#     does: a short SHA on either side, or a full stop after it, leaves the
+#     hold standing, and the merge asks until the owner releases all.
 #   * A `gh` alias, an extension, and every `gh` command not listed above:
 #     `gh release`, `gh repo`, `gh workflow run` and the rest
 #     write to GitHub and are not judged. Nor is how often a grant is used:
@@ -660,7 +739,16 @@ grant_branch_re="^[Bb][Rr][Aa][Nn][Cc][Hh]\\.(.+)\\.${grant_key_re}( |\$)"
 # The protected list is judged as the same kind of key: it decides where a
 # grant counts (#211).
 protected_key_re='[Pp][Rr][Oo][Tt][Ee][Cc][Tt][Ee][Dd][Bb][Rr][Aa][Nn][Cc][Hh][Ee][Ss]'
-policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)"
+policy_key_re="[Ll][Ll][Mm][Cc][Tt][Xx]\\.([Oo][Uu][Tt][Ww][Aa][Rr][Dd][Pp][Oo][Ll][Ii][Cc][Yy]|$protected_key_re)(\$|[^A-Za-z0-9-])"
+# The two keys of the other gates. A write to either asks only when it lowers
+# what is in effect (#401), so they are matched apart from the two above, which
+# ask whatever the value.
+# `profile` is one of them: it sets the built-in branchPolicy. A key that only
+# begins with one of these names is another key.
+lowering_key_re='[Ll][Ll][Mm][Cc][Tt][Xx]\.(([Bb][Rr][Aa][Nn][Cc][Hh]|[Ii][Rr][Rr][Ee][Vv][Ee][Rr][Ss][Ii][Bb][Ll][Ee])[Pp][Oo][Ll][Ii][Cc][Yy]|[Pp][Rr][Oo][Ff][Ii][Ll][Ee])($|[^A-Za-z0-9-])'
+profile_key_re='^[Ll][Ll][Mm][Cc][Tt][Xx]\.[Pp][Rr][Oo][Ff][Ii][Ll][Ee]$'
+branch_policy_key_re='^[Ll][Ll][Mm][Cc][Tt][Xx]\.[Bb][Rr][Aa][Nn][Cc][Hh][Pp][Oo][Ll][Ii][Cc][Yy]$'
+irrev_policy_key_re='^[Ll][Ll][Mm][Cc][Tt][Xx]\.[Ii][Rr][Rr][Ee][Vv][Ee][Rr][Ss][Ii][Bb][Ll][Ee][Pp][Oo][Ll][Ii][Cc][Yy]$'
 llmctx_section_re='(^|[[:space:]])[Ll][Ll][Mm][Cc][Tt][Xx]([[:space:]]|$)'
 # A statement that can change which branch is checked out: git or gh as a word
 # of it, and after that `checkout`, `switch`, `co` (gh's own short name for
@@ -687,14 +775,15 @@ gh_words=" api create new comment edit review ready close merge reopen lock unlo
 
 # Which gh command the words after `gh` spell. Sets GH_KEY -- `pr:merge` and
 # the like, empty when it is not a covered command, `?` when the gate cannot
-# tell -- GH_VERB_END, how many of the words the verb took, and GH_NAMED_REPO.
+# tell -- GH_VERB_END, how many of the words the verb took, GH_NAMED_REPO, and
+# GH_REPO_VALUE, the repository the last such flag named.
 #
 # Only `-R <repo>` and `--repo <repo>` are read past in front of the verb. Any
 # other flag there may or may not take the next word as its value, so the verb
 # is no longer certain: `gh pr --body x merge 12` merges.
 gh_command() { # <words after gh>
   local words=() n i=0 w group="" verb="" unsure=0
-  GH_KEY="" GH_VERB_END=0 GH_NAMED_REPO=0
+  GH_KEY="" GH_VERB_END=0 GH_NAMED_REPO=0 GH_REPO_VALUE=""
   read -r -a words <<<"$1"
   n=${#words[@]}
   while ((i < n)); do
@@ -703,9 +792,17 @@ gh_command() { # <words after gh>
     case "$w" in
       -R | --repo)
         GH_NAMED_REPO=1
+        GH_REPO_VALUE="${words[i]:-}"
         i=$((i + 1))
         ;;
-      -R* | --repo=*) GH_NAMED_REPO=1 ;;
+      --repo=*)
+        GH_NAMED_REPO=1
+        GH_REPO_VALUE="${w#--repo=}"
+        ;;
+      -R*)
+        GH_NAMED_REPO=1
+        GH_REPO_VALUE="${w#-R}"
+        ;;
       -*) unsure=1 ;;
       *)
         if [[ -z "$group" ]]; then
@@ -814,7 +911,7 @@ sig_of() { # <statement>
       SIG="grant"
       parse_grant "$1" "-" loose
       [[ "$SKIP" -eq 0 ]] || SIG="grant:read"
-    elif [[ "$1" =~ $policy_key_re ]] ||
+    elif [[ "$1" =~ $policy_key_re || "$1" =~ $lowering_key_re ]] ||
       { [[ "$1" =~ $section_op_re ]] && [[ "$1" =~ $llmctx_section_re ]]; }; then
       # The policy key, or its whole section removed or renamed.
       SIG="policy"
@@ -825,7 +922,7 @@ sig_of() { # <statement>
     # `git clone -c <key>=<value>` writes the key into the new repository.
     if [[ "$1" =~ $grant_key_re ]]; then
       SIG="grant"
-    elif [[ "$1" =~ $policy_key_re ]]; then
+    elif [[ "$1" =~ $policy_key_re || "$1" =~ $lowering_key_re ]]; then
       SIG="policy"
     fi
   elif [[ "$1" =~ $branch_re ]]; then
@@ -1054,7 +1151,8 @@ protected_branch() { # <root, empty inside a git directory> <branch>
   if [[ -n "$1" ]]; then
     err=""
     llmctx_policy_resolve "$1" >/dev/null 2>&1 || err="${LLMCTX_POLICY_ERROR:-unknown error}"
-    # A list of nothing but spaces resolves, and protects nothing.
+    # The resolver already rejects a list of nothing but spaces (#389); this
+    # stays in case the list is ever read another way.
     [[ -n "$err" || -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]] || err="the list holds no branch name"
   fi
   if [[ -n "$err" ]]; then
@@ -1206,6 +1304,8 @@ parse_grant() { # <statement> <flag> [loose] [policy]
   [[ "${4:-}" != "policy" ]] || WHY="it changes outwardPolicy, which decides whether a push or a GitHub write asks at all"
   [[ "${4:-}" != "policy" ]] || ! [[ "$1" =~ $protected_key_re ]] ||
     WHY="it changes which branches are protected, and a grant already on a branch counts again once the branch leaves the list"
+  [[ "${4:-}" != "policy" ]] || [[ "$1" =~ $policy_key_re ]] || ! [[ "$1" =~ $lowering_key_re ]] ||
+    WHY="it writes branchPolicy or irreversiblePolicy outside this repository's own config, where the gate cannot compare it with the value in effect"
   if ! [[ "$1" =~ $config_re ]]; then
     ELSEWHERE=1
     return 0
@@ -1231,6 +1331,8 @@ parse_grant() { # <statement> <flag> [loose] [policy]
     esac
     case "$w" in
       --local | --global | --system | --worktree | --show-origin | --show-scope | --null | -z | --name-only | --all) ;;
+      --includes | --no-includes | --default=* | -f?* | --file=* | --blob=*) ;;
+      --default | -f | --file | --blob) i=$((i + 1)) ;;
       --get | --get-all | --get-regexp | -l | --list) action=1 ;;
       --unset | --unset-all | --remove-section)
         [[ "${4:-}" != "policy" ]] || return 0
@@ -1249,6 +1351,149 @@ parse_grant() { # <statement> <flag> [loose] [policy]
   SKIP=1 WHY=""
 }
 
+# Does a `git config` write to branchPolicy or irreversiblePolicy lower the
+# value in effect in <dir>? Returns 0 when it asks and sets LOWER_WHY to say why,
+# 1 when it keeps or raises the value (#401). The scale is off < remind < ask <
+# deny, and for irreversiblePolicy `remind` counts as `ask`, as that gate does.
+#
+# What the gate cannot read counts as lowering: an unset, a flag it does not
+# know, a value that is not written out or not one of the four, a value in
+# effect that does not resolve. The value is compared with the one in effect for
+# the repository, whichever tier gives it, not with the repo-local key alone.
+policy_rank() { # <guard> <value>: 0-3, or -1 for anything else
+  case "$1:$2" in
+    *:off) echo 0 ;;
+    irreversiblePolicy:remind | *:ask) echo 2 ;;
+    *:remind) echo 1 ;;
+    *:deny) echo 3 ;;
+    *) echo -1 ;;
+  esac
+}
+
+# A write to `llmctx.profile` changes the built-in branchPolicy: client is
+# deny, personal is remind. It lowers the guard when the branchPolicy that
+# results is lower than the one in effect. A branchPolicy set by any tier
+# (repo-local, committed, global) wins over the profile, so then it changes
+# nothing. Same answers as lowers_guard.
+lowers_through_profile() { # <root> <value> <unset 0|1> <unreadable>
+  local root="$1" value="$2" file="" now="" source="" new_profile new_default
+  LOWER_WHY="it changes the profile, which sets the built-in branchPolicy, and the gate cannot tell whether that lowers it"
+  [[ -n "$root" ]] || return 0
+  now="$(llmctx_policy_resolve_branch "$root" >/dev/null 2>&1 && printf '%s %s' "$LLMCTX_BRANCH_POLICY" "$LLMCTX_BRANCH_POLICY_SOURCE")" || now=""
+  [[ -n "$now" ]] || {
+    LOWER_WHY="it changes the profile, and the branchPolicy in effect there cannot be resolved, so the gate cannot tell whether this lowers it"
+    return 0
+  }
+  source="${now#* }" now="${now% *}"
+  if [[ -n "$4" ]]; then
+    LOWER_WHY="it changes the profile, which sets the built-in branchPolicy (now $now), and the gate cannot read what it sets ($4), so it counts as lowering it"
+    return 0
+  fi
+  if [[ "$3" -eq 1 ]]; then
+    # What is left is the committed profile, else the built-in `personal`.
+    file="$(llmctx_policy_file "$root")"
+    new_profile=""
+    [[ ! -f "$file" ]] || new_profile="$(jq -r '.profile // empty' "$file" 2>/dev/null)" || new_profile="?"
+    [[ -n "$new_profile" ]] || new_profile="personal"
+  else
+    new_profile="$2"
+  fi
+  case "$new_profile" in
+    client) new_default="deny" ;;
+    personal) new_default="remind" ;;
+    *)
+      LOWER_WHY="it changes the profile, which is \`$new_profile\` after this and not one the gate knows (personal, client), so it counts as lowering branchPolicy, which is $now there now"
+      return 0
+      ;;
+  esac
+  # An explicit branchPolicy wins over the profile's default.
+  [[ "$source" == built-in:* ]] || return 1
+  if [[ "$(policy_rank branchPolicy "$new_default")" -lt "$(policy_rank branchPolicy "$now")" ]]; then
+    LOWER_WHY="it lowers branchPolicy from $now to $new_default through the profile ($new_profile)"
+    return 0
+  fi
+  return 1
+}
+
+lowers_guard() { # <statement> <dir>
+  local words=() pos=() n i o=0 w guard="" value="" unset=0 unreadable="" root cur="" rank_new rank_cur
+  LOWER_WHY=""
+  [[ "$1" =~ $config_re ]] || return 0
+  read -r -a words <<<"${1:${#BASH_REMATCH[0]}}"
+  n=${#words[@]}
+  for ((i = 0; i < n; i++)); do
+    w="${words[i]}"
+    if is_redirect "$w"; then
+      [[ -n "$REDIRECT_TARGET" ]] || i=$((i + 1))
+      continue
+    fi
+    w="${w//[\'\"]/}"
+    case "$w" in
+      --local | --add | --replace-all) ;;
+      --unset | --unset-all) unset=1 ;;
+      -*) unreadable="a flag it does not read: $w" ;;
+      *)
+        is_literal "$w" || unreadable="a word that is not written out: $w"
+        pos+=("$w")
+        ;;
+    esac
+  done
+  case "${pos[0]:-}" in
+    set) o=1 ;;
+    unset)
+      o=1
+      unset=1
+      ;;
+  esac
+  if [[ "${pos[o]:-}" =~ $branch_policy_key_re ]]; then
+    guard="branchPolicy"
+  elif [[ "${pos[o]:-}" =~ $irrev_policy_key_re ]]; then
+    guard="irreversiblePolicy"
+  elif [[ "${pos[o]:-}" =~ $profile_key_re ]]; then
+    guard="profile"
+  else
+    LOWER_WHY="it writes branchPolicy or irreversiblePolicy under a key the gate cannot read, so it counts as lowering one"
+    return 0
+  fi
+  value="${pos[o + 1]:-}"
+  [[ "$unset" -eq 1 || -n "$value" ]] || unreadable="no value"
+  [[ $((${#pos[@]} - o)) -le 3 ]] || unreadable="more words than a key, a value and a pattern"
+  root="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" || root=""
+  if [[ "$guard" == "profile" ]]; then
+    lowers_through_profile "$root" "$value" "$unset" "$unreadable"
+    return
+  fi
+  if [[ -n "$root" ]]; then
+    case "$guard" in
+      branchPolicy) cur="$(llmctx_policy_resolve_branch "$root" >/dev/null 2>&1 && printf '%s' "$LLMCTX_BRANCH_POLICY")" || cur="" ;;
+      *) cur="$(llmctx_policy_resolve_irreversible "$root" >/dev/null 2>&1 && printf '%s' "$LLMCTX_IRREVERSIBLE_POLICY")" || cur="" ;;
+    esac
+  fi
+  if [[ -z "$cur" ]]; then
+    LOWER_WHY="it writes $guard, and the value in effect there cannot be resolved, so the gate cannot tell whether this lowers it"
+    return 0
+  fi
+  if [[ "$unset" -eq 1 ]]; then
+    LOWER_WHY="it unsets $guard, which is $cur there now, and what is left may be lower"
+    return 0
+  fi
+  if [[ -n "$unreadable" ]]; then
+    LOWER_WHY="it writes $guard, which is $cur there now, and the gate cannot read what it sets ($unreadable), so it counts as lowering it"
+    return 0
+  fi
+  rank_new="$(policy_rank "$guard" "$value")"
+  rank_cur="$(policy_rank "$guard" "$cur")"
+  if [[ "$rank_new" -lt 0 ]]; then
+    LOWER_WHY="it writes $guard, which is $cur there now, and \`$value\` is not a value the gate knows (off, remind, ask, deny), so it counts as lowering it"
+    return 0
+  fi
+  if [[ "$rank_new" -lt "$rank_cur" ]]; then
+    LOWER_WHY="it lowers $guard from $cur to $value"
+    return 0
+  fi
+  return 1
+}
+
 # The flags a covered gh command takes: VALUE holds the ones that take a value,
 # SWITCH the ones that do not. Read from `gh <command> --help`, gh 2.106;
 # the additional verbs in #210 were checked against gh 2.107.
@@ -1257,7 +1502,10 @@ parse_grant() { # <statement> <flag> [loose] [policy]
 # in the wrong list would point the gate at the wrong one. A flag in neither
 # list is "cannot read", and two are left out on purpose: `--admin` merges past
 # the branch's protections, and `-d`/`--delete-branch` deletes the remote
-# branch, which is more than merging or closing pull request N.
+# branch, which is more than merging or closing pull request N. The hold read
+# (below) sets HOLD_FLAGS to have a merge's two counted as switches: such a
+# merge still asks, and the read needs only to find the pull request it names.
+HOLD_FLAGS=0
 gh_flags() { # <key>
   case "$1" in
     pr:create)
@@ -1287,6 +1535,7 @@ gh_flags() { # <key>
     pr:merge)
       VALUE=" -A --author-email -b --body -F --body-file --match-head-commit -t --subject "
       SWITCH=" --auto --disable-auto -m --merge -r --rebase -s --squash "
+      [[ "$HOLD_FLAGS" -eq 0 ]] || SWITCH="$SWITCH--admin -d --delete-branch "
       ;;
     issue:create)
       VALUE=" -a --assignee --attach --blocked-by --blocking -b --body -F --body-file -l --label -m --milestone --parent -p --project --recover -T --template -t --title --type "
@@ -1458,7 +1707,10 @@ gh_arguments() { # <key> <words after gh> <how many of them the verb took>
         ARG_METHOD_SET=1
         ;;
       api:-f | api:--raw-field | api:-F | api:--field | api:--input) ARG_FIELDS=1 ;;
-      *:-R | *:--repo) GH_NAMED_REPO=1 ;;
+      *:-R | *:--repo)
+        GH_NAMED_REPO=1
+        GH_REPO_VALUE="$value"
+        ;;
     esac
   done
 }
@@ -1611,21 +1863,207 @@ cover_gh() {
   esac
 }
 
+# ---------------------------------------------------------------- merge holds
+
+# Which pull request a merge names, in the words `gh pr view` takes: HOLD_SEL
+# is a number, a pull request's URL or a branch, empty for the branch's own;
+# HOLD_REPO is the repository a flag names, if one does. HOLD_CANT says why
+# the gate cannot tell, and then nothing is read. Only words that are written
+# out are handed on: an expansion, a quoted word with a space in it, or a URL
+# that is not `https://<host>/<owner>/<repository>/pull/<number>` and nothing
+# more, is "cannot tell".
+#
+# It reads the statement itself, with gh_command and gh_arguments, so it runs
+# before parse_gh, which then leaves those results as the judging needs them.
+hold_url_re='^https://[A-Za-z0-9.-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[1-9][0-9]*$'
+hold_word_re='^[A-Za-z0-9._][A-Za-z0-9._/:-]*$'
+hold_repo_re='^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){1,2}$'
+hold_target() { # <statement> <flag>
+  local rest
+  HOLD_SEL="" HOLD_REPO="" HOLD_CANT=""
+  if ! [[ "$1" =~ $gh_re ]]; then
+    HOLD_CANT="the gate cannot read the command"
+    return 0
+  fi
+  rest="${1:${#BASH_REMATCH[0]}}"
+  gh_command "$rest"
+  if [[ "$GH_KEY" != "pr:merge" ]]; then
+    HOLD_CANT="the gate cannot read the command"
+    return 0
+  fi
+  HOLD_FLAGS=1
+  gh_arguments "$GH_KEY" "$rest" "$GH_VERB_END"
+  HOLD_FLAGS=0
+  if [[ -n "$ARG_BAD" ]]; then
+    HOLD_CANT="$ARG_BAD, so the gate cannot tell which pull request this names"
+  elif [[ "$2" == *u* ]]; then
+    HOLD_CANT="an unquoted expansion decides its arguments"
+  elif [[ "${#ARG_POS[@]}" -gt 1 ]]; then
+    HOLD_CANT="it names more than one pull request"
+  elif [[ "${#ARG_POS[@]}" -eq 1 && "${ARG_POS[0]}" == *://* ]] && ! [[ "${ARG_POS[0]}" =~ $hold_url_re ]]; then
+    HOLD_CANT="the gate reads a pull request's URL only as https://<host>/<owner>/<repository>/pull/<number>"
+  elif [[ "${#ARG_POS[@]}" -eq 1 ]] && ! [[ "${ARG_POS[0]}" =~ $hold_word_re ]]; then
+    HOLD_CANT="the gate cannot read which pull request ${ARG_POS[0]} names"
+  elif [[ "$GH_NAMED_REPO" -eq 1 ]] && ! [[ "$GH_REPO_VALUE" =~ $hold_repo_re ]]; then
+    HOLD_CANT="the gate cannot read the repository it names"
+  fi
+  [[ -z "$HOLD_CANT" ]] || return 0
+  HOLD_SEL="${ARG_POS[0]:-}"
+  [[ "$GH_NAMED_REPO" -eq 0 ]] || HOLD_REPO="$GH_REPO_VALUE"
+}
+
+# The hold rules of review-merge-queue step 1, over what `gh pr view --json
+# number,url,comments` prints. If the two ever disagree, the skill's text
+# decides and this changes.
+#
+#   * A hold is a line starting `Merge hold:`, a release one starting `Merge
+#     hold released:`. Both count only in a comment by the account gh is signed
+#     in as (`viewerDidAuthor`) or by the repository's owner (`authorAssociation`
+#     `OWNER`). Who GitHub calls the owner of an organisation's repository is
+#     GitHub's to say; step 1 does not settle it, and neither does this.
+#   * The line starts the line, with nothing in front of it. One inside a code
+#     fence counts like any other: the skill's rule knows no fences, and a hold
+#     too many asks, where one too few would not.
+#   * A comment's signature is its last line that is not blank, when that line
+#     starts `Agent:`. A release lifts the holds of earlier comments with the
+#     same signature, and an unsigned one lifts unsigned holds.
+#   * A line reading exactly `Merge hold released: all`, in a comment with no
+#     `Agent:` line anywhere, lifts every earlier hold.
+#   * A hold `DO-NOT-MERGE at <head>` is a verdict's. Only a release line
+#     naming the same head lifts it, whoever signs that, or the unsigned `all`.
+#     Such a release lifts nothing else. Each release line naming a head lifts
+#     one hold at that head, the earliest, so a `CLEAN` carries the line once
+#     for each verdict it closes.
+#
+# The skill has that release line carried by a `CLEAN` that marks each finding
+# answered. Whether a comment is one is prose, and the gate parses no verdict
+# prose (#428, decision 2): the line is enough here.
+#
+# Prints the pull request's URL, then a line for each standing hold: the line
+# itself, the signature of its comment, and the comment's URL. An answer with
+# no URL line at all was not read, whatever gh's exit status says.
+HOLD_JQ='
+def tidy: sub("[ \t\r]+$"; "");
+def after($p): ltrimstr($p) | sub("^[ \t]+"; "");
+def head_of: if test("^DO-NOT-MERGE at [^ \t]") then capture("^DO-NOT-MERGE at (?<h>[^ \t]+)").h else null end;
+def short: if length > 240 then .[0:240] + "..." else . end;
+if type != "object" or (.url | type) != "string" or (.comments | type) != "array"
+then error("not a pull request with its comments") else . end
+| .url as $pr
+| reduce (.comments | sort_by(.createdAt // "") | .[]
+          | select(.viewerDidAuthor == true or .authorAssociation == "OWNER")) as $c
+    ([];
+      (($c.body // "") | split("\n") | map(tidy)) as $lines
+      | ([$lines[] | select(length > 0)] | last // "") as $last
+      | (if ($last | startswith("Agent:")) then $last else "" end) as $sig
+      | (any($lines[]; startswith("Agent:")) | not) as $bare
+      | [$lines[] | select(startswith("Merge hold released:")) | after("Merge hold released:")] as $released
+      | (any($lines[]; . == "Merge hold released: all") and $bare) as $all
+      | [$released[] | head_of | select(. != null)] as $heads
+      | any($released[]; head_of == null) as $plain
+      | (map(select(
+          if $all then false
+          elif .head != null then true
+          else (($plain and .sig == $sig) | not)
+          end))
+         | reduce $heads[] as $h (.;
+             (map(.head == $h) | index(true)) as $i
+             | if $i == null then . else del(.[$i]) end))
+      + [$lines[] | select(startswith("Merge hold:"))
+          | {line: ., sig: $sig, url: ($c.url // ""), head: (after("Merge hold:") | head_of)}]
+    )
+| $pr, (.[] | "`\(.line | short)`, \(if .sig == "" then "unsigned" else .sig | short end), in \(.url)")
+'
+
+# Read a pull request's comments and say which merge holds stand on it. Sets
+# HOLD_PR and HOLD_LINES when one does, HOLD_FAIL when the read failed, took
+# longer than about five seconds or printed what the rules cannot be applied
+# to, and neither of the last two when no hold stands.
+#
+# One `gh pr view`, run where the merge runs and given the same pull request
+# and repository, so gh resolves both as it will for the merge. macOS has no
+# `timeout` and the hook runs under bash 3.2, so the wait is a loop here: gh
+# runs in the background with nothing of the hook's to write to, and is killed
+# when its time is up. Whether it still runs is asked of the shell's own job
+# table, not of the process number, which the system may have given to another
+# process once gh has gone.
+#
+# The five seconds are for the whole command, not for each merge in it: a
+# command of many merges must not keep the hook past the time Claude Code
+# allows one, since a hook that is cut off says nothing at all. A merge that
+# comes after the time is spent is not read, and the answer says so.
+HOLD_TICKS=0
+hold_running() { # <pid>
+  local p
+  for p in $(jobs -pr); do
+    [[ "$p" != "$1" ]] || return 0
+  done
+  return 1
+}
+hold_read() { # <dir> <selector> <repository>
+  local work pid rc out args=()
+  HOLD_PR="" HOLD_LINES="" HOLD_FAIL=""
+  if [[ "$HOLD_TICKS" -ge 50 ]]; then
+    HOLD_FAIL="the gate had spent its five seconds on the merges before it in this command"
+    return 0
+  fi
+  if ! work="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-outward-hold.XXXXXX" 2>/dev/null)"; then
+    HOLD_FAIL="it has nowhere to keep gh's answer"
+    return 0
+  fi
+  [[ -z "$2" ]] || args+=("$2")
+  [[ -z "$3" ]] || args+=(-R "$3")
+  (cd "$1" && GH_PROMPT_DISABLED=1 exec gh pr view ${args[@]+"${args[@]}"} --json number,url,comments) \
+    >"$work/out" 2>"$work/err" </dev/null &
+  pid=$!
+  while hold_running "$pid"; do
+    if [[ "$HOLD_TICKS" -ge 50 ]]; then
+      kill -9 "$pid" 2>/dev/null || true
+      HOLD_FAIL="gh had not read its comments when the gate's five seconds were up"
+      break
+    fi
+    sleep 0.1
+    HOLD_TICKS=$((HOLD_TICKS + 1))
+  done
+  wait "$pid" 2>/dev/null && rc=0 || rc=$?
+  if [[ -z "$HOLD_FAIL" && "$rc" -ne 0 ]]; then
+    out="$(LC_ALL=C tr -d '\000-\037' <"$work/err" 2>/dev/null | LC_ALL=C cut -c1-200)" || out=""
+    HOLD_FAIL="gh could not read its comments${out:+: $out}"
+  fi
+  if [[ -z "$HOLD_FAIL" ]]; then
+    if out="$(jq -r "$HOLD_JQ" "$work/out" 2>/dev/null)" && [[ -n "$out" ]]; then
+      HOLD_PR="${out%%$nl*}"
+      [[ "$out" != *"$nl"* ]] || HOLD_LINES="${out#*$nl}"
+    else
+      HOLD_FAIL="gh's answer is not one the gate can read"
+    fi
+  fi
+  rm -rf "$work"
+}
+
 # The key a grant or policy write names and the value it gives it, for the
 # prompt. The statement itself is cut to a line's length, and a long path in
-# front of it would leave neither showing. Sets GRANT_WHAT.
+# front of it would leave neither showing. A grant key is looked for first, so
+# a `-c llmctx.profile=...` ahead of a grant write does not take its place: the
+# protected-branch check reads the grant's key from here. Sets GRANT_WHAT.
 grant_what() { # <statement>
-  local words=() n i
+  local words=() n i pass
   GRANT_WHAT=""
   read -r -a words <<<"$1"
   n=${#words[@]}
-  for ((i = 0; i < n; i++)); do
-    [[ "${words[i]}" =~ $grant_key_re || "${words[i]}" =~ $policy_key_re ]] || continue
-    GRANT_WHAT="${words[i]}"
-    if [[ "${words[i]}" != *=* && -n "${words[i + 1]:-}" && "${words[i + 1]:-}" != -* ]]; then
-      GRANT_WHAT="$GRANT_WHAT = ${words[i + 1]}"
-    fi
-    return 0
+  for pass in grant other; do
+    for ((i = 0; i < n; i++)); do
+      if [[ "$pass" == grant ]]; then
+        [[ "${words[i]}" =~ $grant_key_re ]] || continue
+      else
+        [[ "${words[i]}" =~ $policy_key_re || "${words[i]}" =~ $lowering_key_re ]] || continue
+      fi
+      GRANT_WHAT="${words[i]}"
+      if [[ "${words[i]}" != *=* && -n "${words[i + 1]:-}" && "${words[i + 1]:-}" != -* ]]; then
+        GRANT_WHAT="$GRANT_WHAT = ${words[i + 1]}"
+      fi
+      return 0
+    done
   done
 }
 
@@ -1710,6 +2148,25 @@ if [[ "$cmd" == *GH_* || "$cmd" == *GIT_* || "$cmd" == *HOME* || "$cmd" == *CDPA
     done
   done
 fi
+# The variables that decide which account gh acts as. A merge under one may run
+# as another account than the hook reads with, and "the account gh is signed in
+# as" is half of who the hold rules trust, so such a merge is not read for holds.
+auth_names='GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR'
+auth_assign_re="^($auth_names)[+]?="
+auth_default_re="[{]($auth_names):?="
+auth_set=""
+if [[ "$cmd" == *GH_* || "$cmd" == *GITHUB_* ]]; then
+  for ((k = 0; k < ${#b_text[@]}; k++)); do
+    read -r -a env_words <<<"${b_text[k]}"
+    declaring=0
+    case "${env_words[0]:-}" in export | declare | typeset | readonly | local | read | printf | for | select) declaring=1 ;; esac
+    for w in ${env_words[@]+"${env_words[@]}"}; do
+      if [[ "$w" =~ $auth_assign_re ]] || [[ "$w" =~ $auth_default_re ]] || { [[ "$declaring" -eq 1 ]] && [[ "$w" =~ ^($auth_names)$ ]]; }; then
+        auth_set="${BASH_REMATCH[1]}"
+      fi
+    done
+  done
+fi
 sets_env() { # <names, as a regex alternation>: sets ENV_HIT
   local re=" ($1) "
   [[ "$env_set" =~ $re ]] || return 1
@@ -1758,11 +2215,24 @@ done
 
 # Findings: what is not covered, or what writes a grant, and where its policy
 # is read from.
-f_kind=() f_dir=() f_why=()
+f_kind=() f_dir=() f_why=() f_sel=() f_repo=() f_label=()
 note() { # <uncovered|write> <dir> <why>
   f_kind+=("$1")
   f_dir+=("$2")
   f_why+=("$3")
+  f_sel+=("")
+  f_repo+=("")
+  f_label+=("")
+}
+# A merge, to be read for merge holds once its repository's policy is known
+# not to be `off`. With a reason it cannot be read, that is what is said.
+note_merge() { # <dir> <statement> <selector> <repository> <why it cannot be read>
+  f_kind+=("merge")
+  f_dir+=("$1")
+  f_why+=("$5")
+  f_sel+=("$3")
+  f_repo+=("$4")
+  f_label+=("$2")
 }
 grant_hint=""
 refusal=""
@@ -1794,15 +2264,28 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
   # What it is, before where it runs: a statement that turns out not to be an
   # outward action must not ask because its directory is unknown.
   SKIP=0 ELSEWHERE=0 WHY="" NEED="" kind="uncovered"
+  HOLD_ON=0 HOLD_SEL="" HOLD_REPO="" HOLD_CANT=""
   case "${b_sig[k]}" in grant | policy | move) kind="write" ;; esac
   GRANT_WHAT=""
   case "${b_sig[k]}" in grant | policy) grant_what "$text" ;; esac
   if [[ "$heredoc_read" -eq 1 && "${b_flag[k]}" == *h* ]]; then
     WHY="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read of this one. Run \`$label\` as a command of its own"
     [[ "${b_sig[k]}" != gh:* ]] || WHY="$WHY, or pass its text with --body-file"
+    if [[ "${b_sig[k]}" == "gh:pr:merge" ]]; then
+      HOLD_ON=1
+      HOLD_CANT="it follows a heredoc whose body the gate has to read as shell, so the gate cannot trust what it read of this one"
+    fi
   else
     case "${b_sig[k]}" in
-      gh:*) parse_gh "$text" "${b_flag[k]}" ;;
+      gh:*)
+        if [[ "${b_sig[k]}" == "gh:pr:merge" ]]; then
+          HOLD_ON=1
+          hold_target "$text" "${b_flag[k]}"
+          [[ -n "$HOLD_CANT" || -z "$auth_set" ]] ||
+            HOLD_CANT="the command sets $auth_set, so the merge may run as another account than the one the gate reads with"
+        fi
+        parse_gh "$text" "${b_flag[k]}"
+        ;;
       grant)
         parse_grant "$text" "${b_flag[k]}"
         [[ "$SKIP" -eq 1 || "$text" =~ $grant_key_re || "$text" =~ $rename_op_re || "$text" =~ $clone_re ]] ||
@@ -1828,6 +2311,7 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     # session's own repository says off.
     if [[ "$kind" == "uncovered" ]]; then kind="unplaced"; else kind="elsewhere"; fi
     note "$kind" "$cwd" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: ${WHY:-${DIR_WHY:-the gate cannot tell which directory it runs in}}"
+    [[ "$HOLD_ON" -eq 0 ]] || note_merge "$cwd" "$label" "" "" "${DIR_WHY:-the gate cannot tell which directory it runs in}"
     continue
   fi
   if [[ "$kind" == "elsewhere" ]]; then
@@ -1850,6 +2334,16 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
       protected_branch "$root" "$granted"
       [[ -z "$PROTECTED_WHY" ]] || WHY="$WHY, and the grant will not count: $PROTECTED_WHY"
     fi
+    # branchPolicy and irreversiblePolicy ask only where the write lowers the
+    # value in effect (#401). A statement that also names outwardPolicy or the
+    # protected list, or the whole section, is judged as it was.
+    if [[ "${b_sig[k]}" == "policy" && "$text" =~ $lowering_key_re && ! "$text" =~ $policy_key_re ]] &&
+      ! { [[ "$text" =~ $section_op_re ]] && [[ "$text" =~ $llmctx_section_re ]]; } &&
+      [[ "$text" =~ $config_re ]]; then
+      lowers_guard "$text" "$DIR" || continue
+      note lower "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $LOWER_WHY"
+      continue
+    fi
     note write "$DIR" "${GRANT_WHAT:+$GRANT_WHAT, in }\`$label\`: $WHY"
     continue
   fi
@@ -1862,8 +2356,17 @@ for ((k = 0; k < ${#b_sig[@]}; k++)); do
     [[ "$j" -lt "$k" || "${b_flag[k]}" == *[fl]* ]] || continue
     [[ ! "${b_text[j]}" =~ $branch_change_re ]] || moved="${b_text[j]}"
   done
+  [[ -z "$moved" || "${#moved}" -le 60 ]] || moved="${moved:0:60}..."
+  # A merge is read for holds whatever is granted, and whether or not it asks
+  # for another reason: the owner approving it should see a hold either way.
+  # With no pull request named, gh merges the one of the branch checked out
+  # when the merge runs, which a branch change in front leaves unknown.
+  if [[ "$HOLD_ON" -eq 1 ]]; then
+    [[ -z "$moved" || -n "$HOLD_SEL" || -n "$HOLD_CANT" ]] ||
+      HOLD_CANT="it names no pull request, and \`$moved\` in this command can change the branch whose pull request it merges"
+    note_merge "$DIR" "$label" "$HOLD_SEL" "$HOLD_REPO" "$HOLD_CANT"
+  fi
   if [[ -n "$moved" ]]; then
-    [[ "${#moved}" -le 60 ]] || moved="${moved:0:60}..."
     note uncovered "$DIR" "\`$label\`: \`$moved\` in this command can change the branch before this runs, and the gate reads the branch before either does. Run this command on its own"
     continue
   fi
@@ -1903,7 +2406,13 @@ done
 # policy asks, and only an explicit `off` is silent. A grant write asks even
 # under `deny`: that prompt is how the owner says yes, and a policy that
 # refused it would leave no way to grant anything.
-decision="" uncovered="" writes="" policies=""
+#
+# A merge is read for merge holds here, once its repository's policy is known
+# not to be `off`: under `off` no read is made and nothing is added. A hold
+# that stands asks, and so does a pull request the gate could not check. Neither
+# refuses, under `deny` either: a grant still decides whether the merge is
+# covered, and a hold only puts the owner's yes after the sight of it.
+decision="" uncovered="" writes="" lowers="" holds="" unchecked="" policies=""
 for ((k = 0; k < ${#f_why[@]}; k++)); do
   out_of_reach=0
   if ! root="$(git -C "${f_dir[k]}" rev-parse --show-toplevel 2>/dev/null)"; then
@@ -1928,8 +2437,25 @@ for ((k = 0; k < ${#f_why[@]}; k++)); do
   else
     line="outwardPolicy could not be resolved in $root, so this asks: $LLMCTX_POLICY_ERROR"
   fi
+  if [[ "${f_kind[k]}" == "merge" ]]; then
+    HOLD_PR="" HOLD_LINES="" HOLD_FAIL="${f_why[k]}"
+    # Its stderr goes nowhere: bash itself reports a gh that died of a signal,
+    # and a hook that is noisy there is noise before the command.
+    [[ -n "$HOLD_FAIL" ]] || hold_read "${f_dir[k]}" "${f_sel[k]}" "${f_repo[k]}" 2>/dev/null
+    # No hold stands: the merge is as it was, and this adds nothing.
+    [[ -n "$HOLD_LINES$HOLD_FAIL" ]] || continue
+  fi
   [[ "$decision" == "deny" ]] || decision="$want"
-  if [[ "${f_kind[k]}" == "write" || "${f_kind[k]}" == "elsewhere" ]]; then
+  if [[ "${f_kind[k]}" == "merge" && -n "$HOLD_LINES" ]]; then
+    holds="$holds$nl  \`${f_label[k]}\` merges $HOLD_PR, where:"
+    while IFS= read -r hold_line; do
+      holds="$holds$nl    $hold_line"
+    done <<<"$HOLD_LINES"
+  elif [[ "${f_kind[k]}" == "merge" ]]; then
+    unchecked="$unchecked$nl  \`${f_label[k]}\`: $HOLD_FAIL"
+  elif [[ "${f_kind[k]}" == "lower" ]]; then
+    lowers="$lowers$nl  ${f_why[k]}"
+  elif [[ "${f_kind[k]}" == "write" || "${f_kind[k]}" == "elsewhere" ]]; then
     writes="$writes$nl  ${f_why[k]}"
   else
     uncovered="$uncovered$nl  ${f_why[k]}"
@@ -1944,9 +2470,24 @@ if [[ -n "$writes" ]]; then
 $writes
 "
 fi
+if [[ -n "$lowers" ]]; then
+  reason="${reason}${reason:+$nl}This lowers a guard that other gates read, branchPolicy or irreversiblePolicy, or may do so. A session lowering its own guard is something the owner should see, and approving this prompt is the approval:
+$lowers
+"
+fi
 if [[ -n "$uncovered" ]]; then
   reason="${reason}${reason:+$nl}An outward action that no grant on the branch covers:
 $uncovered
+"
+fi
+if [[ -n "$holds" ]]; then
+  reason="${reason}${reason:+$nl}A merge hold stands on the pull request this merges, and a merge grant does not cover merging past one. Each hold is quoted below with the signature of its comment and the comment's address. Read them before approving: only the session that placed a hold, a verdict's own release or the owner lifts one:
+$holds
+"
+fi
+if [[ -n "$unchecked" ]]; then
+  reason="${reason}${reason:+$nl}The gate could not check the pull request this merges for merge holds, so it was not checked, and a hold or a DO-NOT-MERGE verdict may stand on it. Read its comments before approving:
+$unchecked
 "
 fi
 reason="$reason$policies"

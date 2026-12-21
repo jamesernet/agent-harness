@@ -259,7 +259,13 @@ contains "$args" "queue"
 after "$args" "--thread" "ah-7-queue"
 contains "$args" "--resume"
 contains "$args" "[agent-msg v1] type=hold from=ah-12-author ref=#41 :: Merge hold on #41: CI is red on main."
-contains "$args" 'until the session that placed it releases it, or the owner posts "Merge hold released: all".'
+contains "$args" 'do not merge until a "Merge hold released:" comment lifts it.'
+
+# The reason review-merge-queue step 4 sends after a DO-NOT-MERGE verdict.
+reset_stubs
+run "$stub" ah-7-queue hold 41 "DO-NOT-MERGE at 0123456789abcdef0123456789abcdef01234567" --from ah-12-author
+[[ "$rc" == 0 ]] || fail "hold for a DO-NOT-MERGE verdict exited $rc: $err"
+contains "$tmp/codex-args" "type=hold from=ah-12-author ref=#41 :: Merge hold on #41: DO-NOT-MERGE at 0123456789abcdef0123456789abcdef01234567."
 
 reset_stubs
 echo 1 >"$tmp/codex-rc"
@@ -279,7 +285,10 @@ after "$tmp/codex-args" "--thread" "0a1b-thread"
 contains "$tmp/codex-args" "--resume"
 contains "$tmp/sqlite-args" "state_10.sqlite"
 contains "$tmp/sqlite-args" "name = 'ah-7-queue'"
-contains "$tmp/sqlite-args" "attached_thread_parent_id is null"
+contains "$tmp/sqlite-args" "coalesce(thread_source, '') not in ('subagent', 'guardian_review')"
+if grep -q attached_thread_parent_id "$tmp/sqlite-args"; then
+  fail "the lookup still filters on attached_thread_parent_id, which marks no subagent"
+fi
 
 # State file numbers are compared in base 10: a zero-padded name is neither an
 # octal error nor read as octal (011 is eleven, not nine).
@@ -571,5 +580,59 @@ contains "$tmp/claude-args" "from=ah-9-send-a-ping"
 reset_stubs
 codex_send_from "$tid" ah-12-author ping --from ah-5-chosen
 contains "$tmp/claude-args" "from=ah-5-chosen"
+
+# --- the real query, on a thread store shaped like Codex's (#394) ---------------
+# Codex marks a subagent's or a guardian review's thread in thread_source, not
+# in attached_thread_parent_id, which a user's own thread can carry.
+real_sqlite="$(PATH=/usr/bin:/bin command -v sqlite3 || true)"
+if [[ -z "$real_sqlite" ]]; then
+  echo "agent-msg: no sqlite3 in /usr/bin or /bin; skipped the real thread store query"
+else
+  store="$tmp/codex-store"
+  mkdir -p "$store"
+  "$real_sqlite" "$store/state_3.sqlite" "create table threads (id text primary key, name text,
+      archived integer not null default 0, thread_source text, attached_thread_parent_id text);
+    insert into threads values ('u1', 'ah-7-queue', 0, 'user', null);
+    insert into threads values ('s1', 'ah-7-queue', 0, 'subagent', null);
+    insert into threads values ('g1', 'ah-7-queue', 0, 'guardian_review', null);
+    insert into threads values ('x1', 'ah-7-queue', 1, 'user', null);
+    insert into threads values ('a1', 'ah-8-attached', 0, 'user', 'u1');
+    insert into threads values ('n1', 'ah-9-legacy', 0, null, null);"
+  realsql="$tmp/realsql-bin"
+  mkdir -p "$realsql"
+  for f in claude codex jq; do ln -s "$stub/$f" "$realsql/$f"; done
+  ln -s "$real_sqlite" "$realsql/sqlite3"
+  # real_send <codex-ok-id> <thread-id or ""> <args...>: sets err and rc
+  real_send() {
+    reset_stubs
+    echo 1 >"$tmp/codex-rc"
+    echo "$1" >"$tmp/codex-ok-id"
+    local tid="$2"
+    shift 2
+    rc=0
+    (cd "$repo" && CODEX_HOME="$store" CODEX_THREAD_ID="$tid" PATH="$realsql:/usr/bin:/bin" "$MSG" msg "$@" >/dev/null) 2>"$tmp/err" || rc=$?
+    err="$(cat "$tmp/err")"
+  }
+  # A name a subagent and a guardian review share with one user thread reaches
+  # the user thread; an archived one does not count.
+  real_send u1 "" ah-7-queue ping --from ah-12-author
+  [[ "$rc" == 0 ]] || fail "a name shared with subagent threads was not queued to the user thread: $err"
+  after "$tmp/codex-args" "--thread" "u1"
+  # An attached user thread, and one with no thread_source, are still found.
+  real_send a1 "" ah-8-attached ping --from ah-12-author
+  [[ "$rc" == 0 ]] || fail "an attached user thread was not found: $err"
+  after "$tmp/codex-args" "--thread" "a1"
+  real_send n1 "" ah-9-legacy ping --from ah-12-author
+  [[ "$rc" == 0 ]] || fail "a thread with no thread_source was not found: $err"
+  after "$tmp/codex-args" "--thread" "n1"
+  # The sender's own name stays its address: subagents sharing it do not count.
+  real_send none u1 ah-12-author ping
+  [[ "$rc" == 0 ]] || fail "a Codex sender beside subagents of its name exited $rc: $err"
+  contains "$tmp/claude-args" "from=ah-7-queue"
+  # A subagent thread is not found by name, so it signs with its id.
+  real_send none s1 ah-12-author ping
+  [[ "$rc" == 0 ]] || fail "a subagent sender exited $rc: $err"
+  contains "$tmp/claude-args" "from=s1"
+fi
 
 echo "agent-msg: ok"

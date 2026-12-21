@@ -78,7 +78,7 @@ trust the managed hook in `/hooks`; `doctor` reports its state.
 | Standards | on-demand guidance for diagrams, findings, reports and accessibility | [Standards](standards/README.md) |
 | Guardrails | tool hooks and Git checks for covered actions | [Coverage and limits](#capabilities-and-limits) |
 | Skills | procedures for design, research, audits and implementation | [Skill catalogue](skills/README.md) |
-| Agents and templates | Managed subagent definitions and copyable prompts and teams | [Agents](agents/README.md) and [templates](templates/agents/README.md) |
+| Agents and templates | Managed subagent definitions, the [subagent model rule](docs/knowledge/agents/subagent-models.md), and copyable prompts and teams | [Agents](agents/README.md) and [templates](templates/agents/README.md) |
 | Diagnostics | installation, repository and environment checks | [Daily commands](#daily-commands) |
 
 ## Capabilities and limits
@@ -111,7 +111,7 @@ and [publication boundary](docs/publication-boundary.md).
 | Check a project's declared environment | `bin/agent-harness env check /path/to/repo` |
 | Run session preflight from Codex or a shell | `bin/agent-harness env session /path/to/repo` |
 | Message another Claude Code or Codex session | `bin/agent-harness msg <session> <type>` |
-| Hand one slice to the other agent, sandboxed in its own worktree | `bin/agent-harness delegate <claude\|codex> <worktree> <brief-file>` |
+| Hand one slice to the other agent, sandboxed in its own worktree | `bin/agent-harness delegate <claude\|codex> <worktree> <brief-file> --model <model>` |
 
 [The full command reference](docs/operations.md#daily-commands) includes account
 registration, bundle selection, context application and explicit publication.

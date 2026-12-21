@@ -17,12 +17,16 @@ work: hooks can observe a subagent start but cannot change its model. A caller
 can still override these per invocation, so this is a default, not a cap; a
 hard cap belongs in managed settings and is a follow-up.
 
-| agent | model | effort | turns | job |
-|---|---|---|---|---|
-| `scout` | haiku | — | 25 | enumeration, read-only; lists not judgments |
-| `reviewer` | inherit | high | 40 | unanchored read of code or a diff, evidence per finding |
-| `prose-reviewer` | sonnet | high | 10 | one lens of review-prose's three; fixed output contract |
-| `implementer` | sonnet | inherit | 150 | one slice from a brief in its own worktree, test-first |
+| agent | Claude model | Codex model | Claude effort | turns | job |
+|---|---|---|---|---|---|
+| `scout` | haiku | `gpt-6-luna` | — | 25 | enumeration, read-only; lists not judgments |
+| `reviewer` | inherit | `gpt-6.1-sol` | high | 40 | unanchored read of code or a diff, evidence per finding |
+| `prose-reviewer` | sonnet | — | high | 10 | one lens of review-prose's three; fixed output contract |
+| `implementer` | sonnet | — | inherit | 150 | one slice from a brief in its own worktree, test-first |
+
+Only `reviewer` and `scout` are installed into Codex; a dash in the Codex model
+column means no Codex role. A Codex role sets no effort unless it pins
+`codex-effort:`. See [Codex installation](#codex-installation).
 
 For Claude Code, this table is the routing record: which model and effort each kind of
 delegated work gets. Two kinds of work are not in it because no file here sets
@@ -49,7 +53,10 @@ the session model, and each records why.
 Its verdict is what gates a merge, so it gets the model the person chose for
 the session and not a cheaper one. The cost is a dearer review when the
 session runs on a larger model; the stated budgets, about 25 calls for a
-verdict and 15 or fewer for a re-review of a fix, are what bound it.
+verdict and 15 or fewer for a re-review of a fix, are what bound it. The
+exception is for a verdict that gates a merge. A review of a pull request that
+has already merged gates none, so the caller asks before running it on a model
+equal to or larger than its own (decided 2026-12-18, #426).
 
 Design subagents (codebase-design's design-it-twice) stay on the session model
 on purpose: alternative interfaces are judgment work, and a cheaper model there

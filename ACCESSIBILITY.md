@@ -13,7 +13,9 @@ WCAG with assistive technology, and the barriers known so far are listed below.
 The parts a person reads or uses:
 
 - **Documentation:** Markdown read on GitHub or in an editor, including
-  Mermaid and text-character diagrams.
+  Mermaid and text-character diagrams, and two SVG diagrams in
+  `docs/knowledge/agents/`. Each SVG has a `<title>` and a `<desc>`, and its
+  embedding Markdown gives alt text.
 - **Command output:** the shell scripts under `bin/`, read in a terminal.
 - **Instructions for agents:** rules, standards and skills. These shape what
   agents build for other people, so the
@@ -48,7 +50,10 @@ Not yet checked:
 - whether every heading outline and table renders accessibly on GitHub;
 - whether command output reads well with a screen reader;
 - color: a search found no color codes in the `bin/` scripts, but their output
-  has not been read through a screen reader.
+  has not been read through a screen reader;
+- the alt text of the two SVG diagrams is long, 483 and 592 characters, and
+  has not been read through a screen reader;
+- colour contrast in the SVG diagrams has not been checked.
 
 ## Contributor expectations
 
@@ -66,6 +71,7 @@ Not yet checked:
 Open an issue in this repository with a title that starts "Accessibility:".
 Say what you were trying to do, what got in the way, and which assistive
 technology, browser or terminal you used. The maintainer labels it `bug`.
+If you cannot use Issues, use the contact route in [SECURITY.md](SECURITY.md).
 
 A barrier that is also a security problem, such as unsafe agent instructions,
 goes through the private process in [SECURITY.md](SECURITY.md) instead.
