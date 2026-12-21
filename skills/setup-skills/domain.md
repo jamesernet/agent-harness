@@ -15,7 +15,8 @@ the others when `setup-skills` writes this file for a real repo.
 - **Vocabulary** — `CONTEXT.md` at the repo root (a glossary; see the `/domain-modeling` `CONTEXT-FORMAT.md`).
 - **Decisions** — `docs/adr/`.
 
-For example, with two ADRs and code in `src/`:
+For example, with two ADRs, `0001-event-sourced-orders.md` and
+`0002-postgres-for-write-model.md`, and code in `src/`:
 
 ```
 /

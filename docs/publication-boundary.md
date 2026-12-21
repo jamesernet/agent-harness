@@ -7,6 +7,12 @@ for client or workstation secrets.
 
 ## Data flow and trust boundaries
 
+Public contributors and upstream projects feed the agent-harness source. A
+tagged release of that source installs into the local agent configuration,
+which also takes in a private workstation overlay and project-local
+instructions. Explicit publication sends content from the source to public
+websites. The diagram below shows the same flow.
+
 ```text
 public contributors/upstreams
             |

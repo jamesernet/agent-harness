@@ -7,7 +7,7 @@ WCAG 2.2 level AA.
 
 That is a goal, not a conformance claim. Nothing here has been audited against
 WCAG. One screen-reader pass has covered six pages. It is described below,
-followed by the list of known barriers.
+followed by the known barriers.
 
 ## What this repository ships
 
@@ -66,14 +66,16 @@ What it found:
 None are known.
 
 The directory trees in the domain-modeling, setup-skills and triage skills are
-still drawn with box-drawing characters, and VoiceOver reads each one as a
-single block with those characters in its text. Each tree is introduced by a
-sentence that names everything in it, so a reader does not need the tree
-itself.
+still drawn with box-drawing characters. VoiceOver read the domain-modeling
+trees as single blocks with those characters in their text; the others render
+the same way. Each tree is introduced by a sentence that names every file and
+folder in it, so a reader does not need the tree itself.
 
-Every Mermaid diagram in the tree has an `accTitle` and an `accDescr`, and
-no other diagram is drawn in box-drawing characters. The audit-metadata
-decision tree, which was, is now written as nested lists.
+Every Mermaid diagram in the tree has an `accTitle` and an `accDescr`. One
+other diagram is drawn in text characters, the data flow in
+`docs/publication-boundary.md`, and a paragraph before it says the same in
+prose. The audit-metadata decision tree, once drawn that way, is now written
+as nested lists.
 
 Not yet checked:
 

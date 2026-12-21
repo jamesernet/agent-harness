@@ -14,7 +14,8 @@ Discover the repo's chosen layout from project instructions and existing docs;
 layouts include:
 
 **Single-context** — a flat `CONTEXT.md` glossary at the root, numbered ADRs in
-`docs/adr/`, and code in `src/`:
+`docs/adr/` (here `0001-event-sourced-orders.md` and
+`0002-postgres-for-write-model.md`), and code in `src/`:
 
 ```
 /
@@ -45,9 +46,11 @@ System-wide ADRs go in `docs/adr/`. Each context under `src/`, here `ordering/` 
 ```
 
 **OKF** (Open Knowledge Format) — per-concept docs under the chosen knowledge root (commonly
-`docs/knowledge/`), with progressive indexes. Some repos also maintain an entity
-map at `docs/architecture/domain-model.md`, beside a `principles.md`. ADRs go in
-`docs/adr/` with a `README.md`, and code in `src/` or `app/`:
+`docs/knowledge/`), with progressive indexes: an `index.md` at the root, and one
+folder per area holding its own `index.md` and a `<concept>.md` per concept. Some
+repos also maintain an entity map at `docs/architecture/domain-model.md`, beside a
+`principles.md`. Where the repo keeps ADRs as files, they go in `docs/adr/` as
+`NNN-slug.md` with a `README.md`. Code is in `src/` or `app/`:
 
 ```
 /
