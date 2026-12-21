@@ -212,6 +212,71 @@ payload="$(jq -nc --arg c "$repo" --arg cmd "git commit -m x && git push origin 
   '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
 [[ "$(decision "$payload")" == deny ]] ||
   fail "allowed a commit on a protected branch beside a push of a feature branch (#413)"
+# Every refspec is read, not the first word after the remote (#451). `HEAD` and
+# `@` are the checked-out branch, `+` is a forced update of the same ref, a
+# bare `:` pushes every matching branch, `main:` (which git refuses) is read as
+# its source, and --all, --mirror and --branches push every branch wherever
+# they stand. A push option's value is not the remote, and a redirect is not a
+# ref. `--tags` with no refspec pushes only tags, which git confirms, so it is
+# not a push of the branch: the old reading asked on `git push --tags origin`.
+for c in \
+  "git push origin HEAD" \
+  "git push origin @" \
+  "git push origin +main" \
+  "git push origin +HEAD" \
+  "git push origin feature/x main" \
+  "git push origin feature/x +main" \
+  "git push origin HEAD:refs/heads/main" \
+  "git push origin feature/x:main" \
+  "git push origin main:" \
+  "git push origin :" \
+  "git push origin --all" \
+  "git push origin --mirror" \
+  "git push origin --branches" \
+  "git push -o ci.skip origin main" \
+  "git push --push-option ci.skip origin HEAD" \
+  "git push origin main 2>&1" \
+  "git push origin 2> /tmp/log main" \
+  "git push --tags origin main" \
+  "git push -o ci.skip origin" \
+  "git push --push-option ci.skip origin" \
+  "git push -uo ci.skip origin" \
+  "git push 2>/dev/null origin" \
+  "git push > log origin" \
+  "git push origin main>/dev/null" \
+  "git push origin HEAD>/dev/null" \
+  "git push origin heads/main" \
+  "git push origin HEAD:heads/main" \
+  "git push origin 'refs/heads/*:refs/heads/*'" \
+  "git push origin '+refs/heads/m*:refs/heads/m*'" \
+  "git push origin> log" \
+  "git push -otopic=demo origin main feature/x"; do
+  payload="$(jq -nc --arg c "$repo" --arg cmd "$c" \
+    '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
+  [[ "$(decision "$payload")" == deny ]] || fail "allowed '$c', which pushes the protected branch (#451)"
+done
+# Pushes that name only unprotected refs are still how work is published.
+for c in \
+  "git push origin +feature/x" \
+  "git push origin feature/x feature/y" \
+  "git push origin HEAD:feature/x" \
+  "git push origin +HEAD:feature/x" \
+  "git push -o ci.skip origin feature/x" \
+  "git push origin feature/x 2>&1" \
+  "git push origin --tags" \
+  "git push --tags origin" \
+  "git push origin v1.0" \
+  "git push origin --delete feature/x" \
+  "git push origin feature/x  # then merge into main" \
+  "git push origin feature/x # push HEAD" \
+  "git push origin feature/x>/dev/null" \
+  "git push -uo ci.skip origin feature/x" \
+  "git push origin '+refs/heads/feature/*:refs/heads/feature/*'" \
+  "git push -otopic=demo origin feature/x"; do
+  payload="$(jq -nc --arg c "$repo" --arg cmd "$c" \
+    '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
+  [[ -z "$(hook_with "$payload")" ]] || fail "denied '$c', which pushes no protected branch (#451)"
+done
 # A heredoc that writes a line starting `git commit` to a file is data (#413).
 payload="$(jq -nc --arg c "$repo" --arg cmd "$(printf "cat > notes.md <<'X'\ngit commit -m x\nX")" \
   '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"

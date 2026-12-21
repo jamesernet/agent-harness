@@ -199,6 +199,12 @@ if [[ "$tool" == "Bash" ]]; then
   # so the refspec check sees the same prefix the gate does -- and so the
   # sibling irreversible-gate hook can see it too, rather than growing a
   # third hand-rolled matcher.
+  #
+  # Known limit: a quoted `-c` value with a space, as in
+  # `git -c "user.name=a b" commit`, gets no decision. Quotes are removed
+  # before matching, so `b` reads as the subcommand, and the fragment takes one
+  # word for `-c`'s value. The fragment is shared by every gate, so the fix
+  # belongs to it, tracked in #413, and not to this hook alone (#451).
   git_opts="$LLMCTX_GIT_GLOBAL_OPTS_RE"
   # The subcommand must be the whole word: `commit-graph write` and
   # `commit-tree` are plumbing, not commits, and `\b` let `commit` match the
@@ -224,6 +230,36 @@ if [[ "$tool" == "Bash" ]]; then
   # sibling gates.
   prefix_re="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
   git_re="${prefix_re}git[[:space:]]+${git_opts}"
+  push_re="${git_re}push([[:space:]]|\$)"
+
+  # Does this refspec land on a protected branch? The gate only reaches here
+  # when the checked-out branch is protected, so `HEAD` and `@` land on one.
+  # `+` is a forced update of the same ref. In `src:dst` the destination is
+  # what lands. Git refuses `src:` as an invalid refspec; it is read as its
+  # source, which errs toward asking. A bare `:` pushes every branch that
+  # matches one on the remote, which includes a protected one. Git resolves
+  # `heads/main` to `refs/heads/main`, and a glob refspec such as
+  # `refs/heads/*:refs/heads/*` pushes every branch it matches, so a
+  # destination is also read as a pattern.
+  lands_on_protected() { # <refspec>
+    local spec="${1#+}" dst b
+    dst="$spec"
+    case "$spec" in
+      *:*)
+        dst="${spec#*:}"
+        [[ -n "$dst" ]] || dst="${spec%%:*}"
+        ;;
+    esac
+    [[ -n "$dst" ]] || return 0
+    case "$dst" in HEAD | @) return 0 ;; esac
+    for b in $LLMCTX_PROTECTED_BRANCHES; do
+      [[ "$dst" == "$b" || "$dst" == "heads/$b" || "$dst" == "refs/heads/$b" ]] && return 0
+      # shellcheck disable=SC2053 # the destination is matched as a glob on purpose
+      [[ "$dst" == *'*'* && "refs/heads/$b" == $dst ]] && return 0
+    done
+    return 1
+  }
+
   violation=0
   while IFS= read -r raw; do
     [[ -n "${raw//[[:space:]]/}" ]] || continue
@@ -232,24 +268,73 @@ if [[ "$tool" == "Bash" ]]; then
       violation=1
       break
     fi
-    printf '%s' "$st" | grep -qE "${git_re}push([[:space:]]|\$)" || continue
+    printf '%s' "$st" | grep -qE "$push_re" || continue
 
-    # A push that NAMES an unprotected branch is not a trunk violation — pushing
-    # `feature/x` from a checkout that happens to sit on main is the normal way to
-    # publish work, and denying it was the second false block this hook produced.
-    # Only an explicit refspec counts: a bare `git push` on a protected branch
-    # still pushes the protected branch, and is still caught. The exemption
-    # covers that push statement alone: a commit beside it in the same command
-    # is still a commit on the protected branch.
-    pushed_ref="$(printf '%s' "$st" |
-      sed -n 's/.*push[[:space:]]\{1,\}\(-[^[:space:]]*[[:space:]]\{1,\}\)*[^[:space:]-][^[:space:]]*[[:space:]]\{1,\}\([^[:space:]]\{1,\}\).*/\2/p' | head -1)"
-    pushed_ref="${pushed_ref#*:}" # src:dst — the destination is what lands
-    if [[ -n "$pushed_ref" ]]; then
-      ref_protected=0
-      for b in $LLMCTX_PROTECTED_BRANCHES; do
-        [[ "$pushed_ref" == "$b" || "$pushed_ref" == "refs/heads/$b" ]] && ref_protected=1 && break
-      done
-      [[ "$ref_protected" -eq 1 ]] || continue
+    # A push that NAMES only unprotected branches is not a trunk violation —
+    # pushing `feature/x` from a checkout that happens to sit on main is the
+    # normal way to publish work, and denying it was the second false block
+    # this hook produced. A bare `git push` on a protected branch still pushes
+    # the protected branch, and is still caught. The exemption covers that push
+    # statement alone: a commit beside it in the same command is still a commit
+    # on the protected branch.
+    #
+    # Every word after `push` is read (#451). This took the first word after
+    # the remote with one `sed`, so a protected branch named second
+    # (`feature/x main`), spelled `HEAD`, `@` or `+main`, or pushed by `--all`
+    # or `--mirror` after the remote, passed with no decision, as did a push
+    # whose `-o <value>` the `sed` read as the remote. If bash cannot find
+    # `push` where grep did, the push asks. A refspec held in a variable or a
+    # command substitution (`"$(git branch --show-current)"`) is not resolved
+    # and names no protected branch here: a known limit, since asking on every
+    # `$` would also ask on an ordinary push of a feature branch.
+    if ! [[ "$st" =~ $push_re ]]; then
+      violation=1
+      break
+    fi
+    words=()
+    read -r -a words <<<"${st:${#BASH_REMATCH[0]}}"
+    remote="" refs=0 every=0 tags=0 lands=0 skip=0
+    for w in ${words[@]+"${words[@]}"}; do
+      if [[ "$skip" -eq 1 ]]; then
+        skip=0
+        continue
+      fi
+      case "$w" in
+        '#'*) break ;; # a comment: the shell drops the rest of the line
+        '>'* | '<'* | '&>'* | [0-9]'>'* | [0-9]'<'*)
+          # A redirect is not a ref. One with no target attached takes the next word.
+          case "$w" in *'>' | *'<') skip=1 ;; esac
+          ;;
+        # Git refuses each of these beside a refspec, so a form git accepts
+        # also has no refspec and asks below anyway; this says why it asks.
+        --all | --mirror | --branches) every=1 ;;
+        --tags) tags=1 ;;
+        # Options whose value is the next word, `-o` also at the end of a
+        # cluster of push's valueless short options such as `-uo`. An attached
+        # value (`-otopic=demo`) takes no next word.
+        -o | --push-option | --receive-pack | --exec) skip=1 ;;
+        -*) if [[ "$w" =~ ^-[46dfnquv]+o$ ]]; then skip=1; fi ;;
+        *)
+          # A redirect attached to a word (`main>/dev/null`) ends the word.
+          case "$w" in
+            *'>'* | *'<'*)
+              case "$w" in *'>' | *'<') skip=1 ;; esac
+              w="${w%%[<>]*}"
+              ;;
+          esac
+          if [[ -z "$remote" ]]; then
+            remote="$w"
+          else
+            refs=$((refs + 1))
+            if lands_on_protected "$w"; then lands=1; fi
+          fi
+          ;;
+      esac
+    done
+    # Refspecs that name only unprotected refs publish other work. `--tags`
+    # with no refspec pushes tags and no branch.
+    if [[ "$every" -eq 0 && "$lands" -eq 0 ]] && [[ "$refs" -gt 0 || "$tags" -eq 1 ]]; then
+      continue
     fi
     violation=1
     break
