@@ -310,16 +310,16 @@ if [[ "$tool" == "Bash" ]]; then
         --all | --mirror | --branches) every=1 ;;
         --tags) tags=1 ;;
         # Options whose value is the next word, `-o` also at the end of a
-        # cluster such as `-uo`.
-        -o | --push-option | --receive-pack | --exec | -[!-]*o) skip=1 ;;
-        -*) ;;
+        # cluster of push's valueless short options such as `-uo`. An attached
+        # value (`-otopic=demo`) takes no next word.
+        -o | --push-option | --receive-pack | --exec) skip=1 ;;
+        -*) if [[ "$w" =~ ^-[46dfnquv]+o$ ]]; then skip=1; fi ;;
         *)
           # A redirect attached to a word (`main>/dev/null`) ends the word.
           case "$w" in
             *'>'* | *'<'*)
               case "$w" in *'>' | *'<') skip=1 ;; esac
               w="${w%%[<>]*}"
-              [[ -n "$w" ]] || continue
               ;;
           esac
           if [[ -z "$remote" ]]; then

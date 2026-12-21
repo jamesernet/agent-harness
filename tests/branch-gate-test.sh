@@ -248,7 +248,9 @@ for c in \
   "git push origin heads/main" \
   "git push origin HEAD:heads/main" \
   "git push origin 'refs/heads/*:refs/heads/*'" \
-  "git push origin '+refs/heads/m*:refs/heads/m*'"; do
+  "git push origin '+refs/heads/m*:refs/heads/m*'" \
+  "git push origin> log" \
+  "git push -otopic=demo origin main feature/x"; do
   payload="$(jq -nc --arg c "$repo" --arg cmd "$c" \
     '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
   [[ "$(decision "$payload")" == deny ]] || fail "allowed '$c', which pushes the protected branch (#451)"
@@ -269,7 +271,8 @@ for c in \
   "git push origin feature/x # push HEAD" \
   "git push origin feature/x>/dev/null" \
   "git push -uo ci.skip origin feature/x" \
-  "git push origin '+refs/heads/feature/*:refs/heads/feature/*'"; do
+  "git push origin '+refs/heads/feature/*:refs/heads/feature/*'" \
+  "git push -otopic=demo origin feature/x"; do
   payload="$(jq -nc --arg c "$repo" --arg cmd "$c" \
     '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
   [[ -z "$(hook_with "$payload")" ]] || fail "denied '$c', which pushes no protected branch (#451)"
