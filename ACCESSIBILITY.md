@@ -5,8 +5,9 @@ agents produce to be usable by people who use a screen reader, a keyboard alone,
 magnification or a high-contrast setting. Where WCAG applies, the target is
 WCAG 2.2 level AA.
 
-That is a goal, not a conformance claim. Nothing here has been tested against
-WCAG with assistive technology, and the barriers known so far are listed below.
+That is a goal, not a conformance claim. Nothing here has been audited against
+WCAG. One screen-reader pass has covered six pages. It is described below,
+with the barriers known so far.
 
 ## What this repository ships
 
@@ -30,16 +31,44 @@ The repository has no web interface of its own.
 
 - GitHub's rendering of Markdown and Mermaid, in a current browser.
 - macOS and Linux terminals, the same platforms the scripts support.
-- Screen readers: not yet tested with any.
+- Screen readers: VoiceOver on macOS 27.2 with Safari 27.2, on the six pages
+  named under Screen-reader pass. NVDA, JAWS and Orca have not been tried.
+
+## Screen-reader pass
+
+On 20 Dec 2026, VoiceOver read six pages as GitHub renders them: this file,
+the [accessibility standard](standards/accessibility.md), the README, the
+standards index, the audit-metadata decision tree and the domain-modeling
+skill. A script moved the
+VoiceOver cursor by heading, link, list item and table cell, and recorded the
+text VoiceOver spoke at each stop. It recorded that text, not the audio, so
+how VoiceOver pronounces symbols was not checked.
+
+What it found:
+
+- **Headings:** each page's outline reads as one level-1 heading, then its
+  level-2 sections in order, with the README's two level-3 headings under
+  their section.
+- **Lists:** the length and position of each list are announced ("list 5
+  items", "1 of 5"), and a nested list as "level 2". The decision tree's
+  branches read as plain text, with no symbols in front of them.
+- **Tables:** the standards index is announced as "table 3 columns, 5 rows",
+  and each cell is read with its column header.
+- **Mermaid:** the README diagram's `accTitle` and `accDescr` are read as its
+  name and description. Its nodes are announced only as "image", so the
+  description carries the content.
+- **Links:** every link in this file names its target.
+- **Directory trees:** a code block is read as one item, with the
+  box-drawing characters in its text.
 
 ## Known barriers
 
-This was found by searching the tree on 17 Dec 2026, not by testing with a
-screen reader:
+Found by searching the tree on 17 Dec 2026, and confirmed with VoiceOver on
+20 Dec 2026:
 
 - **Directory trees in several skill files** are drawn with box-drawing
-  characters, which a screen reader reads aloud. Their names still read in
-  order, so the content survives.
+  characters. VoiceOver reads each tree as one block with those characters in
+  its text. The names still read in order, so the content survives.
 
 Every Mermaid diagram in the tree has an `accTitle` and an `accDescr`, and
 no other diagram is drawn in box-drawing characters. The audit-metadata
@@ -47,7 +76,7 @@ decision tree, which was, is now written as nested lists.
 
 Not yet checked:
 
-- whether every heading outline and table renders accessibly on GitHub;
+- pages other than the six above, and screen readers other than VoiceOver;
 - whether command output reads well with a screen reader;
 - color: a search found no color codes in the `bin/` scripts, but their output
   has not been read through a screen reader;
@@ -81,7 +110,7 @@ goes through the private process in [SECURITY.md](SECURITY.md) instead.
 The repository maintainer owns this page. A change to the target or the
 reporting route needs the maintainer's approval.
 
-Last reviewed: 17 Dec 2026.
+Last reviewed: 20 Dec 2026.
 
 ## About this file
 
