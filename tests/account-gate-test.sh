@@ -38,7 +38,7 @@ git config --global --add llmctx.accountRoute "acme=~/repos/acme"
 
 out="$(run "$(payload Edit "$HOME/repos/acme/app/x.py" "$HOME")")"
 denied "$out" || fail "edit under a routed path on the default account was not denied"
-jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$out" | grep -q 'routed to the "acme" Claude account' ||
+jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$out" | grep 'routed to the "acme" Claude account' >/dev/null ||
   fail "denial did not name the expected account"
 
 [[ -z "$(run "$(payload Edit "$HOME/repos/acme/app/x.py" "$HOME")" "$HOME/.claude-acme")" ]] ||

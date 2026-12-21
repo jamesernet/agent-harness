@@ -43,14 +43,14 @@ git config --global --add llmctx.accountRoute "acme=~/repos/acme"
 
 out="$(run "$HOME/repos/acme/app")"
 fired "$out" || fail "a session under a routed path on the default account was not told: $out"
-jq -r '.systemMessage' <<<"$out" | grep -q 'routed to the "acme" Claude account' ||
+jq -r '.systemMessage' <<<"$out" | grep 'routed to the "acme" Claude account' >/dev/null ||
   fail "the notice did not name the expected account"
-jq -r '.systemMessage' <<<"$out" | grep -q "expected $HOME/.claude-acme" ||
+jq -r '.systemMessage' <<<"$out" | grep "expected $HOME/.claude-acme" >/dev/null ||
   fail "the notice did not name the expected config directory"
-jq -r '.systemMessage' <<<"$out" | grep -q 'direnv allow' || fail "the notice did not carry the fix"
-jq -r '.hookSpecificOutput.additionalContext' <<<"$out" | grep -q 'account-gate.sh refuses' ||
+jq -r '.systemMessage' <<<"$out" | grep 'direnv allow' >/dev/null || fail "the notice did not carry the fix"
+jq -r '.hookSpecificOutput.additionalContext' <<<"$out" | grep 'account-gate.sh refuses' >/dev/null ||
   fail "the agent context did not say the guard will refuse writes"
-jq -r '.hookSpecificOutput.additionalContext' <<<"$out" | grep -q 'and stop' ||
+jq -r '.hookSpecificOutput.additionalContext' <<<"$out" | grep 'and stop' >/dev/null ||
   fail "the agent context did not tell the agent to stop"
 
 # It never blocks and never fails: exit 0 whether it fires or not.
