@@ -102,6 +102,18 @@ for action in "$PF origin main" "$RH HEAD~3" "git branch -D feature/x" "rm -rf $
   want ask "until condition" "$repo" "until $action; do break; done"
   want ask "op run wrapper" "$repo" "op run -- $action"
 done
+# A Git verb that is among a statement's unquoted words but is not its verb,
+# behind a command the prefix list does not know: the gate cannot tell what
+# runs, so it asks, as the outward gate does (#413 F2). Text in quotes is text.
+want ask "force push behind xargs" "$repo" "echo feature/x | xargs $PF origin"
+want ask "hard reset behind mise exec" "$repo" "mise exec -- $RH HEAD~1"
+want ask "force branch delete behind find -exec" "$repo" "find . -maxdepth 0 -exec git"" branch -D old \\;"
+want ask "bulk delete of merged branches" "$repo" "git"" branch --merged | grep -v main | xargs git"" branch -D"
+want ask "an unquoted mention asks, the cost the outward gate also takes" "$repo" "echo $RH HEAD~1"
+want allow "a double-quoted mention is text" "$repo" "echo \"$RH HEAD~1\""
+want allow "a single-quoted mention is text" "$repo" "echo '$RH HEAD~1'"
+want allow "a safe Git verb behind xargs" "$repo" "echo x | xargs git"" log -1"
+want allow "rm -rf behind find keeps its limit" "$repo" "find $tmp/outside -maxdepth 0 -exec rm -rf {} \\;"
 want ask "continued git verb" "$repo" "$(printf 'git \\\npush --force origin main')"
 want ask "an escaped backslash does not continue the line" "$repo" "$(printf '%s\n%s' 'echo \\' "$PF origin main")"
 want allow "op run dry-run push" "$repo" "op run -- $PF --dry-run origin main"
