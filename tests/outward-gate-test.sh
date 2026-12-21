@@ -1018,7 +1018,7 @@ want allow "the pull request, once granted" "$repo" "$GH pr create --title t --b
 want allow "recording the review on it" "$repo" "$GH pr comment --body 'Reviewed: ready.'"
 # Nothing wrote merge:N, which is what `hold` means: the merge still asks.
 want ask "the merge, under hold" "$repo" "$GH pr merge --squash"
-if git -C "$repo" config --get-all "branch.$B.llmctxGrant" | grep -q '^merge:'; then
+if git -C "$repo" config --get-all "branch.$B.llmctxGrant" | grep '^merge:' >/dev/null; then
   fail "grab's grant command wrote a merge grant"
 fi
 # The skill names merge:<N> only in its hold bullet, which says it is not

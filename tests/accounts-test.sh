@@ -40,7 +40,7 @@ run() { HOME="$test_home" "$@"; }
 # An unconfigured machine still has exactly one account.
 output="$(run "$CLI" account list)"
 [[ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" == 1 ]] || fail "empty registry listed more than the default"
-printf '%s\n' "$output" | grep -q "^default .*$test_home/.claude" || fail "default account missing: $output"
+grep -q "^default .*$test_home/.claude" <<<"$output" || fail "default account missing: $output"
 
 # Codex homes are a separate provider registry. The existing account interface
 # remains Claude by default, while an explicit provider exposes Codex's own
@@ -48,12 +48,12 @@ printf '%s\n' "$output" | grep -q "^default .*$test_home/.claude" || fail "defau
 codex_output="$(run "$CLI" account list --provider codex)"
 [[ "$(printf '%s\n' "$codex_output" | wc -l | tr -d ' ')" == 1 ]] ||
   fail "empty Codex registry listed more than the default"
-printf '%s\n' "$codex_output" | grep -q "^default .*$test_home/.codex" ||
+grep -q "^default .*$test_home/.codex" <<<"$codex_output" ||
   fail "default Codex account missing: $codex_output"
 codex_acme_dir="$test_home/.codex-acme"
 run "$CLI" account add --provider codex acme "$codex_acme_dir" >/dev/null ||
   fail "could not register a Codex account"
-run "$CLI" account list --provider codex | grep -q "^acme " ||
+run "$CLI" account list --provider codex | grep "^acme " >/dev/null ||
   fail "registered Codex account was not listed"
 [[ "$(run "$CLI" account list | wc -l | tr -d ' ')" == 1 ]] ||
   fail "Codex registration leaked into the Claude registry"
@@ -61,7 +61,7 @@ run "$CLI" account list --provider codex | grep -q "^acme " ||
   fail "unknown provider was accepted"
 
 run "$CLI" account add acme "$acme_dir" >/dev/null || fail "could not register an account"
-run "$CLI" account list | grep -q "^acme " || fail "registered account was not listed"
+run "$CLI" account list | grep "^acme " >/dev/null || fail "registered account was not listed"
 
 # Refusals that must change nothing.
 ! run "$CLI" account add default "$tmp/elsewhere" 2>/dev/null || fail "reserved name was accepted"
@@ -137,12 +137,12 @@ run "$CLI" doctor --quiet || fail "machine unhealthy after repair"
 
 # Unregistering is a config change, not a deletion.
 run "$CLI" account remove acme >/dev/null || fail "could not unregister"
-if run "$CLI" account list | grep -q "^acme "; then fail "unregistered account still listed"; fi
+if run "$CLI" account list | grep "^acme " >/dev/null; then fail "unregistered account still listed"; fi
 [[ -d "$acme_dir/skills" ]] || fail "unregistering deleted the config directory"
 ! run "$CLI" account remove default 2>/dev/null || fail "the default account was unregistered"
 
 run "$CLI" account remove --provider codex acme >/dev/null || fail "could not unregister Codex account"
-if run "$CLI" account list --provider codex | grep -q "^acme "; then
+if run "$CLI" account list --provider codex | grep "^acme " >/dev/null; then
   fail "unregistered Codex account still listed"
 fi
 [[ -d "$codex_acme_dir/skills" ]] || fail "unregistering deleted the Codex home"
@@ -174,7 +174,7 @@ grep -q 'unexpanded tilde' <<<"$out" || fail "account add did not name the tilde
 # shellcheck disable=SC2088  # a literal tilde is what a person types here
 HOME="$test_home" "$CLI" account add tildeok '~/.claude-tildeok' >/dev/null ||
   fail "a ~/ directory was refused"
-HOME="$test_home" "$CLI" account list | grep -q "$test_home/.claude-tildeok" ||
+HOME="$test_home" "$CLI" account list | grep "$test_home/.claude-tildeok" >/dev/null ||
   fail "a ~/ directory was not expanded against HOME"
 HOME="$test_home" "$CLI" account remove tildeok >/dev/null
 

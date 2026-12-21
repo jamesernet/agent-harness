@@ -22,14 +22,14 @@ fail() {
   exit 1
 }
 
-"$SRC/bin/agent-harness" account list | grep -q '^acme ' || fail "included account was ignored"
+"$SRC/bin/agent-harness" account list | grep '^acme ' >/dev/null || fail "included account was ignored"
 # Repository config must not register accounts or widen the machine bundle.
 git -C "$HOME/work" init -q
 git -C "$HOME/work" config llmctx.claudeAccount "untrusted=$HOME/.claude-untrusted"
 git -C "$HOME/work" config llmctx.skillBundle all
 (
   cd "$HOME/work"
-  ! "$SRC/bin/agent-harness" account list | grep -q '^untrusted ' || fail "repository account was trusted"
+  ! "$SRC/bin/agent-harness" account list | grep '^untrusted ' >/dev/null || fail "repository account was trusted"
   "$SRC/bin/skills-install.sh" >/dev/null
 )
 [[ -d "$HOME/.claude/skills/codebase-design" ]] || fail "included core bundle was ignored"
