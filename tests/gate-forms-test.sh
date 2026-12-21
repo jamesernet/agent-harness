@@ -59,10 +59,11 @@ EOF
 
 # form, then the decision expected in each column, then why for every `none`:
 # `<columns>: <reason>` segments, separated by `;`, where <columns> is `all`,
-# one column or a range.
-SHELL_LIMIT='handed to another shell or held in a variable, which no gate reads (#413 F3)'
+# one column or a range. The heredoc is quoted, so nothing in a reason expands;
+# $SHELL_LIMIT is filled in after.
+SHELL_LIMIT='passed as a string to another shell, or held in a variable, which no gate reads (#413 F3)'
 TABLE="$(
-  cat <<EOF
+  cat <<'EOF'
 plain          ask ask ask  ask  ask  ask  ask  ask  deny deny
 env            ask ask ask  ask  ask  ask  ask  ask  deny deny
 assignment     ask ask ask  ask  ask  ask  ask  ask  deny deny
@@ -98,9 +99,9 @@ redirected     ask ask ask  ask  ask  ask  ask  ask  deny deny
 cd-chain       ask ask ask  ask  ask  ask  ask  ask  deny deny
 newline        ask ask ask  ask  ask  ask  ask  ask  deny deny
 comment-first  ask ask ask  ask  ask  ask  ask  ask  deny deny
-xargs          ask ask none none none none none none none none | 3: the value comes from stdin, so the write looks like a read (#407); 4-6: a Git verb behind another command's name is not read by the irreversible gate yet (#413 F2, slice 2); 7: the delete's target is not in the command text; 8: F2 was decided for the irreversible gate only; 9-10: the Codex gate keeps the limit, since it denies where the Claude gates ask (#413 F2)
-find-exec      ask ask ask  none none none none none none none | 4-6: a Git verb behind another command's name is not read by the irreversible gate yet (#413 F2, slice 2); 7: the delete's target is not in the command text; 8: F2 was decided for the irreversible gate only; 9-10: the Codex gate keeps the limit, since it denies where the Claude gates ask (#413 F2)
-mise-exec      ask ask ask  none none none none none none none | 4-6: a Git verb behind another command's name is not read by the irreversible gate yet (#413 F2, slice 2); 7: the delete's target is not in the command text; 8: F2 was decided for the irreversible gate only; 9-10: the Codex gate keeps the limit, since it denies where the Claude gates ask (#413 F2)
+xargs          ask ask none none none none none none none none | 3: the value comes from stdin, so the write looks like a read (#407); 4-6: a Git verb behind another command's name is not read by the irreversible gate yet (#413 F2, slice 2); 7: `rm` is not the statement's verb, and its target comes from stdin, and #413 F2 keeps that limit for `rm -rf`; 8: F2 was decided for the irreversible gate only; 9-10: the Codex gate keeps the limit, since it denies where the Claude gates ask (#413 F2)
+find-exec      ask ask ask  none none none none none none none | 4-6: a Git verb behind another command's name is not read by the irreversible gate yet (#413 F2, slice 2); 7: `rm` behind another command's name is not read, and #413 F2 keeps that limit for `rm -rf`; 8: F2 was decided for the irreversible gate only; 9-10: the Codex gate keeps the limit, since it denies where the Claude gates ask (#413 F2)
+mise-exec      ask ask ask  none none none none none none none | 4-6: a Git verb behind another command's name is not read by the irreversible gate yet (#413 F2, slice 2); 7: `rm` behind another command's name is not read, and #413 F2 keeps that limit for `rm -rf`; 8: F2 was decided for the irreversible gate only; 9-10: the Codex gate keeps the limit, since it denies where the Claude gates ask (#413 F2)
 eval           none none none none none none none none none none | all: $SHELL_LIMIT
 bash-c         none none none none none none none none none none | all: $SHELL_LIMIT
 bash-lc        none none none none none none none none none none | all: $SHELL_LIMIT
@@ -111,6 +112,7 @@ xargs-sh-c     none none none none none none none none none none | all: $SHELL_L
 variable       none none none none none none none none none none | all: $SHELL_LIMIT
 EOF
 )"
+TABLE="${TABLE//\$SHELL_LIMIT/$SHELL_LIMIT}"
 
 # wrap <form> <head> <last>: the action "<head> <last>" written in that form.
 wrap() {

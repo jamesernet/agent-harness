@@ -183,12 +183,11 @@ done
 # is fine — reading, building, running tests, and `git checkout -b` itself,
 # which must not be blocked or the suggested fix would be unreachable.
 if [[ "$tool" == "Bash" ]]; then
-  # Match `git commit`/`git push` only where a command can actually START:
-  # beginning of string, or after ; && || | & or a newline. Plain substring
-  # matching also fired on `echo "run git commit first"`, a heredoc mentioning
-  # it, or `grep -r "git push" .` — and under `deny` every one of those false
-  # positives is a hard block on an innocent command, which is how a guard
-  # earns its removal. Optional leading `sudo`/`env`; allows `cd x && git commit`.
+  # Match `git commit`/`git push` only as a statement's verb (below). Plain
+  # substring matching also fired on `echo "run git commit first"`, a heredoc
+  # mentioning it, or `grep -r "git push" .` — and under `deny` every one of
+  # those false positives is a hard block on an innocent command, which is how
+  # a guard earns its removal.
   #
   # Global options between `git` and the subcommand are part of the spelling:
   # `git -C <dir> commit` is how an agent commits in another checkout, and

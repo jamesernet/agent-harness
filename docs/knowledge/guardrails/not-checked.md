@@ -44,9 +44,9 @@ nothing. Several things are left unchecked for that reason.[^readme]
 - The outward [gate](gates.md) judges `git push` and a named set of `gh`
   commands. Every other `gh` command that writes, and a write to `.git/config`
   from the shell that does not go through `git config`, are not judged.[^adr4]
-- No gate reads a command handed to another shell or held in a variable:
-  `eval "…"`, `bash -c '…'`, `sh -c`, `zsh -c`, a command piped into `bash`,
-  `xargs … sh -c '…'`, or `c='…'; $c`. This holds for the outward,
+- No gate reads a command passed as a string to another shell, or held in a
+  variable: `eval "…"`, `bash -c '…'`, `sh -c`, `zsh -c`, a command piped into
+  `bash`, `xargs … sh -c '…'`, or `c='…'; $c`. This holds for the outward,
   irreversible, branch and Codex gates alike, because judging those means
   evaluating shell, which no gate does. A table runs every gate against each
   of these forms and the others it reads, and gives the reason for each form a
