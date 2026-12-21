@@ -13,7 +13,8 @@ Discover the repo's chosen layout from project instructions and existing docs;
 `docs/agents/domain.md` records it where `setup-skills` has been used. Common
 layouts include:
 
-**Single-context** — a flat `CONTEXT.md` glossary at the root:
+**Single-context** — a flat `CONTEXT.md` glossary at the root, numbered ADRs in
+`docs/adr/`, and code in `src/`:
 
 ```
 /
@@ -25,7 +26,9 @@ layouts include:
 └── src/
 ```
 
-**Multi-context** — a `CONTEXT-MAP.md` at the root pointing at per-context `CONTEXT.md` files:
+**Multi-context** — a `CONTEXT-MAP.md` at the root pointing at per-context `CONTEXT.md` files.
+System-wide ADRs go in `docs/adr/`. Each context under `src/`, here `ordering/` and
+`billing/`, has its own `CONTEXT.md` and a `docs/adr/` for its own decisions:
 
 ```
 /
@@ -43,7 +46,8 @@ layouts include:
 
 **OKF** (Open Knowledge Format) — per-concept docs under the chosen knowledge root (commonly
 `docs/knowledge/`), with progressive indexes. Some repos also maintain an entity
-map at `docs/architecture/domain-model.md`:
+map at `docs/architecture/domain-model.md`, beside a `principles.md`. ADRs go in
+`docs/adr/` with a `README.md`, and code in `src/` or `app/`:
 
 ```
 /
