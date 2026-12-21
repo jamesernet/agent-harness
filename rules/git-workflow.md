@@ -95,6 +95,11 @@ gh pr edit  <child> --base <trunk>     # nothing does this for you
 gh pr merge <child> --merge
 ```
 
+The example shows only the retarget. Each `gh pr merge` in it still comes after the
+merge check in `review-merge-queue` step 4: re-read the PR's comments, do not merge past
+an open `DO-NOT-MERGE` or a standing merge hold, and pin the merge to the head read there
+with `--match-head-commit`.
+
 Measured on 2026-09-24 against a real two-PR stack: the parent merged **without**
 `--delete-branch`, per the rule above, and the child's base was unchanged afterwards;
 `gh pr edit` moved it. Deleting the parent branch is said to retarget the child for you,
