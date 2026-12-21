@@ -10,7 +10,7 @@ The `.out-of-scope/` directory in a repo stores persistent records of rejected f
 The files sit directly inside `.out-of-scope/`, each named for the concept it rejects,
 here `dark-mode.md`, `plugin-system.md` and `graphql-api.md`:
 
-```
+```text
 .out-of-scope/
 ├── dark-mode.md
 ├── plugin-system.md

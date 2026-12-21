@@ -68,8 +68,8 @@ None are known.
 The directory trees in the domain-modeling, setup-skills and triage skills are
 still drawn with box-drawing characters. VoiceOver read the domain-modeling
 trees as single blocks with those characters in their text; the others render
-the same way. Each tree is introduced by a sentence that names every file and
-folder in it, so a reader does not need the tree itself.
+the same way. Text before each tree names every file and folder in it, so a
+reader does not need the tree itself.
 
 Every Mermaid diagram in the tree has an `accTitle` and an `accDescr`. One
 other diagram is drawn in text characters, the data flow in
@@ -93,7 +93,10 @@ Not yet checked:
   a person reads or uses.
 - Give every new Mermaid diagram an `accTitle` and an `accDescr`, and every
   image alt text.
-- Introduce a directory tree with a sentence that names everything in it.
+- Introduce a directory tree with text that names every file and folder in it,
+  and open its code block as `text`. The
+  [accessibility standard](standards/accessibility.md) lets a tree stand alone
+  when its names read in order; this repository asks for more.
 - Do not let color, an emoji or a symbol carry meaning alone, in documentation
   or in terminal output.
 - A change that fixes a barrier listed above removes it from the list. A change
