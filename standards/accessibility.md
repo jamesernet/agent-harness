@@ -1,6 +1,6 @@
 # Accessibility standard
 
-**STATUS: proposed.** Version 1.0.
+**STATUS: adopted.** Version 1.0.
 
 How an agent makes something a person uses or reads, so that a person who uses a
 screen reader, a keyboard, magnification, captions or a high-contrast setting
