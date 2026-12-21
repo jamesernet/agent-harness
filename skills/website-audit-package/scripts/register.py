@@ -61,6 +61,9 @@ TREE_BEFORE_RENAME = "metadata-audit/references/decision-tree.md"
 # rewritten as nested lists, which moved every line, so a register built before
 # that cites the old lines. `validate` accepts them for the same reason it accepts
 # the old path. Keyed by a rule's current lines; the value is what it cited before.
+# A register cites one tree: all its findings use the current lines or all use the
+# old ones. A register that records `decisionTree` was built after the rewrite and
+# may cite only the current lines.
 LINES_BEFORE_LISTS = {
     "37-38": "35-36", "37": "35", "34": "31", "47": "45", "58": "55", "61": "58",
     "62": "59", "79": "76", "76-78": "73-75", "169": "170", "170": "171", "172": "173",
@@ -434,6 +437,12 @@ def default_inventory():
     return here.parent.parent / "audit-metadata" / "scripts" / "inventory.py"
 
 
+def decision_tree():
+    """The copy of the decision tree that RULES cites, beside this skill."""
+    here = Path(__file__).resolve().parent
+    return here.parent.parent / TREE
+
+
 def robots_facts(result):
     """The three Gate 0/1 facts the inventory reports about robots.txt without a check."""
     rb = result.get("robots_txt")
@@ -549,6 +558,11 @@ def _build(pkg, evdir, tool):
         print("register: measuring tool not found: {}".format(tool), file=sys.stderr)
         raise SystemExit(2)
     tool_sha = sha256_of(tool)
+    tree = decision_tree()
+    if not tree.is_file():
+        print("register: decision tree not found: {}".format(tree), file=sys.stderr)
+        raise SystemExit(2)
+    tree_sha = sha256_of(tree)
 
     pages, findings, not_measured, checks_not_run, unknown, hashes = [], [], [], {}, {}, {}
     for page_dir in sorted(p for p in evdir.iterdir() if p.is_dir()):
@@ -657,6 +671,7 @@ def _build(pkg, evdir, tool):
         "measuredBy": {"tool": "audit-metadata/scripts/inventory.py", "sha256": tool_sha,
                        "invokedBy": "website-audit-package/scripts/register.py",
                        "python": ".".join(str(n) for n in sys.version_info[:3])},
+        "decisionTree": {"path": TREE, "sha256": tree_sha},
         "pages": pages,
         "findings": findings,
         "evidenceHashes": hashes,
@@ -759,6 +774,14 @@ def validate(register, pkg):
             continue
         for ptr in ev:
             problems.extend(pointer_problems("page {}:".format(p.get("slug")), ptr))
+    tree_field = register.get("decisionTree")
+    if tree_field is not None and not (
+            isinstance(tree_field, dict) and tree_field.get("path") == TREE
+            and isinstance(tree_field.get("sha256"), str) and len(tree_field["sha256"]) == 64):
+        problems.append("decisionTree must give the path {} and its sha256".format(TREE))
+    # Which tree each finding's severitySource cites: the current lines, or the
+    # lines from before the tree was rewritten as lists.
+    eras = {"current": [], "before lists": []}
     seen = set()
     for f in findings:
         fid = f.get("id") or "<no id>"
@@ -802,10 +825,15 @@ def validate(register, pkg):
                 problems.append(where + " gate {!r} is not the {} the table gives `{}`".format(
                     f.get("gate"), rule["gate"], mb["check"]))
             lines = rule["source"].split(":", 1)[1]
-            if f.get("severitySource") not in {
-                    "{}:{}".format(tree, cited) for tree in (TREE, TREE_BEFORE_RENAME)
-                    for cited in (lines, LINES_BEFORE_LISTS.get(lines, lines))}:
+            cites = {era: {"{}:{}".format(tree, cited) for tree in (TREE, TREE_BEFORE_RENAME)}
+                     for era, cited in (("current", lines),
+                                        ("before lists", LINES_BEFORE_LISTS.get(lines)))
+                     if cited is not None}
+            era = next((e for e, accepted in cites.items() if f.get("severitySource") in accepted), None)
+            if era is None:
                 problems.append(where + " severitySource is not the table's for `{}`".format(mb["check"]))
+            else:
+                eras[era].append(fid)
             if fid != "metadata/{}/{}".format(f.get("page"), mb["check"]):
                 problems.append(where + " id does not name its page and check")
             if mb["check"] in (not_run.get(f.get("page")) or {}):
@@ -830,6 +858,15 @@ def validate(register, pkg):
                     if prefix + need not in ev:
                         problems.append(where + " evidence does not cite {}, which `{}` is "
                                                 "measured from".format(prefix + need, mb["check"]))
+    if tree_field is not None and eras["before lists"]:
+        problems.append("the register records the decision tree it cites, yet {} cite its lines "
+                        "from before it was rewritten as lists: {}".format(
+                            _plural(len(eras["before lists"]), "finding"),
+                            ", ".join(eras["before lists"])))
+    elif eras["current"] and eras["before lists"]:
+        problems.append("findings cite the decision tree both before and after it was rewritten "
+                        "as lists; one register cites one tree. Before: {}".format(
+                            ", ".join(eras["before lists"])))
     return problems
 
 
@@ -866,6 +903,11 @@ def render(register):
                    register["generatedAt"], register["measuredBy"]["tool"],
                    register["measuredBy"]["sha256"][:12], _plural(len(findings), "finding"),
                    _plural(len(pages), "page")))
+    tree = register.get("decisionTree")
+    if tree:
+        out.append("")
+        out.append("Each severity source cites `{}` as it stood at decision tree sha256 `{}`.".format(
+            tree["path"], tree["sha256"][:12]))
     out.append("")
     out.append("## Findings, by gate then severity")
     out.append("")

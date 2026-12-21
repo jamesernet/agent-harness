@@ -364,7 +364,7 @@ if check >/dev/null 2>&1; then fail "check passed a severitySource the table doe
 # cites, the tool path at the top and on each finding, and the falsifier text. A
 # delivered package must not start failing because a directory in this
 # repository was renamed; any other spelling of the cited path still fails.
-jq 'walk(if type == "string" then gsub("audit-metadata"; "metadata-audit") else . end)' "$tmp/reg.bak" >"$reg"
+jq 'del(.decisionTree) | walk(if type == "string" then gsub("audit-metadata"; "metadata-audit") else . end)' "$tmp/reg.bak" >"$reg"
 jq -e '[.findings[].severitySource | startswith("metadata-audit/references/decision-tree.md:")] | all and length > 0' \
   "$reg" >/dev/null || fail "the pre-rename fixture does not cite the old decision-tree path"
 jq -e '.measuredBy.tool == "metadata-audit/scripts/inventory.py"
@@ -374,27 +374,75 @@ if grep -q 'audit-metadata' "$reg"; then fail "the pre-rename fixture still carr
 out="$(check 2>&1)" || fail "check rejected a register built before the skill was renamed: $out"
 jq '(.findings[].severitySource) |= sub("^audit-metadata/"; "metadata-audits/")' "$tmp/reg.bak" >"$reg"
 if check >/dev/null 2>&1; then fail "check passed a decision-tree path that was never the skill's"; fi
-# A register built before the decision tree was rewritten as lists cites the
-# lines the tree had then. It still validates, and a line its rule never cited
-# still fails.
-python3 - "$REG" "$tmp/reg.bak" "$reg" <<'PY'
+# The register records the decision tree its severity sources cite, by path and
+# hash, so a citation can be followed to the text it meant after the tree changes.
+tree_sha="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$SRC/skills/audit-metadata/references/decision-tree.md")"
+jq -e --arg s "$tree_sha" '.decisionTree == {"path": "audit-metadata/references/decision-tree.md", "sha256": $s}' \
+  "$tmp/reg.bak" >/dev/null || fail "the register does not record the decision tree it cites: $(jq -c .decisionTree "$tmp/reg.bak")"
+grep -q "decision tree sha256 \`${tree_sha:0:12}\`" "$md" || fail "register.md does not name the decision tree's hash"
+# A register built before the decision tree was rewritten as lists (#453) cites
+# the lines the tree had then, and has no decisionTree field. Each check's
+# citation from that time is pinned here as copied from register.py at b5de102^,
+# not derived from LINES_BEFORE_LISTS, so a wrong pair in that map fails.
+python3 - "$REG" "$tmp/reg.bak" "$tmp" <<'PY' || fail "the pre-lists fixtures could not be built"
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("register", sys.argv[1])
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+BEFORE_LISTS = {
+    "status_not_200": "35-36", "redirect_chain": "35", "robots_is_html": "31",
+    "robots_blocks_everything": "45", "robots_blocks_this_path": "45", "meta_noindex": "55",
+    "header_noindex": "55", "meta_nofollow": "58", "meta_nosnippet": "59",
+    "header_nosnippet": "59", "meta_noarchive": "59", "url_absent_from_sitemap": "76",
+    "sitemap_invalid": "73-75", "lang_missing": "170", "title_missing": "171",
+    "title_over_60": "173", "description_missing": "174", "description_over_160": "176",
+    "canonical_missing": "178", "canonical_conflicting": "92-94", "og_incomplete": "179",
+    "og_image_relative": "182", "no_structured_data": "208-213",
+    "invalid_jsonld_present": "195", "microdata_only": "204",
+    "jsonld_and_microdata_both": "207", "graph_unwired": "224", "graph_dangling_refs": "224",
+    "bad_context": "217", "http_context": "217", "suspect_type_casing": "218",
+    "likely_js_rendered": "249", "thin_raw_text": "249-262", "h1_missing": "252",
+    "h1_multiple": "252", "heading_levels_skipped": "255", "no_semantic_landmarks": "259",
+    "images_missing_alt": "263", "table_without_headers": "264",
+}
+wrong = [c for c, r in m.RULES.items()
+         if m.LINES_BEFORE_LISTS.get(r["source"].split(":", 1)[1]) != BEFORE_LISTS.get(c)]
+if wrong:
+    sys.exit("LINES_BEFORE_LISTS does not give the pre-lists citation of: " + ", ".join(wrong))
 reg = json.load(open(sys.argv[2]))
+tmp = sys.argv[3]
+# Built today: carries decisionTree, so it may cite only the current lines.
 for f in reg["findings"]:
-    lines = f["severitySource"].split(":", 1)[1]
-    f["severitySource"] = m.TREE + ":" + m.LINES_BEFORE_LISTS[lines]
-json.dump(reg, open(sys.argv[3], "w"))
+    f["severitySource"] = m.TREE + ":" + BEFORE_LISTS[f["measuredBy"]["check"]]
+json.dump(reg, open(tmp + "/tree-field-old-lines.json", "w"))
+# Built before the rewrite: no decisionTree, every citation from that time.
+del reg["decisionTree"]
+json.dump(reg, open(tmp + "/before-lists.json", "w"))
+# The same register with one finding cited by today's lines: two eras at once.
+f = reg["findings"][0]
+f["severitySource"] = m.RULES[f["measuredBy"]["check"]]["source"]
+json.dump(reg, open(tmp + "/mixed-eras.json", "w"))
 PY
+cp "$tmp/before-lists.json" "$reg"
 jq -e '.findings[] | select(.id == "metadata/home/images_missing_alt") | .severitySource
        == "audit-metadata/references/decision-tree.md:263"' "$reg" >/dev/null ||
   fail "the pre-lists fixture does not cite the old line for images_missing_alt"
 out="$(check 2>&1)" || fail "check rejected a register citing the tree's lines from before the lists: $out"
+# Built before the rename as well: the old path with the old lines.
+jq 'walk(if type == "string" then gsub("audit-metadata"; "metadata-audit") else . end)' \
+  "$tmp/before-lists.json" >"$reg"
+out="$(check 2>&1)" || fail "check rejected a register built before the rename and the lists: $out"
 jq '(.findings[] | select(.id == "metadata/home/images_missing_alt") | .severitySource)
-    = "audit-metadata/references/decision-tree.md:264"' "$tmp/reg.bak" >"$reg"
+    = "audit-metadata/references/decision-tree.md:264"' "$tmp/before-lists.json" >"$reg"
 if check >/dev/null 2>&1; then fail "check passed a pre-lists line that belongs to another check"; fi
+# One register cites one tree: today's lines and the pre-lists lines together are
+# refused, and so are pre-lists lines in a register that records today's tree.
+cp "$tmp/mixed-eras.json" "$reg"
+if out="$(check 2>&1)"; then fail "check passed a register citing the tree from before and after the lists"; fi
+grep -q 'both before and after' <<<"$out" || fail "the mixed citations were not explained: $out"
+cp "$tmp/tree-field-old-lines.json" "$reg"
+if out="$(check 2>&1)"; then fail "check passed pre-lists lines in a register that records the current tree"; fi
+grep -q 'records the decision tree' <<<"$out" || fail "the old lines under decisionTree were not explained: $out"
 jq '.findings += [.findings[0]]' "$tmp/reg.bak" >"$reg"
 if out="$(check 2>&1)"; then fail "check passed two findings with one id"; fi
 grep -q 'duplicate id' <<<"$out" || fail "the duplicate id was not named: $out"
@@ -544,9 +592,11 @@ cp "$tmp/reg.bak" "$reg"
 check >/dev/null 2>&1 || fail "check did not pass the restored register after the stray-file case"
 grep -q 'does not re-measure' "$md" || fail "register.md does not state the hash limitation"
 
-# 33. Every severity source points at lines the decision tree has, and where a
-# rule carries no note the cited lines state its severity. An edit that moves the
-# tree's lines fails here instead of leaving each finding citing the wrong branch.
+# 33. Every severity source points at lines the decision tree has; its first
+# cited line names the branch the check belongs to; and where a rule carries no
+# note the cited lines state its severity. An edit that moves the tree's lines, or
+# swaps two branches of the same severity, fails here instead of leaving each
+# finding citing the wrong branch.
 out="$(
   python3 - "$REG" "$SRC/skills" <<'PY'
 import importlib.util, sys
@@ -554,7 +604,29 @@ spec = importlib.util.spec_from_file_location("register", sys.argv[1])
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 tree = open(sys.argv[2] + "/" + m.TREE, encoding="utf-8").read().split("\n")
-bad = []
+BRANCH = {
+    "status_not_200": "does the page itself return 200", "redirect_chain": "does the page itself return 200",
+    "robots_is_html": "**Returns HTML:**", "robots_blocks_everything": "**Yes:** P0",
+    "robots_blocks_this_path": "**Yes:** P0", "meta_noindex": "**noindex present:**",
+    "header_noindex": "**noindex present:**", "meta_nofollow": "**nofollow site-wide:**",
+    "meta_nosnippet": "**noarchive / nosnippet", "header_nosnippet": "**noarchive / nosnippet",
+    "meta_noarchive": "**noarchive / nosnippet", "url_absent_from_sitemap": "**Audited URL absent from the sitemap:**",
+    "sitemap_invalid": "**Sitemap is not well-formed XML:**", "lang_missing": "**`<html lang>` missing:**",
+    "title_missing": "**`<title>` missing:**", "title_over_60": "**`<title>` > ~60 chars:**",
+    "description_missing": "**meta description missing:**", "description_over_160": "**meta description > ~160:**",
+    "canonical_missing": "**canonical missing:**", "canonical_conflicting": "**canonical points to URL A",
+    "og_incomplete": "**og:title / og:description / og:image missing:**",
+    "og_image_relative": "**og:image not absolute URL:**", "no_structured_data": "**None at all:**",
+    "invalid_jsonld_present": "**JSON-LD present, FAILS to parse:**", "microdata_only": "**Microdata or RDFa only:**",
+    "jsonld_and_microdata_both": "**Both JSON-LD and microdata", "graph_unwired": "**Entities are isolated islands",
+    "graph_dangling_refs": "**Entities are isolated islands", "bad_context": "**@context missing",
+    "http_context": "**@context missing", "suspect_type_casing": "**@type misspelled or wrong case:**",
+    "likely_js_rendered": "**Zero or near-zero text in raw HTML", "thin_raw_text": "**Zero or near-zero text in raw HTML",
+    "h1_missing": "**No `<h1>`, or more than one:**", "h1_multiple": "**No `<h1>`, or more than one:**",
+    "heading_levels_skipped": "**Heading levels skipped", "no_semantic_landmarks": "**Div soup",
+    "images_missing_alt": "**Images missing alt:**", "table_without_headers": "**Data laid out with divs",
+}
+bad = ["{}: no branch phrase in the test".format(c) for c in m.RULES if c not in BRANCH]
 for check, rule in m.RULES.items():
     path, lines = rule["source"].split(":", 1)
     first, _, last = lines.partition("-")
@@ -562,6 +634,8 @@ for check, rule in m.RULES.items():
     cited = tree[first - 1:last]
     if path != m.TREE or not 1 <= first <= last <= len(tree) or not "".join(cited).strip():
         bad.append(check + ": cites no lines of the tree")
+    elif check in BRANCH and BRANCH[check] not in cited[0]:
+        bad.append(check + ": line {} is not the branch {!r}".format(first, BRANCH[check]))
     elif not rule.get("note") and rule["severity"] not in " ".join(cited):
         bad.append(check + ": lines {} do not say {}".format(lines, rule["severity"]))
 print("\n".join(bad))

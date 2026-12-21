@@ -38,7 +38,8 @@ deliverable with a fixed folder shape and a machine-written evidence
 layer.[^package] Its register cites the `audit-metadata` decision tree by path
 and line. It accepts the path under that skill's earlier name, and the lines
 the tree had before it was rewritten as lists, so a package built before
-either change still validates.[^register]
+either change still validates. A register built since records the tree's hash,
+and one register may not mix old and new lines.[^register]
 
 One reviews prose. `review-prose` runs three independent readers and reports
 where they agree; it uses a [managed agent](../agents/managed-agents.md) for
