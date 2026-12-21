@@ -15,6 +15,9 @@ sources:
   - id: overlay
     resource: https://github.com/jamesernet/workstation/issues/77
     title: "Codex subagent defaults"
+  - id: config
+    resource: https://github.com/jamesernet/workstation-config/pull/166
+    title: "Codex subagents that name no model default to gpt-6-luna at medium effort"
   - id: issue
     resource: https://github.com/jamesernet/agent-harness/issues/376
     title: "Subagents default to the smallest capable model"
@@ -57,7 +60,7 @@ The rule reaches both tools through their [tool adapters](../language/tool-adapt
 The managed agents carry the per-role models for both tools. A Codex role pins
 its model with `codex-model:`, written into the rendered TOML.[^agents] Codex
 also applies a default to any subagent that names no model. That default is a
-person's choice, so it lives in their workstation overlay, not here.[^overlay]
+person's choice, so it lives in their workstation overlay, not here.[^overlay][^config]
 
 ![Where each setting is defined and installed, as of 2026-12-17 with agent-harness #377 and #381 merged and released in v0.28.0, and workstation #78 and workstation-config #166 merged: the rule in behavioral-guidelines.md is imported into Claude's CLAUDE.md and inlined into Codex's AGENTS.md; agents/*.md is copied to Claude and rendered as TOML for Codex, where scout gets gpt-6-luna and reviewer gets gpt-6.1-sol; the overlay's codex/model-defaults.toml sets Codex's [agents] default subagent model to gpt-6-luna. The agent-harness pieces arrive only after a release is pinned and installed.](subagent-models-placement.svg)
 
@@ -71,5 +74,7 @@ size.[^rule]
 [^rule]: Behavioral guidelines, Subagent models, `rules/behavioral-guidelines.md`.
 [^agents]: Agents reference, `agents/README.md`.
 [^cross]: Issue #379, the model option for a run of the other coding agent.
-[^overlay]: Codex subagent defaults, workstation #77: the mechanism merged in
-    workstation #78 and the owner's value in workstation-config #166.
+[^overlay]: Codex subagent defaults, workstation #77: the mechanism, merged in
+    workstation #78. The value that issue gives is not the one merged.
+[^config]: workstation-config #166, the owner's value: `gpt-6-luna` at medium
+    effort.
