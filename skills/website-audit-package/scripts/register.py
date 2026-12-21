@@ -57,6 +57,18 @@ TREE = "audit-metadata/references/decision-tree.md"
 # The evidence directory inside a package is part of the delivered format and
 # keeps the old name.
 TREE_BEFORE_RENAME = "metadata-audit/references/decision-tree.md"
+# Until 2026-12 the decision tree was drawn in box-drawing characters. It was then
+# rewritten as nested lists, which moved every line, so a register built before
+# that cites the old lines. `validate` accepts them for the same reason it accepts
+# the old path. Keyed by a rule's current lines; the value is what it cited before.
+LINES_BEFORE_LISTS = {
+    "37-38": "35-36", "37": "35", "34": "31", "47": "45", "58": "55", "61": "58",
+    "62": "59", "79": "76", "76-78": "73-75", "169": "170", "170": "171", "172": "173",
+    "173": "174", "175": "176", "177": "178", "94-96": "92-94", "178": "179", "180": "182",
+    "206-210": "208-213", "191": "195", "201": "204", "204": "207", "223": "224",
+    "216": "217", "217": "218", "245": "249", "245-258": "249-262", "248": "252",
+    "251": "255", "255": "259", "259": "263", "260": "264",
+}
 OPTIONAL_INPUTS = ("robots.txt", "llms.txt", "headers.txt", "sitemap.xml", "url", "captured")
 
 # Which saved inputs each group of checks needs. A page that lacks one has those
@@ -116,7 +128,7 @@ def _plural(n, word):
 RULES = {
     # Gate 0: reachable
     "status_not_200": dict(
-        gate=0, severity="P0", source=f"{TREE}:35-36",
+        gate=0, severity="P0", source=f"{TREE}:37-38",
         measured=lambda r: "The saved response chain ends in HTTP {}; chain {}".format(
             _resp(r).get("status"), _resp(r).get("status_chain")),
         why="A page that does not return 200 is a Gate 0 problem: the crawler never reads "
@@ -124,9 +136,9 @@ RULES = {
         inputs=("headers.txt",),
         note="The tree calls a page that does not return 200 a Gate 0 problem without a "
              "P-level; P0 is register.py's reading, by analogy with the robots.txt rows at "
-             ":27-30 where a fetch failure is P0."),
+             ":30-33 where a fetch failure is P0."),
     "redirect_chain": dict(
-        gate=0, severity="P2", source=f"{TREE}:35",
+        gate=0, severity="P2", source=f"{TREE}:37",
         measured=lambda r: "{} redirect hops before the final response; chain {}".format(
             _resp(r).get("redirect_hops"), _resp(r).get("status_chain")),
         why="The tree names a page that redirects in a chain a Gate 0 problem; each hop "
@@ -134,26 +146,26 @@ RULES = {
         inputs=("headers.txt",),
         note="The decision tree gives no P-level for a redirect chain; P2 is register.py's reading."),
     "robots_is_html": dict(
-        gate=0, severity="P1", source=f"{TREE}:31",
+        gate=0, severity="P1", source=f"{TREE}:34",
         measured=lambda r: "The saved robots.txt begins with an HTML document, not directives",
         why="A soft-404 robots.txt parses as garbage; the crawler cannot establish what is allowed.",
         inputs=("robots.txt",)),
     # Gate 1: crawlable and indexable
     "robots_blocks_everything": dict(
-        gate=1, severity="P0", source=f"{TREE}:45",
+        gate=1, severity="P0", source=f"{TREE}:47",
         measured=lambda r: "robots.txt's User-agent: * group disallows every path",
         why="A disallowed URL is never fetched, so its meta robots, canonical, hreflang and "
             "JSON-LD are all unread.",
         inputs=("robots.txt",)),
     "robots_blocks_this_path": dict(
-        gate=1, severity="P0", source=f"{TREE}:45",
+        gate=1, severity="P0", source=f"{TREE}:47",
         measured=lambda r: "robots.txt disallows {} for the general crawler".format(
             (_robots(r).get("path_access") or {}).get("path")),
         why="A disallowed URL is never fetched, so its meta robots, canonical, hreflang and "
             "JSON-LD are all unread.",
         inputs=("robots.txt",)),
     "meta_noindex": dict(
-        gate=1, severity="P0", source=f"{TREE}:55",
+        gate=1, severity="P0", source=f"{TREE}:58",
         measured=lambda r: "meta robots is `{}`{}".format(
             _head(r).get("meta_robots"),
             ", googlebot `{}`".format(_head(r).get("meta_robots_googlebot"))
@@ -163,40 +175,40 @@ RULES = {
         note="P0 if unintended, a confirmed decision if not; ask the owner which (staging and "
              "thank-you pages are usually intentional)."),
     "header_noindex": dict(
-        gate=1, severity="P0", source=f"{TREE}:55",
+        gate=1, severity="P0", source=f"{TREE}:58",
         measured=lambda r: "X-Robots-Tag is `{}`".format(_xrt(r)),
         why="A noindex in a response header removes the page from the index and is invisible "
             "to every HTML-only check.",
         inputs=("headers.txt",),
         note="P0 if unintended, a confirmed decision if not; ask the owner which."),
     "meta_nofollow": dict(
-        gate=1, severity="P2", source=f"{TREE}:58",
+        gate=1, severity="P2", source=f"{TREE}:61",
         measured=lambda r: "meta robots is `{}`".format(_head(r).get("meta_robots")),
         why="A site-wide nofollow is rarely what anyone means; it drops every outbound signal.",
         inputs=()),
     "meta_nosnippet": dict(
-        gate=1, severity="P1", source=f"{TREE}:59",
+        gate=1, severity="P1", source=f"{TREE}:62",
         measured=lambda r: "meta robots is `{}`".format(_head(r).get("meta_robots")),
         why="nosnippet suppresses the text an answer engine would quote.",
         inputs=()),
     "header_nosnippet": dict(
-        gate=1, severity="P1", source=f"{TREE}:59",
+        gate=1, severity="P1", source=f"{TREE}:62",
         measured=lambda r: "X-Robots-Tag is `{}`".format(_xrt(r)),
         why="nosnippet suppresses the text an answer engine would quote.",
         inputs=("headers.txt",)),
     "meta_noarchive": dict(
-        gate=1, severity="P1", source=f"{TREE}:59",
+        gate=1, severity="P1", source=f"{TREE}:62",
         measured=lambda r: "meta robots is `{}`".format(_head(r).get("meta_robots")),
         why="noarchive withholds the cached copy some answer engines read from.",
         inputs=()),
     "url_absent_from_sitemap": dict(
-        gate=1, severity="P2", source=f"{TREE}:76",
+        gate=1, severity="P2", source=f"{TREE}:79",
         measured=lambda r: "{} is not among the {} URLs in the saved sitemap".format(
             r.get("url"), (r.get("sitemap") or {}).get("url_count")),
         why="A page meant to be indexed that its own sitemap omits relies on being well linked.",
         inputs=("sitemap.xml",)),
     "sitemap_invalid": dict(
-        gate=1, severity="P1", source=f"{TREE}:73-75",
+        gate=1, severity="P1", source=f"{TREE}:76-78",
         measured=lambda r: (
             "The saved sitemap.xml is not well-formed XML: {}".format((r.get("sitemap") or {}).get("error"))
             if (r.get("sitemap") or {}).get("valid") is False else
@@ -207,61 +219,61 @@ RULES = {
         inputs=("sitemap.xml",)),
     # Gate 4: head identity
     "lang_missing": dict(
-        gate=4, severity="P2", source=f"{TREE}:170",
+        gate=4, severity="P2", source=f"{TREE}:169",
         measured=lambda r: "<html> carries no lang attribute",
         why="Cheap, and it matters for both text-to-speech and language targeting.",
         inputs=()),
     "title_missing": dict(
-        gate=4, severity="P1", source=f"{TREE}:171",
+        gate=4, severity="P1", source=f"{TREE}:170",
         measured=lambda r: "The page has no <title>",
         why="The title is the strongest single signal a search engine reads.",
         inputs=(),
         note="The tree calls this P0-adjacent for search; P1 is register.py's reading of that."),
     "title_over_60": dict(
-        gate=4, severity="P3", source=f"{TREE}:173",
+        gate=4, severity="P3", source=f"{TREE}:172",
         measured=lambda r: "The title is {} characters".format(_head(r).get("title_len")),
         why="Truncation risk in results, not an error.",
         inputs=()),
     "description_missing": dict(
-        gate=4, severity="P2", source=f"{TREE}:174",
+        gate=4, severity="P2", source=f"{TREE}:173",
         measured=lambda r: "The page has no meta description",
         why="Not a ranking factor; it is the click-through copy, and without one the engine "
             "writes its own.",
         inputs=()),
     "description_over_160": dict(
-        gate=4, severity="P3", source=f"{TREE}:176",
+        gate=4, severity="P3", source=f"{TREE}:175",
         measured=lambda r: "The meta description is {} characters".format(
             _head(r).get("meta_description_len")),
         why="Truncation risk in results, not an error.",
         inputs=()),
     "canonical_missing": dict(
-        gate=4, severity="P2", source=f"{TREE}:178",
+        gate=4, severity="P2", source=f"{TREE}:177",
         measured=lambda r: "The page has no rel=canonical link",
         why="Without a canonical, query-parameter variants compete with the page.",
         inputs=(),
         note="P1 on any page reachable via query parameters, which the evidence does not say."),
     "canonical_conflicting": dict(
-        gate=4, severity="P1", source=f"{TREE}:92-94",
+        gate=4, severity="P1", source=f"{TREE}:94-96",
         measured=lambda r: "{} canonical links disagree: {}".format(
             _head(r).get("canonical_count"), _head(r).get("canonicals")),
         why="Two conflicting canonicals make the engine ignore both.",
         inputs=()),
     "og_incomplete": dict(
-        gate=4, severity="P2", source=f"{TREE}:179",
+        gate=4, severity="P2", source=f"{TREE}:178",
         measured=lambda r: "Open Graph is missing {}".format(
             ", ".join(k for k in ("title", "description", "image")
                       if k not in (_head(r).get("open_graph") or {})) or "nothing"),
         why="Open Graph governs how the link renders when shared.",
         inputs=()),
     "og_image_relative": dict(
-        gate=4, severity="P1", source=f"{TREE}:182",
+        gate=4, severity="P1", source=f"{TREE}:180",
         measured=lambda r: "og:image is relative: {}".format(
             (_head(r).get("open_graph") or {}).get("image")),
         why="A relative og:image will not render on any sharing surface.",
         inputs=()),
     # Gate 5: structured data
     "no_structured_data": dict(
-        gate=5, severity="P2", source=f"{TREE}:208-213",
+        gate=5, severity="P2", source=f"{TREE}:206-210",
         measured=lambda r: "No JSON-LD, microdata or RDFa on the page",
         why="Display features and entity disambiguation are left on the table.",
         inputs=(),
@@ -269,29 +281,29 @@ RULES = {
              "generic marketing page; the page type is not machine-known, so this is the "
              "Article default."),
     "invalid_jsonld_present": dict(
-        gate=5, severity="P0", source=f"{TREE}:195",
+        gate=5, severity="P0", source=f"{TREE}:191",
         measured=lambda r: "{} of {} JSON-LD blocks fail to parse".format(
             _sd(r).get("jsonld_invalid_count"), _sd(r).get("jsonld_block_count")),
         why="An invalid block is discarded whole and silently.",
         inputs=()),
     "microdata_only": dict(
-        gate=5, severity="P2", source=f"{TREE}:204",
+        gate=5, severity="P2", source=f"{TREE}:201",
         measured=lambda r: "{} microdata nodes and no JSON-LD".format(_sd(r).get("microdata_nodes")),
         why="Valid and still parsed, but coupled to presentation and harder to extend.",
         inputs=()),
     "jsonld_and_microdata_both": dict(
-        gate=5, severity="P2", source=f"{TREE}:207",
+        gate=5, severity="P2", source=f"{TREE}:204",
         measured=lambda r: "{} JSON-LD blocks and {} microdata nodes".format(
             _sd(r).get("jsonld_block_count"), _sd(r).get("microdata_nodes")),
         why="Two descriptions of the same entity that disagree is worse than one.",
         inputs=()),
     "graph_unwired": dict(
-        gate=5, severity="P2", source=f"{TREE}:224",
+        gate=5, severity="P2", source=f"{TREE}:223",
         measured=lambda r: "Types {} with no @id".format(_sd(r).get("types_found")),
         why="Without @id the entities are unrelated assertions rather than one connected graph.",
         inputs=()),
     "graph_dangling_refs": dict(
-        gate=5, severity="P2", source=f"{TREE}:224",
+        gate=5, severity="P2", source=f"{TREE}:223",
         measured=lambda r: "@id references with no definition on the page: {}".format(
             _sd(r).get("dangling_refs")),
         why="A reference to an @id nothing defines leaves the graph disconnected.",
@@ -299,65 +311,65 @@ RULES = {
         note="The tree covers isolated entities; a dangling reference is the same gap seen "
              "from the other side."),
     "bad_context": dict(
-        gate=5, severity="P0", source=f"{TREE}:217",
+        gate=5, severity="P0", source=f"{TREE}:216",
         measured=lambda r: "A JSON-LD block's @context is neither https nor http schema.org",
         why="A block with the wrong @context is discarded.",
         inputs=()),
     "http_context": dict(
-        gate=5, severity="P3", source=f"{TREE}:217",
+        gate=5, severity="P3", source=f"{TREE}:216",
         measured=lambda r: "A JSON-LD block uses http://schema.org as its @context",
         why="The tree asks for https://schema.org.",
         inputs=(),
         note="The tree reads literally as P0 for any non-https @context; inventory.py "
              "separates the http form because consumers accept it, and register.py assigns P3."),
     "suspect_type_casing": dict(
-        gate=5, severity="P0", source=f"{TREE}:218",
+        gate=5, severity="P0", source=f"{TREE}:217",
         measured=lambda r: "Types with suspect casing: {}".format(
             (r.get("checks") or {}).get("suspect_type_casing")),
         why="Types are case-sensitive; a miscased type is an unknown type and the block is ignored.",
         inputs=()),
     # Gate 6: clean copy
     "likely_js_rendered": dict(
-        gate=6, severity="P1", source=f"{TREE}:249",
+        gate=6, severity="P1", source=f"{TREE}:245",
         measured=lambda r: "{} words of body text in {} bytes of HTML".format(
             _content(r).get("word_count"), r.get("html_bytes")),
         why="If the copy only exists after hydration, most retrieval crawlers see an empty page.",
         inputs=()),
     "thin_raw_text": dict(
-        gate=6, severity="P2", source=f"{TREE}:249-262",
+        gate=6, severity="P2", source=f"{TREE}:245-258",
         measured=lambda r: "{} words of body text in the raw HTML".format(_content(r).get("word_count")),
         why="Thin raw text gives a retriever little to chunk and dilutes what it does take.",
         inputs=(),
         note="The tree's P1 is for near-zero text; under 200 words is thin, not empty, so P2."),
     "h1_missing": dict(
-        gate=6, severity="P2", source=f"{TREE}:252",
+        gate=6, severity="P2", source=f"{TREE}:248",
         measured=lambda r: "{} h1 among {} headings".format(
             _content(r).get("h1_count"), _content(r).get("heading_count")),
         why="A missing h1 is a loss of the page's own statement of what it is about.",
         inputs=()),
     "h1_multiple": dict(
-        gate=6, severity="P3", source=f"{TREE}:252",
+        gate=6, severity="P3", source=f"{TREE}:248",
         measured=lambda r: "{} h1 elements".format(_content(r).get("h1_count")),
         why="Legal in HTML5 and not a real problem; worth one line.",
         inputs=()),
     "heading_levels_skipped": dict(
-        gate=6, severity="P3", source=f"{TREE}:255",
+        gate=6, severity="P3", source=f"{TREE}:251",
         measured=lambda r: "Heading levels skipped: {}".format(_content(r).get("skipped_levels")),
         why="Breaks the document tree used for chunking; mostly an outline and accessibility concern.",
         inputs=()),
     "no_semantic_landmarks": dict(
-        gate=6, severity="P2", source=f"{TREE}:259",
+        gate=6, severity="P2", source=f"{TREE}:255",
         measured=lambda r: "No main, article, nav, header, footer, aside, section or figure element",
         why="Landmarks are how an extractor separates content from chrome.",
         inputs=()),
     "images_missing_alt": dict(
-        gate=6, severity="P2", source=f"{TREE}:263",
+        gate=6, severity="P2", source=f"{TREE}:259",
         measured=lambda r: "{} of {} images have no alt attribute".format(
             _content(r).get("images_missing_alt"), _content(r).get("images_total")),
         why="Accessibility first, and secondarily the descriptive text a retriever reads.",
         inputs=()),
     "table_without_headers": dict(
-        gate=6, severity="P2", source=f"{TREE}:264",
+        gate=6, severity="P2", source=f"{TREE}:260",
         measured=lambda r: "{} table(s) and {} th cells".format(
             _content(r).get("tables"), _content(r).get("table_headers")),
         why="A table with th survives extraction; one without does not.",
@@ -789,8 +801,10 @@ def validate(register, pkg):
             if f.get("gate") != rule["gate"]:
                 problems.append(where + " gate {!r} is not the {} the table gives `{}`".format(
                     f.get("gate"), rule["gate"], mb["check"]))
-            if f.get("severitySource") not in (
-                    rule["source"], rule["source"].replace(TREE, TREE_BEFORE_RENAME, 1)):
+            lines = rule["source"].split(":", 1)[1]
+            if f.get("severitySource") not in {
+                    "{}:{}".format(tree, cited) for tree in (TREE, TREE_BEFORE_RENAME)
+                    for cited in (lines, LINES_BEFORE_LISTS.get(lines, lines))}:
                 problems.append(where + " severitySource is not the table's for `{}`".format(mb["check"]))
             if fid != "metadata/{}/{}".format(f.get("page"), mb["check"]):
                 problems.append(where + " id does not name its page and check")

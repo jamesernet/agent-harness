@@ -34,19 +34,16 @@ The repository has no web interface of its own.
 
 ## Known barriers
 
-These were found by searching the tree on 15 Dec 2026, not by testing with a
+This was found by searching the tree on 17 Dec 2026, not by testing with a
 screen reader:
 
-- **The audit-metadata decision tree**
-  (`skills/audit-metadata/references/decision-tree.md`) is written as text
-  trees, with branch characters and long arrow runs in front of each branch.
-  Its words carry the content, but a screen reader reads the symbols too.
-  It has not yet been rewritten as nested lists.
-- **Directory trees in several skill files** use the same characters. Their
-  names still read in order, so they are a lesser problem.
+- **Directory trees in several skill files** are drawn with box-drawing
+  characters, which a screen reader reads aloud. Their names still read in
+  order, so the content survives.
 
 Every Mermaid diagram in the tree has an `accTitle` and an `accDescr`, and
-no other diagram is drawn in box-drawing characters.
+no other diagram is drawn in box-drawing characters. The audit-metadata
+decision tree, which was, is now written as nested lists.
 
 Not yet checked:
 

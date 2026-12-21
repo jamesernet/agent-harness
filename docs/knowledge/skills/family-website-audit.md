@@ -35,9 +35,10 @@ The vendored `web-perf` skill is the performance leg.[^catalogue]
 
 One compiles. `website-audit-package` assembles the others' output into a single
 deliverable with a fixed folder shape and a machine-written evidence
-layer.[^package] Its register cites the `audit-metadata` decision tree by path,
-and it accepts the path under that skill's earlier name so a package built
-before the rename still validates.[^register]
+layer.[^package] Its register cites the `audit-metadata` decision tree by path
+and line. It accepts the path under that skill's earlier name, and the lines
+the tree had before it was rewritten as lists, so a package built before
+either change still validates.[^register]
 
 One reviews prose. `review-prose` runs three independent readers and reports
 where they agree; it uses a [managed agent](../agents/managed-agents.md) for
