@@ -237,7 +237,10 @@ if [[ "$tool" == "Bash" ]]; then
   # `+` is a forced update of the same ref. In `src:dst` the destination is
   # what lands. Git refuses `src:` as an invalid refspec; it is read as its
   # source, which errs toward asking. A bare `:` pushes every branch that
-  # matches one on the remote, which includes a protected one.
+  # matches one on the remote, which includes a protected one. Git resolves
+  # `heads/main` to `refs/heads/main`, and a glob refspec such as
+  # `refs/heads/*:refs/heads/*` pushes every branch it matches, so a
+  # destination is also read as a pattern.
   lands_on_protected() { # <refspec>
     local spec="${1#+}" dst b
     dst="$spec"
@@ -250,7 +253,9 @@ if [[ "$tool" == "Bash" ]]; then
     [[ -n "$dst" ]] || return 0
     case "$dst" in HEAD | @) return 0 ;; esac
     for b in $LLMCTX_PROTECTED_BRANCHES; do
-      [[ "$dst" == "$b" || "$dst" == "refs/heads/$b" ]] && return 0
+      [[ "$dst" == "$b" || "$dst" == "heads/$b" || "$dst" == "refs/heads/$b" ]] && return 0
+      # shellcheck disable=SC2053 # the destination is matched as a glob on purpose
+      [[ "$dst" == *'*'* && "refs/heads/$b" == $dst ]] && return 0
     done
     return 1
   }
@@ -277,8 +282,11 @@ if [[ "$tool" == "Bash" ]]; then
     # the remote with one `sed`, so a protected branch named second
     # (`feature/x main`), spelled `HEAD`, `@` or `+main`, or pushed by `--all`
     # or `--mirror` after the remote, passed with no decision, as did a push
-    # whose `-o <value>` the `sed` read as the remote. A word this cannot place
-    # errs toward asking: if bash cannot find `push` where grep did, it asks.
+    # whose `-o <value>` the `sed` read as the remote. If bash cannot find
+    # `push` where grep did, the push asks. A refspec held in a variable or a
+    # command substitution (`"$(git branch --show-current)"`) is not resolved
+    # and names no protected branch here: a known limit, since asking on every
+    # `$` would also ask on an ordinary push of a feature branch.
     if ! [[ "$st" =~ $push_re ]]; then
       violation=1
       break
@@ -292,15 +300,28 @@ if [[ "$tool" == "Bash" ]]; then
         continue
       fi
       case "$w" in
+        '#'*) break ;; # a comment: the shell drops the rest of the line
         '>'* | '<'* | '&>'* | [0-9]'>'* | [0-9]'<'*)
           # A redirect is not a ref. One with no target attached takes the next word.
           case "$w" in *'>' | *'<') skip=1 ;; esac
           ;;
+        # Git refuses each of these beside a refspec, so a form git accepts
+        # also has no refspec and asks below anyway; this says why it asks.
         --all | --mirror | --branches) every=1 ;;
         --tags) tags=1 ;;
-        -o | --push-option | --receive-pack | --exec) skip=1 ;;
+        # Options whose value is the next word, `-o` also at the end of a
+        # cluster such as `-uo`.
+        -o | --push-option | --receive-pack | --exec | -[!-]*o) skip=1 ;;
         -*) ;;
         *)
+          # A redirect attached to a word (`main>/dev/null`) ends the word.
+          case "$w" in
+            *'>'* | *'<'*)
+              case "$w" in *'>' | *'<') skip=1 ;; esac
+              w="${w%%[<>]*}"
+              [[ -n "$w" ]] || continue
+              ;;
+          esac
           if [[ -z "$remote" ]]; then
             remote="$w"
           else

@@ -237,7 +237,18 @@ for c in \
   "git push --push-option ci.skip origin HEAD" \
   "git push origin main 2>&1" \
   "git push origin 2> /tmp/log main" \
-  "git push --tags origin main"; do
+  "git push --tags origin main" \
+  "git push -o ci.skip origin" \
+  "git push --push-option ci.skip origin" \
+  "git push -uo ci.skip origin" \
+  "git push 2>/dev/null origin" \
+  "git push > log origin" \
+  "git push origin main>/dev/null" \
+  "git push origin HEAD>/dev/null" \
+  "git push origin heads/main" \
+  "git push origin HEAD:heads/main" \
+  "git push origin 'refs/heads/*:refs/heads/*'" \
+  "git push origin '+refs/heads/m*:refs/heads/m*'"; do
   payload="$(jq -nc --arg c "$repo" --arg cmd "$c" \
     '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
   [[ "$(decision "$payload")" == deny ]] || fail "allowed '$c', which pushes the protected branch (#451)"
@@ -253,7 +264,12 @@ for c in \
   "git push origin --tags" \
   "git push --tags origin" \
   "git push origin v1.0" \
-  "git push origin --delete feature/x"; do
+  "git push origin --delete feature/x" \
+  "git push origin feature/x  # then merge into main" \
+  "git push origin feature/x # push HEAD" \
+  "git push origin feature/x>/dev/null" \
+  "git push -uo ci.skip origin feature/x" \
+  "git push origin '+refs/heads/feature/*:refs/heads/feature/*'"; do
   payload="$(jq -nc --arg c "$repo" --arg cmd "$c" \
     '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
   [[ -z "$(hook_with "$payload")" ]] || fail "denied '$c', which pushes no protected branch (#451)"
