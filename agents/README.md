@@ -132,7 +132,8 @@ Code ignores both keys. A role that sets neither uses Codex's configured
 subagent defaults and otherwise inherits the parent's settings. A model passed
 when Codex spawns an agent does not override a role's pinned `model`: the role
 runs on its pin, and a passed model applies only to a role that pins none
-(observed with Codex 0.178.0 on 21 Dec 2026, #427). So a pinned role cannot be
+(observed with Codex 0.178.0 in its `multi_agent` mode, not `multi_agent_v2`,
+on 21 Dec 2026, #427). So a pinned role cannot be
 given another model at launch. `scout` pins
 `codex-model: gpt-6-luna` and no effort. `reviewer` pins `gpt-6.1-sol`, the
 owner's Codex session model, because a role that names no model would take a

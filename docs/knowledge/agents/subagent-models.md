@@ -52,7 +52,7 @@ pull request that has already merged: it gates no merge, so the agent asks
 before running it on an equal or larger model, even through a pinned
 role.[^rule]
 
-![Decision tree, as of #444 and #427: a run of the other coding agent goes through the same tree; a merge-gating reviewer or design-it-twice agent keeps the session model, named at launch for a role with no pin or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a review of a pull request that has already merged skips the pinned-agent step and goes straight to the size check; a managed agent pinned at or below the session's model launches on its pin; otherwise launch the smallest capable model, comparing the other agent's models by tier, or ask the user when none can be named.](subagent-models-decision.svg)
+![Decision tree, as of #444 and #427: a run of the other coding agent goes through the same tree; a merge-gating reviewer or design-it-twice agent keeps the session model, named at launch for a role with no pin or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a review of a pull request that has already merged skips the pinned-agent step and goes straight to the size check, and a role pinned at or above your model does not give it a smaller one; a managed agent pinned at or below the session's model launches on its pin; otherwise launch the smallest capable model, comparing the other agent's models by tier, or ask the user when none can be named.](subagent-models-decision.svg)
 
 A run of the other coding agent, through [delegation](delegation.md) or a second
 opinion, follows the same rule: `agent-harness delegate` requires `--model`,
@@ -83,7 +83,8 @@ size.[^rule]
 [^cross]: Issue #379, the model option for a run of the other coding agent.
 [^overlay]: Codex subagent defaults, workstation #77: the mechanism, merged in
     workstation #78. The value that issue gives is not the one merged.
-[^codex-pin]: Issue #427, four Codex 0.178.0 runs on 21 Dec 2026: a role's pin
+[^codex-pin]: Issue #427, four Codex 0.178.0 runs in its `multi_agent` mode (not
+    `multi_agent_v2`) on 21 Dec 2026: a role's pin
     wins over a model passed at launch, in both directions.
 [^config]: workstation-config #166, the owner's value: `gpt-6-luna` at medium
     effort.
