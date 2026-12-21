@@ -113,6 +113,8 @@ want ask "an unquoted mention asks, the cost the outward gate also takes" "$repo
 want allow "a double-quoted mention is text" "$repo" "echo \"$RH HEAD~1\""
 want allow "a single-quoted mention is text" "$repo" "echo '$RH HEAD~1'"
 want allow "a safe Git verb behind xargs" "$repo" "echo x | xargs git"" log -1"
+want allow "a trailing comment that mentions a Git action" "$repo" "git"" status # do not $RH"
+want allow "a comment line that mentions a Git action" "$repo" "$(printf '# delete merged branches with git branch -D\ngit branch --merged')"
 want allow "rm -rf behind find keeps its limit" "$repo" "find $tmp/outside -maxdepth 0 -exec rm -rf {} \\;"
 want ask "continued git verb" "$repo" "$(printf 'git \\\npush --force origin main')"
 want ask "an escaped backslash does not continue the line" "$repo" "$(printf '%s\n%s' 'echo \\' "$PF origin main")"

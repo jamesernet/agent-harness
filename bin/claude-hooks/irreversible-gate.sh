@@ -315,14 +315,16 @@ git_finding() { # <statement>
 }
 
 # The statement with its quoted text blanked out, so that only its unquoted
-# words remain. A backslash outside quotes keeps the character it escapes, and
-# a quote left open by the statement splitter runs to the end.
+# words remain. A backslash outside quotes keeps the character it escapes, a
+# quote left open by the statement splitter runs to the end, and a `#` that
+# starts a word ends the text, since the rest is a comment.
 unquoted_text() { # <raw statement>
   printf '%s\n' "$1" | awk -v sq="'" '{
     out = ""; q = ""
     for (i = 1; i <= length($0); i++) {
       c = substr($0, i, 1)
       if (q == "") {
+        if (c == "#" && (i == 1 || substr($0, i - 1, 1) ~ /[ \t]/)) break
         if (c == "\\") { i++; out = out substr($0, i, 1); continue }
         if (c == "\"" || c == sq) { q = c; out = out " "; continue }
         out = out c
@@ -345,7 +347,7 @@ stray_git_finding() { # <raw statement>
   for ((i = 1; i < n; i++)); do
     [[ "${words[i]}" =~ $git_word_re ]] || continue
     if git_finding "${words[*]:i}"; then
-      detail="$detail. Here it follows ${words[i - 1]}, so it is not the statement's own command and the gate cannot tell what runs"
+      detail="$detail. The gate found it among the statement's words, after ${words[i - 1]}, not as the command it reads, so it cannot tell what runs"
       return 0
     fi
   done

@@ -62,8 +62,9 @@ EOF
 # one column or a range. The heredoc is quoted, so nothing in a reason expands;
 # $SHELL_LIMIT is filled in after.
 SHELL_LIMIT='passed as a string to another shell, or held in a variable, which no gate reads (#413 F3)'
-TABLE="$(
-  cat <<'EOF'
+# Read without $( ): bash 3.2 counts quotes in a heredoc inside a substitution,
+# and an apostrophe in a reason would end the script early.
+IFS= read -r -d '' TABLE <<'EOF' || true
 plain          ask ask ask  ask  ask  ask  ask  ask  deny deny
 env            ask ask ask  ask  ask  ask  ask  ask  deny deny
 assignment     ask ask ask  ask  ask  ask  ask  ask  deny deny
@@ -111,7 +112,6 @@ pipe-to-bash   none none none none none none none none none none | all: $SHELL_L
 xargs-sh-c     none none none none none none none none none none | all: $SHELL_LIMIT
 variable       none none none none none none none none none none | all: $SHELL_LIMIT
 EOF
-)"
 TABLE="${TABLE//\$SHELL_LIMIT/$SHELL_LIMIT}"
 
 # wrap <form> <head> <last>: the action "<head> <last>" written in that form.

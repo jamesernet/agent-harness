@@ -141,7 +141,11 @@ directory.[^readme] A gate is a strong default, not a guarantee.
 Codex has one gate, `bin/codex-hooks/codex-gate.sh`, installed into each
 Codex account's `hooks/` and registered in its `hooks.json`. This hook cannot
 request approval, so it refuses where the irreversible gate would ask: it runs
-that gate on the same command, under the same `irreversiblePolicy`. Native Codex
+that gate on the same command, under the same `irreversiblePolicy`. The one
+exception is that gate's rule for a Git action that is not the statement's
+verb, such as `xargs git branch -D`: the irreversible gate asks there, and the
+Codex gate leaves it alone, so as not to refuse a command that only names one
+(issue 413). Native Codex
 sandbox rules still apply; native approval prompts are available only when its
 approval policy permits them.[^native-approval] It also refuses a
 `git push` to a protected branch, and no policy or grant lets that through. It
