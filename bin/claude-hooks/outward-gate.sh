@@ -307,6 +307,11 @@ set -euo pipefail
 # `time !`. Run directly, the same command is read and a grant covers it. The
 # cost is that `echo git push origin main`, unquoted, asks.
 #
+# Behind `xargs`, a `git config` that names the grant key or a policy key with
+# no value written is "cannot tell" too, not a read: xargs appends what it
+# reads from stdin, and that may be the value (#407). The cost is that
+# `xargs -I{} git config <key>`, which appends nothing, asks.
+#
 # WHAT IT DOES NOT CLAIM TO CATCH:
 #
 #   * A command string handed to another interpreter (`eval`, `bash -c`,
@@ -950,16 +955,24 @@ sig_of() { # <statement>
 # `xargs`), behind a wrapper flag that takes a value the list does not expect
 # (`timeout -k 5 60`), behind `builtin` or `coproc`. The gate cannot tell what
 # runs, and that is "not covered". Looked for among the unquoted words of the
-# quote-aware reading only, so text inside quotes never counts. Sets STRAY.
+# quote-aware reading only, so text inside quotes never counts. Behind `xargs`,
+# a grant or policy key with no value written is not taken for a read: xargs
+# appends what it reads from stdin, and that may be the value (#407). Sets
+# STRAY.
 stray_of() { # <statement>
-  local words=() n i
+  local words=() n i xargs=0
   STRAY=""
   [[ "$1" == *[Gg][Ii][Tt]* || "$1" == *[Gg][Hh]* ]] || return 0
   read -r -a words <<<"$1"
   n=${#words[@]}
   for ((i = 1; i < n; i++)); do
+    [[ ! "${words[i - 1]}" =~ (^|/)xargs$ ]] || xargs=1
     [[ "${words[i]}" =~ (^|/)([Gg][Ii][Tt]|[Gg][Hh])$ ]] || continue
     sig_of "${words[*]:i}"
+    # One more word, as xargs would append it, turns this read into a write.
+    if [[ "$xargs" -eq 1 && ("$SIG" == "grant:read" || "$SIG" == "policy:read") ]]; then
+      sig_of "${words[*]:i} x"
+    fi
     case "$SIG" in
       "" | *:read) ;;
       *)
