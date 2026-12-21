@@ -1361,6 +1361,15 @@ want allow "a plain read of a guarded key" "$repo" "git config $PK"
 want allow "xargs with no git in it" "$repo" "echo x | xargs echo"
 want allow "a --get read stays a read behind xargs" "$repo" "echo x | xargs git config --get $PK"
 want allow "a read behind mise exec appends nothing" "$repo" "mise exec -- git config $PK"
+# Behind xargs, a git config with no key written may take its key from stdin
+# too, so it is "cannot tell" when that key could make it a write (#413).
+want ask "a key and value from stdin behind xargs" "$repo" "echo $PK off | xargs git config"
+want ask "any input behind xargs with no key written" "$repo" "echo x | xargs git config"
+want ask "no key written, behind xargs with a scope flag" "$repo" "echo x | xargs git config --local"
+want allow "a --get with no key written stays a read" "$repo" "echo x | xargs git config --get"
+want allow "a --list behind xargs is a read" "$repo" "echo x | xargs git config --list"
+want allow "an unguarded key written behind xargs" "$repo" "echo x | xargs git config user.name"
+want allow "a plain --list" "$repo" "git config --list"
 
 # The prompt says which guard it lowers, from what to what.
 git -C "$repo" config llmctx.branchPolicy deny

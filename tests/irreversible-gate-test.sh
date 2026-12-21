@@ -170,6 +170,10 @@ want deny "quoted Git keeps target policy" "$repo" "if \"git\" --git-dir=$strict
 want deny "escaped Git keeps target policy" "$repo" "op run -- \\git --git-dir=$strict_repo/.git reset --hard HEAD"
 want deny "quoted wrapper words keep target policy" "$repo" "\"op\" \"run\" \"--\" git --git-dir=$strict_repo/.git reset --hard HEAD"
 want deny "quoted option word keeps target policy" "$repo" "op run -- git \"--git-dir=$strict_repo/.git\" reset --hard HEAD"
+# Under deny the cannot-tell rule refuses, an unquoted mention included, as the
+# outward gate does under its own deny; quoting the text avoids it (#413).
+want deny "under deny an unquoted mention is refused" "$strict_repo" "echo $RH HEAD~1"
+want allow "under deny a quoted mention is text" "$strict_repo" "echo \"$RH HEAD~1\""
 want deny "quoted environment wrapper keeps target policy" "$repo" "op run -- \"env\" GIT_DIR=$strict_repo/.git \"git\" reset --hard HEAD"
 want deny "quoted -C invocation keeps target policy" "$repo" "op run -- \"git\" \"-C\" \"$strict_repo\" reset --hard HEAD"
 want allow "quoted Git read remains a read" "$repo" "op run -- \"git\" \"--git-dir=$strict_repo/.git\" status"
