@@ -59,7 +59,7 @@ done
 
 # A shell script is a .sh or .bash file, the justfile (its recipes are bash), or
 # a file whose #! line runs sh or bash.
-shebang='^#!.*(/|env +)(ba)?sh([[:space:]]|$)'
+shebang='^#!.*(/|[[:space:]])(ba)?sh([[:space:]]|$)'
 is_shell() {
   local first=""
   case "$1" in
@@ -69,6 +69,13 @@ is_shell() {
   IFS= read -r first <"$SRC/$1" || true
   [[ "$first" =~ $shebang ]]
 }
+for line in '#!/bin/sh' '#!/bin/bash -eu' '#!/usr/bin/env bash' '#!/usr/bin/env -S bash -e' \
+  $'#!/usr/bin/env\tbash' $'#!/bin/bash\r'; do
+  [[ "$line" =~ $shebang ]] || fail "the #! check misses: $line"
+done
+for line in '#!/usr/bin/env python3' '#!/usr/bin/env zsh' '#!/bin/dash' '# bash'; do
+  if [[ "$line" =~ $shebang ]]; then fail "the #! check counts: $line"; fi
+done
 
 found=""
 scanned=$'\n'
