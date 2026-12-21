@@ -1348,6 +1348,20 @@ want ask "irreversiblePolicy unset" "$repo" "git config --unset $IK"
 want ask "irreversiblePolicy in a variable" "$repo" "git config $IK \$V"
 want ask "irreversiblePolicy lowered globally" "$repo" "git config --global $IK off"
 
+# Behind xargs, a key with no value written is not a read: xargs appends what
+# it reads from stdin, so the value arrives there. The gate cannot tell what is
+# written, and asks (#407). Where the words already make a read, or the wrapper
+# appends nothing, it stays a read.
+for key in "$PK" "$BK" "$IK"; do
+  want ask "a guarded key behind xargs takes its value from stdin: $key" "$repo" "echo off | xargs git config $key"
+done
+want ask "the grant key behind xargs takes its value from stdin" "$repo" "echo push | xargs git config $K"
+want ask "a guarded key behind xargs with flags of its own" "$repo" "printf off | xargs -n 1 git config $PK"
+want allow "a plain read of a guarded key" "$repo" "git config $PK"
+want allow "xargs with no git in it" "$repo" "echo x | xargs echo"
+want allow "a --get read stays a read behind xargs" "$repo" "echo x | xargs git config --get $PK"
+want allow "a read behind mise exec appends nothing" "$repo" "mise exec -- git config $PK"
+
 # The prompt says which guard it lowers, from what to what.
 git -C "$repo" config llmctx.branchPolicy deny
 reason="$(reason_of_401 "$repo" "git config $BK off")"
