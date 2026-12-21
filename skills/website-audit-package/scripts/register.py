@@ -27,8 +27,8 @@ falsifier, a state or a measuredBy; and each finding's id, gate, severity, sourc
 and cited inputs must be what the severity table gives its check. The register
 records the decision tree its sources cite (`decisionTree`, its path and sha256),
 and one register cites one version of that tree: the current lines, or, in a
-register built before the field existed, all of them the lines from before the
-tree was rewritten as lists. `check` does
+register built before the field existed, all of them citing the lines from
+before the tree was rewritten as lists. `check` does
 not re-measure: a changed evidence file is refused by hash, and `build` is how a
 register is brought back in line. A finding's asOf is the capture time: the
 one-line `captured` file (ISO 8601 with a timezone) if saved, else the last Date
@@ -70,7 +70,9 @@ TREE_BEFORE_RENAME = "metadata-audit/references/decision-tree.md"
 # may cite only the current lines.
 # The next change that moves cited lines, or renames the tree, must not refuse the
 # registers built before it: choose the lines a register may cite by the sha256 in
-# its `decisionTree`, keeping one table of citations per recorded tree.
+# its `decisionTree`, keeping one table of citations per recorded tree. A rename
+# leaves the sha256 unchanged, so a rename must also accept each earlier path in
+# `decisionTree.path`, as the citations accept `TREE_BEFORE_RENAME`.
 LINES_BEFORE_LISTS = {
     "37-38": "35-36", "37": "35", "34": "31", "47": "45", "58": "55", "61": "58",
     "62": "59", "79": "76", "76-78": "73-75", "169": "170", "170": "171", "172": "173",

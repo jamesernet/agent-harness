@@ -189,7 +189,10 @@ grep -q 'does-not-exist.py' <<<"$out" || fail "build did not name the missing to
 [[ ! -e "$reg" ]] || fail "build without a tool wrote a register"
 # A missing decision tree is the same kind of error: the severity sources would
 # cite a file the build cannot hash. A copy of the skill whose sibling
-# audit-metadata has its tool but no tree must stop with exit 2 and name the path.
+# audit-metadata has its tool but no tree must stop with exit 2 and name the path,
+# and must remove the register and register.md an earlier build left.
+cp "$tmp/reg.bak" "$reg"
+: >"$md"
 mkdir -p "$tmp/notree/audit-metadata/scripts"
 cp -R "$SRC/skills/website-audit-package" "$tmp/notree/"
 cp "$INV" "$tmp/notree/audit-metadata/scripts/"
@@ -198,7 +201,7 @@ out="$(python3 "$tmp/notree/website-audit-package/scripts/register.py" build "$p
 [[ $rc -eq 2 ]] || fail "build without its decision tree exited $rc, not 2: $out"
 grep -q 'decision tree not found: .*notree/audit-metadata/references/decision-tree.md' <<<"$out" ||
   fail "build did not name the missing decision tree: $out"
-[[ ! -e "$reg" ]] || fail "build without a decision tree wrote a register"
+[[ ! -e "$reg" && ! -e "$md" ]] || fail "build without a decision tree left a register standing"
 
 # 14. No evidence at all is not a register of zero findings about nothing, and an
 #     unusable package is exit 2, distinct from a refused register's 1.
