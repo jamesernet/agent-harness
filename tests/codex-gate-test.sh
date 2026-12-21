@@ -131,6 +131,9 @@ want deny "push @ while main is checked out" "$on_main" "$G push origin @"
 want deny "push to main through -C" "$tmp" "$G -C $on_main push"
 want deny "push to main as a later statement" "$repo" "$G status && $G push origin main"
 want deny "push to main behind env" "$repo" "env GIT_TRACE=0 $G push origin main"
+want deny "push to main behind a quoted -c value with a space" "$repo" "$G -c \"user.name=a b\" push origin main"
+want deny "hard reset behind a quoted -c value with a space" "$repo" "$G -c \"user.name=a b\" reset --hard HEAD~1"
+want deny "push to main after an escaped quote in a push option" "$repo" "$G push -o \"msg=\\\"a\\\"\" origin \"main\""
 want deny "push to main with a push option" "$repo" "$G push -o ci.skip origin main"
 # The option's value is not the remote: read that way, `origin` would be a
 # refspec and the push of the checked-out main would pass.

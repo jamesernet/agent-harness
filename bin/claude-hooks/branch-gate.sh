@@ -200,11 +200,9 @@ if [[ "$tool" == "Bash" ]]; then
   # sibling irreversible-gate hook can see it too, rather than growing a
   # third hand-rolled matcher.
   #
-  # Known limit: a quoted `-c` value with a space, as in
-  # `git -c "user.name=a b" commit`, gets no decision. Quotes are removed
-  # before matching, so `b` reads as the subcommand, and the fragment takes one
-  # word for `-c`'s value. The fragment is shared by every gate, so the fix
-  # belongs to it, tracked in #413, and not to this hook alone (#451).
+  # A quoted `-c` value with a space, as in `git -c "user.name=a b" commit`, is
+  # one word: llmctx_target_strip_quotes keeps a quoted span together, so the
+  # fragment does not take `b` for the subcommand (#451, #413).
   git_opts="$LLMCTX_GIT_GLOBAL_OPTS_RE"
   # The subcommand must be the whole word: `commit-graph write` and
   # `commit-tree` are plumbing, not commits, and `\b` let `commit` match the
@@ -263,7 +261,7 @@ if [[ "$tool" == "Bash" ]]; then
   violation=0
   while IFS= read -r raw; do
     [[ -n "${raw//[[:space:]]/}" ]] || continue
-    st="$(printf '%s' "$raw" | tr -d '\\"'"'"'')"
+    st="$(llmctx_target_strip_quotes "$raw")"
     if grep -qE "${git_re}commit([[:space:]]|\$)" <<<"$st"; then
       violation=1
       break

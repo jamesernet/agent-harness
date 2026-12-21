@@ -178,7 +178,7 @@ while IFS= read -r raw; do
   # statements are already being read by then, so the library is unaffected.
   set -f
   # Quotes and backslashes are spelling, as in the Claude Code gate.
-  st="$(printf '%s' "$raw" | tr -d '\\"'"'"'')"
+  st="$(llmctx_target_strip_quotes "$raw")"
   [[ "$st" =~ $push_re ]] || continue
   rest="${st:${#BASH_REMATCH[0]}}"
 

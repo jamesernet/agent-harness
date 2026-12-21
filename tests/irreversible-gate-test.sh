@@ -117,6 +117,20 @@ want allow "a safe Git verb behind xargs" "$repo" "echo x | xargs git"" log -1"
 want allow "a trailing comment that mentions a Git action" "$repo" "git"" status # do not $RH"
 want allow "a comment line that mentions a Git action" "$repo" "$(printf '# delete merged branches with git branch -D\ngit branch --merged')"
 want ask "a # after an escaped space is part of a word, not a comment" "$repo" "echo old | xargs -I\\ # git"" branch -D \\ #"
+# A quoted span with no space in it is spelling, as the outward gate reads it,
+# and a quoted global-option value with a space stays one word (#413 slice 4).
+want ask "a quoted git behind mise exec" "$repo" "mise exec -- \"git\" reset --hard HEAD~1"
+want ask "a quoted git behind xargs" "$repo" "git"" branch --merged | grep -v main | xargs \"git\" branch -D"
+want ask "a quoted flag behind mise exec" "$repo" "mise exec -- git"" reset \"--hard\" HEAD~1"
+want ask "a quoted -c value with a space" "$repo" "git"" -c \"user.name=a b\" reset --hard"
+want ask "a single-quoted -c value with a space" "$repo" "git"" -c 'user.name=a b' reset --hard"
+want ask "a quoted -C directory with a space" "$repo" "git"" -C \"a b\" reset --hard"
+want ask "a quoted --git-dir with a space" "$repo" "git"" --git-dir \"a b/.git\" reset --hard"
+want allow "a whole command quoted as one word is not git" "$repo" "\"git reset\" --hard"
+# An escaped quote inside double quotes does not close them, so the words
+# after it are not glued into one.
+want ask "an escaped quote in a push option" "$repo" "git"" push -o \"msg=\\\"a\\\"\" --force origin \"main\""
+want ask "an escaped quote in a -c value" "$repo" "git"" -c user.name=\"A \\\"B\\\" C\" push --force origin main"
 want allow "rm -rf behind find keeps its limit" "$repo" "find $tmp/outside -maxdepth 0 -exec rm -rf {} \\;"
 want ask "continued git verb" "$repo" "$(printf 'git \\\npush --force origin main')"
 want ask "an escaped backslash does not continue the line" "$repo" "$(printf '%s\n%s' 'echo \\' "$PF origin main")"

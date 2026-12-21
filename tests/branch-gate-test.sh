@@ -212,6 +212,13 @@ payload="$(jq -nc --arg c "$repo" --arg cmd "git commit -m x && git push origin 
   '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
 [[ "$(decision "$payload")" == deny ]] ||
   fail "allowed a commit on a protected branch beside a push of a feature branch (#413)"
+# A quoted -c value with a space is one word, so the commit after it is read
+# (#413 slice 4).
+for c in 'git -c "user.name=a b" commit -m x' "git -c 'user.name=a b' commit -m x"; do
+  payload="$(jq -nc --arg c "$repo" --arg cmd "$c" \
+    '{tool_name:"Bash",session_id:"t",tool_input:{command:$cmd},cwd:$c}')"
+  [[ "$(decision "$payload")" == deny ]] || fail "allowed '$c' on a protected branch (#413)"
+done
 # Every refspec is read, not the first word after the remote (#451). `HEAD` and
 # `@` are the checked-out branch, `+` is a forced update of the same ref, a
 # bare `:` pushes every matching branch, `main:` (which git refuses) is read as

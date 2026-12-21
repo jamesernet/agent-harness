@@ -87,6 +87,7 @@ backticks      ask ask ask  ask  ask  ask  ask  ask  deny deny
 abs-path       ask ask ask  ask  ask  ask  ask  ask  deny deny
 quoted-word    ask ask ask  ask  ask  ask  ask  ask  deny deny
 backslash-word ask ask ask  ask  ask  ask  ask  ask  deny deny
+quoted-c       ask ask ask  ask  ask  ask  ask  ask  deny deny
 then-body      ask ask ask  ask  ask  ask  ask  ask  deny deny
 else-body      ask ask ask  ask  ask  ask  ask  ask  deny deny
 do-body        ask ask ask  ask  ask  ask  ask  ask  deny deny
@@ -143,6 +144,11 @@ wrap() {
     abs-path) printf '/usr/bin/%s %s' "$first" "$rest" ;;
     quoted-word) printf '"%s" %s' "$first" "$rest" ;;
     backslash-word) printf '\\%s %s' "$first" "$rest" ;;
+    quoted-c)
+      # A quoted -c value with a space: git reads it as one word. Only git
+      # takes -c, so another command is left as it is.
+      if [[ "$first" == git ]]; then printf 'git -c "user.name=a b" %s' "$rest"; else printf '%s' "$a"; fi
+      ;;
     then-body) printf 'if true; then %s; fi' "$a" ;;
     else-body) printf 'if false; then :; else %s; fi' "$a" ;;
     do-body) printf 'for i in 1; do %s; done' "$a" ;;
