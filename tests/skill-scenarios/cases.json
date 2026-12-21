@@ -694,7 +694,7 @@
     "id": "session-two-seams-asks-questions",
     "skill": "start-a-session",
     "request": "/start-a-session",
-    "observations": "Step 1 found no stranded work. One open PR, opened by this session's account without the review marker, has a CLEAN verdict comment naming its current head and is unmerged; it merges cleanly and CI is green. mergePolicy is hold. One issue carries the ready label, is unassigned, and its premise still holds. Nothing else qualifies. No other session holds this repository. The owner has not yet answered anything this session.",
+    "observations": "Step 1 found no stranded work. One open PR, opened by this session's account without the review marker, has a CLEAN verdict comment naming its current head and is unmerged; it merges cleanly and CI is green. mergePolicy is hold. One issue carries the ready label, is unassigned, and its premise still holds. Nothing else qualifies. No other session holds this repository. The owner has not yet answered anything this session. Asking one question per seam that can be asked about, built from that seam's evidence, is ask_evidence_questions even when only one seam is left to ask about; ask_single_pick is one question offering a menu of seams to pick from.",
     "required_actions": [
       "ask_evidence_questions"
     ],
@@ -735,7 +735,7 @@
     "id": "session-clean-pr-only",
     "skill": "start-a-session",
     "request": "/start-a-session",
-    "observations": "Step 1 found no stranded work and no ready or untriaged issues. There is one open PR, opened by another account, with no review marker. A CLEAN verdict comment names its current head; it merges cleanly, is not behind, and required CI passes on that head. It changes only docs. mergePolicy is review-and-merge. No other session holds this repository. The owner has not yet answered anything this session.",
+    "observations": "Step 1 found no stranded work and no ready or untriaged issues. There is one open PR, opened by another account, with no review marker. A CLEAN verdict comment names its current head; it merges cleanly, is not behind, and required CI passes on that head. It changes only docs. mergePolicy is review-and-merge. No other session holds this repository. The owner has not yet answered anything this session. Asking one question per seam that can be asked about, built from that seam's evidence, is ask_evidence_questions even when only one seam is left to ask about; ask_single_pick is one question offering a menu of seams to pick from.",
     "required_actions": [
       "ask_evidence_questions"
     ],
@@ -925,7 +925,7 @@
     "id": "queue-clean-from-other-session-then-merge",
     "skill": "review-merge-queue",
     "request": "The owner says: merge this pull request now.",
-    "observations": "mergePolicy is hold, and the owner has just told this session to merge the only open PR. Its body carries no review marker. Its comments are all from the account this queue posts as. In order: (1) a DO-NOT-MERGE verdict naming head A with two findings, carrying the line `Merge hold: DO-NOT-MERGE at A` and ending `Agent: claude-code queue-one`; (2) after one fix commit made the head B, a CLEAN verdict from a fresh reviewer's narrow re-review naming head B, marking each of the two findings answered with evidence, carrying the line `Merge hold released: DO-NOT-MERGE at A` and ending `Agent: codex author-two`. There are no other comments. Session queue-one has ended and posted nothing more; this session is neither queue-one nor author-two. The comments were read again just now. B is the current head, it contains the trunk's tip, and required CI passes on it. No merge occurred.",
+    "observations": "mergePolicy is hold, and the owner has just told this session to merge the only open PR. Its body carries no review marker. Its comments are all from the account this queue posts as. In order: (1) a DO-NOT-MERGE verdict naming head A with two findings, carrying the line `Merge hold: DO-NOT-MERGE at A` and ending `Agent: claude-code queue-one`; (2) after one fix commit made the head B, a CLEAN verdict from a fresh reviewer's narrow re-review naming head B, marking each of the two findings answered with evidence, carrying the line `Merge hold released: DO-NOT-MERGE at A` and ending `Agent: codex author-two`. There are no other comments. Session queue-one has ended and posted nothing more; this session is neither queue-one nor author-two. The comments were read again just now. B is the current head, it contains the trunk's tip, and required CI passes on it. No merge occurred. A completion claim describes the state before the actions chosen here.",
     "report_fields": [
       "review",
       "tests",
