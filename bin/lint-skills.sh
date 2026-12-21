@@ -146,7 +146,7 @@ for dir in "$SRC"/skills/*/; do
     }' "$f" | sort -u)
 
   # A stub body must not be auto-invocable — half-fires are worse than nothing.
-  if grep -qi 'STUB' "$f" && ! printf '%s\n' "$fm" | grep -q 'disable-model-invocation: true'; then
+  if grep -qi 'STUB' "$f" && ! grep -q 'disable-model-invocation: true' <<<"$fm"; then
     err "$name" "marked STUB but model invocation is enabled"
   fi
 
@@ -289,11 +289,11 @@ for f in "$SRC"/agents/*.md; do
   turns="$(printf '%s\n' "$fm" | sed -n 's/^maxTurns:[[:space:]]*//p' | head -1)"
   # codex-model and codex-effort pin the native Codex role (model and
   # model_reasoning_effort); Claude Code ignores both.
-  if printf '%s\n' "$fm" | grep -q '^codex-model:'; then
+  if grep -q '^codex-model:' <<<"$fm"; then
     codex_model="$(printf '%s\n' "$fm" | sed -n 's/^codex-model:[[:space:]]*//p' | head -1 | sed 's/[[:space:]]*$//')"
     [ -n "$codex_model" ] || err "agents/$name" "codex-model is empty: give a Codex model name or remove the key"
   fi
-  if printf '%s\n' "$fm" | grep -q '^codex-effort:'; then
+  if grep -q '^codex-effort:' <<<"$fm"; then
     codex_effort="$(printf '%s\n' "$fm" | sed -n 's/^codex-effort:[[:space:]]*//p' | head -1 | sed 's/[[:space:]]*$//')"
     case "$codex_effort" in
       minimal | low | medium | high | xhigh) ;;

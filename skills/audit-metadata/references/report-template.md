@@ -7,7 +7,7 @@ Fill in real values from the page. Any `[...]` left in the output is a bug.
 
 ---
 
-```markdown
+````markdown
 # Metadata audit — [URL]
 Audited [date] · [page type] · [what was and wasn't checked]
 
@@ -91,7 +91,7 @@ prices need to exist as HTML text." Not: "improve content quality."]
       content is server-rendered
 - [ ] URL Inspection in Search Console after deploy
 - [ ] [anything else specific to the findings above]
-```
+````
 
 ---
 

@@ -262,11 +262,11 @@ if [[ "$tool" == "Bash" ]]; then
   while IFS= read -r raw; do
     [[ -n "${raw//[[:space:]]/}" ]] || continue
     st="$(llmctx_target_strip_quotes "$raw")"
-    if printf '%s' "$st" | grep -qE "${git_re}commit([[:space:]]|\$)"; then
+    if grep -qE "${git_re}commit([[:space:]]|\$)" <<<"$st"; then
       violation=1
       break
     fi
-    printf '%s' "$st" | grep -qE "$push_re" || continue
+    grep -qE "$push_re" <<<"$st" || continue
 
     # A push that NAMES only unprotected branches is not a trunk violation —
     # pushing `feature/x` from a checkout that happens to sit on main is the

@@ -377,7 +377,7 @@ check_skill_target() {
     for installed in "$target"/*; do
       [[ -e "$installed" || -L "$installed" ]] || continue
       name="$(basename "$installed")"
-      cut -f1 "$skill_catalog" | grep -Fxq "$name" && continue
+      cut -f1 "$skill_catalog" | grep -Fx "$name" >/dev/null && continue
       if llmctx_skill_is_managed_copy "$installed" || skill_link_is_managed "$installed"; then
         issues="${issues}${issues:+, }$name"
       fi

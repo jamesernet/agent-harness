@@ -155,8 +155,8 @@ while IFS='|' read -r old new; do
   [[ ! -e "$home/.claude/hooks/$old" ]] || fail "the shim at $old was left in place"
 done <<<"$pairs"
 
-commands "$home" | grep -q '/hooks/local-guard.sh$' || fail "a foreign hook entry was lost"
-commands "$home" | grep -q '/hooks/shared-guard.sh$' ||
+commands "$home" | grep '/hooks/local-guard.sh$' >/dev/null || fail "a foreign hook entry was lost"
+commands "$home" | grep '/hooks/shared-guard.sh$' >/dev/null ||
   fail "a foreign hook sharing a group with a retired one was lost with it"
 jq -e '[.hooks.PreToolUse[].hooks[].command | select(type == "array")] | length == 1' \
   "$home/.claude/settings.json" >/dev/null || fail "a foreign hook with an array command was lost"

@@ -188,7 +188,7 @@ has_flag() { # <statement> <flag>…
   local st="$1" f
   shift
   for f in "$@"; do
-    printf '%s' " $st " | grep -qE "[[:space:]]${f//./\\.}[[:space:]]" && return 0
+    grep -qE "[[:space:]]${f//./\\.}[[:space:]]" <<<" $st " && return 0
   done
   return 1
 }
@@ -197,7 +197,7 @@ has_flag() { # <statement> <flag>…
 # accepts clustered short flags and the first version matched only `-f` as a
 # whole word, so `git push -fu origin main` was allowed.
 has_short() { # <statement> <letter>
-  printf '%s' " $1 " | grep -qE "[[:space:]]-[a-zA-Z]*$2[a-zA-Z]*[[:space:]]"
+  grep -qE "[[:space:]]-[a-zA-Z]*$2[a-zA-Z]*[[:space:]]" <<<" $1 "
 }
 
 # What a shell allows in front of the verb. Every rule below anchors on this
@@ -219,7 +219,7 @@ rm_re="${prefix_re}rm([[:space:]]|\$)"
 # of the prefixes above? `echo git push --force` and `grep -r "reset --hard"`
 # are not, because their verb is echo and grep.
 is_git() { # <statement> <subcommand-alternation>
-  printf '%s' "$1" | grep -qE "${git_re}($2)([[:space:]]|\$)"
+  grep -qE "${git_re}($2)([[:space:]]|\$)" <<<"$1"
 }
 
 # A dry run never contacts the remote. `--dry-run` anywhere, or `-n` in a short
@@ -241,7 +241,7 @@ git_finding() { # <statement>
     # `+refspec` is the oldest spelling of a forced update, and a short cluster
     # (`-fu`) is how git actually accepts `-f` next to another flag.
     if has_flag "$st" '--force' '--force-with-lease' '--force-if-includes' '--force-with-lease=[^[:space:]]*' ||
-      has_short "$st" f || printf '%s' " $st " | grep -qE '[[:space:]]\+[^[:space:]]+'; then
+      has_short "$st" f || grep -qE '[[:space:]]\+[^[:space:]]+' <<<" $st "; then
       finding="force push"
       detail="a force push overwrites published history; whatever it replaced is gone for anyone who had fetched it"
       return 0
@@ -253,7 +253,7 @@ git_finding() { # <statement>
     fi
     # A colon refspec with an empty left side pushes nothing to the ref, which
     # is the older spelling of a delete.
-    if printf '%s' "$st" | grep -qE '[[:space:]]:[^[:space:]]+'; then
+    if grep -qE '[[:space:]]:[^[:space:]]+' <<<"$st"; then
       finding="remote branch deletion"
       detail="a refspec with an empty left side (:ref) deletes that ref on the remote"
       return 0
@@ -383,8 +383,8 @@ while IFS= read -r raw; do
   if stray_git_finding "$raw"; then break; fi
 
   # --- rm -r
-  if printf '%s' "$st" | grep -qE "$rm_re" &&
-    printf '%s' "$st" | grep -qE '[[:space:]]-[a-zA-Z]*[rR][a-zA-Z]*([[:space:]]|$)|[[:space:]]--recursive([[:space:]]|$)'; then
+  if grep -qE "$rm_re" <<<"$st" &&
+    grep -qE '[[:space:]]-[a-zA-Z]*[rR][a-zA-Z]*([[:space:]]|$)|[[:space:]]--recursive([[:space:]]|$)' <<<"$st"; then
     # Everything after the verb that is not a flag is a target. The prefix and
     # the verb are removed first, so `/bin/rm` is not itself read as a target
     # outside the repository.

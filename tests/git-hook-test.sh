@@ -125,9 +125,9 @@ out="$(HOME="$reg_home" "$SRC/bin/install-git-hooks.sh")"
 # shellcheck disable=SC2088  # a literal tilde is what gets stored
 git config --global --add llmctx.repo '~someone-else/project'
 out_tilde="$(HOME="$reg_home" "$SRC/bin/install-git-hooks.sh" 2>&1)"
-printf '%s\n' "$out_tilde" | grep -q 'skip: ~someone-else/project (unexpanded tilde' ||
+grep -q 'skip: ~someone-else/project (unexpanded tilde' <<<"$out_tilde" ||
   fail "a ~user registration did not name the tilde: $(printf '%s\n' "$out_tilde" | grep -i 'someone-else' || echo '(no line)')"
-printf '%s\n' "$out_tilde" | grep -q 'someone-else/project (not a git repo)' &&
+grep -q 'someone-else/project (not a git repo)' <<<"$out_tilde" &&
   fail "a ~user registration still blamed the repository"
 [[ -x "$reg_home/registered/.git/hooks/pre-commit" ]] ||
   fail "a ~user registration stopped the good entries beside it installing"
@@ -140,13 +140,13 @@ installed_twice="$(printf '%s\n' "$out" | grep -c "installed pre-commit -> $reg_
 # Additive, not a replacement: the built-ins are still attempted. Inside the
 # sandbox they do not exist, so each one reports as skipped rather than silently
 # dropping out of the list.
-printf '%s\n' "$out" | grep -q "skip: $reg_home/repos/github.com/jamesernet/agent-harness" ||
+grep -q "skip: $reg_home/repos/github.com/jamesernet/agent-harness" <<<"$out" ||
   fail "the built-in repos were replaced by the registry instead of extended"
 
 # An explicit argument list is neither the built-ins nor the registry.
 mkreg_repo "$reg_home/explicit"
 out="$(HOME="$reg_home" "$SRC/bin/install-git-hooks.sh" "$reg_home/explicit")"
-printf '%s\n' "$out" | grep -q "$reg_home/registered" &&
+grep -q "$reg_home/registered" <<<"$out" &&
   fail "an explicit repo list did not override the registry"
 
 # --- the scaffold's placeholder asks to be replaced ---------------------------
