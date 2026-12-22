@@ -78,6 +78,10 @@ class RunnerTests(unittest.TestCase):
         self.assertIn(f"passed: {len(self.rows)}/{len(self.rows)}", result.stdout)
         record = json.loads((run / "run.json").read_text())
         self.assertEqual((record["agent"], record["model"], record["skill"]), ("claude", "sonnet", "grab"))
+        self.assertEqual(record["declared_context"], {})
+        self.assertEqual(record["runtime_observed"], {
+            "cli_agent": "claude", "model_argument": "sonnet", "served_model_identity": None,
+        })
         self.assertRegex(record["commit"], r"^[0-9a-f]{40}")
         self.assertEqual(record["cases"], len(self.rows))
         self.assertEqual(record["prompt"], (self.stub_dir / "stdin").read_text())
@@ -147,6 +151,19 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.run_probe(skill="no-such-skill").returncode, 2)
         self.assertFalse(self.stub_dir.joinpath("argv").exists())
 
+    def test_counts_gives_each_probed_skill_the_number_of_cases_run_sends(self):
+        # R7 checks a Probe line's total against this count (#492).
+        out = subprocess.run([sys.executable, "-B", str(HERE / "evaluate.py"), "counts"], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        counts = dict(line.split("\t") for line in out.stdout.splitlines())
+        self.assertEqual(set(counts), {row["skill"] for row in evaluate.cases()})
+        self.assertEqual(sum(int(n) for n in counts.values()), len(evaluate.cases()))
+        self.respond(json.dumps(self.answers))
+        result = self.run_probe()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (run,) = self.runs()
+        self.assertEqual(json.loads((run / "run.json").read_text())["cases"], int(counts["grab"]))
+
     def test_the_claude_agent_gets_read_only_tools_and_the_model(self):
         self.respond(json.dumps(self.answers))
         self.run_probe(model="haiku")
@@ -157,6 +174,18 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("--strict-mcp-config", argv)
         self.assertIn("--restricted", argv)
         self.assertNotIn("--dangerously-skip-permissions", argv)
+
+    def test_qualification_context_is_recorded_as_declared_not_observed_identity(self):
+        self.respond(json.dumps(self.answers))
+        result = self.run_probe("--role", "reviewer", "--inference", "vllm", "--server", "lab-a",
+                                "--checkpoint", "model-build-17")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record = json.loads((self.runs()[0] / "run.json").read_text())
+        self.assertEqual(record["declared_context"], {
+            "role": "reviewer", "inference": "vllm", "server": "lab-a", "checkpoint": "model-build-17",
+        })
+        self.assertIsNone(record["runtime_observed"]["served_model_identity"])
+        self.assertEqual(record["runtime_observed"]["model_argument"], "sonnet")
 
     def test_the_codex_agent_is_read_only_and_names_its_model(self):
         self.respond(json.dumps(self.answers))

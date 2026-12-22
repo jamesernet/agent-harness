@@ -11,6 +11,11 @@ To start: settle the tier (section 2), copy the template in
 [`templates/deliverables/`](../templates/deliverables/), and follow the working
 order in section 12.
 
+**Task entry:** A sketch reads sections 1–3 and applicable hard failures in
+section 10. Working adds sections 4–7, 9 and 12. Deliverable adds section 11.
+Read section 8 when exporting; section 13 is background. Follow the sections
+for your tier and the applicable hard failures.
+
 Findings inside the document follow [findings and evidence](findings-and-evidence.md).
 Visuals inside it follow the [visualization standard](visualization.md). Briefs
 and handoffs are not covered: they live on the tracker, as the handoff rules say.

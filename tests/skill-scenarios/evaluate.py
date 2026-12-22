@@ -72,7 +72,7 @@ def cases(skill=None):
 # Files outside a skill's own folder that it tells the agent to apply, so a
 # probe of that skill cannot be answered without them.
 DEPENDS_ON = {
-    "review-merge-queue": ("../rules/behavioral-guidelines.md",),
+    "review-merge-queue": ("../rules/behavioral-guidelines.md", "../rules/subagent-models.md"),
     "start-a-session": ("review-merge-queue/SKILL.md",),
     "improve-codebase-architecture": ("codebase-design/SKILL.md",),
 }
@@ -89,6 +89,12 @@ def probed_files():
     """Each probed skill's files as `skill<TAB>path` lines, paths relative to the repository."""
     names = sorted({row["skill"] for row in cases()})
     return [f"{name}\t{path.relative_to(SOURCE)}" for name in names for path in skill_files(name)]
+
+
+def case_counts():
+    """Each probed skill and the number of cases `run` sends for it, as `skill<TAB>count` lines (#492)."""
+    names = sorted({row["skill"] for row in cases()})
+    return [f"{name}\t{len(cases(name))}" for name in names]
 
 
 def prompt(rows):
@@ -210,7 +216,7 @@ def default_evidence_dir():
     return Path(os.environ.get("PROBE_EVIDENCE_DIR") or Path(state) / "agent-harness" / "probes")
 
 
-def run_probe(skill, agent, model, evidence_root, timeout):
+def run_probe(skill, agent, model, evidence_root, timeout, role=None, inference=None, server=None, checkpoint=None):
     """Send one skill's cases to a fresh agent and score its answer; returns the exit status."""
     rows = cases(skill)
     root = Path(evidence_root).resolve()
@@ -221,7 +227,14 @@ def run_probe(skill, agent, model, evidence_root, timeout):
     text = prompt(rows)
     if agent == "codex":
         text = with_sources(text, skill)
-    record = {"commit": source_commit(), "agent": agent, "model": model, "skill": skill, "cases": len(rows), "prompt": text}
+    record = {
+        "commit": source_commit(), "agent": agent, "model": model, "skill": skill,
+        "cases": len(rows), "prompt": text,
+        "declared_context": {key: value for key, value in {
+            "role": role, "inference": inference, "server": server, "checkpoint": checkpoint,
+        }.items() if value is not None},
+        "runtime_observed": {"cli_agent": agent, "model_argument": model, "served_model_identity": None},
+    }
     (run / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     print(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}", flush=True)
     output = run / "last-message.txt"
@@ -256,11 +269,15 @@ def run_probe(skill, agent, model, evidence_root, timeout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prompt", "check", "files", "run"])
+    parser.add_argument("mode", choices=["prompt", "check", "files", "counts", "run"])
     parser.add_argument("file", type=Path, nargs="?", help="prompt output or independently produced outcome JSON")
     parser.add_argument("--skill")
     parser.add_argument("--agent", help="run: claude or codex; required")
     parser.add_argument("--model", help="run: the agent's model, as its CLI names it; required, no default")
+    parser.add_argument("--role", help="run: logical role under qualification (operator-supplied)")
+    parser.add_argument("--inference", help="run: declared inference/runtime context (operator-supplied)")
+    parser.add_argument("--server", help="run: declared server or endpoint label (operator-supplied; no URL or secret)")
+    parser.add_argument("--checkpoint", help="run: declared checkpoint/build label (operator-supplied)")
     parser.add_argument("--evidence-dir", type=Path, help="run: where to keep run evidence, outside the repository")
     parser.add_argument("--timeout", type=int, default=1800, help="run: seconds the agent may take")
     args = parser.parse_args()
@@ -271,9 +288,13 @@ def main():
                     raise ValueError(f"{flag} is required: a probe names its skill, agent and model, with no default")
             if args.agent not in ("claude", "codex"):
                 raise ValueError("--agent is claude or codex")
-            return run_probe(args.skill, args.agent, args.model, args.evidence_dir or default_evidence_dir(), args.timeout)
+            return run_probe(args.skill, args.agent, args.model, args.evidence_dir or default_evidence_dir(), args.timeout,
+                             args.role, args.inference, args.server, args.checkpoint)
         if args.mode == "files":
             print("\n".join(probed_files()))
+            return 0
+        if args.mode == "counts":
+            print("\n".join(case_counts()))
             return 0
         if args.file is None:
             raise ValueError("a file is needed")
