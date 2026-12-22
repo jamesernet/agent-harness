@@ -112,7 +112,8 @@ url=git@example.invalid:r.git
 GIT_SSH_COMMAND="$tmp/ssh-broken" push "$new" || fail "a push whose ssh cannot report its settings failed"
 [[ ! -s "$tmp/err" ]] || fail "a push whose ssh cannot report its settings printed: $(cat "$tmp/err")"
 for url in git+ssh://git@example.invalid/r.git ssh+git://example.invalid/r.git 'ssh://[example.invalid]:22/r.git' \
-  'ssh://[git@example.invalid]:22/r.git' '[git@example.invalid]:r.git' 'git@[example.invalid]:r.git'; do
+  'ssh://[git@example.invalid]:22/r.git' '[git@example.invalid]:r.git' 'git@[example.invalid]:r.git' \
+  '[example.invalid:22]:r.git' '[git@example.invalid:22]:r.git' 'ssh://[example.invalid:22]/r.git'; do
   GIT_SSH_COMMAND="$tmp/ssh-idle" push "$new" || fail "a push to $url failed"
   grep -q 'keepalive' "$tmp/err" || fail "a push to $url with no keepalive gave no warning"
   [[ "$(cat "$tmp/ssh-host")" == example.invalid ]] || fail "the host of $url was read as '$(cat "$tmp/ssh-host")'"

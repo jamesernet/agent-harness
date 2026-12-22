@@ -63,12 +63,17 @@ case "${2:-}" in
     fi
     ;;
 esac
-# [user@]host[:port], with [host], [user@host] or [ipv6] in brackets.
+# [user@]host[:port], with [host], [user@host] or [ipv6] in brackets. Inside
+# brackets git takes a colon as a port only when digits alone follow it.
 case "$ssh_host" in
   *\[*\]*)
     ssh_host="${ssh_host#*\[}"
     ssh_host="${ssh_host%%\]*}"
     ssh_host="${ssh_host##*@}"
+    case "$ssh_host" in
+      *:*[!0-9]* | *:) ;;
+      *:*) ssh_host="${ssh_host%%:*}" ;;
+    esac
     ;;
   *)
     ssh_host="${ssh_host##*@}"

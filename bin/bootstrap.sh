@@ -106,7 +106,12 @@ fi
 # core.sshCommand override GIT_SSH, so writing ours over either would change
 # which key or program their pushes use. `config --get` here applies gitdir:
 # and hasconfig: includes, but an onbranch: include can set one for only some
-# branches, so any onbranch: include also leaves this alone. Neither outcome is
+# branches, so any onbranch: include also leaves this alone. Known and accepted
+# (#522): a gitdir: include that matches only some checkouts of this
+# repository, such as the main one and not a linked worktree, is not seen from
+# the others, and the keepalive written from one of those shadows it. One
+# `config --local --unset core.sshCommand` undoes that, and a re-run from a
+# checkout the include matches prints the note below. Neither outcome is
 # a failed step, and a write that fails is reported without stopping the steps
 # after it. A note names where the user's command is set but never prints it,
 # since a command can carry a secret.
