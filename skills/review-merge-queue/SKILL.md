@@ -61,7 +61,9 @@ not merge on that verdict. A marked PR is merged by its author
 user named is reviewed, and step 4 stops at reporting it ready whatever
 `mergePolicy` says.
 
-**A merge hold** is a comment on the PR with a line starting `Merge hold:`.
+**A merge hold** is a comment in the pull request's conversation with a line
+starting `Merge hold:`. The same line in a review's body or an inline review
+comment is not a hold, and a release line there lifts nothing.
 Any session, or the owner, can post one, whether or not a queue is running.
 Like the marker, hold and release lines count only in comments by the account
 this queue posts as or by the repository owner's account; on anyone else's
@@ -76,6 +78,12 @@ it lifts every hold only in a comment with no `Agent:` line. Agents often post
 as the owner's account, and a signed one is an agent's: it lifts only that
 agent's own holds, like any other signed release.
 
+A line counts only where it starts the line, with nothing in front of it. A
+hold line inside a code fence still holds, but a release line inside one lifts
+nothing, so a comment can show the release line as an example without
+releasing anything. The two differ on purpose: a hold too many makes a merge
+ask, while a release too many lets one through.
+
 **A `DO-NOT-MERGE` verdict places a merge hold.** Its comment carries the line
 `Merge hold: DO-NOT-MERGE at <head>`, with the full SHA of the head it judged
 (step 4). That hold is not matched by signature. Two things lift it, and
@@ -88,7 +96,9 @@ the `CLEAN` answers the verdict, not the session that posted it, so a queue
 session that has ended does not leave its verdict's hold standing. A release
 for any other reason does not lift a verdict's hold, even when it is signed
 like the verdict. And a release line naming a verdict lifts that verdict's
-hold only, never another hold its poster signed.
+hold only, never another hold its poster signed. A verdict comment that carries
+its hold line more than once is still one verdict, and one release line lifts
+it.
 
 A PR under a merge hold keeps its bucket, and one that is reviewable is still
 reviewed, but step 4 does not merge it: its merge check stops and shows the
