@@ -2,7 +2,7 @@
 
 Step 5 of the [skill](SKILL.md) carries a `CLEAN` to a new head without a
 review when every commit since it was one the owner asked for and changes
-nothing but comments and documentation. This check decides that a commit
+nothing but shell comments and READMEs. This check decides that a commit
 qualifies. Post its output, which must be empty, in the comment that carries
 the verdict.
 
@@ -17,6 +17,7 @@ test -n "${BASH_VERSION-}" || echo "not run by bash"
 git diff --no-renames --summary J N | sed 's/^/not a change of content: /'
 git diff --no-renames --raw J N |
   awk '$1 ~ /^:(120000|160000)$/ || $2 ~ /^(120000|160000)$/ { print "a link or a submodule: " $0 }'
+shopt -s nocasematch
 t=$(mktemp -d)
 git diff --no-renames --name-only -z J N | while IFS= read -r -d '' f; do
   case $f in
@@ -26,8 +27,8 @@ git diff --no-renames --name-only -z J N | while IFS= read -r -d '' f; do
         skills/* | */skills/* | agents/* | */agents/* | rules/* | */rules/* | \
         standards/* | */standards/* | .* | */.*)
           echo "agents act on it: $f" ;;
-        README.md | */README.md | docs/*) ;;
-        *) echo "not documentation: $f" ;;
+        README.md | */README.md) ;;
+        *) echo "not a README: $f" ;;
       esac ;;
     *)
       git show "N:$f" >"$t/${f##*/}"
@@ -46,15 +47,14 @@ rm -r "$t"
 It passes a commit that adds, deletes, renames and re-modes no file, changes
 no symlink or submodule, and changes only these:
 
-- **Markdown that documents: a `README.md` anywhere, or a file under
-  `docs/`.** Even there, the files agents act on fail: `SKILL.md`,
-  `AGENTS.md` and `CLAUDE.md`, and anything under a `skills/`, `agents/`,
-  `rules/` or `standards/` directory or a dot-directory such as `.claude/`. A
-  wording change in one can change what an agent does, so it keeps its review.
-  Any other Markdown fails as well, so a file the check cannot place, such as
-  an agent template or a skill's reference, goes to review. What the check
-  cannot see is a repository's instructions sending agents to a file under
-  `docs/`: give such a file a full review.
+- **A `README.md`, anywhere but where agents act on Markdown.** A README
+  under a `skills/`, `agents/`, `rules/` or `standards/` directory or a
+  dot-directory such as `.claude/` fails, as do `SKILL.md`, `AGENTS.md` and
+  `CLAUDE.md`. Matching ignores case. Every other Markdown file fails, `docs/`
+  included: skills read ADRs, architecture notes, knowledge pages and agent
+  configuration there and act on them, and no list of such paths stays
+  complete. A wording change in one can change what an agent does, so it keeps
+  its review. A README is read for orientation, not followed.
 - **Shell, by shfmt's own test, whose minified form is unchanged.**
   `shfmt -mn` drops comments and keeps everything else. So a `#` line inside a
   heredoc or a quoted string, which is code or data, fails the check, where a

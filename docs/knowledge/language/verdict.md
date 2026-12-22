@@ -37,7 +37,7 @@ A verdict belongs to its head. When the head moves, the verdict no longer
 counts, and a green build does not renew it. There are four exceptions. A fix
 that answers a `DO-NOT-MERGE` gets a narrow re-review. A tests-only commit that
 fills a test gap a `CLEAN` narrow re-review found, a commit the owner asked for
-after a `CLEAN` that changes only comments and documentation (the
+after a `CLEAN` that changes only shell comments and READMEs (the
 **comment-only check**), or a clean merge of the base branch,
 carries the verdict forward once required CI passes on the new head, in a
 comment naming that head. A merge of the base needs the **base-merge proof**:
