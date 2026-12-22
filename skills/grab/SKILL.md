@@ -207,7 +207,10 @@ session per worktree.
    `Fixes #<N>` when the pull request finishes it, `Part of #<N>` when it does
    not. Every pull request traces to an issue, and a repository's CI may fail
    a body without the link. It also carries this session's `Agent:` line, so a
-   queue run by the other agent knows the author and can ring it.
+   queue run by the other agent knows the author and can ring it. In
+   agent-harness, a change to a probed skill's files, as
+   `tests/skill-scenarios/README.md` describes, adds a `Probe: <skill>
+   <passed>/<total>, <model>` line for each, or `No probe: <reason>`.
 
    **Before any merge, run the merge check**, under every policy below, and
    also when the owner tells this session to merge a pull request it left

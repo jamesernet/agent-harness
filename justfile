@@ -8,3 +8,8 @@ check:
     bin/vendor-check.sh
     tests/run.sh
     pre-commit run --all-files
+
+# Example: just probe grab --agent claude --model sonnet
+# Run one skill's scenario probes on a named model, locally; starts a real agent (#483).
+probe skill *args:
+    python3 tests/skill-scenarios/evaluate.py run --skill {{skill}} {{args}}

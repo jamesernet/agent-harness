@@ -25,7 +25,7 @@ Prepare a prompt without its answer key:
 python3 tests/skill-scenarios/evaluate.py prompt /tmp/grab-probe.txt --skill grab
 ```
 
-Give a fresh agent that prompt and only its named skill files: the skill's
+To do these two steps by hand, give a fresh agent that prompt and only its named skill files: the skill's
 `SKILL.md`, its other top-level Markdown files, such as `SEAMS.md` or
 `BRIEF.md`, and any file `DEPENDS_ON` in `evaluate.py` names for it. Ask it to return
 the specified JSON. Save its unedited response outside the repository, then:
@@ -43,8 +43,68 @@ context. Never show the evaluator the expected outcomes first.
 
 CI runs the deterministic fixture/scorer tests, including deliberately prohibited
 actions, unsupported completion claims, and malformed results. It does not call
-a model. Model probes are explicit, opt-in runs; this script does not launch an
-agent, use credentials, or perform any of the scenario's actions.
+a model. Model probes are explicit, opt-in runs on your machine.
+
+## Run a probe
+
+`just probe <skill> --agent claude|codex --model <model>` runs the two steps
+above for one skill. It starts a fresh agent, so it uses that agent's account
+and spends its tokens; CI never runs it.
+
+```sh
+just probe grab --agent claude --model sonnet
+just probe review-merge-queue --agent codex --model gpt-6.1-sol
+```
+
+- `--skill` (the recipe's first word), `--agent` and `--model` are all
+  required. There is no default model: use one smaller than your session's, as
+  the subagent model rule asks. Without `--model` the run refuses and starts
+  nothing.
+- It prints how many cases it will send, then starts the agent. A full run of a
+  large skill is many cases; the cost is not measured, so read the count first.
+- The agent runs non-interactively with the prompt on stdin. Neither agent is
+  meant to have a tool that writes, runs commands or reaches the network. For
+  Codex, its bullet says what runs showed and what is still open.
+  - Claude: `claude -p --restricted` with only the Read, Glob and Grep tools,
+    confined to the working directory plus `skills/` and `rules/`, with user,
+    project and local settings files ignored. The user-level `CLAUDE.md` still
+    loads, so its instructions, and what they import, reach the agent; only
+    `--bare` avoids that, and it needs an API key.
+  - Codex: `codex exec` in a read-only sandbox with the shell, image, app,
+    browser, computer-use and plugin features turned off, so the prompt
+    carries the text of each named skill file. Runs on 21 Dec 2026 with
+    codex-cli 0.178.0 and these flags observed the following (#491). A later
+    Codex may differ.
+    - Its `exec` tool runs a JavaScript script, not a shell, and a call for a
+      shell command failed: "No shell-command tool is available".
+      `unified_exec` stays on and cannot be turned off from the command line,
+      and no run reached a shell command through it.
+    - The script could not read a file through `node:fs`, `Deno`, `fetch`,
+      or the global names `readFile`, `readFileSync`, `readTextFile`,
+      `readTextFileSync`, `fs`, `Deno` and `Bun`. Other routes were not tried,
+      so that the agent cannot read `cases.json` is probable, not certain.
+    - It can start other agents with `spawn_agent`, on any model Codex lists,
+      larger ones included: `multi_agent` is deprecated, and turning it off
+      does not remove that tool. A spawned agent reported a subset of those
+      tools and said none runs a shell. The prompt does not ask for one, and
+      the owner accepted this (#491). A run that starts one spends tokens on
+      a model the probe did not name.
+- It keeps one directory per run outside the repository, under
+  `$PROBE_EVIDENCE_DIR`, else `$XDG_STATE_HOME/agent-harness/probes` (default
+  `~/.local/state/agent-harness/probes`), or `--evidence-dir`, and prints that
+  path. A directory inside the repository is refused. It holds `run.json` (the
+  source commit, with `+dirty` if the tree had changes, the agent, the model,
+  the case count and the prompt), `response.txt` (the unedited response),
+  `outcomes.json` (the JSON extracted from it) and `score.txt` (the scorer's
+  output, or why the response was unusable).
+- The exit status is the scorer's: 0 when every case passes, 1 when cases
+  fail (their ids are printed and kept in `score.txt`), 2 for unusable input:
+  a failed or missing agent, a response with no JSON object or with more than
+  one, or a `{` that does not start valid JSON.
+- A response wrapped in prose or a code fence is read when it holds exactly one
+  top-level JSON object. Anything else is unusable, never a pass.
+
+Put the result in the pull request: `Probe: <skill> <passed>/<total>, <model>`.
 
 A passing probe demonstrates a decision on this snapshot. It does not prove
 that a live workflow executes that decision, enforces a permission boundary, or
@@ -60,3 +120,18 @@ Record client versions and the models reported by the clients, prompt and
 source hashes, unedited responses, scorer output, and any unavailable side.
 A native role being discoverable, a model selecting the right action, and a
 live workflow enforcing that action are separate checks.
+
+## The pull request line
+
+Every skill named in `cases.json` is a probed skill. Its files are the ones
+named above, and `python3 tests/skill-scenarios/evaluate.py files` prints them
+as `skill`, a tab and a path. A pull request that changes any of them has, in
+its body, a line of its own for each probed skill it changes:
+
+```text
+Probe: <skill> <passed>/<total>, <model>
+```
+
+or one line, `No probe: <reason>`, for a change no probe can show. CI's
+`pr-body` job (R7 in `bin/check-pr-body.sh`) fails the pull request without
+them, and says which skill needs one. It reads the body only and runs no model.
