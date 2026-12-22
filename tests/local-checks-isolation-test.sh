@@ -23,7 +23,9 @@ printf '#!/bin/sh\nexit 0\n' >"$tmp/repo/bin/lint-skills.sh"
 # resolving in whichever tree renames the script first. The stub leaves a file
 # behind so that the check being dropped from the hook altogether fails here.
 printf '#!/bin/sh\n[ "$*" = "vendor check" ] || exit 64\n: >"$CHECKS_FIXTURE/vendor-checked"\n' >"$tmp/repo/bin/llmctx"
-printf '#!/bin/sh\nexit 0\n' >"$tmp/repo/tests/run.sh"
+# The full suite runs at push time (#500): a stub that leaves a file behind
+# fails this test if the commit-time checks run it again.
+printf '#!/bin/sh\n: >"$CHECKS_FIXTURE/suite-ran"\n' >"$tmp/repo/tests/run.sh"
 cat >"$tmp/repo/bin/build-adapters.sh" <<'EOF'
 #!/bin/sh
 if git config --global --includes --get-all llmctx.claudeAccount >/dev/null; then
@@ -36,6 +38,7 @@ chmod +x "$tmp/bin/"* "$tmp/repo/bin/"* "$tmp/repo/tests/run.sh"
 PATH="$tmp/bin:$PATH" GIT_CONFIG_GLOBAL="$tmp/global" \
   bash "$SRC/bin/git-hooks/pre-commit-local.agent-harness"
 [[ -e "$tmp/vendor-checked" ]]
+[[ ! -e "$tmp/suite-ran" ]]
 [[ "$(wc -l <"$tmp/smoke-homes" | tr -d ' ')" == 2 ]]
 while IFS= read -r smoke_home; do [[ ! -d "$smoke_home" ]]; done <"$tmp/smoke-homes"
 [[ ! -e "$tmp/registered-account" ]]

@@ -12,7 +12,7 @@ bin/lint-skills.sh
 # is shared by every linked worktree and runs in each one's own tree, so a path
 # named here blocks the commit in whichever tree renames the script first.
 bin/llmctx vendor check
-tests/run.sh
+# The full suite, tests/run.sh, runs at push time instead (pre-push-local, #500).
 
 git_dir="$(cd "$(git rev-parse --git-dir)" && pwd -P)"
 common_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
@@ -22,7 +22,8 @@ else
   # A linked worktree builds into a throwaway HOME, which is the one place the
   # worktree refusal in build-adapters.sh does not apply: nothing real will
   # @import from here. Scope the override to these two commands only — exported,
-  # it reaches tests/run.sh above and the worktree-install test rightly fails.
+  # it would reach any later command, and the worktree-install test rightly fails
+  # wherever the suite runs with it set.
   test_home="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-adapters.XXXXXX")"
   trap 'rm -rf "$test_home"' EXIT
   # Registry entries can contain absolute account paths. A temporary HOME alone

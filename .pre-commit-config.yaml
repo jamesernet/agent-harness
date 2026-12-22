@@ -7,6 +7,7 @@
 #   .git/hooks/pre-commit        branch policy + gitleaks   (bin/git-hooks/pre-commit)
 #     └─ execs pre-commit.local  lint-skills + adapter drift (bin/git-hooks/pre-commit-local.agent-harness)
 #         └─ runs `pre-commit run` when the framework is installed  ← this file
+#   .git/hooks/pre-push          the full suite, tests/run.sh  (bin/git-hooks/pre-push-local.agent-harness)
 #
 # That chain is the canonical path and covers every committer, including humans
 # and Codex. This file adds the checks a hand-rolled hook should not reimplement

@@ -45,12 +45,17 @@ hooks_dir="$copy/.git/hooks"
 cmp -s "$SRC/bin/git-hooks/pre-commit-local.agent-harness" "$hooks_dir/pre-commit.local" ||
   fail "pre-commit.local is not this repository's local-checks hook after a clean bootstrap"
 grep -q 'installed pre-commit.local' "$tmp/clean.out" || fail "clean bootstrap did not report the local hook"
+cmp -s "$SRC/bin/git-hooks/pre-push-local.agent-harness" "$hooks_dir/pre-push" ||
+  fail "pre-push is not this repository's push-checks hook after a clean bootstrap"
+[[ -x "$hooks_dir/pre-push" ]] || fail "the installed pre-push is not executable"
+grep -q 'installed pre-push' "$tmp/clean.out" || fail "clean bootstrap did not report the push hook"
 
 # 2. Run again: our own hook is refreshed, not refused — an upgrade must not
 #    read a previous version of this same file as foreign.
 HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/again.out" 2>&1 ||
   fail "a second bootstrap exited non-zero: $(tail -5 "$tmp/again.out")"
 grep -q 'installed pre-commit.local' "$tmp/again.out" || fail "a second bootstrap did not refresh the local hook"
+grep -q 'installed pre-push' "$tmp/again.out" || fail "a second bootstrap did not refresh the push hook"
 
 # 3. A checkout that already has a FOREIGN pre-commit. The installer preserves
 #    it as pre-commit.local; bootstrap must then leave it there, say so, and
@@ -111,5 +116,24 @@ grep -q 'skills-install.sh exited' "$tmp/conflict.out" || fail "the summary did 
 grep -q 'step(s) failed' "$tmp/conflict.out" || fail "the summary did not say what did not happen"
 grep -q '^# somebody else wrote this' "$home/.claude/skills/codebase-design/SKILL.md" ||
   fail "the unmanaged skill directory was overwritten"
+
+# 6. A checkout that already has a FOREIGN pre-push. Nothing else in the
+#    harness writes that slot, so bootstrap keeps the hook, says so, and exits
+#    non-zero, and still installs everything else (#500).
+copy="$(fresh_copy foreign-push)"
+home="$tmp/home-foreign-push"
+mkdir -p "$home" "$copy/.git/hooks"
+printf '%s\n' '#!/bin/sh' '# lefthook, mentioning llmctx-push-checks' 'echo foreign push hook ran' >"$copy/.git/hooks/pre-push"
+chmod +x "$copy/.git/hooks/pre-push"
+status=0
+HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/foreign-push.out" 2>&1 || status=$?
+grep -q 'echo foreign push hook ran' "$copy/.git/hooks/pre-push" ||
+  fail "a foreign pre-push was overwritten: $(head -3 "$copy/.git/hooks/pre-push")"
+[[ "$status" -ne 0 ]] || fail "bootstrap exited 0 after refusing to install the push hook"
+grep -q "NOT overwriting $copy/.git/hooks/pre-push" "$tmp/foreign-push.out" ||
+  fail "bootstrap did not say it left the foreign push hook alone"
+grep -q "pre-push was NOT installed" "$tmp/foreign-push.out" || fail "the summary did not name the push hook"
+cmp -s "$SRC/bin/git-hooks/pre-commit-local.agent-harness" "$copy/.git/hooks/pre-commit.local" ||
+  fail "a foreign pre-push stopped bootstrap before this repository's local checks"
 
 echo "bootstrap tests: passed"
