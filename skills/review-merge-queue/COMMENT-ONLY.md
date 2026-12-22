@@ -39,8 +39,9 @@ git diff --no-renames --name-only -z J N | while IFS= read -r -d '' f; do
       git show "N:$f" >"$t/${f##*/}"
       if test -z "$(shfmt -f "$t/${f##*/}")"; then
         echo "neither shell nor Markdown: $f"
-      elif { git show "J:$f"; cat "$t/${f##*/}"; } | LC_ALL=C grep -q $'\r'; then
-        echo "a carriage return: $f"
+      elif test "$({ git show "J:$f"; cat "$t/${f##*/}"; } |
+        LC_ALL=C tr -d '\t\n\040-\176\200-\377' | wc -c)" -ne 0; then
+        echo "a control character: $f"
       else
         a=$(git show "J:$f" | shfmt -mn --filename "$f") &&
           b=$(git show "N:$f" | shfmt -mn --filename "$f") &&
@@ -58,24 +59,25 @@ no symlink or submodule, and changes only these:
 - **A `README.md`, anywhere but where agents act on Markdown.** A README
   under a `skills/`, `agents/`, `rules/` or `standards/` directory or a
   dot-directory such as `.claude/` fails, as do `SKILL.md`, `AGENTS.md` and
-  `CLAUDE.md`. Matching ignores case. An executable README fails, since it can be run. Every other Markdown file fails, `docs/`
-  included: skills read ADRs, architecture notes, knowledge pages and agent
-  configuration there and act on them, and no list of such paths stays
-  complete. A wording change in one can change what an agent does, so it keeps
-  its review. Some READMEs are followed too, such as one holding a procedure
-  a skill points to. They still carry: the owner accepted that cost rather
-  than keep a list of them.
+  `CLAUDE.md`. Matching ignores case. An executable README fails, since it
+  can be run. Every other Markdown file fails, `docs/` included: skills read
+  ADRs, architecture notes, knowledge pages and agent configuration there and
+  act on them, and no list of such paths stays complete. A wording change in
+  one can change what an agent does, so it keeps its review. Some READMEs are
+  followed too, such as one holding a procedure a skill points to. They still
+  carry: the owner accepted that cost rather than keep a list of them.
 - **Shell, by shfmt's own test, whose minified form is unchanged.**
-  `shfmt -mn` drops comments and keeps everything else but a carriage return
-  before a line end, in code and in heredoc data alike, so a file with a
-  carriage return on either side fails before the comparison. A `#` line inside a heredoc or
-  a quoted string, which is code or data, fails the check, where a test of
-  each line's first character would pass it. shfmt parses a Python file with
-  a shebang without complaint, so `shfmt -f`, which names only shell, comes
-  first. A comment that code reads still passes: a script that prints its own
-  `#` lines as usage text, or a marker comment another script matches to
-  recognise a file. The owner accepted that cost rather than detect such
-  code.
+  `shfmt -mn` drops comments and keeps everything else, except that it also
+  drops a carriage return before a line end and a NUL byte, in code and in
+  heredoc data alike. So a file with any control character but a tab or a
+  line feed, on either side, fails before the comparison. A `#` line inside a
+  heredoc or a quoted string, which is code or data, fails the check, where a
+  test of each line's first character would pass it. shfmt parses a Python
+  file with a shebang without complaint, so `shfmt -f`, which names only
+  shell, comes first. A comment that code reads still passes: a script that
+  prints its own `#` lines as usage text, or a marker comment another script
+  matches to recognise a file. The owner accepted that cost rather than
+  detect such code.
 
 The check reads lines, not claims: it cannot tell whether a comment is true.
 In December 2026 a narrow re-review of such a commit found a misattributed
