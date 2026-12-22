@@ -43,7 +43,7 @@ this skill's value:
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
 | behind | `BEHIND`; or no verdict names the head yet and, after `git fetch origin` and `git fetch origin "pull/<n>/head"`, `git merge-base --is-ancestor origin/<base> <headRefOid>` exits 1 (any other status is an error, not "behind") | `gh pr update-branch <n>`, so the reviewer judges the diff against the current base. GitHub reports `BEHIND` only where the base branch's protection requires an up-to-date branch; there a judged head is updated too, and step 5 carries its verdict. Where protection does not require it, a PR behind its base shows as `CLEAN`, so the ancestry test is what finds it, and a judged head that has fallen behind is not updated: step 4's merged-tree check tests what will land before the PR is called ready or merged |
 | already judged | a verdict comment on this PR names the current `headRefOid` | nothing; the verdict stands until the head moves |
-| **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved after a verdict only by a fix, a tests-only commit or a merge of the base branch is judged by step 5 instead |
+| **reviewable** | green, unblocked, head not yet judged | one fresh reviewer, step 2; a head that moved after a verdict only by a fix, a tests-only commit, a comment-only commit the owner asked for or a merge of the base branch is judged by step 5 instead |
 
 A step 5 comment that carries a verdict to a head counts, in every bucket
 above and in step 4, as that verdict naming that head.
@@ -130,8 +130,9 @@ Resolve branch updates before dispatching the reviewer, then record the exact
 head being reviewed. If that head changes at any later step, including during a
 merge-forward, invalidate the old verdict and obtain a fresh independent review
 and required CI for the new head. A green build does not renew an old verdict.
-Step 5 names the only three exceptions: two for commits that answer a verdict,
-and one for clean merges of the base branch.
+Step 5 names the only four exceptions: two for commits that answer a verdict,
+one for comment-only commits the owner asked for, and one for clean merges of
+the base branch.
 
 The brief is the PR's own claims, not its diff summary. Write it per
 [BRIEF](BRIEF.md), which is the part that decides whether a verdict is worth
@@ -293,7 +294,8 @@ reason, with the line `Merge hold released: fix round by <session>` in a
 comment that ends with the same `Agent:` line:
 
 - where the rounds end at `CLEAN`, the `CLEAN` comment, or after item 4's
-  tests-only commit the comment that carries that `CLEAN` to its head;
+  tests-only commit, or a comment-only commit the owner asked for, the comment
+  that carries that `CLEAN` to its head;
 - where item 5 stops the loop, round three's verdict comment;
 - for any other stop, such as a refused push (below), the owner calling the
   rounds off or no reviewer for a re-review, a comment of its own. Then, if
@@ -341,7 +343,8 @@ a managed agent whose pinned model is no larger than the session's.
 **Before the queue pushes a commit to a PR's branch, check that the PR can
 still take it.** This covers its fix commits and item 4's tests-only commit,
 which go to a branch another session opened, and which the queue makes only
-where the owner's ask to run fix rounds reaches the PR. It does not change how an
+where the owner's ask to run fix rounds reaches the PR, and a comment-only
+commit the owner asks the queue for (the table below). It does not change how an
 authoring session pushes a fix to its own branch ([grab](../grab/) step 6).
 Immediately before the push, read the PR again:
 
@@ -408,11 +411,12 @@ new head needs depends on what was pushed since that verdict:
 |---|---|
 | only the fix answering a `DO-NOT-MERGE` | the narrow re-review above, not a full review, though step 1 would call the PR reviewable |
 | only a tests-only commit from item 4, after a narrow re-review that was `CLEAN` | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
-| one or more merges of the base branch, none resolving a conflict, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or, on a marked PR the user did not name, its author). If the proof fails, a full review |
+| only commits the owner asked for after a `CLEAN`, which change only shell comments and READMEs, by the comment-only check | no review: required CI on the new head, then a comment naming the `CLEAN`, the new head, the head it carries from, where the owner asked, and the check's output (the queue posts it, or, on a marked PR the user did not name, its author). The owner can still ask for a review. If the check prints anything, a full review |
+| one or more merges of the base branch, none resolving a conflict, last, on top of the verdict's head or of commits one of the three rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only or comment-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or, on a marked PR the user did not name, its author). If the proof fails, a full review |
 | anything else, including a merge that resolved a conflict, a merge amended afterwards, a commit after a merge, or a fix pushed with unrelated work | a full review, by step 3's head rule |
 
 The base-merge proof uses `J`, the head just before the merges (the verdict's
-head, or the last commit one of the two rows above covers, which is also the
+head, or the last commit one of the three rows above covers, which is also the
 head the comment names as the one it carries from), `N` the new head, `<n>` the
 PR and `<base>` its base branch. Run it after `git fetch origin`, with git 2.41
 or later for `--attr-source`. The whole block must print nothing:
@@ -455,7 +459,9 @@ is a base change that merges cleanly and still breaks the PR, in its own files
 or elsewhere; required CI on `N` is the check for that. A carried verdict keeps
 its kind: a carried `DO-NOT-MERGE` is still one.
 
-The first three rows are the only exceptions to step 3's head rule. A narrow
+The comment-only check, and what it passes, is in [COMMENT-ONLY](COMMENT-ONLY.md).
+
+The first four rows are the only exceptions to step 3's head rule. A narrow
 `CLEAN` whose comment marks each finding answered closes the verdict its fix
 answered, as below; a fix that left one unanswered is not `CLEAN`, whatever the
 re-review of its diff says. Stopping the loop is not a decision to merge: that

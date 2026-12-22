@@ -340,7 +340,8 @@ jq -e '.prSource == "gh-missing" and .prError == null' <<<"$out" >/dev/null ||
 # 15. The protected list comes from the branch keys alone (#382). A misspelt
 # mergePolicy fails the whole-file resolver, and status used to fall back to
 # main master: in a repository that protects only `staging`, no ref existed to
-# measure against. A bad branch key still falls back, and says so.
+# measure against. A bad branch key leaves the list to be read from its
+# sources, and status says so (#484); with no list anywhere it is main master.
 srepo="$tmp/org/staging-only"
 mkdir -p "$srepo"
 git -C "$srepo" init -q -b staging
@@ -357,20 +358,28 @@ fi
 printf '%s\n' '{"schemaVersion":1,"protectedBranches":["staging"],"branchPolicy":"sometimes"}' >"$srepo/.llmctx.json"
 out="$(cd "$srepo" && PATH="$tmp/fakebin:$PATH" "$WT" status --json 2>"$tmp/staging.err")" ||
   fail "status exited non-zero with a bad branchPolicy: $(cat "$tmp/staging.err")"
-grep -q 'invalid branchPolicy.*measuring against main master' "$tmp/staging.err" ||
+grep -q 'invalid branchPolicy.*measuring against staging' "$tmp/staging.err" ||
   fail "a bad branchPolicy did not report its fallback: $(cat "$tmp/staging.err")"
+jq -e '.protectedBranches == ["staging"]' <<<"$out" >/dev/null ||
+  fail "a bad branchPolicy dropped the file's protected list: $(jq -c .protectedBranches <<<"$out")"
+printf '%s\n' '{"schemaVersion":1,"branchPolicy":"sometimes"}' >"$srepo/.llmctx.json"
+out="$(cd "$srepo" && PATH="$tmp/fakebin:$PATH" "$WT" status --json 2>"$tmp/staging.err")" ||
+  fail "status exited non-zero with a bad branchPolicy and no list: $(cat "$tmp/staging.err")"
+grep -q 'invalid branchPolicy.*measuring against main master' "$tmp/staging.err" ||
+  fail "a bad branchPolicy with no list did not report its fallback: $(cat "$tmp/staging.err")"
 jq -e '.protectedBranches == ["main","master"]' <<<"$out" >/dev/null ||
-  fail "a bad branchPolicy did not fall back to main master: $(jq -c .protectedBranches <<<"$out")"
+  fail "a bad branchPolicy with no list did not fall back to main master: $(jq -c .protectedBranches <<<"$out")"
 
-# 16. A protected list of only spaces falls back to main master and says so,
-# as an empty one does, instead of measuring against a branch named "" (#389).
+# 16. A protected list of only spaces names no branch, so it is passed over for
+# the next source, as an empty one is, and status says so, instead of
+# measuring against a branch named "" (#389, #484).
 git -C "$srepo" config --local llmctx.protectedBranches " "
 printf '%s\n' '{"schemaVersion":1,"protectedBranches":["staging"]}' >"$srepo/.llmctx.json"
 out="$(cd "$srepo" && PATH="$tmp/fakebin:$PATH" "$WT" status --json 2>"$tmp/staging.err")" ||
   fail "status exited non-zero with a protected list of only spaces: $(cat "$tmp/staging.err")"
-jq -e '.protectedBranches == ["main","master"]' <<<"$out" >/dev/null ||
-  fail "a protected list of only spaces did not fall back to main master: $(jq -c .protectedBranches <<<"$out")"
-grep -q 'protectedBranches.*measuring against main master' "$tmp/staging.err" ||
+jq -e '.protectedBranches == ["staging"]' <<<"$out" >/dev/null ||
+  fail "a protected list of only spaces was not passed over for the file's: $(jq -c .protectedBranches <<<"$out")"
+grep -q 'protectedBranches.*measuring against staging' "$tmp/staging.err" ||
   fail "a protected list of only spaces did not report its fallback: $(cat "$tmp/staging.err")"
 git -C "$srepo" config --local --unset llmctx.protectedBranches
 

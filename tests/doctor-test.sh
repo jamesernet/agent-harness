@@ -52,10 +52,36 @@ jq -e --argjson n "$declared_hooks" \
   "$test_home/.claude/settings.json" >/dev/null || fail "private Claude settings were not preserved"
 HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/healthy.json" ||
   fail "installed machine was reported unhealthy"
-jq -e '.healthy == true and all(.checks[]; .status == "PASS")' "$tmp/healthy.json" >/dev/null ||
+jq -e '.healthy == true and all(.checks[]; .status != "FAIL")' "$tmp/healthy.json" >/dev/null ||
   fail "healthy JSON contained a failure"
+jq -e 'any(.checks[]; .id == "codex-guidance-coverage" and .status == "NOT_VERIFIED")' "$tmp/healthy.json" >/dev/null ||
+  fail "Codex guidance coverage was presented as verified"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json --account default >"$tmp/claude-only.json" ||
+  fail "Claude-only account check failed"
+jq -e 'all(.checks[]; (.id | startswith("codex-global-guidance")) or (.id | startswith("codex-guidance-coverage")) | not)' \
+  "$tmp/claude-only.json" >/dev/null || fail "Claude-only account check included Codex guidance checks"
 jq -e '.scope == "installation-and-accounts" and .estateChecked == false' "$tmp/healthy.json" >/dev/null ||
   fail "doctor health did not disclose its limited scope"
+
+# Global override findings describe file presence and content, not effective
+# project guidance. An empty override is skipped; a nonempty one shadows AGENTS.md.
+mkdir -p "$test_home/.codex"
+: >"$test_home/.codex/AGENTS.override.md"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/empty-override.json" ||
+  fail "empty global override made doctor fail"
+jq -e 'any(.checks[]; .id == "codex-global-guidance" and .status == "PASS" and (.detail | contains("empty and skipped")))' \
+  "$tmp/empty-override.json" >/dev/null || fail "empty override was not reported as skipped"
+printf '%s\n' 'temporary guidance' >"$test_home/.codex/AGENTS.override.md"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/nonempty-override.json" ||
+  fail "nonempty global override made doctor fail"
+jq -e 'any(.checks[]; .id == "codex-global-guidance" and .status == "REVIEW" and
+  (.detail | contains("AGENTS.override.md is nonempty")) and (.detail | contains("AGENTS.md")))' \
+  "$tmp/nonempty-override.json" >/dev/null || fail "nonempty override did not name shadowed guidance"
+rm "$test_home/.codex/AGENTS.override.md"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/absent-override.json" ||
+  fail "absent global override made doctor fail"
+jq -e 'any(.checks[]; .id == "codex-global-guidance" and (.detail | contains("is absent")))' \
+  "$tmp/absent-override.json" >/dev/null || fail "absent override was not reported"
 
 # #174: doctor judges the checkout it runs from. It names that checkout, and
 # says plainly when it is not the runtime the accounts were installed from, so

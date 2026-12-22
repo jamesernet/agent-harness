@@ -486,4 +486,66 @@ for k in protectedBranches=release branchPolicy=off profile=client irreversibleP
 done
 none_local "config.worktree"
 
+# One membership test for every gate and tool (#484): an exact name on the list
+# the last resolve set, split on any whitespace.
+LLMCTX_PROTECTED_BRANCHES="$(printf 'main\trelease\nstage')"
+for b in main release stage; do
+  llmctx_policy_is_protected "$b" || fail "$b is on the list but did not count as protected"
+done
+for b in mai heads/main refs/heads/main "main release" ""; do
+  if llmctx_policy_is_protected "$b"; then
+    fail "'$b' counted as protected against '$LLMCTX_PROTECTED_BRANCHES'"
+  fi
+done
+unset LLMCTX_PROTECTED_BRANCHES
+if llmctx_policy_is_protected main; then
+  fail "main counted as protected with no list resolved"
+fi
+
+# The list for a caller that needs one even when the branch keys do not
+# resolve (#396, #484): read from each source in the resolver's order, passing
+# over a value of only spaces, else the default; it then returns 1 and keeps
+# the error.
+prepo="$tmp/protected-list"
+git init -q -b main "$prepo"
+pfile="$prepo/.llmctx.json"
+llmctx_policy_protected_list "$prepo" || fail "the list did not resolve with no policy: $LLMCTX_POLICY_ERROR"
+assert_eq "$LLMCTX_PROTECTED_BRANCHES" "main master"
+assert_eq "$LLMCTX_PROTECTED_BRANCHES_SOURCE" built-in
+printf '%s\n' '{"schemaVersion":1,"protectedBranches":["stage"]}' >"$pfile"
+llmctx_policy_protected_list "$prepo" || fail "the list did not resolve from the file: $LLMCTX_POLICY_ERROR"
+assert_eq "$LLMCTX_PROTECTED_BRANCHES" stage
+assert_eq "$LLMCTX_PROTECTED_BRANCHES_SOURCE" repo-policy
+protected_list_falls_back() { # <list> <source> <error fragment> <case>
+  if llmctx_policy_protected_list "$prepo"; then
+    fail "$4: the list resolved, as '$LLMCTX_PROTECTED_BRANCHES'"
+  fi
+  assert_eq "$LLMCTX_PROTECTED_BRANCHES" "$1"
+  assert_eq "$LLMCTX_PROTECTED_BRANCHES_SOURCE" "$2"
+  [[ "$LLMCTX_POLICY_ERROR" == *"$3"* ]] || fail "$4: the error was not kept: $LLMCTX_POLICY_ERROR"
+}
+git -C "$prepo" config --local llmctx.branchPolicy sometimes
+why="invalid resolved branchPolicy: sometimes"
+protected_list_falls_back stage "$pfile, read directly because $why" "$why" "a bad branchPolicy"
+git -C "$prepo" config --local llmctx.protectedBranches "trunk"
+protected_list_falls_back trunk "repo-local git config, read directly because $why" "$why" "a bad branchPolicy with a local list"
+git -C "$prepo" config --local --unset llmctx.branchPolicy
+git -C "$prepo" config --local llmctx.protectedBranches " "
+why="resolved protectedBranches holds no branch name"
+protected_list_falls_back stage "$pfile, read directly because $why" "$why" "a local list of only spaces"
+rm -f "$pfile"
+git config --global llmctx.protectedBranches "rel"
+git -C "$prepo" config --local llmctx.branchPolicy sometimes
+why="invalid resolved branchPolicy: sometimes"
+protected_list_falls_back rel "global git config, read directly because $why" "$why" "a bad branchPolicy with a global list"
+git config --global --unset llmctx.protectedBranches
+protected_list_falls_back "main master" "built-in, because $why" "$why" "a bad branchPolicy with no list"
+printf '%s\n' '{"schemaVersion":1,' >"$pfile"
+git -C "$prepo" config --local --unset llmctx.branchPolicy
+git -C "$prepo" config --local --unset llmctx.protectedBranches
+if llmctx_policy_protected_list "$prepo"; then
+  fail "a policy file that does not parse resolved, as '$LLMCTX_PROTECTED_BRANCHES'"
+fi
+assert_eq "$LLMCTX_PROTECTED_BRANCHES" "main master"
+
 echo "policy tests: passed"
