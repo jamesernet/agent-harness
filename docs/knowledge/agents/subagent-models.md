@@ -7,7 +7,7 @@ generated: { by: claude-code/claude-opus-5-5, at: 2026-12-17T01:30:00Z }
 status: draft
 sources:
   - id: rule
-    resource: https://github.com/jamesernet/agent-harness/blob/4c3e95d836452e90e11be0a2161ecc74af5a53b0/rules/subagent-models.md
+    resource: https://github.com/jamesernet/agent-harness/blob/4a3a09a986afd3cdf16c7926dede1db0d7cc3e9a/rules/subagent-models.md
     title: "Subagent models rule"
   - id: agents
     resource: https://github.com/jamesernet/agent-harness/blob/47e6454eae4720815880616da34351aa4ca1c7bb/agents/README.md
