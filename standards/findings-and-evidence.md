@@ -387,13 +387,13 @@ Each skill's levels read as follows.
   Where the evidence supports it, give the impact if it occurs as the severity,
   with the likelihood as a number beside it.
 - **`tech-due-diligence`.** No mapping: its risk register already gives the
-  impact if the risk occurs as the severity, in the four words. Keep both
-  factors: the likelihood sits beside the severity as a number, a range or
-  "likelihood not estimated". Order the register most severe first, then by
-  likelihood, highest first, with "likelihood not estimated" at the top of its
-  severity. A threat carried in from `threat-model` keeps its impact and
-  likelihood apart, and every one whose impact is Blocking is carried, whatever
-  its combined score.
+  impact if the risk occurs as the severity, in the four words, so it needs no
+  label in brackets. Keep both factors: the likelihood sits beside the severity
+  as a number, a range or "likelihood not estimated". Order the register most
+  severe first, then by likelihood, highest first, with "likelihood not
+  estimated" at the top of its severity. A threat carried in from
+  `threat-model` keeps its impact and likelihood apart, and every one whose
+  impact is Blocking is carried, whatever its combined score.
 - **`website-audit-package` states.**
   - "Open" is open.
   - "Fixed in source, awaiting publish" is fixed.
