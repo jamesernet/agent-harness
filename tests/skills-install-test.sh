@@ -14,7 +14,8 @@ printf '%s\n' '# Owned skill' >"$fixture/skills/owned/SKILL.md"
 printf '%s\n' '# Vendored skill' >"$fixture/vendor/vendored/SKILL.md"
 printf '%s\n' 'default|owned' 'default|vendored' >"$fixture/skills/bundles.conf"
 git -C "$fixture" init -q
-export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
+export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
+unset XDG_CONFIG_HOME
 
 fail() {
   echo "skill install test failed: $*" >&2
@@ -29,6 +30,52 @@ for target in "$copy_home/.claude/skills" "$copy_home/.codex/skills"; do
   jq -e '.schemaVersion == 1 and .managedBy == "jamesernet/llm-context" and .mode == "copy" and (.contentHash | length) == 64' \
     "$target/owned/.llmctx-managed.json" >/dev/null || fail "copy metadata is invalid"
 done
+
+# Invalid specs and empty/error config reads must leave every existing target intact.
+printf '%s\n' 'core|owned' >>"$fixture/skills/bundles.conf"
+for invalid in 'c.re' '' ',core' 'core,' 'core,,default'; do
+  if HOME="$copy_home" "$fixture/bin/skills-install.sh" --bundle "$invalid" >"$tmp/invalid.log" 2>&1; then
+    fail "invalid bundle '$invalid' was accepted"
+  fi
+  for provider in claude codex; do
+    [[ -f "$copy_home/.$provider/skills/vendored/.llmctx-managed.json" ]] || fail "invalid bundle pruned $provider"
+  done
+done
+for invalid in 'c.re' ''; do
+  git config --global llmctx.skillBundle.codex.default.value "$invalid"
+  if HOME="$copy_home" "$fixture/bin/skills-install.sh" >"$tmp/invalid.log" 2>&1; then
+    fail "invalid qualified bundle '$invalid' was accepted"
+  fi
+  [[ -d "$copy_home/.claude/skills/vendored" && -d "$copy_home/.codex/skills/vendored" ]] || fail "late invalid target pruned skills"
+done
+git config --global --unset llmctx.skillBundle.codex.default.value
+printf '%s\n' '[broken' >"$tmp/broken.gitconfig"
+if GIT_CONFIG_GLOBAL="$tmp/broken.gitconfig" HOME="$copy_home" "$fixture/bin/skills-install.sh" >"$tmp/invalid.log" 2>&1; then
+  fail "failed config read was accepted"
+fi
+[[ -d "$copy_home/.claude/skills/vendored" ]] || fail "failed read pruned skills"
+
+# Config must be read once per target; a later read may yield another selection.
+mkdir -p "$tmp/git-shim"
+real_git="$(command -v git)"
+cat >"$tmp/git-shim/git" <<'SH'
+#!/usr/bin/env bash
+if [[ "$*" == 'config --global --includes --get llmctx.skillBundle.claude.default.value' ]]; then
+  if [[ -f "$BUNDLE_READ_MARKER" ]]; then
+    printf '%s\n' default
+  else
+    touch "$BUNDLE_READ_MARKER"
+    printf '%s\n' core
+  fi
+else
+  exec "$BUNDLE_REAL_GIT" "$@"
+fi
+SH
+chmod +x "$tmp/git-shim/git"
+PATH="$tmp/git-shim:$PATH" BUNDLE_REAL_GIT="$real_git" BUNDLE_READ_MARKER="$tmp/read-marker" \
+  HOME="$copy_home" "$fixture/bin/skills-install.sh" >/dev/null
+[[ ! -e "$copy_home/.claude/skills/vendored" ]] || fail "write re-read the validated bundle"
+HOME="$copy_home" "$fixture/bin/skills-install.sh" >/dev/null
 
 # Every registered Codex home receives the same managed skill contract as the
 # default home. Credentials and unmanaged files remain outside this installer.
@@ -241,6 +288,22 @@ git config --global llmctx.skillBundle core
 git config --global llmctx.skillBundle.codex.1.value fintech
 [[ "$(llmctx_bundle_selection codex 1)" == fintech ]] || fail "numeric Codex account key did not resolve"
 git config --global --unset llmctx.skillBundle.codex.1.value
+# Numeric/underscore account subsections cannot be queried as legacy variables.
+git config --global --unset llmctx.skillBundle
+for resolver_account in 1 team_one; do
+  [[ "$(llmctx_bundle_selection claude "$resolver_account")" == default ]] || fail "invalid legacy key blocked fallback"
+  git config --global "llmctx.skillBundle.claude.$resolver_account.value" core
+  [[ "$(llmctx_bundle_selection claude "$resolver_account")" == core ]] || fail "qualified subsection did not resolve"
+  git config --global --unset "llmctx.skillBundle.claude.$resolver_account.value"
+done
+[[ "$(llmctx_bundle_selection claude 1 "" "$tmp/missing-catalogue")" == all ]] || fail "implicit missing-catalogue fallback changed"
+for resolver_key in llmctx.skillBundle llmctx.skillBundle.shared llmctx.skillBundle.claude.shared.value; do
+  git config --global "$resolver_key" ''
+  if llmctx_bundle_selection claude shared >/dev/null 2>&1; then
+    fail "empty $resolver_key fell back"
+  fi
+  git config --global --unset "$resolver_key"
+done
 GIT_CONFIG_GLOBAL="$test_config"
 export GIT_CONFIG_GLOBAL
 

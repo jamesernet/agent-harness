@@ -10,6 +10,7 @@ source "$SCRIPT_DIR/lib/accounts.sh"
 
 mode=copy
 bundle_opt=""
+bundle_opt_set=0
 account=""
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
@@ -26,10 +27,12 @@ while [[ "$#" -gt 0 ]]; do
       shift
       ;;
     --bundle)
+      bundle_opt_set=1
       bundle_opt="${2:-}"
       shift 2
       ;;
     --bundle=*)
+      bundle_opt_set=1
       bundle_opt="${1#--bundle=}"
       shift
       ;;
@@ -51,7 +54,7 @@ done
 # A single global key would let a plain `agent-harness install` re-apply one account's
 # choice to every other account, which is the same silent widening one level up.
 bundle_for_account() {
-  llmctx_bundle_selection "$2" "$1" "$bundle_opt" "$SRC/skills/bundles.conf"
+  llmctx_bundle_selection "$2" "$1" "$bundle_opt" "$SRC/skills/bundles.conf" "$bundle_opt_set"
 }
 
 command -v jq >/dev/null 2>&1 || {
@@ -186,7 +189,8 @@ install_dev_link() {
 skill_names="$(mktemp "${TMPDIR:-/tmp}/llmctx-skill-names.XXXXXX")"
 available="$(mktemp "${TMPDIR:-/tmp}/llmctx-skill-avail.XXXXXX")"
 seen_bundles="$(mktemp "${TMPDIR:-/tmp}/llmctx-skill-seen.XXXXXX")"
-trap 'rm -f "$skill_names" "$available" "$seen_bundles"' EXIT
+selection_dir="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-skill-selection.XXXXXX")"
+trap 'rm -f "$skill_names" "$available" "$seen_bundles"; rm -rf "$selection_dir"' EXIT
 for source_dir in "$SRC"/skills/*/ "$SRC"/vendor/*/; do
   [[ -f "$source_dir/SKILL.md" ]] || continue
   basename "$source_dir" >>"$available"
@@ -282,15 +286,20 @@ fi
 
 # Validate every target's bundle up front: a typo on the second account must
 # not leave the first one already pruned.
+target_bundles=()
 for i in "${!targets[@]}"; do
-  validate_bundle "$(bundle_for_account "${target_accounts[$i]}" "${target_providers[$i]}")"
+  target_bundle="$(bundle_for_account "${target_accounts[$i]}" "${target_providers[$i]}")" || exit 1
+  validate_bundle "$target_bundle"
+  target_bundles+=("$target_bundle")
+  resolve_skills "$target_bundle"
+  cp "$skill_names" "$selection_dir/$i"
 done
 
 failures=0
 for i in "${!targets[@]}"; do
   target="${targets[$i]}"
-  target_bundle="$(bundle_for_account "${target_accounts[$i]}" "${target_providers[$i]}")"
-  resolve_skills "$target_bundle"
+  target_bundle="${target_bundles[$i]}"
+  cp "$selection_dir/$i" "$skill_names"
   if [[ "$target_bundle" != all ]]; then
     echo "bundle: $target_bundle ($(wc -l <"$skill_names" | tr -d ' ') of $(wc -l <"$available" | tr -d ' ') skills)${target_accounts[$i]:+ [${target_accounts[$i]}]}"
   fi

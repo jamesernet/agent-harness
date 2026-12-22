@@ -18,7 +18,8 @@ mkdir -p "$copy/skills/codebase-design" "$copy/vendor/example-vendor"
 printf '%s\n' '# Codebase design' >"$copy/skills/codebase-design/SKILL.md"
 printf '%s\n' '# Example vendor' >"$copy/vendor/example-vendor/SKILL.md"
 git -C "$copy" init -q
-export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
+export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
+unset XDG_CONFIG_HOME
 
 # Private machine settings may be installed before agent-harness. Installation
 # must preserve keys this public repository does not own.
@@ -89,6 +90,63 @@ HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/no-bundles.json" 2>/dev/nu
 jq -e '.checks[] | select(.id == "claude-skills") | select(.status == "FAIL")' \
   "$tmp/no-bundles.json" >/dev/null || fail "missing bundle catalogue did not produce a structured target failure"
 git config --global --unset llmctx.skillBundle
+
+# Scope and source must come from the accounts actually checked, including Codex.
+printf '%s\n' 'default|codebase-design' 'core|codebase-design' 'metered|example-vendor' >"$copy/skills/bundles.conf"
+git config --global --add llmctx.claudeAccount "1=$test_home/.claude-one"
+git config --global llmctx.skillBundle.claude.default.value typo
+git config --global llmctx.skillBundle.claude.1.value core
+HOME="$test_home" "$copy/bin/skills-install.sh" --account 1 >/dev/null || fail "numeric account install failed"
+HOME="$test_home" "$copy/bin/doctor.sh" --json --account 1 >"$tmp/scoped-bundle.json" 2>/dev/null || true
+jq -e 'any(.checks[]; .id == "skill-bundle" and .status == "PASS" and
+  (.detail | contains("claude/1=")) and (.detail | contains("llmctx.skillBundle.claude.1.value")) and
+  (.detail | contains("typo") | not)) and all(.checks[]; (.id | startswith("codex-skills")) | not)' \
+  "$tmp/scoped-bundle.json" >/dev/null || fail "bundle summary escaped selected account scope"
+HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/bad-default.json" 2>/dev/null || true
+jq -e 'any(.checks[]; .id == "skill-bundle" and .status == "FAIL" and
+  (.detail | contains("llmctx.skillBundle.claude.default.value")))' "$tmp/bad-default.json" >/dev/null || fail "summary lost responsible key"
+git config --global --unset llmctx.skillBundle.claude.default.value
+git config --global --unset llmctx.skillBundle.claude.1.value
+git config --global --unset-all llmctx.claudeAccount
+git config --global llmctx.skillBundle.codex.default.value metered
+HOME="$test_home" "$copy/bin/skills-install.sh" >/dev/null
+HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/provider-bundles.json" 2>/dev/null || true
+jq -e 'any(.checks[]; .id == "skill-bundle" and .status == "PASS" and
+  (.detail | contains("claude/default=")) and (.detail | contains("codex/default=")) and
+  (.detail | contains("llmctx.skillBundle.codex.default.value")))' "$tmp/provider-bundles.json" >/dev/null || fail "summary omitted Codex selection"
+# Empty config errors still produce structured JSON.
+git config --global llmctx.skillBundle.codex.default.value ''
+HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/empty-bundle.json" 2>/dev/null || true
+jq -e 'any(.checks[]; .id == "skill-bundle" and .status == "FAIL" and
+  (.detail | contains("llmctx.skillBundle.codex.default.value")))' "$tmp/empty-bundle.json" >/dev/null || fail "empty selection truncated doctor JSON"
+git config --global --unset llmctx.skillBundle.codex.default.value
+
+# An old broad install and an explicitly metered install are both extras after
+# returning to the narrow default. Unmanaged neighbours remain outside scope.
+mkdir -p "$copy/skills/broad-extra"
+printf '%s\n' '# Broad extra' >"$copy/skills/broad-extra/SKILL.md"
+for install_mode in copy dev; do
+  mode_args=(--bundle default)
+  [[ "$install_mode" != dev ]] || mode_args+=(--dev)
+  for old_bundle in all metered; do
+    HOME="$test_home" "$copy/bin/skills-install.sh" "${mode_args[@]}" --bundle "$old_bundle" >/dev/null
+    extra=example-vendor
+    [[ "$old_bundle" != all ]] || extra=broad-extra
+    mkdir -p "$test_home/.claude/skills/local"
+    printf '%s\n' keep >"$test_home/.claude/skills/local/note"
+    HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/extras.json" 2>/dev/null || true
+    jq -e --arg extra "$extra" 'any(.checks[]; .id == "claude-skills" and .status == "FAIL" and
+      (.detail | contains($extra)) and (.detail | contains("local") | not))' "$tmp/extras.json" >/dev/null || fail "extra managed $old_bundle skills passed in $install_mode mode"
+    HOME="$test_home" "$copy/bin/skills-install.sh" "${mode_args[@]}" >/dev/null
+    [[ "$(cat "$test_home/.claude/skills/local/note")" == keep ]] || fail "unmanaged content changed"
+    HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/no-extras.json" 2>/dev/null || true
+    jq -e 'any(.checks[]; .id == "claude-skills" and .status == "PASS")' "$tmp/no-extras.json" >/dev/null || fail "unmanaged neighbour failed skills check"
+  done
+done
+# Restore the original compatibility fixture for the remaining doctor checks.
+rm "$copy/skills/bundles.conf" "$copy/skills/broad-extra/SKILL.md"
+rmdir "$copy/skills/broad-extra"
+HOME="$test_home" "$copy/install.sh" >/dev/null
 
 # #174: doctor judges the checkout it runs from. It names that checkout, and
 # says plainly when it is not the runtime the accounts were installed from, so
