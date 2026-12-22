@@ -176,12 +176,18 @@ agent to read the project's own differences in `docs/standards/`, if there are
 any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
 
-Besides the Git workflow, one more rule is linked and not loaded: the materials
-flow, [rules/materials-flow.md](../rules/materials-flow.md). Each adapter names
-its path and says when to read it, and keeps the guard: it is a pattern and not
+Besides the Git workflow, two more rules are linked and not loaded. The first
+is session messages, [rules/session-messages.md](../rules/session-messages.md):
+how `msg` delivers, what to do with a message that arrives, which `<session>`
+to sign with and how a session becomes reachable. Each adapter names its path
+and says to read it before sending or answering a message, or when unsure what
+`<session>` to sign with. The always-loaded handoff rule keeps that a message
+is a doorbell and not the record, and the `Agent:` signing line. The second is
+the materials flow, [rules/materials-flow.md](../rules/materials-flow.md). Each
+adapter names its path and says when to read it, and keeps the guard: it is a pattern and not
 a default, the project's own docs come first, and nothing is set up unless the
 owner asks. Installation and drift checks refuse a missing, empty, or
-unreadable file.
+unreadable file for either rule.
 
 Each adapter also names the agent-harness command by absolute path. Rules and
 skills are read in every repository, where `bin/agent-harness` does not

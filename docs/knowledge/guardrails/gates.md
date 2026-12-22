@@ -109,6 +109,10 @@ is the owner's approval, and so does an edit or a write to a repository's
 built-in `branchPolicy`; a write to the repository's own config that keeps or raises
 the value in effect is silent.[^outward]
 
+The generated Claude adapter carries this gate's operating rules, but names the
+judged writes only as a set and points at the repository policy reference for the
+list given above.
+
 Before a `gh pr merge` the outward gate also reads the pull request's comments
 for merge holds, by the rules of `review-merge-queue` step 1. A hold that stands
 makes the merge ask even where a `merge:N` grant covers it, and the prompt

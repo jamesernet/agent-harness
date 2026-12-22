@@ -6,6 +6,9 @@ tags: [agents, sessions, coordination]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-16T05:00:00Z }
 status: draft
 sources:
+  - id: rule
+    resource: https://github.com/jamesernet/agent-harness/blob/bdd5f4f219a0f15e08e00d8bdf4f461e7a412225/rules/session-messages.md
+    title: "Session messages rule"
   - id: issue
     resource: https://github.com/jamesernet/agent-harness/issues/318
     title: "Claude and Codex sessions message each other by session name"
@@ -31,6 +34,12 @@ listed name where Claude Code lists a valid one. A Codex thread signs with its
 stored name, or with its thread id when it has no usable name, since `msg` can
 reach a thread by either.[^nameless] Any other sender signs with its branch's
 name; on a protected branch it passes `--from`.
+
+The mechanics are written down in `rules/session-messages.md`, which each tool
+adapter links by path and says to read before sending or answering a message,
+or when unsure what name to sign with.[^rule] It is not loaded into every
+session: the handoff rule keeps only that a message is a doorbell and the
+`Agent:` signing line.
 
 The types are fixed: `ping`, `status`, `doorbell`, `hold`, `release` and the
 three handoff types. A message is a doorbell, not the record. The verdict, merge
@@ -101,6 +110,7 @@ Not to be confused with a [managed agent](managed-agents.md), which is a
 subagent inside one session, or with a mid-flight handoff, which is a comment
 on the ticket and needs no message at all.
 
+[^rule]: Session messages rule, `rules/session-messages.md`.
 [^issue]: Issue #318, the design and its verified routes.
 [^names]: Issue #312, the session naming convention.
 [^vscode]: Issue #347, the VS Code queue check of 16 Dec 2026.
