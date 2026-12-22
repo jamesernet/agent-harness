@@ -26,6 +26,6 @@ Work items are agent-agnostic; route by the work's shape, not by habit:
 ## Messages between sessions
 
 - **A message is a doorbell, not the record.** A verdict, a merge hold or a handoff is a comment on the PR or ticket first; the message points at it. A message that was not delivered loses nothing.
-- **Say which agent wrote it.** Sessions often post as one account, so every PR or issue body and every comment an agent writes ends with a line `Agent: claude-code <session>` or `Agent: codex <session>`. `msg --print-from`, run with the agent-harness command named in your tool adapter, prints `<session>`.
+- **Say which agent wrote it.** Sessions often post as one account, so every PR or issue body and every comment an agent writes ends with a line `Agent: claude-code <session>` or `Agent: codex <session>`. `msg --print-from`, run with the agent-harness command named in your tool adapter, prints `<session>` as it is now; after a rename that has not taken effect yet, sign with the new name, as the public-tracker bullet above says.
 
 For how to work out `<session>`, and for everything else about messages, read the session messages rule that your tool adapter links.

@@ -24,6 +24,7 @@ usage:
   agent-harness env session [directory]
   agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
   agent-harness msg <session> <type> [args] [--from <name>]
+  agent-harness msg --print-from
   agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>]
   agent-harness session-title <name>
 

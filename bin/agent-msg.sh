@@ -43,7 +43,7 @@ no Claude session id, the thread's stored name, else its id
 session would share that name, so pass --from there.
 --print-from prints that default name and sends nothing: it is the <session>
 of an "Agent:" line. Where a send would be refused for want of a name, it is
-refused the same way.
+refused too, and so is a Claude Code session whose listing cannot be read.
 Text is one line of at most 200 characters.
 EOF
 }
@@ -67,17 +67,25 @@ valid_text() {
 }
 
 from=""
+from_given=0
 print_from=0
 args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --print-from)
-      print_from=1
+      # Only before a session is named: after one it is an argument like any
+      # other, so text that reads --print-from is still sent as written.
+      if [[ ${#args[@]} -eq 0 ]]; then
+        print_from=1
+      else
+        args+=("$1")
+      fi
       shift
       ;;
     --from)
       [[ $# -ge 2 ]] || refuse "--from needs a name"
       from="$2"
+      from_given=1
       shift 2
       ;;
     -h | --help)
@@ -97,10 +105,14 @@ done
 
 # The print form (#416) goes through the sender's-name code below as a send
 # does, with no --from, and stops once the name is known. It takes nothing
-# else, so a line that names a session cannot be mistaken for a send.
+# else, so a line that names a session cannot be mistaken for a send. Where no
+# name can be found, a send is told to pass --from; the print form does not
+# take one, so it says what the session messages rule says to sign with.
+no_name="pass --from <this session's name>"
 if [[ $print_from -eq 1 ]]; then
-  [[ -z "$from" && ${#args[@]} -eq 0 ]] ||
+  [[ $from_given -eq 0 && ${#args[@]} -eq 0 ]] ||
     refuse "--print-from takes no session, type or --from: it prints the name a send signs with when not given --from"
+  no_name="sign with this session's name if you know it, else unnamed"
 else
   [[ ${#args[@]} -ge 2 ]] || {
     usage >&2
@@ -121,11 +133,15 @@ fi
 # session on a protected branch, or on none, would get the same branch name,
 # and a reply to it would reach no one or the wrong session: there the sender
 # has to say who it is.
+# Returns 2 when the listing fails or is not a list, which is not the same as
+# a listing that does not carry this session: the name is then not known.
 listed_name() {
   [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && command -v claude >/dev/null 2>&1 || return 1
-  claude agents --json 2>/dev/null | jq -r --arg id "$CLAUDE_CODE_SESSION_ID" '
-    if type == "array" then [.[] | select(.sessionId? == $id) | .name? | strings] else [] end
-    | if length == 1 then .[0] else empty end' 2>/dev/null
+  local listing
+  listing="$(claude agents --json 2>/dev/null)" && [[ -n "$listing" ]] || return 2
+  jq -r --arg id "$CLAUDE_CODE_SESSION_ID" '
+    if type == "array" then [.[] | select(.sessionId? == $id) | .name? | strings] else error("not a list") end
+    | if length == 1 then .[0] else empty end' <<<"$listing" 2>/dev/null || return 2
 }
 
 # Codex's newest thread store: the state_N.sqlite under CODEX_HOME with the
@@ -201,16 +217,25 @@ if [[ -z "$from" ]]; then
   # Codex started then keeps the branch rules rather than signing as its parent
   # thread.
   if [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]]; then
-    from="$(listed_name || true)"
+    listed=0
+    from="$(listed_name)" || listed=$?
+    # A send goes on with the branch's name and fails at the same listing
+    # below, so nothing is signed with it. The print form would hand that name
+    # out, and the next comment, written once the listing works, would carry
+    # another.
+    if [[ $print_from -eq 1 && $listed -eq 2 ]]; then
+      echo "agent-harness msg: could not list Claude sessions, so the name this session is listed under is not known" >&2
+      exit 1
+    fi
   else
     from="$(codex_own_address || true)"
   fi
   if [[ -z "$from" ]] || ! valid_name "$from"; then
     if on_protected_branch; then
-      refuse "on a protected branch, or none, the branch does not name this session; pass --from <this session's name>"
+      refuse "on a protected branch, or none, the branch does not name this session; $no_name"
     fi
     from="$("$SCRIPT_DIR/worktree.sh" session-name 2>/dev/null)" ||
-      refuse "cannot name this session from its branch; pass --from <name>"
+      refuse "cannot name this session from its branch; $no_name"
   fi
 fi
 valid_name "$from" || refuse "'$from' is not a session name (letters, digits, '.', '_', '-')"

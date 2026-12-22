@@ -689,33 +689,80 @@ reset_stubs
 prints_and_signs "a Codex thread on a protected branch" "$tid" "" "$tid"
 
 # Where a send would be refused for want of a name, the print form is refused
-# with the same reason, prints nothing and sends nothing.
+# for the same reason, prints nothing and sends nothing. What to do about it
+# differs: a send is told to pass --from, which the print form does not take,
+# so it says what to sign with, as the session messages rule does.
 reset_stubs
 printed "" ""
 [[ "$rc" == 2 ]] || fail "--print-from on main with no lookup exited $rc, wanted 2"
 [[ -z "$out" ]] || fail "--print-from on main with no lookup printed '$out'"
 [[ "$err" == *"protected branch, or none"* ]] || fail "--print-from on main did not give the reason: $err"
+[[ "$err" != *"--from"* && "$err" == *"unnamed"* ]] || fail "--print-from on main did not say what to sign with: $err"
 nothing_sent "--print-from on main with no lookup"
 print_err="$err"
 send_from "" ah-12-author ping
-[[ "$err" == "$print_err" ]] || fail "--print-from and a send were refused differently on main: '$print_err' and '$err'"
+[[ "${err%%;*}" == "${print_err%%;*}" ]] || fail "--print-from and a send were refused for different reasons on main: '$print_err' and '$err'"
 git -C "$repo" checkout -q feature/9-send-a-ping
 
-# It takes nothing else: with a session and type, or with --from, it is refused
-# before anything is printed or sent, whichever comes first on the line.
-for extra in "ah-12-author ping" "--from ah-5-chosen"; do
+# A Claude Code session whose listing cannot be read does not know the name it
+# is listed under. A send falls back to the branch's name and then fails at the
+# same listing, so nothing is ever signed with it; the print form would hand
+# that name out with exit 0, so it is refused, and says why.
+for mode in listfail listnull listgarbage listsilent; do
   reset_stubs
-  # shellcheck disable=SC2086 # the words of $extra are separate arguments
-  printed "" "" $extra
-  [[ "$rc" == 2 && -z "$out" ]] || fail "--print-from $extra exited $rc and printed '$out', wanted a refusal"
-  [[ "$err" == *"--print-from"* ]] || fail "--print-from $extra was refused without naming --print-from: $err"
-  nothing_sent "--print-from $extra"
+  listing_with_me ah-320-old-name
+  echo "$mode" >"$tmp/claude-mode"
+  printed sid-me ""
+  [[ "$rc" == 1 && -z "$out" ]] || fail "--print-from with a '$mode' listing exited $rc and printed '$out', wanted 1 and nothing"
+  [[ "$err" == *"could not list Claude sessions"* ]] || fail "--print-from with a '$mode' listing did not say why: $err"
+  nothing_sent "--print-from with a '$mode' listing"
+  send_from sid-me ah-12-author ping
+  [[ "$rc" == 1 ]] || fail "a send with a '$mode' listing exited $rc, wanted 1"
 done
+# A warning beside a good listing is not a failed listing.
+reset_stubs
+listing_with_me ah-320-old-name
+echo listwarn >"$tmp/claude-mode"
+prints_and_signs "a listed Claude session whose listing warns" ah-320-old-name sid-me ""
+# A session id the listing does not carry is not a failed listing either: the
+# branch names it, as it does for a send.
+reset_stubs
+prints_and_signs "a Claude session the listing does not carry" ah-9-send-a-ping sid-gone ""
+
+# It takes nothing else: with a session and type, or with --from, even an
+# empty one, it is refused before anything is printed or sent.
+# refused_print <what> [args...]: msg --print-from <args> is refused, naming
+# --print-from, with nothing printed and nothing sent.
+refused_print() {
+  local what="$1"
+  shift
+  reset_stubs
+  printed "" "" "$@"
+  [[ "$rc" == 2 && -z "$out" ]] || fail "--print-from with $what exited $rc and printed '$out', wanted a refusal"
+  [[ "$err" == *"--print-from"* ]] || fail "--print-from with $what was refused without naming --print-from: $err"
+  nothing_sent "--print-from with $what"
+}
+refused_print "a session and type" ah-12-author ping
+refused_print "--from" --from ah-5-chosen
+refused_print "an empty --from" --from ""
+# --from before it is refused the same way.
+reset_stubs
+rc=0
+out="$(cd "$repo" && PATH="$stub:/usr/bin:/bin" "$MSG" msg --from ah-5-chosen --print-from 2>/dev/null)" || rc=$?
+[[ "$rc" == 2 && -z "$out" ]] || fail "--from before --print-from exited $rc and printed '$out', wanted a refusal"
+nothing_sent "--from before --print-from"
+# It is the print form only as the first word. After a session it is an
+# argument like any other: one too many for ping, and the text of a status,
+# which is sent as written, as it was before the print form existed.
 reset_stubs
 rc=0
 out="$(cd "$repo" && PATH="$stub:/usr/bin:/bin" "$MSG" msg ah-12-author ping --print-from 2>/dev/null)" || rc=$?
-[[ "$rc" == 2 && -z "$out" ]] || fail "a send with --print-from after it exited $rc and printed '$out', wanted a refusal"
-nothing_sent "a send with --print-from after it"
+[[ "$rc" == 2 && -z "$out" ]] || fail "a ping with --print-from after it exited $rc and printed '$out', wanted a refusal"
+nothing_sent "a ping with --print-from after it"
+reset_stubs
+send_from "" ah-12-author status --print-from
+[[ "$rc" == 0 ]] || fail "a status whose text is --print-from exited $rc: $err"
+contains "$tmp/claude-args" "type=status from=ah-9-send-a-ping :: --print-from"
 
 # The usage text names it.
 grep -qF -- '--print-from' <<<"$(PATH="$stub:/usr/bin:/bin" "$MSG" msg --help)" || fail "the usage text does not name --print-from"
