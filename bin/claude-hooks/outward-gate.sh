@@ -392,12 +392,14 @@ set -euo pipefail
 #     with the rendered ones, and a release line inside a rendered fence
 #     after them can count.
 #   * Time outside the five seconds. `jq` applies the rules after the wait,
-#     and is not timed. A long run of spaces in one line costs time that
-#     grows with the square of its length, because trailing whitespace is
-#     trimmed by a pattern: one trusted comment holding a run of 32,000
-#     spaces took 2.3 to 2.9 seconds in #446's review, and 43 to 57 seconds
-#     on a heavily loaded machine in #480's. `claude/settings.json` sets no
-#     timeout for this hook, so Claude Code's own default applies.
+#     and is not timed. A long run of spaces with more text after it in its
+#     line costs time that grows with the square of the run's length,
+#     because trailing whitespace is trimmed by a pattern; a run that ends
+#     its line costs almost nothing. One trusted comment holding a run of
+#     32,000 spaces took 2.3 to 2.9 seconds in #446's review, and a line of
+#     16,000 spaces ending in a backtick took 12.7 seconds on a loaded
+#     machine in #480's. `claude/settings.json` sets no timeout for this
+#     hook, so Claude Code's own default applies.
 #   * Why a read failed, when something in `hold_read` other than gh fails.
 #     The call sends its errors to /dev/null, so the hook stays quiet when gh
 #     dies of a signal; it still asks, with its general reason. And a `gh`
