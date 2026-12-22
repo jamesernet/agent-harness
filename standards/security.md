@@ -5,9 +5,9 @@
 How an agent makes code, configuration, CI and dependency changes that cross a
 trust boundary: sign-in and sessions, secrets, untrusted input, personal data,
 money, file uploads, webhooks, admin actions and outbound calls. It also covers
-any page or message that asks a person to consent, pay, sign up or cancel, or
-that speaks for a person or an organization. The aim is work that fails safe,
-keeps only the data it needs, does not mislead the people it affects, and says
+any page or message that asks a person to consent, pay or cancel, or that
+speaks for a person or an organization. The aim is work that fails safe, keeps
+only the data it needs, does not mislead the people it affects, and says
 honestly how far its security was checked. It sets a floor and names the
 options an organization or project sets above it. It is not a compliance
 framework.
@@ -79,11 +79,13 @@ Effort follows the furthest audience the work is expected to reach.
    command through an argument list, HTML through the template's escaping, a
    file path resolved and checked to stay under its base directory. Never build
    these by joining strings. A webhook's signature is verified before its body
-   is used, and its timestamp or delivery ID too, where the sender provides one.
+   is used. Where the sender provides a timestamp or delivery ID, a delivery
+   older than the sender's tolerance, or one already processed, is rejected.
 5. **Secrets stay out.** A secret is never in the tree, a log, an error
    message, a URL, a prompt, a ticket or a client bundle. Code reads it from
    the environment or a secret store and refers to it by name. A secret that
-   was exposed is rotated; deleting it from history does not undo the exposure.
+   was exposed is reported to the owner for rotation; deleting it from history
+   does not undo the exposure.
 6. **Dependencies are pinned.** A new dependency comes from the language's
    public registry or a source the project names, and is pinned to an exact
    version, a lockfile entry or a commit. A range or a moving tag, such as
@@ -101,8 +103,8 @@ Effort follows the furthest audience the work is expected to reach.
    maintained library, never written from scratch.
 10. **Log security events without sensitive values.** A sign-in, a permission
     change, a failed authorization and an admin action are logged with who,
-    what, when and the source address. The log holds no secrets, and no other
-    personal data beyond an identifier.
+    what, when and the source address. The log holds no secrets, and no
+    personal data beyond the user's identifier and the source address.
 
 ## 4. Options a project or organization sets
 
@@ -133,19 +135,19 @@ the tool it uses.
 
 **Data classes.** Which class the data is in sets how it is handled. A project
 that does not classify its data treats personal data as confidential, and
-credentials, card, health, financial-account and government-ID data as
-restricted.
+credentials, card, health, financial-account and government-ID data, and T2
+material, as restricted.
 
 | Class | For example | Handling |
 |---|---|---|
 | Public | Published pages, open-source code | No limit |
-| Internal | Private code, tickets, designs | Kept in the organization's systems and the services approved for it |
+| Internal | Private code, tickets, design documents | Kept in the organization's systems and the services approved for it |
 | Confidential | Personal data, customer records | Encrypted in transit and at rest, access logged, sent only to services approved for it, never used as a test fixture |
-| Restricted | Credentials, card and health data, contracts, legal opinions | As confidential, and kept only where the obligation allows. Never pasted into a prompt, a log, a comment or a document: cited by name instead. It includes what the operating principles call T2 |
+| Restricted | Credentials, card and health data, contracts, legal opinions, design source files | As confidential, and kept only where the obligation allows. Never pasted into a prompt, a log, a comment or a document: cited by name, digest and page instead. It includes the T2 material in the [operating principles](../docs/agentic-operating-principles.md), RM5 |
 
 **Approved services.** Which outside services, AI providers included, may
-receive each class. By default nothing above public goes to a service the
-project does not already use for that class.
+receive each class from the system being built. By default nothing above
+public goes to a service the project does not already use for that class.
 
 ## 5. Data and people
 
@@ -163,11 +165,15 @@ treats them.
 3. **No impersonation.** A page, email or message never presents itself as a
    real person, organization or record it is not.
 4. **Disclose AI-made output** where the reader would otherwise assume a person
-   wrote it or made the decision: a support reply, a product review, or a
+   wrote it or made the decision: a support reply, a review summary, or a
    decision about the reader. Say what a person checked, if anyone did.
 5. **An automated decision about a person can reach a person.** When a system
-   decides or ranks someone's access, price or eligibility, it tells them which
-   factors it used and offers a route to a human.
+   alone makes a decision with a legal or similarly significant effect on
+   someone, such as credit, employment, housing, insurance or closing an
+   account, it tells them the main factors in general terms and offers a route
+   to a human. The exceptions are where the law forbids telling them, such as
+   the tipping-off rule `review-kyc-aml` describes, and where saying more would
+   reveal a fraud or abuse control.
 6. **Test data is invented.** Production personal data is never copied into a
    fixture, an example, a screenshot or a demo.
 
@@ -206,7 +212,8 @@ treats them.
 | Money moving, a ledger or monetary amounts | `review-money-movement` |
 | Identity checks, sanctions screening or transaction monitoring | `review-kyc-aml` |
 
-Each skill owns its procedure; this standard defines none of them. A project's
+Each skill owns its procedure; this standard defines none of them. Where a
+skill named here is not installed, the handover says so. A project's
 route for reporting a vulnerability is its `SECURITY.md`.
 
 ## 9. Hard failures
@@ -216,12 +223,13 @@ Any of these is a hard failure:
 - A secret, key or token in the diff, a log line, a fixture or a client bundle.
 - An endpoint that reads or changes non-public data and can be reached without
   sign-in, where the change does not say why.
-- Any such endpoint without a per-object authorization check.
+- An endpoint that reads or changes non-public data without a per-object
+  authorization check.
 - Untrusted input joined into a query, a shell command, a file path or HTML.
 - An authorization or validation check that lets the request through when it
   fails.
 - A new dependency that is not pinned (section 3, rule 6).
-- Real personal data in a test fixture, an example or a screenshot.
+- Real personal data in a test fixture, an example, a screenshot or a demo.
 - Tracking that loads before consent where consent is required, or a deceptive
   pattern from section 5.
 - A claim of "secure", "encrypted" or "compliant" with no scope or no check
@@ -242,10 +250,11 @@ Any of these is a hard failure:
 ## 11. What is measured and what is not
 
 - **Sourced, not mapped clause by clause:** section 3 follows practice set out
-  in the OWASP Top 10 (2021), the OWASP Application Security Verification
-  Standard and NIST SP 800-218, the Secure Software Development Framework.
+  in the OWASP Top 10, the OWASP Application Security Verification Standard
+  (5.0) and NIST SP 800-218, the Secure Software Development Framework.
   Rule 7 follows prompt injection, the first risk in the OWASP Top 10 for LLM
-  Applications (2025). The list in section 5, rule 2, follows the US Federal
+  Applications (2025). No clause is mapped to a numbered item, so the Top 10's
+  edition is not pinned. The list in section 5, rule 2, follows the US Federal
   Trade Commission's September 2022 staff report, *Bringing Dark Patterns to
   Light*.
 - **House choices:** the three tiers and what each owes, the three postures, their
