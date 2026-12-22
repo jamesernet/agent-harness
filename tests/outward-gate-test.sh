@@ -1369,6 +1369,7 @@ want ask "no key written, behind xargs with a scope flag" "$repo" "echo x | xarg
 want ask "no key written, behind xargs after a short --type" "$repo" "echo $PK off | xargs git config -t path"
 want ask "no key written, behind xargs after a --value pattern" "$repo" "echo $PK off | xargs git config set --value nomatch"
 want ask "no key written, behind xargs after a -f in a cluster" "$repo" "echo $PK off | xargs git config -zf a.cfg"
+want ask "no key written, behind xargs after a -f with its value attached" "$repo" "echo $PK off | xargs git config -fout -f .git/config"
 want ask "no key written, behind xargs after an abbreviated --type" "$repo" "echo $PK off | xargs git config --typ path"
 want ask "no key written, behind xargs after an abbreviated --value" "$repo" "echo $PK off | xargs git config set --val nomatch"
 want allow "a value attached with = is not the next word" "$repo" "echo x | xargs git config --type=bool user.name"

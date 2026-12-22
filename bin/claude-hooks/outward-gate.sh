@@ -916,10 +916,15 @@ config_key_absent() { # <statement>
     n=$((n + 1))
     case "$n:$w" in
       *:--*=*) continue ;;
-      # -f and -t take a value, alone or last in a cluster such as -zf. Git
-      # takes a unique prefix of a long option, so --typ is --type.
-      *:-f | *:-t | *:-[!-]*[ft] | *:--fil* | *:--bl* | *:--t* | *:--v* | *:--d* | *:--c*)
+      # Git takes a unique prefix of a long option, so --typ is --type.
+      *:-f | *:-t | *:--fil* | *:--bl* | *:--t* | *:--v* | *:--d* | *:--c*)
         skip=1
+        continue
+        ;;
+      # In a short cluster the first f or t takes the rest of the word as its
+      # value (-fout), or the next word when it is the last letter (-zf).
+      *:-[!-]*[ft])
+        [[ "${w%?}" == *[ft]* ]] || skip=1
         continue
         ;;
       *:-* | 1:set | 1:get | 1:unset | 1:list | 1:edit | 1:rename-section | 1:remove-section) continue ;;
