@@ -4,7 +4,6 @@
 import argparse
 import json
 import os
-import platform
 import shutil
 import statistics
 import subprocess
@@ -25,31 +24,42 @@ PAYLOAD = {"tool_name": "Bash", "tool_input": {"command": "git status --short"}}
 TIMEOUT_SECONDS = 10
 
 
-def run_hook(path, payload, env, cwd, bash_path, timeout=TIMEOUT_SECONDS):
-    start = time.perf_counter_ns()
+def run_process(label, argv, *, timeout=TIMEOUT_SECONDS, allow_failure=False, **kwargs):
     try:
         result = subprocess.run(
-            [str(bash_path), str(path)],
-            input=json.dumps(payload),
+            argv,
             text=True,
-            stdout=subprocess.DEVNULL,
+            stdout=kwargs.pop("stdout", subprocess.PIPE),
             stderr=subprocess.PIPE,
-            env=env,
-            cwd=cwd,
             check=False,
             timeout=timeout,
+            **kwargs,
         )
     except subprocess.TimeoutExpired as error:
-        raise RuntimeError(f"hook {path.name} timed out after {timeout:g}s") from error
-    elapsed = time.perf_counter_ns() - start
-    if result.returncode != 0:
-        raise RuntimeError(f"hook {path.name} exited {result.returncode}")
-    return elapsed
+        raise RuntimeError(f"{label} timed out after {timeout:g}s") from error
+    except OSError as error:
+        raise RuntimeError(f"{label} could not start: {error}") from error
+    if result.returncode != 0 and not allow_failure:
+        raise RuntimeError(f"{label} exited {result.returncode}")
+    return result
+
+
+def run_hook(path, payload, env, cwd, bash_path, timeout=TIMEOUT_SECONDS):
+    start = time.perf_counter_ns()
+    run_process(
+        f"hook {path.name}", [str(bash_path), str(path)],
+        input=json.dumps(payload), stdout=subprocess.DEVNULL,
+        env=env, cwd=cwd, timeout=timeout,
+    )
+    return time.perf_counter_ns() - start
 
 
 def measure(root, samples, home):
     env = {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "PATH": os.pathsep.join(
+            os.path.abspath(part or os.curdir)
+            for part in os.environ.get("PATH", "/usr/bin:/bin").split(os.pathsep)
+        ),
         "HOME": str(home),
         "GIT_CONFIG_NOSYSTEM": "1",
     }
@@ -57,9 +67,21 @@ def measure(root, samples, home):
     bash_path = shutil.which("bash", path=env["PATH"])
     if not bash_path:
         raise RuntimeError("bash was not found on PATH")
+    git_path = shutil.which("git", path=env["PATH"])
+    if not git_path:
+        raise RuntimeError("git was not found on PATH")
+    jq_path = shutil.which("jq", path=env["PATH"])
+    if not jq_path:
+        raise RuntimeError("jq was not found on PATH")
+    parser = run_process(
+        "jq preflight", [jq_path, "-er", ".tool_name"],
+        input=json.dumps(PAYLOAD), env=env, cwd=home,
+    )
+    if parser.stdout.strip() != PAYLOAD["tool_name"]:
+        raise RuntimeError("jq preflight returned an unexpected payload value")
     fixture = home / "repo"
     fixture.mkdir(exist_ok=True)
-    subprocess.run(["git", "init", "-q", str(fixture)], check=True, env=env)
+    run_process("git init", [git_path, "init", "-q", str(fixture)], env=env, cwd=home)
     hooks = {}
     for name, relative in HOOKS.items():
         path = root / relative
@@ -73,38 +95,27 @@ def measure(root, samples, home):
             "median_ms": round(statistics.median(values) / 1_000_000, 3),
             "mean_ms": round(statistics.mean(values) / 1_000_000, 3),
         }
-    revision = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "HEAD"],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        check=False,
-        env=env,
+    revision = run_process(
+        "git rev-parse", [git_path, "-C", str(root), "rev-parse", "HEAD"],
+        env=env, cwd=home, allow_failure=True,
     )
-    shell = subprocess.run(
-        [bash_path, "--version"],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        check=False,
-        env=env,
+    shell = run_process(
+        "bash --version", [bash_path, "--version"],
+        env=env, cwd=home, allow_failure=True,
     )
-    dirty = subprocess.run(
-        ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=all"],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        check=False,
-        env=env,
+    dirty = run_process(
+        "git status", [git_path, "-C", str(root), "status", "--porcelain", "--untracked-files=all"],
+        env=env, cwd=home, allow_failure=True,
     )
+    system = os.uname()
     return {
         "schema": "agent-harness-hook-benchmark-v1",
         "baseline_revision": revision.stdout.strip() if revision.returncode == 0 else "unavailable",
-        "source_dirty": dirty.returncode != 0 or bool(dirty.stdout.strip()),
-        "platform": platform.platform(),
+        "source_dirty": bool(dirty.stdout.strip()) if dirty.returncode == 0 else None,
+        "platform": " ".join((system.sysname, system.release, system.machine)),
         "shell": {
             "path": bash_path,
-            "version": shell.stdout.splitlines()[0] if shell.returncode == 0 else "unavailable",
+            "version": shell.stdout.splitlines()[0] if shell.returncode == 0 and shell.stdout else "unavailable",
         },
         "samples_per_hook": samples,
         "workload": PAYLOAD,

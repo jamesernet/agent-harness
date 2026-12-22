@@ -18,6 +18,90 @@ SPEC.loader.exec_module(benchmark)
 
 
 class HookBenchmarkTests(unittest.TestCase):
+    def fake_process(self, argv, **kwargs):
+        if argv[1:] == ["-er", ".tool_name"]:
+            output = "Bash\n"
+        elif argv[1:] == ["--version"]:
+            output = "GNU bash, version fixture\n"
+        else:
+            output = ""
+        return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
+
+    def test_every_subprocess_has_a_deadline_and_normalized_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.dict(os.environ, {"PATH": "tools::/usr/bin:/bin"}), \
+                    mock.patch.object(benchmark.shutil, "which", side_effect=lambda name, **kw: f"/fixture/{name}"), \
+                    mock.patch.object(Path, "is_file", return_value=True), \
+                    mock.patch.object(benchmark.subprocess, "run", side_effect=self.fake_process) as run:
+                benchmark.measure(root, 1, root)
+            self.assertEqual(len(run.call_args_list), len(benchmark.HOOKS) + 5)
+            for call in run.call_args_list:
+                self.assertEqual(call.kwargs.get("timeout"), benchmark.TIMEOUT_SECONDS, call)
+                self.assertTrue(all(Path(part).is_absolute() for part in call.kwargs["env"]["PATH"].split(os.pathsep)))
+
+    def test_missing_or_broken_jq_fails_before_samples(self):
+        for missing in (True, False):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp:
+                def which(name, **kwargs):
+                    return None if name == "jq" and missing else f"/fixture/{name}"
+
+                with mock.patch.object(benchmark.shutil, "which", side_effect=which), \
+                        mock.patch.object(benchmark.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout="", stderr="")), \
+                        mock.patch.object(benchmark, "run_hook") as hook:
+                    with self.assertRaisesRegex(RuntimeError, "jq"):
+                        benchmark.measure(Path(tmp), 1, Path(tmp))
+                    hook.assert_not_called()
+
+    def test_metadata_timeout_is_named_and_fails(self):
+        for target in ("init", "rev-parse", "--version", "status"):
+            def process(argv, **kwargs):
+                if target in argv:
+                    raise subprocess.TimeoutExpired(argv, kwargs.get("timeout", 0))
+                return self.fake_process(argv, **kwargs)
+
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(benchmark.shutil, "which", side_effect=lambda name, **kw: f"/fixture/{name}"), \
+                    mock.patch.object(Path, "is_file", return_value=True), \
+                    mock.patch.object(benchmark.subprocess, "run", side_effect=process):
+                with self.assertRaisesRegex(RuntimeError, f"{target}.*timed out"):
+                    benchmark.measure(Path(tmp), 1, Path(tmp))
+
+    def test_failed_source_status_is_unknown(self):
+        def process(argv, **kwargs):
+            if "status" in argv:
+                return subprocess.CompletedProcess(argv, 128, stdout="", stderr="unavailable")
+            return self.fake_process(argv, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(benchmark.shutil, "which", side_effect=lambda name, **kw: f"/fixture/{name}"), \
+                mock.patch.object(Path, "is_file", return_value=True), \
+                mock.patch.object(benchmark.subprocess, "run", side_effect=process):
+            result = benchmark.measure(Path(tmp), 1, Path(tmp))
+        self.assertIsNone(result["source_dirty"])
+
+    def test_relative_parser_path_survives_fixture_directory_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp) / "tools"
+            tools.mkdir()
+            parser = shutil.which("jq")
+            self.assertIsNotNone(parser, "jq is required for hook benchmark tests")
+            (tools / "jq").symlink_to(parser)
+            root, home = Path(tmp) / "source", Path(tmp) / "home"
+            home.mkdir()
+            for relative in benchmark.HOOKS.values():
+                hook = root / relative
+                hook.parent.mkdir(parents=True, exist_ok=True)
+                hook.write_text("jq -er .tool_name >/dev/null || exit 7\n", encoding="utf-8")
+            previous = Path.cwd()
+            try:
+                os.chdir(tmp)
+                with mock.patch.dict(os.environ, {"PATH": "tools:/usr/bin:/bin"}):
+                    result = benchmark.measure(root, 1, home)
+            finally:
+                os.chdir(previous)
+            self.assertEqual(set(result["hooks"]), set(benchmark.HOOKS))
+
     def test_rejects_invalid_sample_counts(self):
         for value in ("0", "1001", "not-a-number"):
             with self.subTest(value=value), self.assertRaises(SystemExit) as raised:
@@ -54,6 +138,8 @@ class HookBenchmarkTests(unittest.TestCase):
                 )
             self.assertEqual(run.call_args.args[0], ["/fixture/bash", str(hook)])
             self.assertEqual(run.call_args.kwargs["timeout"], benchmark.TIMEOUT_SECONDS)
+            self.assertEqual(run.call_args.kwargs["input"], json.dumps({"safe": True}))
+            self.assertEqual(run.call_args.kwargs["cwd"], Path(tmp))
 
     def test_output_write_error_returns_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
