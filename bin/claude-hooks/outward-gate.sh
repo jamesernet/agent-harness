@@ -915,7 +915,8 @@ config_key_absent() { # <statement>
     fi
     n=$((n + 1))
     case "$n:$w" in
-      *:-f | *:--file | *:--blob | *:--type | *:--default | *:--comment)
+      # -f and -t take a value, alone or last in a cluster such as -zf.
+      *:-f | *:-t | *:-[!-]*[ft] | *:--file | *:--blob | *:--type | *:--value | *:--default | *:--comment)
         skip=1
         continue
         ;;
