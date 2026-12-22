@@ -41,11 +41,12 @@ installed set is narrowed every project sees everything.[^readme]
 
 The choice persists in global Git configuration. Selection precedence is the
 installer's `--bundle`, provider-qualified account key
-`llmctx.skillBundle.<provider>.<account>`, legacy
+`llmctx.skillBundle.<provider>.<account>.value`, legacy
 `llmctx.skillBundle.<account>` for Claude only, global `llmctx.skillBundle`,
 then `default`. Provider names are `claude` and `codex`; same-named accounts
 can use different bundles. An unknown bundle name is refused and changes
-nothing.[^readme]
+nothing.[^readme] The `.value` suffix is fixed so numeric account names are
+valid Git configuration keys.
 
 Every skill must appear in at least one bundle, and `bin/lint-skills.sh` enforces
 it.[^catalogue]

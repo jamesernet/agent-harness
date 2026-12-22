@@ -219,12 +219,13 @@ harness installs one per Claude account and prunes the rest.
 
 | bundle | a project that is | adds |
 |---|---|---|
+| `default` | wants a small starting set | repo-knowledge, diagnose-bugs and tdd |
 | `core` | any codebase | design and engineering, the intake pipeline, plus audit-metadata because every project here ships a page somewhere and tech-due-diligence because it is the owner's first deliverable on any engagement |
 | `website` | something people look at | core + the website audit family + review-data-privacy + setup-org-profile |
 | `webapp` | a website that holds user data | website + threat-model |
 | `platform` | a backend other things depend on | core + threat-model, review-data-privacy |
 | `fintech` | somewhere money moves (additive) | the payments and fintech family |
-| `metered` | willing to spend on a third-party API (additive) | the motion family; `all` excludes these, so they arrive only when the bundle is named. Name it persistently — `git config --global llmctx.skillBundle webapp,metered` — because `--bundle` is one-shot and the next plain install prunes them again |
+| `metered` | willing to spend on a third-party API (additive) | the motion family; `all` excludes these, so they arrive only when the bundle is named. Name it persistently — `git config --global llmctx.skillBundle webapp,metered` — because `--bundle` is one-shot and the next plain install returns to the configured selection or `default` |
 
 Every skill in this directory must appear in at least one bundle;
 `bin/lint-skills.sh` enforces it.

@@ -383,7 +383,7 @@ skill_link_is_managed() {
 }
 
 # Mirrors the installer's resolution order: an account's own key, then the
-# global one, then `all`.
+# global one, then `default` (or `all` if this release has no bundle catalogue).
 doctor_bundle_for_account() {
   llmctx_bundle_selection "$2" "$1" "" "$SRC/skills/bundles.conf"
 }
@@ -392,6 +392,16 @@ check_skill_target() {
   local target="$1" id="$2" bundle="${3:-all}" name source_dir source_path expected_hash destination
   local metadata_source metadata_hash metadata_mode actual_hash installed copies=0 links=0
   local issues="" expected_count=0 wanted
+
+  if [[ ! -f "$SRC/skills/bundles.conf" && "$bundle" != all ]]; then
+    add_check "$id" FAIL "bundle '$bundle' selected but no skills/bundles.conf in this release" \
+      "$SRC/bin/agent-harness skills install --bundle all"
+    return
+  fi
+  if ! llmctx_bundle_is_known "$SRC/skills/bundles.conf" "$bundle"; then
+    add_check "$id" FAIL "unknown bundle '$bundle'" "$SRC/bin/agent-harness skills install --bundle <name>"
+    return
+  fi
 
   # Expect only what this target's bundle installs. Counting the whole
   # catalogue made a correctly narrowed install report every deliberately

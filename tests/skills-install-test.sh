@@ -170,11 +170,9 @@ done < <(find "$SRC/skills" -mindepth 2 -maxdepth 2 -name SKILL.md -print |
 
 # --- metered: the default must not acquire a skill that bills money -----------
 #
-# `all` is what a fresh account resolves to with no llmctx.skillBundle set, and
-# it does not read bundles.conf at all -- so "opt-in, never bundled by default"
-# was true of a bundle nobody had selected and false of the only one everybody
-# gets. Every metered member must be absent under the default and present when
-# the bundle is named.
+# `default` is what a fresh account resolves to with no llmctx.skillBundle set.
+# Every metered member must be absent under the default and present when the
+# bundle is named.
 metered_members() {
   grep '^metered|' "$SRC/skills/bundles.conf" | cut -d'|' -f2 | grep -v '^+' || true
 }
@@ -225,12 +223,12 @@ export GIT_CONFIG_GLOBAL
 source "$SRC/bin/lib/skills.sh"
 git config --global llmctx.skillBundle global-choice
 git config --global llmctx.skillBundle.shared legacy-choice
-git config --global llmctx.skillBundle.claude.shared claude-choice
-git config --global llmctx.skillBundle.codex.shared codex-choice
+git config --global llmctx.skillBundle.claude.shared.value claude-choice
+git config --global llmctx.skillBundle.codex.shared.value codex-choice
 [[ "$(llmctx_bundle_selection claude shared)" == claude-choice ]] || fail "qualified Claude key lost precedence"
 [[ "$(llmctx_bundle_selection codex shared)" == codex-choice ]] || fail "qualified Codex key lost precedence"
 [[ "$(llmctx_bundle_selection claude shared legacy-cli)" == legacy-cli ]] || fail "CLI bundle did not win"
-git config --global --unset llmctx.skillBundle.claude.shared
+git config --global --unset llmctx.skillBundle.claude.shared.value
 [[ "$(llmctx_bundle_selection claude shared)" == legacy-choice ]] || fail "legacy Claude selection was not preserved"
 [[ "$(llmctx_bundle_selection codex other)" == global-choice ]] || fail "global selection was not the fallback"
 git config --global --unset llmctx.skillBundle.shared
@@ -238,9 +236,11 @@ git config --global --unset llmctx.skillBundle.shared
 git config --global --unset llmctx.skillBundle
 [[ "$(llmctx_bundle_selection claude shared)" == default ]] || fail "default selection did not apply"
 git config --global llmctx.skillBundle core
-if llmctx_bundle_selection claude shared "" "$tmp/missing-bundles.conf" >/dev/null; then
-  fail "an explicit global selection was hidden when the catalogue was missing"
-fi
+[[ "$(llmctx_bundle_selection claude shared "" "$tmp/missing-bundles.conf")" == core ]] ||
+  fail "an explicit global selection was changed when the catalogue was missing"
+git config --global llmctx.skillBundle.codex.1.value fintech
+[[ "$(llmctx_bundle_selection codex 1)" == fintech ]] || fail "numeric Codex account key did not resolve"
+git config --global --unset llmctx.skillBundle.codex.1.value
 GIT_CONFIG_GLOBAL="$test_config"
 export GIT_CONFIG_GLOBAL
 
@@ -251,7 +251,7 @@ mkdir -p "$pahome"
 acme_dir="$pahome/.claude-acme"
 git config --global --add llmctx.claudeAccount "acme=$acme_dir"
 git config --global llmctx.skillBundle core
-git config --global llmctx.skillBundle.acme fintech
+git config --global llmctx.skillBundle.claude.acme.value fintech
 
 HOME="$pahome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 ||
   fail "per-account install failed"
@@ -271,7 +271,7 @@ HOME="$pahome" "$SRC/bin/skills-install.sh" --bundle website >/dev/null 2>&1 ||
   fail "--bundle did not override the per-account key"
 
 # A typo in one account's key must change nothing anywhere.
-git config --global llmctx.skillBundle.acme nope
+git config --global llmctx.skillBundle.claude.acme.value nope
 before="$(find "$pahome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
 if HOME="$pahome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1; then
   fail "an unknown per-account bundle was accepted"
@@ -279,7 +279,7 @@ fi
 [ "$before" = "$(find "$pahome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')" ] ||
   fail "an unknown per-account bundle pruned another account"
 
-git config --global --unset llmctx.skillBundle.acme
+git config --global --unset llmctx.skillBundle.claude.acme.value
 git config --global --unset llmctx.skillBundle
 git config --global --unset-all llmctx.claudeAccount
 

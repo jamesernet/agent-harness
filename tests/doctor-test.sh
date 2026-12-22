@@ -83,6 +83,13 @@ HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/absent-override
 jq -e 'any(.checks[]; .id == "codex-global-guidance" and (.detail | contains("is absent")))' \
   "$tmp/absent-override.json" >/dev/null || fail "absent override was not reported"
 
+# An explicit selection with no catalogue must yield structured FAIL checks.
+git config --global llmctx.skillBundle core
+HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/no-bundles.json" 2>/dev/null || true
+jq -e '.checks[] | select(.id == "claude-skills") | select(.status == "FAIL")' \
+  "$tmp/no-bundles.json" >/dev/null || fail "missing bundle catalogue did not produce a structured target failure"
+git config --global --unset llmctx.skillBundle
+
 # #174: doctor judges the checkout it runs from. It names that checkout, and
 # says plainly when it is not the runtime the accounts were installed from, so
 # a FAIL from a worktree is not taken as the machine's health. The judged
@@ -379,7 +386,7 @@ jq -e '.checks[] | select(.id == "claude-skills") | select(.status == "PASS")' \
 
 # An account with its own bundle is judged against that bundle, not the global.
 git config --global --add llmctx.claudeAccount "acme=$nb_home/.claude-acme"
-git config --global llmctx.skillBundle.acme fintech
+git config --global llmctx.skillBundle.claude.acme.value fintech
 HOME="$nb_home" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 ||
   fail "per-account install failed"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/per-account.json" 2>/dev/null || true
@@ -389,6 +396,16 @@ jq -e '.checks[] | select(.id == "claude-skills[acme]") | select(.status == "PAS
 jq -e '.checks[] | select(.id == "skill-bundle") | .detail | contains("acme")' \
   "$tmp/per-account.json" >/dev/null ||
   fail "skill-bundle did not report the per-account override"
+
+# Invalid Codex-only selections must fail their account check even when all
+# Claude selections remain valid.
+HOME="$nb_home" "$copy/bin/agent-harness" account add --provider codex acme "$nb_home/.codex-acme" >/dev/null
+git config --global llmctx.skillBundle.codex.acme.value nope
+HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/invalid-codex-bundle.json" 2>/dev/null || true
+jq -e '.checks[] | select(.id == "codex-skills[acme]") | select(.status == "FAIL") | .detail | contains("unknown bundle") and contains("nope")' \
+  "$tmp/invalid-codex-bundle.json" >/dev/null || fail "invalid Codex bundle was not reported on its account check"
+git config --global --unset llmctx.skillBundle.codex.acme.value
+HOME="$nb_home" "$copy/bin/agent-harness" account remove --provider codex acme >/dev/null
 
 # Model and effort are reported per account and never fail: they are
 # machine-local. Two accounts that differ are named, and stay healthy.
@@ -504,7 +521,7 @@ jq -e 'any(.checks[]; .id == "claude-logins" and .status == "FAIL"
 rm -f "$nb_home/.claude.json" "$nb_home/.claude/.claude.json" \
   "$nb_home/.claude-acme/.claude.json" "$nb_home/.claude-beta/.claude.json"
 
-git config --global --unset llmctx.skillBundle.acme
+git config --global --unset llmctx.skillBundle.claude.acme.value
 git config --global --unset llmctx.skillBundle
 git config --global --unset-all llmctx.claudeAccount
 

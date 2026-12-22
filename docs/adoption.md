@@ -135,8 +135,8 @@ bin/agent-harness skills install --bundle core
 bin/agent-harness doctor
 ```
 
-The selection persists in machine-local Git configuration. Claude accounts
-can have individual overrides; Codex accounts follow the global selection.
+The selection persists in machine-local Git configuration. Claude and Codex
+accounts can have independent individual overrides.
 See [bundle selection](operations.md#daily-commands) and the
 [bundle catalogue](../skills/README.md#bundles).
 

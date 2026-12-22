@@ -19,7 +19,7 @@ llmctx_bundle_selection() {
     return
   }
   if [[ -n "$acct" ]]; then
-    key="llmctx.skillBundle.$provider.$acct"
+    key="llmctx.skillBundle.$provider.$acct.value"
     value="$(git config --global --includes --get "$key" 2>/dev/null || true)"
     [[ -n "$value" ]] && selected=1
     if [[ -z "$value" && "$provider" == claude ]]; then
@@ -32,8 +32,7 @@ llmctx_bundle_selection() {
     [[ -n "$value" ]] && selected=1
   fi
   [[ -n "$value" ]] || value=default
-  [[ -z "$bundle_file" || -f "$bundle_file" || "$selected" -eq 0 ]] || return 1
-  [[ -z "$bundle_file" || -f "$bundle_file" ]] || value=all
+  [[ -z "$bundle_file" || -f "$bundle_file" || "$selected" -eq 1 ]] || value=all
   printf '%s\n' "$value"
 }
 

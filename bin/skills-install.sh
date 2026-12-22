@@ -43,7 +43,7 @@ done
 # The chosen bundle is machine state, not repository state, so it lives in
 # global git config alongside the other llmctx.* keys rather than in a file this
 # repository would then have to gitignore. Without it, `agent-harness install` would
-# silently widen the set back to `all` on the next run — which is exactly the
+# return to the configured selection or `default` on the next run — which is the
 # failure that makes people stop trusting a narrowing tool.
 #
 # Resolution is per account, because one machine runs accounts with genuinely
@@ -268,9 +268,8 @@ while IFS=$'\t' read -r account_name account_dir; do
   target_providers+=(claude)
 done <<<"$accounts"
 # A run narrowed to one Claude account remains Claude-only for compatibility.
-# A normal run covers every registered Codex home. Codex homes follow the
-# global bundle: account-specific bundle keys predate provider-qualified names
-# and silently sharing that namespace would let a Claude choice narrow Codex.
+# A normal run covers every registered Codex home. Provider-qualified account
+# keys let Claude and Codex keep independent selections.
 if [[ -z "$account" ]]; then
   codex_accounts="$(llmctx_accounts codex)" || exit 1
   while IFS=$'\t' read -r account_name account_dir; do
