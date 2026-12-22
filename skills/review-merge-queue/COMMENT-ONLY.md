@@ -10,10 +10,14 @@ It uses `J`, the `CLEAN`'s head (or the head a comment
 carried it to), and `N`, the new head. Run it after `git fetch origin` and
 `git fetch origin "pull/<n>/head"`, with `shfmt` on the PATH. Run it with
 bash: under dash, `read -d` fails and the loop checks nothing, so its first
-line fails any other shell. The whole block must print nothing:
+line fails any other shell. Its second fails a head that was not fetched or
+was mistyped, since `git diff` would then report only on stderr. The whole
+block must print nothing:
 
 ```bash
 test -n "${BASH_VERSION-}" || echo "not run by bash"
+git rev-parse -q --verify "J^{commit}" >/dev/null &&
+  git rev-parse -q --verify "N^{commit}" >/dev/null || echo "a head is not a commit here"
 git diff --no-renames --summary J N | sed 's/^/not a change of content: /'
 git diff --no-renames --raw J N |
   awk '$1 ~ /^:(120000|160000)$/ || $2 ~ /^(120000|160000)$/ { print "a link or a submodule: " $0 }'
@@ -34,6 +38,8 @@ git diff --no-renames --name-only -z J N | while IFS= read -r -d '' f; do
       git show "N:$f" >"$t/${f##*/}"
       if test -z "$(shfmt -f "$t/${f##*/}")"; then
         echo "neither shell nor Markdown: $f"
+      elif LC_ALL=C grep -q $'\r' "$t/${f##*/}"; then
+        echo "a carriage return: $f"
       else
         a=$(git show "J:$f" | shfmt -mn --filename "$f") &&
           b=$(git show "N:$f" | shfmt -mn --filename "$f") &&
@@ -59,11 +65,16 @@ no symlink or submodule, and changes only these:
   a skill points to. They still carry: the owner accepted that cost rather
   than keep a list of them.
 - **Shell, by shfmt's own test, whose minified form is unchanged.**
-  `shfmt -mn` drops comments and keeps everything else. So a `#` line inside a
-  heredoc or a quoted string, which is code or data, fails the check, where a
-  test of each line's first character would pass it. shfmt parses a Python
-  file with a shebang without complaint, so `shfmt -f`, which names only
-  shell, comes first.
+  `shfmt -mn` drops comments and keeps everything else but a carriage return
+  before a line end, in code and in heredoc data alike, so a file with any
+  carriage return fails before the comparison. A `#` line inside a heredoc or
+  a quoted string, which is code or data, fails the check, where a test of
+  each line's first character would pass it. shfmt parses a Python file with
+  a shebang without complaint, so `shfmt -f`, which names only shell, comes
+  first. A comment that code reads still passes: a script that prints its own
+  `#` lines as usage text, or a marker comment another script matches to
+  recognise a file. The owner accepted that cost rather than detect such
+  code.
 
 The check reads lines, not claims: it cannot tell whether a comment is true.
 In December 2026 a narrow re-review of such a commit found a misattributed

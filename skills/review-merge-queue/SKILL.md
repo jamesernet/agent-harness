@@ -342,7 +342,8 @@ a managed agent whose pinned model is no larger than the session's.
 **Before the queue pushes a commit to a PR's branch, check that the PR can
 still take it.** This covers its fix commits and item 4's tests-only commit,
 which go to a branch another session opened, and which the queue makes only
-where the owner's ask to run fix rounds reaches the PR. It does not change how an
+where the owner's ask to run fix rounds reaches the PR, and a comment-only
+commit the owner asks the queue for (the table below). It does not change how an
 authoring session pushes a fix to its own branch ([grab](../grab/) step 6).
 Immediately before the push, read the PR again:
 
