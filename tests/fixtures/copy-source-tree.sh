@@ -20,5 +20,8 @@ copy_source_tree() (
         if [[ -f "$path" || -L "$path" ]]; then printf '%s\0' "$path"; fi
       done |
       tar -cf - --null -T -
-  ) | tar -xf - -C "$dest"
+    # bsdtar stops reading at the end-of-archive marker and exits 0, leaving the
+    # writer's record padding unread. Draining the rest keeps the writer's last
+    # write from meeting a closed pipe, which pipefail reports as a failure (#463).
+  ) | { tar -xf - -C "$dest" && cat >/dev/null; }
 )

@@ -100,4 +100,25 @@ copy_source_tree "$repo" "$tmp/scoped" bin renamed.txt
 [[ ! -e "$tmp/scoped/.gitignore" && ! -e "$tmp/scoped/kept.local" ]] ||
   fail "scoped snapshot copied unrequested source"
 
+# The reading tar may stop before the end of the stream: bsdtar exits 0 at the
+# end-of-archive marker without reading the record padding after it. The
+# writer's next write then meets a closed pipe, and under pipefail the copy
+# failed, intermittently, on the macOS runner (#463). A reader that stops after
+# 1 KiB, with more source than a pipe holds, makes that race certain.
+real_tar="$(command -v tar)"
+mkdir -p "$tmp/early-tar" "$tmp/big/bin"
+cat >"$tmp/early-tar/tar" <<EOF
+#!/usr/bin/env bash
+if [[ "\${1:-}" == -xf ]]; then head -c 1024 >/dev/null; exit 0; fi
+exec "$real_tar" "\$@"
+EOF
+chmod +x "$tmp/early-tar/tar"
+git init -q "$tmp/big"
+head -c 262144 /dev/zero | tr '\0' a >"$tmp/big/bin/large.txt"
+git -C "$tmp/big" add bin/large.txt
+status=0
+PATH="$tmp/early-tar:$PATH" copy_source_tree "$tmp/big" "$tmp/early-copy" 2>"$tmp/early.err" || status=$?
+[[ "$status" == 0 ]] ||
+  fail "snapshot failed when the reading tar stopped before the end of the stream: $(cat "$tmp/early.err")"
+
 echo "source copy tests: passed"
