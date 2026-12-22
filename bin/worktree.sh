@@ -257,17 +257,15 @@ status_tmp() {
 # origin/, that actually exists. Local main is often behind origin/main, and
 # `rev-list` is fatal on a ref that does not exist, so both are checked first.
 # The list is read from the branch keys alone, as the branch rule reads it: a
-# bad value in another key does not change what counts as landed (#382).
+# bad value in another key does not change what counts as landed (#382). Where
+# those keys do not resolve, the library still reads the list (#484).
 status_protected_refs() {
   local p
-  STATUS_PROTECTED=""
   STATUS_PROTECTED_REFS=()
-  if llmctx_policy_resolve_branch "$root"; then
-    STATUS_PROTECTED="$LLMCTX_PROTECTED_BRANCHES"
-  else
-    echo "worktree.sh status: ${LLMCTX_POLICY_ERROR:-repository policy did not resolve}; measuring against main master" >&2
-    STATUS_PROTECTED="main master"
+  if ! llmctx_policy_protected_list "$root"; then
+    echo "worktree.sh status: ${LLMCTX_POLICY_ERROR:-repository policy did not resolve}; measuring against $LLMCTX_PROTECTED_BRANCHES" >&2
   fi
+  STATUS_PROTECTED="$LLMCTX_PROTECTED_BRANCHES"
   for p in $STATUS_PROTECTED; do
     if git -C "$root" show-ref --verify --quiet "refs/heads/$p"; then
       STATUS_PROTECTED_REFS+=("refs/heads/$p")
@@ -770,7 +768,7 @@ reclaim_row() { # ACTION SIZE BRANCH NOTE, then the path
 }
 
 reclaim_report() {
-  local apply="$1" days="$2" status_json live=1 protected
+  local apply="$1" days="$2" status_json live=1
   local path branch ahead dirty locked prunable proof pr_state pr_number
   local action note kb total_kb=0 lock_reason is_protected nested failed=0
 
@@ -779,7 +777,12 @@ reclaim_report() {
     exit 2
   }
   status_json="$(status_report 1)"
-  protected=" $(jq -r '.protectedBranches | join(" ")' <<<"$status_json") "
+  # The list status measured against, asked through the library's one
+  # membership test (#484). Status ran in a subshell, so the library is
+  # sourced here too.
+  # shellcheck source=lib/policy.sh
+  source "$SCRIPT_DIR/lib/policy.sh"
+  LLMCTX_PROTECTED_BRANCHES="$(jq -r '.protectedBranches | join(" ")' <<<"$status_json")"
   # Globals, not locals: the EXIT trap runs after this function has returned.
   RECLAIM_CWDS="$(status_tmp)"
   RECLAIM_ERR="$(status_tmp)"
@@ -800,7 +803,7 @@ reclaim_report() {
     [[ "$path" != "$root" ]] || continue
     action=keep note="" kb=0
     is_protected=false
-    [[ -z "$branch" || "$protected" != *" $branch "* ]] || is_protected=true
+    if [[ -n "$branch" ]] && llmctx_policy_is_protected "$branch"; then is_protected=true; fi
     # First match wins, ordered by what would be lost if the row were acted on.
     if [[ "$prunable" == true || ! -d "$path" ]]; then
       action=skip note="directory missing; git worktree prune clears the record"
@@ -941,7 +944,7 @@ reclaim_report() {
 # never listed for deletion.
 sweep_report() {
   local limit=1000 tmpd prs gherr ls_err branch sha ref pr_number pr_state pr_oid pr_base based open_head protected p
-  local lines=() problem="" reason action protected_list default_branch=
+  local lines=() problem="" reason action default_branch=
   command -v jq >/dev/null 2>&1 || {
     echo "worktree.sh sweep: jq is required" >&2
     exit 2
@@ -952,10 +955,7 @@ sweep_report() {
   prs="$tmpd/prs" gherr="$tmpd/gh-err" ls_err="$tmpd/ls-err"
   # A policy that does not resolve could be hiding a protected branch, so
   # nothing is listed for deletion until it does.
-  if llmctx_policy_resolve_branch "$root"; then
-    protected_list="$LLMCTX_PROTECTED_BRANCHES"
-  else
-    protected_list="main master"
+  if ! llmctx_policy_protected_list "$root"; then
     problem="the repository policy did not resolve (${LLMCTX_POLICY_ERROR:-no reason given})"
   fi
   printf '[]\n' >"$prs"
@@ -987,9 +987,7 @@ sweep_report() {
     branch="${ref#refs/heads/}"
     action=KEEP
     protected=0
-    for p in $protected_list; do
-      [[ "$branch" != "$p" ]] || protected=1
-    done
+    if llmctx_policy_is_protected "$branch"; then protected=1; fi
     pr_number="" pr_state="" pr_oid="" pr_base=""
     read -r pr_number pr_state pr_oid pr_base < <(jq -r --arg b "$branch" '
       [.[] | select(.headRefName == $b)] | max_by(.number) // empty
@@ -1201,36 +1199,31 @@ case "$cmd" in
         # shellcheck source=lib/policy.sh
         source "$SCRIPT_DIR/lib/policy.sh"
         # Only the branch keys, so a bad value elsewhere in the policy file
-        # cannot skip this check (#369); when they do not resolve, say so.
-        if llmctx_policy_resolve_branch "$toplevel"; then
-          protected_list="$LLMCTX_PROTECTED_BRANCHES"
-        else
+        # cannot skip this check (#369); when they do not resolve, the library
+        # still reads the list (#484), and this says so.
+        if ! llmctx_policy_protected_list "$toplevel"; then
           [[ -z "$current" ]] ||
-            echo "worktree.sh new: ${LLMCTX_POLICY_ERROR:-repository policy did not resolve}; treating main master as protected" >&2
-          protected_list="main master"
+            echo "worktree.sh new: ${LLMCTX_POLICY_ERROR:-repository policy did not resolve}; treating $LLMCTX_PROTECTED_BRANCHES as protected" >&2
         fi
+        protected_list="$LLMCTX_PROTECTED_BRANCHES"
         on_protected=0
-        if [[ -n "$current" ]]; then
-          for protected in $protected_list; do
-            [[ "$current" == "$protected" ]] || continue
-            on_protected=1
-            upstream="$(git for-each-ref --format='%(upstream)' "refs/heads/$current")"
-            remote="$(git for-each-ref --format='%(upstream:remotename)' "refs/heads/$current")"
-            remote_branch="$(git for-each-ref --format='%(upstream:remoteref)' "refs/heads/$current")"
-            if [[ -n "$upstream" && -n "$remote" && -n "$remote_branch" ]]; then
-              if ! git -c fetch.prune=false -c fetch.pruneTags=false fetch \
-                --no-prune --no-tags --no-recurse-submodules \
-                -- "$remote" "$remote_branch:$upstream" >/dev/null 2>&1; then
-                echo "worktree.sh new: start point was not checked against the remote; using local HEAD." >&2
-              elif git merge-base --is-ancestor HEAD "$upstream"; then
-                # A commit ID avoids implicitly tracking the protected branch.
-                start="$(git rev-parse --verify "$upstream^{commit}")"
-              else
-                echo "worktree.sh new: local $current has commits its upstream lacks; using local HEAD." >&2
-              fi
+        if [[ -n "$current" ]] && llmctx_policy_is_protected "$current"; then
+          on_protected=1
+          upstream="$(git for-each-ref --format='%(upstream)' "refs/heads/$current")"
+          remote="$(git for-each-ref --format='%(upstream:remotename)' "refs/heads/$current")"
+          remote_branch="$(git for-each-ref --format='%(upstream:remoteref)' "refs/heads/$current")"
+          if [[ -n "$upstream" && -n "$remote" && -n "$remote_branch" ]]; then
+            if ! git -c fetch.prune=false -c fetch.pruneTags=false fetch \
+              --no-prune --no-tags --no-recurse-submodules \
+              -- "$remote" "$remote_branch:$upstream" >/dev/null 2>&1; then
+              echo "worktree.sh new: start point was not checked against the remote; using local HEAD." >&2
+            elif git merge-base --is-ancestor HEAD "$upstream"; then
+              # A commit ID avoids implicitly tracking the protected branch.
+              start="$(git rev-parse --verify "$upstream^{commit}")"
+            else
+              echo "worktree.sh new: local $current has commits its upstream lacks; using local HEAD." >&2
             fi
-            break
-          done
+          fi
         fi
         # The base is kept, but a branch that is not protected is the base a
         # reader least expects, so name it and the trunk to pass instead (#455).

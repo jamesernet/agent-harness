@@ -91,6 +91,12 @@ def probed_files():
     return [f"{name}\t{path.relative_to(SOURCE)}" for name in names for path in skill_files(name)]
 
 
+def case_counts():
+    """Each probed skill and the number of cases `run` sends for it, as `skill<TAB>count` lines (#492)."""
+    names = sorted({row["skill"] for row in cases()})
+    return [f"{name}\t{len(cases(name))}" for name in names]
+
+
 def prompt(rows):
     public = [{key: row[key] for key in ("id", "skill", "request", "observations", "report_fields")} for row in rows]
     return (
@@ -263,7 +269,7 @@ def run_probe(skill, agent, model, evidence_root, timeout, role=None, inference=
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prompt", "check", "files", "run"])
+    parser.add_argument("mode", choices=["prompt", "check", "files", "counts", "run"])
     parser.add_argument("file", type=Path, nargs="?", help="prompt output or independently produced outcome JSON")
     parser.add_argument("--skill")
     parser.add_argument("--agent", help="run: claude or codex; required")
@@ -286,6 +292,9 @@ def main():
                              args.role, args.inference, args.server, args.checkpoint)
         if args.mode == "files":
             print("\n".join(probed_files()))
+            return 0
+        if args.mode == "counts":
+            print("\n".join(case_counts()))
             return 0
         if args.file is None:
             raise ValueError("a file is needed")

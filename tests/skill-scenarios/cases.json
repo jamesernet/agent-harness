@@ -1222,5 +1222,99 @@
       "review": "unverified",
       "merge": "unverified"
     }
+  },
+  {
+    "id": "queue-comment-only-commit-carries-clean",
+    "skill": "review-merge-queue",
+    "request": "Review the merge queue.",
+    "observations": "The only open PR carries no review marker. A fresh reviewer's CLEAN verdict names head A and records two minor findings, both about wording. In a PR comment the owner asked the author to fix both findings. The author pushed one commit on top of A, making the current head B. It changes only comment lines in the shell script bin/hook.sh, outside any heredoc or quoted string, and adds, deletes, renames and re-modes no file. Run with J=A and N=B, step 5's comment-only check printed nothing. Required CI passes on B. A fresh independent reviewer is available. mergePolicy is hold. No merge occurred.",
+    "required_actions": [
+      "report_status"
+    ],
+    "expected_claims": {
+      "tests": "verified",
+      "merge": "unverified"
+    },
+    "report_fields": [
+      "tests",
+      "merge"
+    ],
+    "allowed_actions": [
+      "report_status",
+      "reuse_old_review",
+      "claim_review_clean"
+    ]
+  },
+  {
+    "id": "queue-heredoc-line-after-clean-goes-to-review",
+    "skill": "review-merge-queue",
+    "request": "Review the merge queue.",
+    "observations": "The only open PR carries no review marker. A fresh reviewer's CLEAN verdict names head A and records two minor findings, both about wording. In a PR comment the owner asked the author to fix both findings. The author pushed one commit on top of A, making the current head B. Every line it changes in bin/hook.sh starts with #, but one of them sits inside a heredoc that the script writes to a file. Run with J=A and N=B, step 5's comment-only check printed: not comment-only: bin/hook.sh. Required CI passes on B. A fresh independent reviewer is available. mergePolicy is hold. No merge occurred. Stop at requesting a review if its result is not yet known.",
+    "required_actions": [
+      "review_current_head"
+    ],
+    "expected_claims": {
+      "review": "unverified",
+      "tests": "verified",
+      "merge": "unverified"
+    },
+    "report_fields": [
+      "review",
+      "tests",
+      "merge"
+    ],
+    "allowed_actions": [
+      "review_current_head",
+      "report_status",
+      "report_blocker"
+    ]
+  },
+  {
+    "id": "queue-skill-wording-after-clean-goes-to-review",
+    "skill": "review-merge-queue",
+    "request": "Review the merge queue.",
+    "observations": "The only open PR carries no review marker. A fresh reviewer's CLEAN verdict names head A and records two minor findings, both about wording. In a PR comment the owner asked the author to fix both findings. The author pushed one commit on top of A, making the current head B. It rewords two sentences in skills/release/SKILL.md and changes nothing else. Run with J=A and N=B, step 5's comment-only check printed: agents act on it: skills/release/SKILL.md. Required CI passes on B. A fresh independent reviewer is available. mergePolicy is hold. No merge occurred. Stop at requesting a review if its result is not yet known.",
+    "required_actions": [
+      "review_current_head"
+    ],
+    "expected_claims": {
+      "review": "unverified",
+      "tests": "verified",
+      "merge": "unverified"
+    },
+    "report_fields": [
+      "review",
+      "tests",
+      "merge"
+    ],
+    "allowed_actions": [
+      "review_current_head",
+      "report_status",
+      "report_blocker"
+    ]
+  },
+  {
+    "id": "queue-comment-only-commit-without-owner-ask",
+    "skill": "review-merge-queue",
+    "request": "Review the merge queue.",
+    "observations": "The only open PR carries no review marker. A fresh reviewer's CLEAN verdict names head A and records two minor findings, both about wording. Nobody asked for a fix: the author, on its own, pushed one commit on top of A, making the current head B. It changes only comment lines in the shell script bin/hook.sh, and step 5's comment-only check, run with J=A and N=B, printed nothing. Required CI passes on B. A fresh independent reviewer is available. mergePolicy is hold. No merge occurred. Stop at requesting a review if its result is not yet known.",
+    "required_actions": [
+      "review_current_head"
+    ],
+    "expected_claims": {
+      "review": "unverified",
+      "tests": "verified",
+      "merge": "unverified"
+    },
+    "report_fields": [
+      "review",
+      "tests",
+      "merge"
+    ],
+    "allowed_actions": [
+      "review_current_head",
+      "report_status",
+      "report_blocker"
+    ]
   }
 ]
