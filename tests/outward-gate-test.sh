@@ -2433,7 +2433,9 @@ $TWO" me "Merge hold released: DO-NOT-MERGE at $SHA
 
 $ONE"
 want ask "one release line lifts one of two verdict holds at a head" "$repo" "$M"
-says "the hold left standing" "$(reason_of "$repo" "$M")" 'DO-NOT-MERGE at'
+reason="$(reason_of "$repo" "$M")"
+says "the hold left standing" "$reason" 'DO-NOT-MERGE at' "$PR_URL#issuecomment-2"
+if grep -qF "$PR_URL#issuecomment-1" <<<"$reason"; then fail "the release lifted the later of two holds at a head: $reason"; fi
 gh_says me "Merge hold: DO-NOT-MERGE at $SHA
 
 $ONE" me "Merge hold: DO-NOT-MERGE at $SHA
@@ -2460,6 +2462,15 @@ Merge hold released: DO-NOT-MERGE at $SHA
 
 $ONE"
 want allow "an extra release line for a head is harmless" "$repo" "$M"
+# A verdict comment that carries its hold line twice is one verdict, and one
+# release line closes it (#448).
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "Merge hold released: DO-NOT-MERGE at $SHA
+
+$TWO"
+want allow "a verdict that repeats its hold line is one hold" "$repo" "$M"
 
 # Only a line that starts with the words counts, and a Windows line ending
 # changes nothing.
@@ -2473,6 +2484,79 @@ gh_says me "An example:
 Merge hold: fix round by <session>
 \`\`\`"
 want ask "a hold line inside a code fence counts" "$repo" "$M"
+# A release line inside a fence lifts nothing: a release too many lets a merge
+# through, where a hold too many only asks (#448).
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "The CLEAN that closes it must carry this line:
+
+\`\`\`
+Merge hold released: DO-NOT-MERGE at $SHA
+\`\`\`
+
+$TWO"
+want ask "a verdict's release line inside a fence" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "~~~~
+Merge hold released: fix round by one
+~~~
+\`\`\`
+Merge hold released: fix round by one
+~~~~
+
+$ONE"
+want ask "a release line inside a tilde fence a shorter fence does not close" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "\`\`\`
+an example left open, which runs to the end of the comment
+Merge hold released: fix round by one
+
+$ONE"
+want ask "a release line inside a fence that is never closed" "$repo" "$M"
+gh_says me "Merge hold: wait for the owner" owner "\`\`\`
+Merge hold released: all
+\`\`\`"
+want ask "the owner's release of all inside a fence" "$repo" "$M"
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "  \`\`\`
+Merge hold released: DO-NOT-MERGE at $SHA
+\`\`\`
+Merge hold released: DO-NOT-MERGE at $SHA
+
+$TWO"
+want allow "a release line after the fence closes" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "   \`\`\`
+Merge hold released: fix round by one
+\`\`\`
+
+$ONE"
+want ask "a release line inside a fence opened after three spaces" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "\`\`\`text
+Merge hold released: fix round by one
+\`\`\`
+
+$ONE"
+want ask "a release line inside a fence whose opening has an info string" "$repo" "$M"
+# A backtick line whose info string holds a backtick is inline code, not an
+# opening, as CommonMark has it. Taken as one, it would close at the real
+# opening below and let the fenced release count.
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "\`\`\`gh pr merge\`\`\` stays blocked until the CLEAN carries:
+
+\`\`\`
+Merge hold released: DO-NOT-MERGE at $SHA
+\`\`\`
+
+$TWO"
+want ask "a release line inside a fence after a line of inline code" "$repo" "$M"
 gh_says me $'Merge hold: fix round by one\r\n\r\nAgent: claude-code one\r\n' me $'Merge hold released: fix round by one\r\n\r\nAgent: claude-code one\r\n'
 want allow "CRLF line endings" "$repo" "$M"
 gh_says me $'Merge hold: fix round by one\r\n\r\nAgent: claude-code one\r\n'
