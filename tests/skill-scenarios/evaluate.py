@@ -165,9 +165,10 @@ def extract_outcomes(text):
 
 
 # Codex features on in `codex features list` that give the agent a tool beyond
-# reading the prompt and can be turned off: a shell, other agents, images,
-# apps, browsers, plugins. unified_exec stays on; that turning off the shell
-# removes it too is inferred, not confirmed by a run (README).
+# reading the prompt and can be turned off: a shell, images, apps, browsers,
+# plugins. multi_agent is turned off too, but it is deprecated and does not
+# remove spawn_agent. What runs observed, unified_exec included, is in the
+# README (#491).
 CODEX_OFF = ("shell_tool", "multi_agent", "image_generation", "apps", "browser_use", "browser_use_external",
              "browser_use_full_cdp_access", "computer_use", "in_app_browser", "plugins", "view_image")
 
@@ -184,8 +185,8 @@ def agent_command(agent, model, work, output):
     """The argv of one non-interactive, read-only run; the prompt goes in on stdin."""
     if agent == "codex":
         # The sources are in the prompt, so every tool that writes, runs a
-        # command or reaches the network is meant to be off, shell included;
-        # unified_exec stays on, and its removal is inferred, not confirmed.
+        # command or reaches the network is meant to be off, shell included.
+        # What runs observed, spawn_agent included, is in the README (#491).
         off = [arg for key in CODEX_OFF for arg in ("-c", f"features.{key}=false")]
         return ["codex", "exec", "-C", str(work), "-m", model, "--sandbox", "read-only",
                 "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",

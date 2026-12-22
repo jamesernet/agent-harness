@@ -167,8 +167,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.1-sol")
         self.assertEqual(argv[argv.index("--sandbox") + 1], "read-only")
         self.assertEqual(json.loads((self.runs()[0] / "run.json").read_text())["agent"], "codex")
-        # Each feature that can be turned off is (unified_exec cannot be).
-        for key in ("shell_tool", "multi_agent", "image_generation", "apps", "browser_use", "computer_use", "plugins"):
+        # Each feature in CODEX_OFF is turned off with -c.
+        for key in evaluate.CODEX_OFF:
             self.assertEqual(argv[argv.index(f"features.{key}=false") - 1], "-c")
         self.assertEqual(argv[argv.index('web_search="disabled"') - 1], "-c")
         # The prompt carries each named file's text, so no file tool is needed.
