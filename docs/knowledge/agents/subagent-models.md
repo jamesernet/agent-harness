@@ -71,8 +71,8 @@ person's choice, so it lives in their workstation overlay, not here.[^overlay][^
 
 ![Where each setting is defined and installed, as of 2026-12-17 with agent-harness #377 and #381 merged and released in v0.28.0, and workstation #78 and workstation-config #166 merged: the rule in behavioral-guidelines.md is imported into Claude's CLAUDE.md and inlined into Codex's AGENTS.md; agents/*.md is copied to Claude and rendered as TOML for Codex, where scout gets gpt-6-luna and reviewer gets gpt-6.1-sol; the overlay's codex/model-defaults.toml sets Codex's [agents] default subagent model to gpt-6-luna. The agent-harness pieces arrive only after a release is pinned and installed.](subagent-models-placement.svg)
 
-`scout` pins `gpt-6-luna`. `reviewer` pins the owner's Codex session model, so
-a configured default cannot replace the review that gates a merge; that pin has
+`scout` pins `gpt-6-luna`. `reviewer` pins the owner's Codex session model and
+`high` effort, so a configured default cannot replace the review that gates a merge; that pin has
 to follow the session model when it changes.[^agents] The overlay's `[agents]`
 default is applied by workstation's `codex-settings.py`.[^overlay] Codex model
 names carry a version, and the rule ranks them by version, not by a published
