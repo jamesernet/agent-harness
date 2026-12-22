@@ -7,6 +7,7 @@ set -euo pipefail
 #   bin/build-adapters.sh                    regenerate local adapters
 #   bin/build-adapters.sh --check            report drift and exit non-zero
 #   bin/build-adapters.sh --account <name>   restrict to one Claude account
+#   bin/build-adapters.sh --render <runner>  print instructions without installing
 #
 # Adapters (from rules/):
 #   <account>/CLAUDE.md   Claude Code — supports @import, so it references the files.
@@ -48,6 +49,7 @@ source "$SCRIPT_DIR/lib/accounts.sh"
 
 check_only=0
 account=""
+render_only=""
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
     --check)
@@ -62,12 +64,36 @@ while [[ "$#" -gt 0 ]]; do
       account="${1#--account=}"
       shift
       ;;
+    --render)
+      [[ "$#" -ge 2 ]] || {
+        echo 'error: --render needs claude, codex or grok' >&2
+        exit 2
+      }
+      case "$2" in claude | codex | grok) ;; *)
+        echo 'error: unknown render target' >&2
+        exit 2
+        ;;
+      esac
+      render_only="$2"
+      shift 2
+      ;;
     *)
-      echo "usage: build-adapters.sh [--check] [--account <name>]" >&2
+      echo "usage: build-adapters.sh [--check] [--account <name>] | --render <claude|codex|grok>" >&2
       exit 2
       ;;
   esac
 done
+if [[ -n "$render_only" ]]; then
+  case "$render_only" in claude | codex | grok) ;; *)
+    echo 'error: unknown render target' >&2
+    exit 2
+    ;;
+  esac
+  [[ "$check_only" -eq 0 && -z "$account" ]] || {
+    echo 'error: --render cannot be combined with --check or --account' >&2
+    exit 2
+  }
+fi
 
 # rules/ files loaded into every agent session, in order. Every other file in
 # rules/ is linked by path with a line saying when to read it: git-workflow.md
@@ -637,6 +663,52 @@ render_codex() {
   echo
   echo "Outward writes are not judged by this harness hook: a push to any other branch, \`gh pr create\`, \`gh issue comment\` and the rest are not checked by this hook, so the rule to ask before publishing is prose-only here. So is the \"branch before you build\" rule; rely on remote branch protection or a repo pre-commit hook as the backstop."
 }
+
+# Grok caps each discovered rule file, so link the shared sources rather than
+# risk truncating the concatenated rules. No native Grok hooks are installed.
+render_grok() {
+  echo '# AGENTS.md — Global Defaults'
+  echo
+  echo "<!-- $GEN_NOTE -->"
+  echo
+  echo 'Before starting work, read each of these canonical shared rules:'
+  local f
+  for f in "${SHARED[@]}"; do
+    printf -- '- [%s](<%s/%s>)\n' "${f%.md}" "$RULES_DIR" "$f"
+  done
+  echo
+  echo 'If a shared rule cannot be read, stop and report the missing source.'
+  echo
+  render_git_workflow
+  render_session_messages
+  render_command
+  render_subagent_models
+  render_standards
+  render_materials_flow
+  echo '## Grok specifics'
+  echo
+  echo 'Managed Grok hooks are not installed by this renderer. Authorization and branch rules are behavioral instructions here; verify native permissions and repository protections before relying on them. Run the named agent-harness command with `env session` before work in a bound context. A native sandbox or hook declaration alone is not proof of an active boundary.'
+  echo
+  echo 'Grok session messaging is not supplied by this harness. Sign public writes with `Agent: grok <work-label>` and state in the body that the label is not a verified reply address.'
+}
+
+# Rendering is read-only and deliberately bypasses account registry resolution
+# and installation. It is useful even when accounts need repair.
+if [[ -n "$render_only" ]]; then
+  preflight_sources
+  case "$render_only" in
+    claude)
+      use_account "$HOME/.claude"
+      render_claude
+      ;;
+    codex)
+      use_codex_account "${CODEX_HOME:-$HOME/.codex}"
+      render_codex
+      ;;
+    grok) render_grok ;;
+  esac
+  exit 0
+fi
 
 # A LINKED WORKTREE MUST NOT INSTALL. $SRC is this script's own parent, and the
 # Claude adapter references the rules files BY PATH rather than inlining them —

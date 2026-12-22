@@ -11,6 +11,7 @@ procedures, or a repeatable way to install and check agent configuration.
 
 [Adopt the harness](docs/adoption.md) · [Browse the skills](skills/README.md) ·
 [Understand the principles](docs/agentic-operating-principles.md) ·
+[Runner integration outputs](docs/runner-adapters.md) ·
 [Contribute](CONTRIBUTING.md)
 
 ## What this solves

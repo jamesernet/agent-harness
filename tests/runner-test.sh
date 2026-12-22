@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=fixtures/copy-source-tree.sh
+source "$SRC/tests/fixtures/copy-source-tree.sh"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-runner-test.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+fixture="$tmp/source with spaces"
+mkdir -p "$fixture" "$tmp/account home"
+copy_source_tree "$SRC" "$fixture" bin rules standards claude
+export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
+: >"$GIT_CONFIG_GLOBAL"
+CLI="$fixture/bin/agent-harness"
+RUN=(env "HOME=$tmp/account home" "CODEX_HOME=$tmp/codex home" "$CLI")
+
+fail() {
+  echo "runner test failed: $*" >&2
+  exit 1
+}
+
+# Rendering from a linked worktree is safe: it must not install, register an
+# account, or even consult a malformed account registry.
+git config --global --add llmctx.claudeAccount malformed
+for runner in claude codex grok; do
+  "${RUN[@]}" runner render "$runner" >"$tmp/$runner.md"
+  [[ -s "$tmp/$runner.md" ]] || fail "$runner rendered nothing"
+  grep -Fq 'Global Defaults' "$tmp/$runner.md" || fail "$runner has no shared rules"
+done
+grep -Fq 'Grok specifics' "$tmp/grok.md" || fail 'Grok adapter missing'
+grep -Fq 'not installed' "$tmp/grok.md" || fail 'Grok control limit omitted'
+grep -Fq 'Codex specifics' "$tmp/codex.md" || fail 'Codex adapter missing'
+[[ "$(wc -c <"$tmp/grok.md" | tr -d ' ')" -lt 10000 ]] || fail 'Grok rule file can be truncated'
+[[ ! -e "$tmp/account home/.claude" && ! -e "$tmp/codex home" ]] || fail 'render installed account files'
+if env "HOME=$tmp/account home" "$fixture/bin/build-adapters.sh" --render '' >"$tmp/out" 2>"$tmp/error"; then
+  fail 'empty render target accepted'
+fi
+[[ ! -s "$tmp/out" && ! -e "$tmp/account home/.claude" ]] || fail 'invalid render target installed files'
+if env "HOME=$tmp/account home" "$fixture/bin/build-adapters.sh" --render grok --check >"$tmp/out" 2>"$tmp/error"; then
+  fail 'render and check combination accepted'
+fi
+
+"${RUN[@]}" runner describe grok >"$tmp/description.json"
+jq -e '.runner == "grok" and .runtimeVerified == false and
+  .managedInstall == false and .controls.outwardWrites == "behavioral"' \
+  "$tmp/description.json" >/dev/null || fail 'Grok description overstates controls'
+"${RUN[@]}" runner describe codex >"$tmp/description.json"
+jq -e '.runner == "codex" and .runtimeVerified == false and
+  .controls.protectedPush == "trusted-hook" and .controls.outwardWrites == "behavioral"' \
+  "$tmp/description.json" >/dev/null || fail 'Codex coverage is inaccurate'
+
+for provider in ollama lmstudio; do
+  "${RUN[@]}" runner local-config "$provider" >"$tmp/$provider.toml"
+  python3 - "$tmp/$provider.toml" "$provider" <<'PY'
+import sys, tomllib
+from pathlib import Path
+config = tomllib.loads(Path(sys.argv[1]).read_text())
+assert config['model_provider'] == config['oss_provider'] == sys.argv[2]
+assert config['web_search'] == 'disabled'
+assert config['sandbox_workspace_write']['network_access'] is False
+assert 'model' not in config and 'profiles' not in config
+assert not any('key' in key or 'url' in key for key in config)
+PY
+done
+
+for args in 'render unknown' 'describe unknown' 'render' 'unknown codex' 'render grok extra' 'local-config remote'; do
+  status=0
+  # Intentional splitting of a fixed list, never user data.
+  # shellcheck disable=SC2086
+  "${RUN[@]}" runner $args >"$tmp/out" 2>"$tmp/error" || status=$?
+  [[ "$status" == 2 && ! -s "$tmp/out" ]] || fail "invalid arguments accepted: $args"
+done
+
+echo 'runner tests: passed'
