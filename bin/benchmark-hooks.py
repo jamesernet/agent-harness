@@ -108,6 +108,9 @@ def measure(root, samples, home):
         },
         "samples_per_hook": samples,
         "workload": PAYLOAD,
+        "workload_dynamic_fields": {
+            "cwd": "fresh temporary Git repository under the benchmark's isolated HOME and Git configuration"
+        },
         "measurement": "wall-clock process startup plus hook execution; excludes model and token cost",
         "hooks": hooks,
     }
