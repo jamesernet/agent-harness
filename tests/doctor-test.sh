@@ -40,7 +40,7 @@ fail() {
   mkdir -p "$guidance_tmp"
   sed -n '/^# These are file-level observations only\./,/^adapter_check=/p' "$SRC/bin/doctor.sh" | sed '$d' >"$guidance_tmp/check.sh"
   guidance_accounts=""
-  for name in absent empty normal directory dangling symlink hardlink base-directory base-empty base-missing base-unreadable unreadable blocked search-only missing-home invalid-home; do
+  for name in absent empty normal directory dangling symlink hardlink reverse-link acl base-directory base-empty base-missing base-unreadable unreadable blocked search-only missing-home invalid-home; do
     folder="$guidance_tmp/$name"
     mkdir -p "$folder"
     printf 'fallback\n' >"$folder/AGENTS.md"
@@ -51,6 +51,10 @@ fail() {
       dangling) ln -s missing "$folder/AGENTS.override.md" ;;
       symlink) ln -s AGENTS.md "$folder/AGENTS.override.md" ;;
       hardlink) ln "$folder/AGENTS.md" "$folder/AGENTS.override.md" ;;
+      reverse-link)
+        mv "$folder/AGENTS.md" "$folder/AGENTS.override.md"
+        ln -s AGENTS.override.md "$folder/AGENTS.md"
+        ;;
       *) printf 'override\n' >"$folder/AGENTS.override.md" ;;
     esac
     guidance_accounts="${guidance_accounts}${name}"$'\t'"${folder}"$'\n'
@@ -65,7 +69,28 @@ fail() {
   mv "$guidance_tmp/missing-home" "$guidance_tmp/saved-home"
   mv "$guidance_tmp/invalid-home" "$guidance_tmp/saved-invalid"
   : >"$guidance_tmp/invalid-home"
-  trap 'chmod 700 "$guidance_tmp/blocked" "$guidance_tmp/search-only"; chmod 600 "$guidance_tmp/base-unreadable/AGENTS.md" "$guidance_tmp/unreadable/AGENTS.override.md"' EXIT
+  acl_added=0
+  trap 'if [[ "$acl_added" -eq 1 ]]; then /bin/chmod -N "$guidance_tmp/acl/AGENTS.override.md"; fi; chmod 700 "$guidance_tmp/blocked" "$guidance_tmp/search-only"; chmod 600 "$guidance_tmp/base-unreadable/AGENTS.md" "$guidance_tmp/unreadable/AGENTS.override.md"' EXIT
+  acl_enforced=0
+  if [[ "$(uname -s)" == Darwin ]] && command -v python3 >/dev/null 2>&1 &&
+    /bin/chmod +a 'everyone deny readattr' "$guidance_tmp/acl/AGENTS.override.md" 2>/dev/null; then
+    acl_added=1
+    if python3 - "$guidance_tmp/acl/AGENTS.override.md" <<'PYTHON'; then
+import errno
+import os
+import sys
+try:
+    os.lstat(sys.argv[1])
+except OSError as exc:
+    sys.exit(0 if exc.errno == errno.EACCES else 1)
+sys.exit(1)
+PYTHON
+      acl_enforced=1
+    fi
+  fi
+  if [[ "$acl_enforced" -ne 1 ]]; then
+    echo 'SKIP: macOS file readattr ACL denial is unavailable or not enforced'
+  fi
   add_check() {
     jq -cn --arg id "$1" --arg status "$2" --arg detail "$3" --arg remediation "$4" \
       '{id:$id,status:$status,detail:$detail,remediation:$remediation}' >>"$guidance_tmp/checks.jsonl"
@@ -84,10 +109,21 @@ fail() {
     guidance_assert "[$name]" '.status != "PASS" and (.detail | contains("is absent") | not)'
   done
   guidance_assert '[missing-home]' '.status == "NOT_VERIFIED" and (.detail | contains("is absent") | not)'
+  if [[ "$acl_enforced" -eq 1 ]]; then
+    guidance_assert '[acl]' '.status == "NOT_VERIFIED" and (.detail | contains("is absent") | not)'
+  fi
+  for name in normal symlink hardlink reverse-link; do
+    guidance_assert "[$name]" '(.remediation | test("establish an independent readable fallback.*before.*moving")) and (.remediation | contains("move the override path aside to use") | not)'
+  done
   for name in symlink hardlink; do
-    guidance_assert "[$name]" '.status == "REVIEW" and (.remediation | contains("move")) and (.remediation | test("empty|remove") | not)'
+    guidance_assert "[$name]" '.status == "REVIEW" and (.remediation | contains("moving")) and (.remediation | test("empty|remove") | not)'
     [[ "$(cat "$guidance_tmp/$name/AGENTS.md")" == fallback ]] || fail "linked fallback was changed"
   done
+  # This readable fallback depends on the override's name. Moving only the
+  # override breaks it, so the remedy must require an independent guide first.
+  mv "$guidance_tmp/reverse-link/AGENTS.override.md" "$guidance_tmp/reverse-link/saved"
+  [[ -L "$guidance_tmp/reverse-link/AGENTS.md" && ! -e "$guidance_tmp/reverse-link/AGENTS.md" ]] || fail 'reverse-link fixture did not become dangling'
+  mv "$guidance_tmp/reverse-link/saved" "$guidance_tmp/reverse-link/AGENTS.override.md"
   for name in base-directory base-empty base-missing; do
     guidance_assert "[$name]" '(.detail | contains("readable nonempty regular fallback") | not) and (.remediation | contains("to use") | not)'
   done
@@ -116,6 +152,21 @@ fail() {
   source "$guidance_tmp/check.sh"
   jq -s . "$guidance_tmp/checks.jsonl" >"$guidance_tmp/checks.json"
   guidance_assert '[search-only]' '.status == "PASS" and (.detail | contains("is absent"))'
+  # An unavailable metadata probe must never certify absence. A failing
+  # executable also covers shim/startup errors without changing the real PATH.
+  (
+    python3() { return 2; }
+    : >"$guidance_tmp/checks.jsonl"
+    source "$guidance_tmp/check.sh"
+    jq -s . "$guidance_tmp/checks.jsonl" >"$guidance_tmp/checks.json"
+    guidance_assert '' '.status == "NOT_VERIFIED" and (.detail | contains("is absent") | not)'
+  )
+  mkdir -p "$guidance_tmp/no-python"
+  ln -s "$(command -v jq)" "$guidance_tmp/no-python/jq"
+  : >"$guidance_tmp/checks.jsonl"
+  PATH="$guidance_tmp/no-python" source "$guidance_tmp/check.sh"
+  jq -s . "$guidance_tmp/checks.jsonl" >"$guidance_tmp/checks.json"
+  guidance_assert '' '.status == "NOT_VERIFIED" and (.detail | contains("is absent") | not)'
   : >"$guidance_tmp/checks.jsonl"
   account=default
   source "$guidance_tmp/check.sh"
