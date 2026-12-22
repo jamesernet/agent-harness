@@ -674,13 +674,13 @@ lint
 reset_bundles
 printf '%s\n' 'core|linked' >>"$bundles"
 linked=('---' 'name: linked' 'description: A skill with a JSON document.' '---' '# Linked')
-# refused_json <what the tree holds>: the lint fails, naming the document by
-# its path under skills/.
+# refused_json <what the tree holds>: the lint fails, naming the document
+# once, by its path under skills/.
 refused_json() {
   lint
   [ "$rc" -ne 0 ] || fail "$1 passed lint: $out"
-  grep -Fxq 'lint: skills/linked/evals/evals.json: invalid JSON' <<<"$out" ||
-    fail "$1 was not reported as invalid JSON by its path: $out"
+  [ "$(grep -Fxc 'lint: skills/linked/evals/evals.json: invalid JSON' <<<"$out")" -eq 1 ] ||
+    fail "$1 was not reported once as invalid JSON by its path: $out"
 }
 mkdir -p "$fixture/skills/linked/evals"
 printf '%s\n' "${linked[@]}" >"$fixture/skills/linked/SKILL.md"
@@ -691,6 +691,21 @@ mkdir -p "$tmp/outside"
 mv "$fixture/skills/linked" "$tmp/outside/linked"
 ln -s "$tmp/outside/linked" "$fixture/skills/linked"
 refused_json "an invalid JSON document in a symlinked skill directory"
+# Every symlinked skill directory is searched, not one of them, and a document
+# is reported once.
+mkdir -p "$tmp/outside/also"
+printf '%s\n' '---' 'name: also' 'description: A second linked skill.' '---' '# Also' >"$tmp/outside/also/SKILL.md"
+printf '%s\n' '{broken' >"$tmp/outside/also/also.json"
+ln -s "$tmp/outside/also" "$fixture/skills/also"
+printf '%s\n' 'core|also' >>"$bundles"
+lint
+for document in skills/also/also.json skills/linked/evals/evals.json; do
+  [ "$(grep -Fxc "lint: $document: invalid JSON" <<<"$out")" -eq 1 ] ||
+    fail "two symlinked skill directories did not each have their invalid JSON document reported once: $document: $out"
+done
+rm -- "$fixture/skills/also"
+reset_bundles
+printf '%s\n' 'core|linked' >>"$bundles"
 # A directory find cannot read elsewhere in the tree does not cost the search
 # behind the link. Root reads it anyway, so the fixture means nothing there.
 if [ "$(id -u)" -ne 0 ]; then
