@@ -6,8 +6,8 @@ balances, or currency conversion are in the code under review.
 
 Use it two ways: as design rules
 when writing new money-handling code, and as a review procedure when auditing
-existing code. When reviewing, output findings ranked by severity with
-file/line evidence.
+existing code. When reviewing, record findings as SKILL.md's output section
+says, with file/line evidence.
 
 ## Rules
 
