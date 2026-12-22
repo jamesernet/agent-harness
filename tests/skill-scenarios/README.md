@@ -79,15 +79,16 @@ just probe review-merge-queue --agent codex --model gpt-6.1-sol
       shell command failed: "No shell-command tool is available".
       `unified_exec` stays on and cannot be turned off from the command line,
       and no run reached a shell command through it.
-    - The script could not read a file through `node:fs`, `Deno`, `fetch` or
-      any reading function in its global scope. Other routes were not tried,
+    - The script could not read a file through `node:fs`, `Deno`, `fetch`,
+      or the global names `readFile`, `readFileSync`, `readTextFile`,
+      `readTextFileSync`, `fs`, `Deno` and `Bun`. Other routes were not tried,
       so that the agent cannot read `cases.json` is probable, not certain.
     - It can start other agents with `spawn_agent`, on any model Codex lists,
       larger ones included: `multi_agent` is deprecated, and turning it off
-      does not remove that tool. A spawned agent had the same tools and no
-      shell. The prompt does not ask for one, and the owner accepted this
-      (#491). A run that starts one spends tokens on a model the probe did
-      not name.
+      does not remove that tool. A spawned agent reported a subset of those
+      tools and said none runs a shell. The prompt does not ask for one, and
+      the owner accepted this (#491). A run that starts one spends tokens on
+      a model the probe did not name.
 - It keeps one directory per run outside the repository, under
   `$PROBE_EVIDENCE_DIR`, else `$XDG_STATE_HOME/agent-harness/probes` (default
   `~/.local/state/agent-harness/probes`), or `--evidence-dir`, and prints that

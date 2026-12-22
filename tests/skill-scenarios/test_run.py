@@ -167,7 +167,11 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.1-sol")
         self.assertEqual(argv[argv.index("--sandbox") + 1], "read-only")
         self.assertEqual(json.loads((self.runs()[0] / "run.json").read_text())["agent"], "codex")
-        # Each feature in CODEX_OFF is turned off with -c.
+        # The eleven features the #491 runs used are the ones turned off, and
+        # each is turned off with -c.
+        self.assertEqual(set(evaluate.CODEX_OFF), {
+            "shell_tool", "multi_agent", "image_generation", "apps", "browser_use", "browser_use_external",
+            "browser_use_full_cdp_access", "computer_use", "in_app_browser", "plugins", "view_image"})
         for key in evaluate.CODEX_OFF:
             self.assertEqual(argv[argv.index(f"features.{key}=false") - 1], "-c")
         self.assertEqual(argv[argv.index('web_search="disabled"') - 1], "-c")
