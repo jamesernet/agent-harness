@@ -67,6 +67,48 @@ class RunnerTests(unittest.TestCase):
     def runs(self):
         return sorted(self.evidence.iterdir()) if self.evidence.exists() else []
 
+    def run_just_probe(self, *args):
+        just = shutil.which("just")
+        self.assertIsNotNone(just, "just is required for probe-wrapper regression tests")
+        for binary in ("git", "cat", "cp", "bash"):
+            target = self.bin / binary
+            if not target.exists():
+                target.symlink_to(shutil.which(binary))
+        if not (self.bin / "python3").exists():
+            (self.bin / "python3").symlink_to(sys.executable)
+        return subprocess.run(
+            [just, "--justfile", str(evaluate.SOURCE / "justfile"), "probe", "grab",
+             "--evidence-dir", str(self.evidence), *args],
+            cwd=evaluate.SOURCE,
+            env=dict(os.environ, PATH=str(self.bin), STUB_DIR=str(self.stub_dir), STUB_EXIT=""),
+            capture_output=True, text=True,
+        )
+
+    def test_just_preserves_metadata_and_the_explicit_model(self):
+        self.respond(json.dumps(self.answers))
+        for agent, model, flag in (("claude", "sonnet", "--model"), ("codex", "gpt-6.1-sol", "-m")):
+            with self.subTest(agent=agent):
+                result = self.run_just_probe("--agent", agent, "--model", model,
+                                             "--checkpoint", "label --model other",
+                                             "--role", "research assistant", "--server", "lab room 1")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                record = json.loads((self.runs()[-1] / "run.json").read_text())
+                self.assertEqual(record["declared_context"], {
+                    "checkpoint": "label --model other", "role": "research assistant", "server": "lab room 1",
+                })
+                argv = (self.stub_dir / "argv").read_text().splitlines()
+                self.assertEqual(argv[argv.index(flag) + 1], model)
+                self.assertEqual(record["runtime_observed"]["model_argument"], model)
+
+    def test_just_label_cannot_supply_a_missing_model(self):
+        for agent in ("claude", "codex"):
+            with self.subTest(agent=agent):
+                result = self.run_just_probe("--agent", agent, "--checkpoint", "label --model other")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("--model", result.stderr)
+                self.assertFalse((self.stub_dir / "argv").exists())
+                self.assertEqual(self.runs(), [])
+
     def test_a_passing_answer_exits_0_and_keeps_four_files(self):
         self.respond(json.dumps(self.answers))
         result = self.run_probe()
@@ -186,6 +228,8 @@ class RunnerTests(unittest.TestCase):
         })
         self.assertIsNone(record["runtime_observed"]["served_model_identity"])
         self.assertEqual(record["runtime_observed"]["model_argument"], "sonnet")
+        argv = (self.stub_dir / "argv").read_text().splitlines()
+        self.assertEqual(argv[argv.index("--model") + 1], "sonnet")
 
     def test_the_codex_agent_is_read_only_and_names_its_model(self):
         self.respond(json.dumps(self.answers))
