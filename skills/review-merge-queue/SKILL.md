@@ -130,8 +130,9 @@ Resolve branch updates before dispatching the reviewer, then record the exact
 head being reviewed. If that head changes at any later step, including during a
 merge-forward, invalidate the old verdict and obtain a fresh independent review
 and required CI for the new head. A green build does not renew an old verdict.
-Step 5 names the only three exceptions: two for commits that answer a verdict,
-and one for clean merges of the base branch.
+Step 5 names the only four exceptions: two for commits that answer a verdict,
+one for comment-only commits the owner asked for, and one for clean merges of
+the base branch.
 
 The brief is the PR's own claims, not its diff summary. Write it per
 [BRIEF](BRIEF.md), which is the part that decides whether a verdict is worth
@@ -409,7 +410,7 @@ new head needs depends on what was pushed since that verdict:
 | only the fix answering a `DO-NOT-MERGE` | the narrow re-review above, not a full review, though step 1 would call the PR reviewable |
 | only a tests-only commit from item 4, after a narrow re-review that was `CLEAN` | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
 | only commits the owner asked for after a `CLEAN`, which change nothing but comments and documentation, by the comment-only check | no review: required CI on the new head, then a comment naming the `CLEAN`, the new head, the head it carries from, where the owner asked, and the check's output (the queue posts it, or, on a marked PR the user did not name, its author). The owner can still ask for a review. If the check prints anything, a full review |
-| one or more merges of the base branch, none resolving a conflict, last, on top of the verdict's head or of commits one of the three rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or, on a marked PR the user did not name, its author). If the proof fails, a full review |
+| one or more merges of the base branch, none resolving a conflict, last, on top of the verdict's head or of commits one of the three rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only or comment-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or, on a marked PR the user did not name, its author). If the proof fails, a full review |
 | anything else, including a merge that resolved a conflict, a merge amended afterwards, a commit after a merge, or a fix pushed with unrelated work | a full review, by step 3's head rule |
 
 The base-merge proof uses `J`, the head just before the merges (the verdict's
