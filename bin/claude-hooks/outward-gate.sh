@@ -309,8 +309,12 @@ set -euo pipefail
 #
 # Behind `xargs`, a `git config` that names the grant key or a policy key with
 # no value written is "cannot tell" too, not a read: xargs appends what it
-# reads from stdin, and that may be the value (#407). The cost is that
-# `xargs -I{} git config <key>`, which appends nothing, asks.
+# reads from stdin, and that may be the value (#407). So is a `git config`
+# behind `xargs` with no key written at all, unless it is plainly a read: the
+# key may come from stdin too, as in `echo llmctx.outwardPolicy off | xargs git
+# config` (#413). The cost is that `xargs -I{} git config <key>`, which
+# appends nothing, asks, and so does any `xargs git config` with no key, such
+# as `xargs git config -f <file>`.
 #
 # WHAT IT DOES NOT CLAIM TO CATCH:
 #
@@ -431,6 +435,9 @@ mention_re="p${j}u${j}s${j}h|(^|[^[:alnum:]_.-]|\\\\[ntr])${j}g${j}h${j}([^[:aln
 mention_re="${mention_re}|l${j}l${j}m${j}c${j}t${j}x"
 mention_re="${mention_re}|r${j}e${j}n${j}a${j}m${j}e|-${j}-${j}r${j}e${j}n"
 mention_re="${mention_re}|b${j}r${j}a${j}n${j}c${j}h"
+# A git config behind xargs may take its key from stdin, so it has no word above
+# (#413).
+mention_re="${mention_re}|x${j}a${j}r${j}g${j}s.*c${j}o${j}n${j}f${j}i${j}g"
 # git with a first word that is not written out: an expansion, a glob, a brace.
 mention_re="${mention_re}|(^|[^[:alnum:]_.-])g${j}i${j}t${j}[[:space:]]+[^[:space:]]*[\$?*{[]"
 mentions() { # <text>
@@ -893,6 +900,40 @@ config_key_opaque() { # <words after config>
   return 1
 }
 
+# Is this a `git config` with no key written at all: only flags, a subcommand,
+# and the values of the flags that take one? Behind xargs the key may then
+# come from stdin. Returns 1 for anything else.
+config_key_absent() { # <statement>
+  local rest words=() w n=0 skip=0
+  [[ "$1" =~ $config_re ]] || return 1
+  rest="${1:${#BASH_REMATCH[0]}}"
+  read -r -a words <<<"$rest"
+  for w in ${words[@]+"${words[@]}"}; do
+    if [[ "$skip" -eq 1 ]]; then
+      skip=0
+      continue
+    fi
+    n=$((n + 1))
+    case "$n:$w" in
+      *:--*=*) continue ;;
+      # Git takes a unique prefix of a long option, so --typ is --type.
+      *:-f | *:-t | *:--fil* | *:--bl* | *:--t* | *:--v* | *:--d* | *:--c*)
+        skip=1
+        continue
+        ;;
+      # In a short cluster the first f or t takes the rest of the word as its
+      # value (-fout), or the next word when it is the last letter (-zf).
+      *:-[!-]*[ft])
+        [[ "${w%?}" == *[ft]* ]] || skip=1
+        continue
+        ;;
+      *:-* | 1:set | 1:get | 1:unset | 1:list | 1:edit | 1:rename-section | 1:remove-section) continue ;;
+    esac
+    return 1
+  done
+  return 0
+}
+
 # Which covered command a statement is, by its verb alone. Used on both
 # readings, so it must not depend on arguments being in the right places.
 # Sets SIG (empty: not covered).
@@ -957,7 +998,8 @@ sig_of() { # <statement>
 # runs, and that is "not covered". Looked for among the unquoted words of the
 # quote-aware reading only, so text inside quotes never counts. Behind `xargs`,
 # a grant or policy key with no value written is not taken for a read: xargs
-# appends what it reads from stdin, and that may be the value (#407). Sets
+# appends what it reads from stdin, and that may be the value (#407). Nor is a
+# `git config` with no key written: the key may come that way too (#413). Sets
 # STRAY.
 stray_of() { # <statement>
   local words=() n i xargs=0
@@ -972,6 +1014,11 @@ stray_of() { # <statement>
     # One more word, as xargs would append it, turns this read into a write.
     if [[ "$xargs" -eq 1 && ("$SIG" == "grant:read" || "$SIG" == "policy:read") ]]; then
       sig_of "${words[*]:i} x"
+    fi
+    # With no key written, xargs may append the key too: read it as if the
+    # policy key and a value arrived that way.
+    if [[ "$xargs" -eq 1 && -z "$SIG" ]] && config_key_absent "${words[*]:i}"; then
+      sig_of "${words[*]:i} llmctx.outwardPolicy x"
     fi
     case "$SIG" in
       "" | *:read) ;;

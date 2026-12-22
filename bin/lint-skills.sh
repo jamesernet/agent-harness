@@ -208,10 +208,16 @@ for dir in "$SRC"/vendor/*/; do
 done
 
 # A flat install target cannot represent duplicate names across owned and
-# vendored skills without one silently replacing the other.
+# vendored skills without one silently replacing the other. The names are
+# listed as the installer lists them (bin/skills-install.sh), from the
+# directory globs: a glob follows a skill directory that is a symlink, which
+# find does not descend into, so the two cannot disagree about such a tree
+# (#412).
 duplicate_names="$(
-  find "$SRC/skills" "$SRC/vendor" -mindepth 2 -maxdepth 2 -name SKILL.md -print |
-    sed 's#/SKILL.md$##' | awk -F/ '{print $NF}' | LC_ALL=C sort | uniq -d
+  for dir in "$SRC"/skills/*/ "$SRC"/vendor/*/; do
+    [ -f "$dir/SKILL.md" ] || continue
+    basename "$dir"
+  done | LC_ALL=C sort | uniq -d
 )"
 if [ -n "$duplicate_names" ]; then
   while IFS= read -r name; do err "$name" "duplicate skill name"; done <<<"$duplicate_names"
