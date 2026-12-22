@@ -226,8 +226,7 @@ if [[ "$tool" == "Bash" ]]; then
   # The reader splits at `(` even inside quotes, so text such as
   # `--body "run (git push) later"` reads as a push and asks, as it does at the
   # sibling gates.
-  prefix_re="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
-  git_re="${prefix_re}git[[:space:]]+${git_opts}"
+  git_re="${LLMCTX_CMD_LEAD_RE}git[[:space:]]+${git_opts}"
   push_re="${git_re}push([[:space:]]|\$)"
 
   # Does this refspec land on a protected branch? The gate only reaches here
