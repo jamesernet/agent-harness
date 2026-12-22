@@ -132,6 +132,10 @@ its body, a line of its own for each probed skill it changes:
 Probe: <skill> <passed>/<total>, <model>
 ```
 
-or one line, `No probe: <reason>`, for a change no probe can show. CI's
+or one line, `No probe: <reason>`, for a change no probe can show. `<total>`
+is the number of cases a probe of that skill sends, which
+`python3 tests/skill-scenarios/evaluate.py counts` prints as `skill`, a tab
+and the count; a line with any other total does not count (#492). CI's
 `pr-body` job (R7 in `bin/check-pr-body.sh`) fails the pull request without
-them, and says which skill needs one. It reads the body only and runs no model.
+them, and says which skill needs one, and the count it expects where a total
+was wrong. It reads the body only and runs no model.
