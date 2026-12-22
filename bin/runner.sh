@@ -49,7 +49,7 @@ case "$operation" in
         protected=policy-hook outward=policy-hook preflight=session-hook
         ;;
       codex)
-        managed=true protected=trusted-hook
+        managed=true protected=trusted-hook preflight=trusted-session-hook
         ;;
     esac
     jq -n --arg runner "$runner" --arg instruction "$instruction" \

@@ -23,8 +23,8 @@ set -euo pipefail
 # nothing reported a problem. Codex has no account concept, so its adapter is
 # built once.
 #
-# Each Codex home also gets the Codex hook (#239): bin/codex-hooks/codex-gate.sh
-# and what it runs, under <home>/hooks/, and one entry in <home>/hooks.json,
+# Each Codex home gets the command gate and shared startup notice, plus their
+# libraries under <home>/hooks/ and managed entries in <home>/hooks.json,
 # merged the way the Claude settings are.
 #
 # Each account gets its OWN hooks/ rather than referencing the default
@@ -161,12 +161,12 @@ HOOK_LIBS=(policy target routes context-policy context-session session-name)
 hook_lib_src() { printf '%s\n' "$SRC/bin/lib/$1.sh"; }
 hook_lib_dest() { printf '%s\n' "$CLAUDE_HOOKS_DEST/llmctx-$1.sh"; }
 
-# The Codex hook, and what it needs beside it once installed: the Claude Code
-# irreversible gate it runs, and the two libraries that gate sources. Codex has
-# no settings file to merge into; its hooks live in <home>/hooks.json.
+# The Codex command gate reuses the irreversible gate; its startup notice
+# reuses the canonical environment notice. Install their libraries beside them.
+# Hook registrations live in <home>/hooks.json.
 CODEX_HOOKS_SRC="$SRC/bin/codex-hooks"
-CODEX_HOOK_SCRIPTS=("$CODEX_HOOKS_SRC/codex-gate.sh" "$CLAUDE_HOOKS_SRC/irreversible-gate.sh")
-CODEX_HOOK_LIBS=(policy target)
+CODEX_HOOK_SCRIPTS=("$CODEX_HOOKS_SRC/codex-gate.sh" "$CLAUDE_HOOKS_SRC/irreversible-gate.sh" "$CLAUDE_HOOKS_SRC/environment-notice.sh")
+CODEX_HOOK_LIBS=(policy target context-policy context-session)
 codex_hook_lib_dest() { printf '%s\n' "$CODEX_HOOKS_DEST/llmctx-$1.sh"; }
 
 # Hook file names this repository used to ship; the file says why they are
@@ -336,15 +336,18 @@ managed_subset() {
   jq --argjson repo "$(render_settings_src)" --argjson retired "$(retired_json)" "$HOOK_SUBSET_JQ" \
     "$CLAUDE_SETTINGS_DEST"
 }
-# The Codex hooks.json entry this repository manages. Codex trusts a user hook
+# The Codex hooks.json entries this repository manages. Codex trusts a user hook
 # against a hash of its entry, not of the script, so the entry is kept stable:
 # a change to it here makes every Codex home ask for the hook to be trusted
 # again, and a change to the script does not. No onFailure: Codex's default
 # lets a command run when the hook itself fails, which is how the Claude Code
 # gates fail too (codex-gate.sh says why).
 render_codex_hooks_src() {
-  jq -n --arg c "$CODEX_HOOKS_DEST/codex-gate.sh" \
-    '{hooks: {PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: $c, timeout: 30}]}]}}'
+  jq -n --arg c "$CODEX_HOOKS_DEST/codex-gate.sh" --arg e "$CODEX_HOOKS_DEST/environment-notice.sh" \
+    '{hooks: {
+      PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: $c, timeout: 30}]}],
+      SessionStart: [{hooks: [{type: "command", command: $e, timeout: 10}]}]
+    }}'
 }
 
 # HOOK_MERGE_JQ's union, with one difference: nothing moves. Codex records a
@@ -658,6 +661,8 @@ render_codex() {
   render_standards
   render_materials_flow
   echo "## Codex specifics"
+  echo
+  echo "A trusted \`SessionStart\` hook, \`$CODEX_HOOKS_DEST/environment-notice.sh\`, reports environment mismatches and credential-shaped variable names without their values. It is a notice and cannot enforce isolation. Keep the explicit environment preflight when a hook is untrusted, disabled or unavailable."
   echo
   echo "Codex has one \`PreToolUse\` hook from this harness, \`$CODEX_HOOKS_DEST/codex-gate.sh\`, and runs it only once it is trusted in Codex's \`/hooks\`: Codex skips a user hook until then, and asks again when its \`hooks.json\` entry changes. This harness hook cannot request approval, so it refuses where the Claude Code gates would ask. Native Codex sandbox rules still apply; native approval prompts are available only when the approval policy permits them. It refuses a force push, a hard reset or other history rewrite, a forced branch deletion or move, a remote branch deletion, and a recursive delete reaching outside the repository, all under \`git config llmctx.irreversiblePolicy\` (\`off\` lets them through). It also refuses a \`git push\` to a protected branch (\`llmctx.protectedBranches\`, default \`main master\`), which no policy or grant lets through. When it refuses, stop and tell the person what you meant to run; do not work around it."
   echo
@@ -999,7 +1004,7 @@ if [[ -z "$account" ]]; then
     trap - EXIT
     echo "built: $CODEX_HOOKS_JSON (merged; other hooks preserved)"
     if [[ "$entry_changed" -eq 1 ]]; then
-      echo "Codex runs a new or changed hook only once it is trusted: open Codex, then review it in /hooks ($CODEX_HOOKS_DEST/codex-gate.sh)."
+      echo "Codex runs a new or changed hook only once it is trusted: open Codex, then review managed hooks in /hooks ($CODEX_HOOKS_DEST/codex-gate.sh and $CODEX_HOOKS_DEST/environment-notice.sh)."
     fi
   done <<<"$codex_accounts"
 fi

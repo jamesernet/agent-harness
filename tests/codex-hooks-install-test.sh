@@ -66,12 +66,39 @@ for home in "$codex" "$second"; do
     fail "irreversible-gate.sh differs in $home"
   cmp -s "$fixture/bin/lib/policy.sh" "$home/hooks/llmctx-policy.sh" || fail "llmctx-policy.sh differs in $home"
   cmp -s "$fixture/bin/lib/target.sh" "$home/hooks/llmctx-target.sh" || fail "llmctx-target.sh differs in $home"
+  jq -e --arg c "$home/hooks/environment-notice.sh" \
+    'any(.hooks.SessionStart[]; any(.hooks[]; .command == $c))' "$hooks_json" >/dev/null ||
+    fail "Codex startup environment notice was not registered in $home"
+  cmp -s "$fixture/bin/claude-hooks/environment-notice.sh" "$home/hooks/environment-notice.sh" ||
+    fail "startup notice differs from its canonical source in $home"
+  for library in context-policy context-session; do
+    cmp -s "$fixture/bin/lib/$library.sh" "$home/hooks/llmctx-$library.sh" ||
+      fail "startup notice library $library missing in $home"
+  done
   # The adapter says the hook is there, what it refuses, and that Codex runs
   # it only once it is trusted.
   grep -qF "$home/hooks/codex-gate.sh" "$home/AGENTS.md" || fail "$home/AGENTS.md does not name the hook"
   grep -qF 'trusted in Codex'"'"'s `/hooks`' "$home/AGENTS.md" || fail "$home/AGENTS.md does not say to trust the hook in /hooks"
   grep -qF 'no `PreToolUse` hook in Codex' "$home/AGENTS.md" && fail "$home/AGENTS.md still says Codex has no hook"
 done
+
+# Drive the installed SessionStart contract, never AWS or the model. A context
+# mismatch must be a notice for the agent; matching and unbound work are quiet.
+session_repo="$tmp/session-repo"
+git init -q "$session_repo"
+cat >"$tmp/context.toml" <<'TOML'
+[context]
+id = "fixture"
+[cloud]
+aws_profile = "fixture-read"
+aws_write_profile = "fixture-write"
+TOML
+git -C "$session_repo" config llmctx.contextProfile "$tmp/context.toml"
+session_payload="$(jq -nc --arg d "$session_repo" '{cwd:$d,source:"startup",hook_event_name:"SessionStart"}')"
+notice="$(printf '%s' "$session_payload" | AWS_PROFILE=fixture-write bash "$codex/hooks/environment-notice.sh")"
+jq -e '.hookSpecificOutput.hookEventName == "SessionStart" and
+  (.hookSpecificOutput.additionalContext | contains("Stop work"))' <<<"$notice" >/dev/null ||
+  fail 'installed Codex startup notice lost the context mismatch'
 
 # The owner's hooks survive, beside the managed one.
 jq -e '.description == "the owner'"'"'s hooks"' "$codex/hooks.json" >/dev/null || fail "the description was lost"
@@ -89,13 +116,13 @@ jq -e --arg c "$codex/hooks/codex-gate.sh" '.hooks.PreToolUse[1].hooks[0].comman
   fail "the managed entry was not put after the owner's"
 
 # The install says a new entry has to be trusted before Codex runs it.
-grep -qF 'review it in /hooks' "$tmp/install.out" || fail "the install did not say to trust the new hook in /hooks"
+grep -qF 'review managed hooks in /hooks' "$tmp/install.out" || fail "the install did not say to trust the new hooks in /hooks"
 
 # A second install changes nothing, and says nothing about trust.
 cp "$codex/hooks.json" "$tmp/hooks.before"
 "$fixture/bin/build-adapters.sh" >"$tmp/install2.out"
 cmp -s "$codex/hooks.json" "$tmp/hooks.before" || fail "a second install changed hooks.json"
-grep -qF 'review it in /hooks' "$tmp/install2.out" && fail "a second install asked for the unchanged hook to be trusted again"
+grep -qF 'review managed hooks in /hooks' "$tmp/install2.out" && fail "a second install asked for unchanged hooks to be trusted again"
 
 "$fixture/bin/build-adapters.sh" --check >/dev/null || fail "a fresh install is not in sync"
 

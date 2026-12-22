@@ -77,7 +77,7 @@ in to providers for you. Account registration and routing are explained in
 |---|---|
 | Global Claude/Codex adapters | generated from canonical source; some references remain paths into the checkout |
 | Claude settings and shipped hooks | declared portable keys and managed entries; personal settings survive |
-| Codex shipped hooks and managed `hooks.json` entry | account-specific scripts and one managed entry; owner hooks survive, and Codex requires trust |
+| Codex shipped hooks and managed `hooks.json` entries | account-specific command gate and startup notice; owner hooks survive, and Codex requires trust for each |
 | Selected skills and native Claude/Codex agent definitions | managed copies or explicit development links; unmarked directories are preserved |
 | This checkout's Git hooks | branch backstop and local checks; other projects need separate hook adoption |
 

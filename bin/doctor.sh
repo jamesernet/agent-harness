@@ -830,23 +830,30 @@ check_codex_hook_trust() { # <codex home> <check id>
     add_check "$id" PASS "Codex hook trust not checked: codex app-server did not answer hooks/list" ""
     return 0
   fi
-  status="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .trustStatus] | first // ""' <<<"$answer")"
-  enabled="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .enabled] | first | if . == false then "false" else "true" end' <<<"$answer")"
   warnings="$(jq -r '[.warnings[]?, .errors[]?] | map(tostring) | join("; ")' <<<"$answer")"
-  if [[ -z "$status" ]]; then
-    detail="Codex does not list the managed hook $hook"
-    [[ -z "$warnings" ]] || detail="$detail; Codex reports: $warnings"
-    add_check "$id" FAIL "$detail" "$SRC/install.sh"
-  elif [[ "$status" != "trusted" ]]; then
-    add_check "$id" FAIL "the managed Codex hook is $status, and Codex skips it until it is trusted: $hook" \
-      "open Codex, run /hooks, and trust $hook"
-  elif [[ "$enabled" == "false" ]]; then
-    # Disabling it in /hooks is how the owner switches it off, so this is said
-    # rather than failed.
-    add_check "$id" PASS "the managed Codex hook is trusted but disabled in /hooks, so it refuses nothing: $hook" ""
-  else
-    add_check "$id" PASS "the managed Codex hook is trusted: $hook" ""
-  fi
+  local hook_id
+  for hook in "$dir/hooks/codex-gate.sh" "$dir/hooks/environment-notice.sh"; do
+    hook_id="$id"
+    [[ "$hook" != */environment-notice.sh ]] || hook_id="$id:session-start"
+    if [[ ! -f "$hook" ]]; then
+      add_check "$hook_id" PASS "Codex hook trust not checked: the hook is not installed (see the adapters check)" ""
+      continue
+    fi
+    status="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .trustStatus] | first // ""' <<<"$answer")"
+    enabled="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .enabled] | first | if . == false then "false" else "true" end' <<<"$answer")"
+    if [[ -z "$status" ]]; then
+      detail="Codex does not list the managed hook $hook"
+      [[ -z "$warnings" ]] || detail="$detail; Codex reports: $warnings"
+      add_check "$hook_id" FAIL "$detail" "$SRC/install.sh"
+    elif [[ "$status" != "trusted" ]]; then
+      add_check "$hook_id" FAIL "the managed Codex hook is $status, and Codex skips it until it is trusted: $hook" \
+        "open Codex, run /hooks, and trust $hook"
+    elif [[ "$enabled" == "false" ]]; then
+      add_check "$hook_id" PASS "the managed Codex hook is trusted but disabled in /hooks, so it does nothing: $hook" ""
+    else
+      add_check "$hook_id" PASS "the managed Codex hook is trusted: $hook" ""
+    fi
+  done
 }
 
 if [[ -z "$account" && -z "$codex_accounts_error" ]]; then

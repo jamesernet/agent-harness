@@ -45,6 +45,13 @@ check="$(trust_check trusted codex-hook-trust)"
 jq -e '.detail | contains("is trusted")' <<<"$check" >/dev/null || fail "a trusted hook's detail: $check"
 check="$(trust_check trusted 'codex-hook-trust[acme]')"
 [[ "$(jq -r .status <<<"$check")" == PASS ]] || fail "the second Codex home was not checked: $check"
+check="$(trust_check trusted 'codex-hook-trust:session-start')"
+[[ "$(jq -r .status <<<"$check")" == PASS ]] || fail "trusted startup hook was not checked: $check"
+STUB_CODEX_SESSION_TRUST=untrusted STUB_CODEX_TRUST=trusted PATH="$stub:$PATH" \
+  "$fixture/bin/doctor.sh" --json >"$tmp/doctor.json" || true
+jq -e 'any(.checks[]; .id == "codex-hook-trust:session-start" and .status == "FAIL") and
+  any(.checks[]; .id == "codex-hook-trust" and .status == "PASS")' "$tmp/doctor.json" >/dev/null ||
+  fail 'startup-hook trust was not independent of command-hook trust'
 
 for status in untrusted modified; do
   check="$(trust_check "$status" codex-hook-trust)"

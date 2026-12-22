@@ -362,8 +362,8 @@ a command string without guessing which connection string points where.
 review. A guard that is wrong on ordinary work gets switched off, and then it
 protects nothing.
 
-Codex gets one hook, `<codex-account>/hooks/codex-gate.sh`, registered in that
-account's `hooks.json` beside any hooks of your own. This harness hook cannot
+Codex gets a command hook, `<codex-account>/hooks/codex-gate.sh`, registered in
+that account's `hooks.json` beside any hooks of your own. This harness hook cannot
 request approval: a hook's "ask" is not supported. Native Codex sandbox and
 approval prompts still apply; `approval_policy = "never"` refuses prompts.
 The hook therefore refuses where the Claude Code gate would ask. It runs the irreversible gate on the command, under
@@ -374,6 +374,12 @@ writes; that was decided in
 hook only once you have trusted it in `/hooks`, and asks again when its
 `hooks.json` entry changes. `bin/agent-harness doctor` reports whether it is
 trusted.
+
+Codex also receives the shared `environment-notice.sh` on `SessionStart`, with
+the same context and credential-name checks as Claude Code. It must be trusted
+separately, cannot enforce isolation and does not replace explicit `env session`
+when a startup hook is unavailable. Doctor queries both hooks in one native
+hook-list request per account and reports their trust independently.
 
 `outwardPolicy` is the third key a hook reads, with the same values, the same
 tiers and the same `ask` default. It governs what leaves the machine: `git

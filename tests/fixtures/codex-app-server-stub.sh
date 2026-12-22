@@ -33,7 +33,11 @@ while IFS= read -r line; do
           ;;
         *)
           jq -nc --argjson id "$id" --arg c "$CODEX_HOME/hooks/codex-gate.sh" --arg t "$trust" --argjson e "$enabled" \
-            '{id: $id, result: {data: [{hooks: [{command: $c, eventName: "preToolUse", enabled: $e, trustStatus: $t}], warnings: [], errors: []}]}}'
+            --arg s "$CODEX_HOME/hooks/environment-notice.sh" --arg st "${STUB_CODEX_SESSION_TRUST:-$trust}" \
+            '{id: $id, result: {data: [{hooks: [
+              {command: $c, eventName: "preToolUse", enabled: $e, trustStatus: $t},
+              {command: $s, eventName: "sessionStart", enabled: $e, trustStatus: $st}
+            ], warnings: [], errors: []}]}}'
           ;;
       esac
       ;;

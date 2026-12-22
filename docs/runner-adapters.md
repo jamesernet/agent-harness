@@ -46,7 +46,7 @@ identity, scope and native behavior require a separate live check.
 | Repository and task instructions | Generated `CLAUDE.md` | Generated `AGENTS.md` | Rendered `AGENTS.md` entry point |
 | Branch and destructive-action policy | Managed policy hooks, subject to policy and hook operation | Trusted managed hook covers destructive actions and protected pushes | Behavioral instructions; no managed gate installed |
 | Outward-write authorization | Managed outward hook for its documented command set | Behavioral instructions and native permissions | Behavioral instructions and native permissions |
-| Environment preflight | Session notice and explicit `env session` | Explicit `env session` | Explicit `env session` |
+| Environment preflight | Session notice and explicit `env session` | Trusted session notice and explicit `env session` | Explicit `env session` |
 | Connector and model access | Native permissions and credential scope | Native permissions and credential scope | Native permissions and credential scope |
 
 For a binding requirement, identify its mechanism, verify that mechanism in the
