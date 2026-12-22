@@ -622,9 +622,21 @@ refused_duplicate() {
   grep -Fxq "lint: $1: duplicate skill name" <<<"$out" ||
     fail "$2 was not reported as a duplicate skill name: $out"
 }
-mkdir -p "$fixture/skills/vendored"
+# A third skill sorts between the two in the order the globs list them, so
+# the pair is found only if the names are sorted first.
+mkdir -p "$fixture/skills/vendored" "$fixture/vendor/another"
 printf '%s\n' "${second_vendored[@]}" >"$fixture/skills/vendored/SKILL.md"
+printf '%s\n' '# Another vendored skill' >"$fixture/vendor/another/SKILL.md"
 refused_duplicate vendored "an owned and a vendored skill of one name"
+rm -rf -- "${fixture:?}/skills/vendored" "${fixture:?}/vendor/another"
+# Only a directory whose SKILL.md is a file is a skill, here as in the
+# installer: a leftover directory with a vendored skill's name is not a second
+# skill of that name, whatever else the lint says about it.
+mkdir -p "$fixture/skills/vendored/SKILL.md"
+lint
+if grep -Fq 'duplicate skill name' <<<"$out"; then
+  fail "a directory whose SKILL.md is not a file was counted as a skill of that name: $out"
+fi
 rm -rf -- "${fixture:?}/skills/vendored"
 # The owned one is a symlink to a directory kept outside the tree.
 mkdir -p "$tmp/elsewhere/vendored"
