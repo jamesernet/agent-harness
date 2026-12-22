@@ -260,6 +260,12 @@ for want in '(R7)' 'grab' 'skills/grab/SKILL.md' 'Probe: <skill> <passed>/<total
     fail=1
   }
 done
+# A file both listed by the evaluator and matched as a top-level file is
+# named once.
+[[ "$(grep -cF -- 'grab: skills/grab/SKILL.md' <<<"$out")" -eq 1 ]] || {
+  printf 'a probe-line failure names skills/grab/SKILL.md more than once:\n%s\n' "$out" >&2
+  fail=1
+}
 # Without the changed paths there is nothing to check.
 expect pass 'Fixes #1'
 

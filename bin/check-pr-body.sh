@@ -131,7 +131,9 @@ if [[ "$#" -ge 2 ]]; then
     gone="$(grep -E -- "^skills/${skill}/[^/]+\.md\$" <<<"$unquoted" || true)"
     [[ -n "$gone" ]] || continue
     grep -Fxq -- "$skill" <<<"$needing" || needing+="$skill"$'\n'
-    touched+="  $skill: ${gone%%$'\n'*}"$'\n'
+    while IFS= read -r path; do
+      grep -Fxq -- "  $skill: $path" <<<"$touched" || touched+="  $skill: $path"$'\n'
+    done <<<"$gone"
   done < <(cut -f1 <<<"$probed" | sort -u)
   if [[ -z "$needing" ]]; then
     echo "no change to a probed skill's files"
