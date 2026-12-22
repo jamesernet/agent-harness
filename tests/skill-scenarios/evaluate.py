@@ -72,7 +72,7 @@ def cases(skill=None):
 # Files outside a skill's own folder that it tells the agent to apply, so a
 # probe of that skill cannot be answered without them.
 DEPENDS_ON = {
-    "review-merge-queue": ("../rules/behavioral-guidelines.md",),
+    "review-merge-queue": ("../rules/behavioral-guidelines.md", "../rules/subagent-models.md"),
     "start-a-session": ("review-merge-queue/SKILL.md",),
     "improve-codebase-architecture": ("codebase-design/SKILL.md",),
 }
