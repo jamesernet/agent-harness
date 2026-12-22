@@ -79,6 +79,10 @@ class HookBenchmarkTests(unittest.TestCase):
             self.assertEqual(set(result["hooks"]), set(benchmark.HOOKS))
             self.assertTrue(all(item["samples"] == 2 for item in result["hooks"].values()))
             self.assertEqual(result["workload"], benchmark.PAYLOAD)
+            self.assertEqual(
+                result["workload_dynamic_fields"]["cwd"],
+                "fresh temporary Git repository under the benchmark's isolated HOME and Git configuration",
+            )
             self.assertTrue(result["source_dirty"])
             self.assertEqual(result["shell"]["path"], shutil.which("bash", path=os.environ["PATH"]))
             self.assertNotIn("SENTINEL_SECRET", json.dumps(result))
