@@ -691,6 +691,17 @@ mkdir -p "$tmp/outside"
 mv "$fixture/skills/linked" "$tmp/outside/linked"
 ln -s "$tmp/outside/linked" "$fixture/skills/linked"
 refused_json "an invalid JSON document in a symlinked skill directory"
+# A directory find cannot read elsewhere in the tree does not cost the search
+# behind the link. Root reads it anyway, so the fixture means nothing there.
+if [ "$(id -u)" -ne 0 ]; then
+  mkdir -p "$fixture/locked"
+  chmod 000 "$fixture/locked"
+  lint
+  chmod 755 "$fixture/locked"
+  rmdir "$fixture/locked"
+  [ "$rc" -ne 0 ] && grep -Fxq 'lint: skills/linked/evals/evals.json: invalid JSON' <<<"$out" ||
+    fail "an unreadable directory in the tree hid an invalid JSON document in a symlinked skill directory: $out"
+fi
 # A document that parses is not reported, through the link or otherwise.
 printf '%s\n' '{"evals": []}' >"$tmp/outside/linked/evals/evals.json"
 lint

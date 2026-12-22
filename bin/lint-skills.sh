@@ -210,14 +210,15 @@ done
 # listed as the installer lists them (bin/skills-install.sh), from the
 # directory globs: a glob follows a skill directory that is a symlink, which
 # find does not descend into, so the two cannot disagree about such a tree
-# (#412). Names that differ only in case are one name on a filesystem that
-# ignores case, as the macOS default does, so they count as duplicates and
-# are reported with every spelling (#498).
+# (#412). Names that differ only in the case of an ASCII letter are one name
+# on a filesystem that ignores case, as the macOS default does, so they count
+# as duplicates and are reported with every spelling. Only this check folds
+# case: the installer's own compares the names exactly (#498).
 duplicate_names="$(
   for dir in "$SRC"/skills/*/ "$SRC"/vendor/*/; do
     [ -f "$dir/SKILL.md" ] || continue
     basename "$dir"
-  done | LC_ALL=C sort | awk '
+  done | LC_ALL=C sort | LC_ALL=C awk '
     {
       key = tolower($0)
       count[key]++
@@ -336,15 +337,15 @@ done
 
 # Every owned JSON document parses. find does not descend into a skill
 # directory that is a symlink, and the installer copies through one, so each
-# of those is searched through its link (#498).
+# of those is named to find as a place to start, which -H follows. It is one
+# search, so a directory find cannot read costs no other part of it (#498).
+json_roots=("$SRC")
+for dir in "$SRC"/skills/*/; do
+  if [ -L "${dir%/}" ]; then json_roots+=("${dir%/}"); fi
+done
 while IFS= read -r json_file; do
   jq empty "$json_file" >/dev/null 2>&1 || err "${json_file#"$SRC/"}" "invalid JSON"
-done < <(
-  find "$SRC" -path "$SRC/vendor" -prune -o -type f -name '*.json' -print
-  for dir in "$SRC"/skills/*/; do
-    if [ -L "${dir%/}" ]; then find -H "${dir%/}" -type f -name '*.json' -print; fi
-  done
-)
+done < <(find -H "${json_roots[@]}" -path "$SRC/vendor" -prune -o -type f -name '*.json' -print)
 
 # Every owned shell script parses, including extensionless Git hooks.
 while IFS= read -r s; do
