@@ -915,8 +915,10 @@ config_key_absent() { # <statement>
     fi
     n=$((n + 1))
     case "$n:$w" in
-      # -f and -t take a value, alone or last in a cluster such as -zf.
-      *:-f | *:-t | *:-[!-]*[ft] | *:--file | *:--blob | *:--type | *:--value | *:--default | *:--comment)
+      *:--*=*) continue ;;
+      # -f and -t take a value, alone or last in a cluster such as -zf. Git
+      # takes a unique prefix of a long option, so --typ is --type.
+      *:-f | *:-t | *:-[!-]*[ft] | *:--fil* | *:--bl* | *:--t* | *:--v* | *:--d* | *:--c*)
         skip=1
         continue
         ;;
