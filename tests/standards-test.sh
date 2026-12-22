@@ -47,6 +47,7 @@ subject_openers = {
     'findings-and-evidence.md': 'A format, scale or label set that a skill or a formal method prescribes.',
     'written-deliverables.md': 'A structure or format a skill or a formal method prescribes.',
     'accessibility.md': 'A conformance method or test procedure that a skill or a formal method prescribes.',
+    'security.md': 'A procedure or control set that a skill or a formal method prescribes.',
 }
 shared = {}
 for name, opener in subject_openers.items():
@@ -122,6 +123,8 @@ for file in [home / '.claude/CLAUDE.md', home / '.codex/AGENTS.md']:
             assert 'report' in line and 'proposal' in line, f'{file.name}: link does not say when to read it'
         if target.name == 'accessibility.md':
             assert 'user interface' in line and 'web page' in line, f'{file.name}: link does not say when to read it'
+        if target.name == 'security.md':
+            assert 'trust boundary' in line and 'secrets' in line, f'{file.name}: link does not say when to read it'
     assert linked == on_disk, f'{file.name}: linked {sorted(linked)} but standards/ holds {sorted(on_disk)}'
     imports = [line[1:] for line in text.splitlines() if line.startswith('@')]
     assert not any('/standards/' in path for path in imports), f'{file.name}: a standard is imported'
