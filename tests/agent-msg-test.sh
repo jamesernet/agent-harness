@@ -491,6 +491,14 @@ send_from "" ah-12-author ping
 [[ "$rc" == 2 ]] || fail "a misspelt mergePolicy let a sender on a configured protected branch through ($rc)"
 nothing_sent "a sender on a configured protected branch beside a misspelt key"
 rm "$repo/.llmctx.json"
+# Where a branch key itself does not resolve, the list is still read from its
+# sources (#484), so the configured branch still counts.
+git -C "$repo" config llmctx.branchPolicy sometimes
+reset_stubs
+send_from "" ah-12-author ping
+[[ "$rc" == 2 ]] || fail "a misspelt branchPolicy let a sender on a configured protected branch through ($rc)"
+nothing_sent "a sender on a configured protected branch beside a misspelt branchPolicy"
+git -C "$repo" config --unset llmctx.branchPolicy
 git -C "$repo" checkout -q --detach
 reset_stubs
 send_from "" ah-12-author ping
