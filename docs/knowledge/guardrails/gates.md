@@ -51,6 +51,9 @@ sources:
   - id: local-checks
     resource: https://github.com/jamesernet/agent-harness/blob/d7dce78361e73205e1ea1e85fff341a0938e717a/bin/git-hooks/pre-commit-local.agent-harness
     title: "This repository's own pre-commit checks"
+  - id: push-checks
+    resource: https://github.com/jamesernet/agent-harness/issues/500
+    title: "Issue 500: the full suite runs once per push, from a pre-push hook"
   - id: ci
     resource: https://github.com/jamesernet/agent-harness/blob/d7dce78361e73205e1ea1e85fff341a0938e717a/.github/workflows/ci.yml
     title: "CI workflow, the required ci job"
@@ -156,7 +159,9 @@ run.[^codex]
 A gate is the first of several checks a change passes on its way to `main` in
 this repository. The diagram puts them in order and says what each can do. The
 Git pre-commit backstop runs for any committer, agent or person, and chains to
-this repository's own checks.[^backstop][^local-checks] The required `ci` check
+this repository's own checks.[^backstop][^local-checks] Here, a pre-push hook
+then runs the full test suite before a push leaves the machine; the diagram does
+not show it.[^push-checks] The required `ci` check
 needs every CI job to pass.[^ci] Branch protection on `main` requires a pull
 request, administrators included, and takes it only when its `ci` check passed,
 with linear history and resolved conversations.[^protection] It requires no
@@ -222,6 +227,8 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^backstop]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.
 
 [^local-checks]: This repository's own pre-commit checks, `bin/git-hooks/pre-commit-local.agent-harness`.
+
+[^push-checks]: This repository's own pre-push checks, `bin/git-hooks/pre-push-local.agent-harness`.
 
 [^ci]: CI workflow, the required `ci` job, `.github/workflows/ci.yml`.
 

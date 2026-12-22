@@ -38,7 +38,10 @@ chmod +x "$tmp/bin/"* "$tmp/repo/bin/"* "$tmp/repo/tests/run.sh"
 PATH="$tmp/bin:$PATH" GIT_CONFIG_GLOBAL="$tmp/global" \
   bash "$SRC/bin/git-hooks/pre-commit-local.agent-harness"
 [[ -e "$tmp/vendor-checked" ]]
-[[ ! -e "$tmp/suite-ran" ]]
+[[ ! -e "$tmp/suite-ran" ]] || {
+  echo "local checks test failed: the commit-time checks ran the full suite" >&2
+  exit 1
+}
 [[ "$(wc -l <"$tmp/smoke-homes" | tr -d ' ')" == 2 ]]
 while IFS= read -r smoke_home; do [[ ! -d "$smoke_home" ]]; done <"$tmp/smoke-homes"
 [[ ! -e "$tmp/registered-account" ]]

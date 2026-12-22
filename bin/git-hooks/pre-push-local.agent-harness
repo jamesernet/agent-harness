@@ -6,20 +6,33 @@
 #
 # The full suite runs here, once per push, and not on every commit (#500). It
 # takes about ten minutes; the fast checks stay at commit time, in
-# pre-commit.local. As it did there, it tests the working tree, not the commits
-# being pushed, so push from a clean tree. A push that only deletes remote
+# pre-commit.local. It tests the working tree, so a push whose commit is not
+# this checkout's HEAD is refused: push it from the worktree that has it checked
+# out. Uncommitted changes to tracked files are warned about, since the suite
+# tests them too; untracked files are not. A push that only deletes remote
 # branches sends no commit and runs nothing.
 # Escape hatch (use rarely, deliberately): git push --no-verify
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 # Git writes one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
-# A deletion has an all-zero local sha.
+# A deletion has an all-zero local sha. A tag is compared by the commit it
+# names.
+head="$(git rev-parse -q --verify HEAD 2>/dev/null || true)"
 sends=0
-while read -r _ local_sha _ _; do
-  [[ -z "$local_sha" || "$local_sha" =~ ^0+$ ]] || sends=1
+other=""
+while read -r local_ref local_sha _ _; do
+  [[ -n "$local_sha" && ! "$local_sha" =~ ^0+$ ]] || continue
+  sends=1
+  commit="$(git rev-parse -q --verify "$local_sha^{commit}" 2>/dev/null || true)"
+  [[ -n "$commit" && "$commit" == "$head" ]] || other="$local_ref"
 done
 [[ "$sends" -eq 1 ]] || exit 0
+if [[ -n "$other" ]]; then
+  echo "blocked: $other is not this checkout's HEAD, and the suite tests the checkout." >&2
+  echo "push it from the worktree that has it checked out, or test it there and use git push --no-verify." >&2
+  exit 1
+fi
 
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "warning: the working tree has uncommitted changes; the suite tests them, not only what is pushed" >&2

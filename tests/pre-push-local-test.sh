@@ -51,6 +51,25 @@ status=0
 SUITE_EXIT=1 push "refs/heads/x $sha refs/heads/x $zero"$'\n' || status=$?
 [[ "$status" -ne 0 ]] || fail "a failing suite did not stop the push"
 
+# A push of a commit that is not HEAD would test the wrong tree, so it is refused.
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m second
+second="$(git -C "$repo" rev-parse HEAD)"
+git -C "$repo" branch other "$sha"
+status=0
+push "refs/heads/other $sha refs/heads/other $zero"$'\n' || status=$?
+[[ "$status" -ne 0 ]] || fail "a push of a commit that is not HEAD was let through"
+[[ "$(runs)" == 0 ]] || fail "a push of a commit that is not HEAD ran the suite"
+grep -q 'not this checkout' "$tmp/err" || fail "a refused push did not say why: $(cat "$tmp/err")"
+status=0
+push "refs/heads/x $second refs/heads/x $zero"$'\n'"refs/heads/other $sha refs/heads/other $zero"$'\n' || status=$?
+[[ "$status" -ne 0 ]] || fail "a push of HEAD beside another commit was let through"
+# An annotated tag on HEAD names HEAD's commit.
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid tag -a -m v v1
+tag="$(git -C "$repo" rev-parse v1)"
+push "refs/tags/v1 $tag refs/tags/v1 $zero"$'\n' || fail "a push of a tag on HEAD failed: $(cat "$tmp/err")"
+[[ "$(runs)" == 1 ]] || fail "a push of a tag on HEAD ran the suite $(runs) times"
+sha="$second"
+
 echo changed >>"$repo/tests/run.sh"
 push "refs/heads/x $sha refs/heads/x $zero"$'\n' || fail "a push from a changed tree failed with a passing suite"
 grep -q 'uncommitted changes' "$tmp/err" || fail "a push from a changed tree gave no warning: $(cat "$tmp/err")"
