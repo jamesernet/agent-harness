@@ -1,6 +1,6 @@
 # Written deliverables standard
 
-**STATUS: proposed.** Version 1.2.
+**Version 1.2.**
 
 How an agent makes a document someone else will read: an audit or review report,
 a diligence write-up, a decision memo or proposal, an internal review note. The
