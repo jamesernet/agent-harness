@@ -2512,6 +2512,35 @@ Merge hold released: DO-NOT-MERGE at $SHA
 
 $TWO"
 want allow "a release line after the fence closes" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "   \`\`\`
+Merge hold released: fix round by one
+\`\`\`
+
+$ONE"
+want ask "a release line inside a fence opened after three spaces" "$repo" "$M"
+gh_says me "Merge hold: fix round by one
+
+$ONE" me "\`\`\`text
+Merge hold released: fix round by one
+\`\`\`
+
+$ONE"
+want ask "a release line inside a fence whose opening has an info string" "$repo" "$M"
+# A backtick line whose info string holds a backtick is inline code, not an
+# opening, as CommonMark has it. Taken as one, it would close at the real
+# opening below and let the fenced release count.
+gh_says me "Merge hold: DO-NOT-MERGE at $SHA
+
+$ONE" me "\`\`\`gh pr merge\`\`\` stays blocked until the CLEAN carries:
+
+\`\`\`
+Merge hold released: DO-NOT-MERGE at $SHA
+\`\`\`
+
+$TWO"
+want ask "a release line inside a fence after a line of inline code" "$repo" "$M"
 gh_says me $'Merge hold: fix round by one\r\n\r\nAgent: claude-code one\r\n' me $'Merge hold released: fix round by one\r\n\r\nAgent: claude-code one\r\n'
 want allow "CRLF line endings" "$repo" "$M"
 gh_says me $'Merge hold: fix round by one\r\n\r\nAgent: claude-code one\r\n'

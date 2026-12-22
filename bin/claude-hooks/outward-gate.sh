@@ -382,6 +382,10 @@ set -euo pipefail
 #     hold, lifted by a release with the same signature. A hold line behind a
 #     no-break space or a byte-order mark, in lower case or in bold, is not a
 #     hold.
+#   * A fence line inside an HTML block, such as `<!--` … `-->` or `<pre>`.
+#     The gate reads it as a fence where GitHub renders HTML, so its fences
+#     can fall out of step with the rendered ones, and a release line inside
+#     a rendered fence after it can count.
 #   * Time outside the five seconds. `jq` applies the rules after the wait,
 #     and is not timed: one trusted comment holding a run of 32,000 spaces
 #     took it 2.3 to 2.9 seconds in #446's review. `claude/settings.json` sets
@@ -1951,12 +1955,13 @@ hold_target() { # <statement> <flag>
 #   * The line starts the line, with nothing in front of it. A hold line inside
 #     a code fence counts like any other, and a release line inside one lifts
 #     nothing (#448): a hold too many asks, where a release too many lets a
-#     merge through. A fence opens at a line starting with three or more
-#     backticks or tildes, after up to three spaces, and closes at a line of
-#     at least as many of the same character and nothing else; one never
-#     closed runs to the end of the comment. A line that only looks like an
-#     opening, such as backticks with a backtick after them, is taken as one,
-#     which can only make the merge ask.
+#     merge through. Fences are read as CommonMark has them: one opens at a
+#     line starting with three or more backticks or tildes, after up to three
+#     spaces, and closes at a line of at least as many of the same character
+#     and nothing else; one never closed runs to the end of the comment. A
+#     backtick line with a backtick after its run is inline code, not an
+#     opening. Taken as one, it would close at the next real opening and let
+#     a release inside that fence count.
 #   * A comment's signature is its last line that is not blank, when that line
 #     starts `Agent:`. A release lifts the holds of earlier comments with the
 #     same signature, and an unsigned one lifts unsigned holds.
@@ -1982,14 +1987,14 @@ def after($p): ltrimstr($p) | sub("^[ \t]+"; "");
 def head_of: if test("^DO-NOT-MERGE at [^ \t]") then capture("^DO-NOT-MERGE at (?<h>[^ \t]+)").h else null end;
 def short: if length > 240 then .[0:240] + "..." else . end;
 def unfenced:
-  reduce .[] as $l ({f: "", out: []};
+  [foreach .[] as $l ({f: "", keep: false};
     .f as $f
     | if $f == "" then
-        if ($l | test("^ {0,3}(```|~~~)")) then .f = ($l | capture("^ {0,3}(?<m>`+|~+)").m)
-        else .out += [$l] end
-      elif ($l | test("^ {0,3}" + $f[0:1] + "{" + ($f | length | tostring) + ",}[ \t]*$")) then .f = ""
-      else . end)
-  | .out;
+        if ($l | test("^ {0,3}(```+[^`]*|~~~+.*)$")) then {f: ($l | capture("^ {0,3}(?<m>`+|~+)").m), keep: false}
+        else {f: "", keep: true} end
+      elif ($l | test("^ {0,3}" + $f[0:1] + "{" + ($f | length | tostring) + ",}[ \t]*$")) then {f: "", keep: false}
+      else .keep = false end;
+    select(.keep) | $l)];
 if type != "object" or (.url | type) != "string" or (.comments | type) != "array"
 then error("not a pull request with its comments") else . end
 | .url as $pr
