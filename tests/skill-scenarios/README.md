@@ -60,3 +60,18 @@ Record client versions and the models reported by the clients, prompt and
 source hashes, unedited responses, scorer output, and any unavailable side.
 A native role being discoverable, a model selecting the right action, and a
 live workflow enforcing that action are separate checks.
+
+## The pull request line
+
+Every skill named in `cases.json` is a probed skill. Its files are the ones
+named above, and `python3 tests/skill-scenarios/evaluate.py files` prints them
+as `skill`, a tab and a path. A pull request that changes any of them has, in
+its body, a line of its own for each probed skill it changes:
+
+```text
+Probe: <skill> <passed>/<total>, <model>
+```
+
+or one line, `No probe: <reason>`, for a change no probe can show. CI's
+`pr-body` job (R7 in `bin/check-pr-body.sh`) fails the pull request without
+them, and says which skill needs one. It reads the body only and runs no model.

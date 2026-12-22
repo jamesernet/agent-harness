@@ -123,7 +123,7 @@ expect_changed fail $'Fixes #1\nNo test:' bin/check-pr-body.sh
 expect_changed fail $'Fixes #1\nThere is No test: here' bin/check-pr-body.sh
 # Documentation and other paths need no test; near-miss names are not code or
 # tests.
-expect_changed pass 'Fixes #1' skills/grab/SKILL.md docs/agentic-operating-principles.md
+expect_changed pass 'Fixes #1' skills/create-motion/SKILL.md docs/agentic-operating-principles.md
 expect_changed pass 'Fixes #1' binx/tool.sh skills/a/scripts.md
 expect_changed fail 'Fixes #1' bin/tool.sh testsuite/tool-test.sh
 expect_changed fail 'Fixes #1' bin/tool.sh skills/a/tests/tool-test.sh
@@ -212,6 +212,51 @@ printf 'Fixes #1' | "$CHECK" "$REPO" "$paths" "$dirs.missing" >/dev/null 2>&1 ||
   echo "expected rc=2 for an unreadable directory list, got $rc" >&2
   fail=1
 }
+
+# Probe line (#483): a change to a probed skill's files -- the skills named in
+# tests/skill-scenarios/cases.json, each with its SKILL.md, its other top-level
+# Markdown files and its DEPENDS_ON entries -- needs `Probe: <skill> N/M,
+# <model>` for each probed skill it changes, or `No probe: <reason>`.
+expect_changed fail 'Fixes #1' skills/grab/SKILL.md
+expect_changed pass $'Fixes #1\nProbe: grab 6/6, sonnet' skills/grab/SKILL.md
+expect_changed pass $'Fixes #1\nProbe: grab 5/6, gpt-6.1-sol' skills/grab/SKILL.md
+expect_changed pass $'Fixes #1\r\n  probe: grab 6/6, haiku\r\n' skills/grab/SKILL.md
+expect_changed pass $'Fixes #1\nNo probe: wording only, no decision changes' skills/grab/SKILL.md
+# A line needs its skill, a result and a model; a reason-less way out fails.
+expect_changed fail $'Fixes #1\nNo probe:' skills/grab/SKILL.md
+expect_changed fail $'Fixes #1\nThere is No probe: here' skills/grab/SKILL.md
+expect_changed fail $'Fixes #1\nProbe: diagnose-bugs 6/6, sonnet' skills/grab/SKILL.md
+expect_changed fail $'Fixes #1\nProbe: grab 6/6' skills/grab/SKILL.md
+expect_changed fail $'Fixes #1\nProbe: grab 7/6, sonnet' skills/grab/SKILL.md
+expect_changed fail $'Fixes #1\nProbe: grab 0/0, sonnet' skills/grab/SKILL.md
+expect_changed fail $'Fixes #1\nProbe: grabber 6/6, sonnet' skills/grab/SKILL.md
+# One line for each probed skill the change touches.
+expect_changed fail $'Fixes #1\nProbe: grab 6/6, sonnet' skills/grab/SKILL.md skills/diagnose-bugs/SKILL.md
+expect_changed pass $'Fixes #1\nProbe: grab 6/6, sonnet\nProbe: diagnose-bugs 4/4, sonnet' skills/grab/SKILL.md skills/diagnose-bugs/SKILL.md
+# The skill's other top-level Markdown, a DEPENDS_ON file, and a skill that
+# names another skill's file each count.
+expect_changed fail 'Fixes #1' skills/review-merge-queue/BRIEF.md
+expect_changed fail 'Fixes #1' rules/behavioral-guidelines.md
+expect_changed pass $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet' rules/behavioral-guidelines.md
+expect_changed fail $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet' skills/review-merge-queue/SKILL.md
+expect_changed pass $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet\nProbe: start-a-session 8/8, sonnet' skills/review-merge-queue/SKILL.md
+# An unprobed skill, a probed skill's subdirectory, and other paths pass.
+expect_changed pass 'Fixes #1' skills/create-motion/SKILL.md
+expect_changed pass 'Fixes #1' skills/grab/agents/openai.yaml docs/x.md
+expect_changed pass 'Fixes #1' skills/grab/notes.txt
+# The failure names the skill and the way out.
+out="$(printf 'Fixes #1' | {
+  printf '%s\n' skills/grab/SKILL.md >"$paths"
+  "$CHECK" "$REPO" "$paths"
+} 2>&1)" || true
+for want in '(R7)' 'grab' 'skills/grab/SKILL.md' 'Probe: <skill> <passed>/<total>, <model>' 'No probe: <reason>'; do
+  grep -qF -- "$want" <<<"$out" || {
+    printf 'a probe-line failure does not name %s:\n%s\n' "$want" "$out" >&2
+    fail=1
+  }
+done
+# Without the changed paths there is nothing to check.
+expect pass 'Fixes #1'
 
 [[ "$fail" -eq 0 ]] || exit 1
 echo "pr-body check: passed"

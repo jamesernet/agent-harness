@@ -81,6 +81,12 @@ def skill_files(name):
     return own + [(SOURCE / "skills" / path).resolve() for path in DEPENDS_ON.get(name, ())]
 
 
+def probed_files():
+    """Each probed skill's files as `skill<TAB>path` lines, paths relative to the repository."""
+    names = sorted({row["skill"] for row in cases()})
+    return [f"{name}\t{path.relative_to(SOURCE)}" for name in names for path in skill_files(name)]
+
+
 def prompt(rows):
     public = [{key: row[key] for key in ("id", "skill", "request", "observations", "report_fields")} for row in rows]
     return (
@@ -129,11 +135,16 @@ def check(rows, outcomes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prompt", "check"])
-    parser.add_argument("file", type=Path, help="prompt output or independently produced outcome JSON")
+    parser.add_argument("mode", choices=["prompt", "check", "files"])
+    parser.add_argument("file", type=Path, nargs="?", help="prompt output or independently produced outcome JSON")
     parser.add_argument("--skill")
     args = parser.parse_args()
     try:
+        if args.mode == "files":
+            print("\n".join(probed_files()))
+            return 0
+        if args.file is None:
+            raise ValueError("a file is needed")
         rows = cases(args.skill)
         if args.mode == "prompt":
             args.file.write_text(prompt(rows))

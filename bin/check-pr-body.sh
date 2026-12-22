@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks a pull request body on stdin against three operating rules.
+# Checks a pull request body on stdin against four operating rules.
 #   R5: the body names an issue in OWNER/REPO, or carries a line
 #       `No issue: <reason>`.
 #   R3: given the file of changed paths, one per line, a change under bin/ or
@@ -9,6 +9,12 @@
 #       comes with a body that names an ADR-NNN, or a line `No ADR: <reason>`.
 #       A new top-level directory is a trigger only when the file of the
 #       base's top-level directories is given too.
+#   R7: given the changed paths, a change to a probed skill's files comes with a
+#       line `Probe: <skill> <passed>/<total>, <model>` for each probed skill it
+#       changes, or a line `No probe: <reason>`. A probed skill is one named in
+#       tests/skill-scenarios/cases.json; its files are the ones the evaluator
+#       hands the agent (`evaluate.py files`). The body is all that is read;
+#       no model runs here (#142).
 # CI's pr-body job runs it; it runs locally the same way:
 #   gh pr view N --json body --jq .body |
 #     bin/check-pr-body.sh OWNER/REPO \
@@ -98,6 +104,66 @@ then save it; the check runs again:
   No test: <reason>   (on a line of its own, for a change no test can show)
 EOF
     } >&2
+  fi
+fi
+
+# R7. The skill files a change touches come from the evaluator, so this list
+# and the files a probe is given cannot drift apart.
+if [[ "$#" -ge 2 ]]; then
+  probed="$(PYTHONDONTWRITEBYTECODE=1 python3 "$(dirname "${BASH_SOURCE[0]}")/../tests/skill-scenarios/evaluate.py" files)" || {
+    echo "cannot list the probed skills' files with tests/skill-scenarios/evaluate.py" >&2
+    exit 2
+  }
+  unquoted="$(sed 's/^"//; s/"$//' <<<"$changed")"
+  needing=""
+  touched=""
+  while IFS=$'\t' read -r skill path; do
+    [[ -n "$skill" ]] || continue
+    if grep -Fxq -- "$path" <<<"$unquoted"; then
+      grep -Fxq -- "$skill" <<<"$needing" || needing+="$skill"$'\n'
+      touched+="  $skill: $path"$'\n'
+    fi
+  done <<<"$probed"
+  if [[ -z "$needing" ]]; then
+    echo "no change to a probed skill's files"
+  elif way_out 'no probe'; then
+    echo "the body says why the change to a probed skill has no probe"
+  else
+    missing=""
+    while IFS= read -r skill; do
+      [[ -n "$skill" ]] || continue
+      # A result line has the skill, passed/total with 0 < total and
+      # passed <= total, and a model.
+      found=0
+      while IFS= read -r line; do
+        result="$(sed -nE "s/^[[:space:]]*[Pp][Rr][Oo][Bb][Ee]:[[:space:]]+${skill}[[:space:]]+([0-9]+)\/([0-9]+),[[:space:]]*[^[:space:]].*/\1 \2/p" <<<"$line")"
+        [[ -n "$result" ]] || continue
+        read -r passed total <<<"$result"
+        if [[ "${#passed}" -le 6 && "${#total}" -le 6 && "$((10#$total))" -gt 0 && "$((10#$passed))" -le "$((10#$total))" ]]; then
+          found=1
+          break
+        fi
+      done <<<"$body"
+      [[ "$found" -eq 1 ]] || missing+="$skill"$'\n'
+    done <<<"$needing"
+    if [[ -z "$missing" ]]; then
+      echo "the body carries a probe line for each probed skill the change touches"
+    else
+      failed=1
+      {
+        echo "The pull request changes a probed skill's files and the body has no probe line for it (R7):"
+        sed 's/^/  needs a line: /' <<<"${missing%$'\n'}"
+        echo "Files changed:"
+        sed -n '1,10p' <<<"$touched"
+        cat <<'EOF'
+Run the probe (tests/skill-scenarios/README.md), then add a line of its own
+for each skill above, or this line for a change no probe can show, and save
+the body; the check runs again:
+  Probe: <skill> <passed>/<total>, <model>
+  No probe: <reason>
+EOF
+      } >&2
+    fi
   fi
 fi
 

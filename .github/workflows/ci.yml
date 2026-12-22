@@ -22,7 +22,10 @@
 # changes bin/ or a skill's scripts/ and nothing under tests/ without a
 # `No test: <reason>` line (R3); or that changes vendor.lock.json or adds a
 # top-level directory without naming an ADR-NNN or a `No ADR: <reason>` line
-# (R6). Editing the body re-runs the whole workflow, not pr-body alone: `ci` is
+# (R6); or that changes a probed skill's files (those `evaluate.py files` in
+# tests/skill-scenarios lists) without a `Probe: <skill> <passed>/<total>,
+# <model>` line for each skill or a `No probe: <reason>` line (R7). The job reads
+# the body only; no CI job runs a model (#142). Editing the body re-runs the whole workflow, not pr-body alone: `ci` is
 # one check on the head commit and needs every job, so a run of pr-body by
 # itself could not report it. A manual run on a branch with an open pull
 # request checks that pull request's body and changed paths too, since its `ci`
