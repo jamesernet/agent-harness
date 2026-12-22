@@ -58,6 +58,14 @@ if [[ "${1:-}" == agents ]]; then
     listwarn) echo "warning: a newer version is available" >&2 ;;
     listsilent) exit 1 ;;
     listempty) exit 0 ;;
+    listnulonce)
+      if [[ ! -f "$STUB_DIR/claude-listed-once" ]]; then
+        : >"$STUB_DIR/claude-listed-once"
+        cat "$STUB_DIR/claude-agents.json"
+        printf '\0'
+        exit 0
+      fi
+      ;;
     listexit1)
       cat "$STUB_DIR/claude-agents.json"
       exit 1
@@ -792,6 +800,47 @@ prints_and_signs "a listed Claude session whose listing warns" ah-320-old-name s
 # branch names it, as it does for a send.
 reset_stubs
 prints_and_signs "a Claude session the listing does not carry" ah-9-send-a-ping sid-gone ""
+# A NUL byte after the list is not a failed listing, and where the shell warns
+# of one (bash 4.4 and later), the warning stays off stderr: the sender's-name
+# lookup wrote none before the print form. Only the first listing carries the
+# byte here, so the delivery's own listing has nothing to warn of.
+reset_stubs
+listing_with_me ah-320-old-name
+echo listnulonce >"$tmp/claude-mode"
+printed sid-me ""
+[[ "$rc" == 0 && "$out" == ah-320-old-name && -z "$err" ]] || fail "--print-from whose listing ends in a NUL byte exited $rc, printed '$out' and wrote: $err"
+reset_stubs
+listing_with_me ah-320-old-name
+echo listnulonce >"$tmp/claude-mode"
+send_from sid-me ah-12-author ping
+[[ "$rc" == 0 && -z "$err" ]] || fail "a send whose first listing ends in a NUL byte exited $rc and wrote: $err"
+contains "$tmp/claude-args" "type=ping from=ah-320-old-name ::"
+# The listing refusal is Claude Code's alone, and only where a listing ran.
+# With a Claude session id and no claude on PATH none runs, so none fails: the
+# branch's name, as a send signs with it through Codex.
+noclaude="$tmp/noclaude-bin"
+mkdir -p "$noclaude"
+for f in codex jq sqlite3; do ln -s "$stub/$f" "$noclaude/$f"; done
+print_path="$noclaude"
+reset_stubs
+printed sid-me ""
+[[ "$rc" == 0 && "$out" == ah-9-send-a-ping ]] || fail "--print-from with a session id and no claude exited $rc and printed '$out': $err"
+nothing_sent "--print-from with a session id and no claude"
+rc=0
+(cd "$repo" && CLAUDE_CODE_SESSION_ID=sid-me PATH="$noclaude:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
+[[ "$rc" == 0 ]] || fail "a send with a session id and no claude exited $rc: $(cat "$tmp/err")"
+contains "$tmp/codex-args" "type=ping from=$out ::"
+print_path="$stub"
+# With no Claude session id the listing is not asked for a name, so a failing
+# one does not stop the print form.
+reset_stubs
+echo listfail >"$tmp/claude-mode"
+printed "" ""
+[[ "$rc" == 0 && "$out" == ah-9-send-a-ping ]] || fail "--print-from with no session id and a failed listing exited $rc and printed '$out': $err"
+reset_stubs
+echo listfail >"$tmp/claude-mode"
+printed "" "$tid"
+[[ "$rc" == 0 && "$out" == "$tid" ]] || fail "--print-from in a Codex thread with a failed Claude listing exited $rc and printed '$out': $err"
 
 # It takes nothing else: with a session and type, or with --from, even an
 # empty one, it is refused before anything is printed or sent.

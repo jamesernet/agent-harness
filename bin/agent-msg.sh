@@ -43,8 +43,9 @@ no Claude session id, the thread's stored name, else its id
 session would share that name, so pass --from there.
 --print-from prints that default name and sends nothing: it is the <session>
 of an "Agent:" line. Where a send would be refused for want of a name, it is
-refused too. It is also refused where `claude agents --json` fails or gives no
-list: the listed name is then not known.
+refused too. Under Claude Code (a Claude session id, and `claude` on PATH) it
+is also refused where `claude agents --json` fails or gives no list: the
+listed name is then not known.
 Text is one line of at most 200 characters.
 EOF
 }
@@ -144,7 +145,9 @@ fi
 listed_name() {
   [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && command -v claude >/dev/null 2>&1 || return 1
   local listing failed=0
-  listing="$(claude agents --json 2>/dev/null)" || failed=1
+  # The outer redirect keeps the shell's own warning about a NUL byte in the
+  # output off a send's stderr, where the pipe this replaced wrote none.
+  { listing="$(claude agents --json 2>/dev/null)" || failed=1; } 2>/dev/null
   [[ -n "$listing" ]] || return 2
   jq -r --arg id "$CLAUDE_CODE_SESSION_ID" '
     if type == "array" then [.[] | select(.sessionId? == $id) | .name? | strings] else error("not a list") end
