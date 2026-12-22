@@ -36,7 +36,7 @@ evidence.[^rmq]
 A verdict belongs to its head. When the head moves, the verdict no longer
 counts, and a green build does not renew it. There are three exceptions. A fix
 that answers a `DO-NOT-MERGE` gets a narrow re-review. A tests-only commit that
-fills a test gap a narrow re-review found, or a clean merge of the base branch,
+fills a test gap a `CLEAN` narrow re-review found, or a clean merge of the base branch,
 carries the verdict forward once required CI passes on the new head, in a
 comment naming that head. A merge of the base needs the **base-merge proof**:
 every commit on the first-parent path after the last one already judged is a
