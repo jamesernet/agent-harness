@@ -597,7 +597,9 @@ else
     insert into threads values ('g1', 'ah-7-queue', 0, 'guardian_review', null);
     insert into threads values ('x1', 'ah-7-queue', 1, 'user', null);
     insert into threads values ('a1', 'ah-8-attached', 0, 'user', 'u1');
-    insert into threads values ('n1', 'ah-9-legacy', 0, null, null);"
+    insert into threads values ('n1', 'ah-9-legacy', 0, null, null);
+    insert into threads values ('d1', 'ah-4-twin', 0, 'user', null);
+    insert into threads values ('d2', 'ah-4-twin', 0, 'user', null);"
   realsql="$tmp/realsql-bin"
   mkdir -p "$realsql"
   for f in claude codex jq; do ln -s "$stub/$f" "$realsql/$f"; done
@@ -633,6 +635,101 @@ else
   real_send none s1 ah-12-author ping
   [[ "$rc" == 0 ]] || fail "a subagent sender exited $rc: $err"
   contains "$tmp/claude-args" "from=s1"
+fi
+
+# --- the print form: the name a send would sign with, and nothing sent (#416) ----
+# An agent writes its Agent: line from this, so it has to be the name a real
+# send signs with in the same environment, from every source of that name.
+# printed <claude session id or ""> <codex thread id or ""> [args...]: msg
+# --print-from from inside $repo; sets out, err and rc
+printed() {
+  local sid="$1" tid="$2"
+  shift 2
+  rc=0
+  out="$(cd "$repo" && CLAUDE_CODE_SESSION_ID="$sid" CODEX_THREAD_ID="$tid" PATH="$print_path:/usr/bin:/bin" "$MSG" msg --print-from "$@" 2>"$tmp/err")" || rc=$?
+  err="$(cat "$tmp/err")"
+}
+# prints_and_signs <what> <name> <claude session id or ""> <codex thread id or "">:
+# the print form prints <name> and nothing else, sends nothing, and a send from
+# the same environment signs with what it printed.
+prints_and_signs() {
+  local what="$1" want="$2" sid="$3" tid="$4"
+  printed "$sid" "$tid"
+  [[ "$rc" == 0 ]] || fail "--print-from for $what exited $rc: $err"
+  [[ "$out" == "$want" ]] || fail "--print-from for $what printed '$out', not '$want'"
+  nothing_sent "--print-from for $what"
+  rc=0
+  (cd "$repo" && CLAUDE_CODE_SESSION_ID="$sid" CODEX_THREAD_ID="$tid" PATH="$print_path:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
+  [[ "$rc" == 0 ]] || fail "a send for $what exited $rc: $(cat "$tmp/err")"
+  contains "$tmp/claude-args" "type=ping from=$out ::"
+}
+print_path="$stub"
+
+# A branch with no session to look up: the branch's name.
+reset_stubs
+prints_and_signs "a branch with no session" ah-9-send-a-ping "" ""
+# A Claude Code session with a valid listed name: that name, not the branch's.
+reset_stubs
+listing_with_me ah-320-old-name
+prints_and_signs "a listed Claude session" ah-320-old-name sid-me ""
+# A listed name msg could not address: the branch's, as a send falls back.
+reset_stubs
+listing_with_me "Repo structure review"
+prints_and_signs "a Claude session whose listed name is not a session name" ah-9-send-a-ping sid-me ""
+# A Codex thread with a stored name of its own: the name.
+reset_stubs
+echo ah-7-queue >"$tmp/sqlite-self-out"
+prints_and_signs "a named Codex thread" ah-7-queue "" "$tid"
+# A Codex thread the store gives no name for: its id.
+reset_stubs
+prints_and_signs "a Codex thread with no name of its own" "$tid" "" "$tid"
+# The id is unique, so it is printed on a protected branch too.
+git -C "$repo" checkout -q main
+reset_stubs
+prints_and_signs "a Codex thread on a protected branch" "$tid" "" "$tid"
+
+# Where a send would be refused for want of a name, the print form is refused
+# with the same reason, prints nothing and sends nothing.
+reset_stubs
+printed "" ""
+[[ "$rc" == 2 ]] || fail "--print-from on main with no lookup exited $rc, wanted 2"
+[[ -z "$out" ]] || fail "--print-from on main with no lookup printed '$out'"
+[[ "$err" == *"protected branch, or none"* ]] || fail "--print-from on main did not give the reason: $err"
+nothing_sent "--print-from on main with no lookup"
+print_err="$err"
+send_from "" ah-12-author ping
+[[ "$err" == "$print_err" ]] || fail "--print-from and a send were refused differently on main: '$print_err' and '$err'"
+git -C "$repo" checkout -q feature/9-send-a-ping
+
+# It takes nothing else: with a session and type, or with --from, it is refused
+# before anything is printed or sent, whichever comes first on the line.
+for extra in "ah-12-author ping" "--from ah-5-chosen"; do
+  reset_stubs
+  # shellcheck disable=SC2086 # the words of $extra are separate arguments
+  printed "" "" $extra
+  [[ "$rc" == 2 && -z "$out" ]] || fail "--print-from $extra exited $rc and printed '$out', wanted a refusal"
+  [[ "$err" == *"--print-from"* ]] || fail "--print-from $extra was refused without naming --print-from: $err"
+  nothing_sent "--print-from $extra"
+done
+reset_stubs
+rc=0
+out="$(cd "$repo" && PATH="$stub:/usr/bin:/bin" "$MSG" msg ah-12-author ping --print-from 2>/dev/null)" || rc=$?
+[[ "$rc" == 2 && -z "$out" ]] || fail "a send with --print-from after it exited $rc and printed '$out', wanted a refusal"
+nothing_sent "a send with --print-from after it"
+
+# The usage text names it.
+grep -qF -- '--print-from' <<<"$(PATH="$stub:/usr/bin:/bin" "$MSG" msg --help)" || fail "the usage text does not name --print-from"
+
+# On a thread store shaped like Codex's: a name two of a user's threads share
+# is neither's address, so each prints its id; a name of its own is printed.
+if [[ -n "$real_sqlite" ]]; then
+  print_path="$realsql"
+  export CODEX_HOME="$store"
+  reset_stubs
+  prints_and_signs "a Codex thread whose name another thread shares" d1 "" d1
+  reset_stubs
+  prints_and_signs "a Codex thread whose name is its own, in a real store" ah-7-queue "" u1
+  export CODEX_HOME="$tmp/codex-home"
 fi
 
 echo "agent-msg: ok"

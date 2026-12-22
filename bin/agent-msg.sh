@@ -23,6 +23,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
   cat <<'EOF'
 usage: agent-harness msg <session> <type> [args] [--from <name>]
+       agent-harness msg --print-from
 
 types:
   ping                              are you active?
@@ -40,6 +41,9 @@ no Claude session id, the thread's stored name, else its id
 ($CODEX_THREAD_ID); else the branch's
 (worktree.sh session-name). On a protected branch, or with no branch, every
 session would share that name, so pass --from there.
+--print-from prints that default name and sends nothing: it is the <session>
+of an "Agent:" line. Where a send would be refused for want of a name, it is
+refused the same way.
 Text is one line of at most 200 characters.
 EOF
 }
@@ -63,9 +67,14 @@ valid_text() {
 }
 
 from=""
+print_from=0
 args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --print-from)
+      print_from=1
+      shift
+      ;;
     --from)
       [[ $# -ge 2 ]] || refuse "--from needs a name"
       from="$2"
@@ -86,17 +95,25 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ ${#args[@]} -ge 2 ]] || {
-  usage >&2
-  exit 2
-}
-target="${args[0]}"
-type="${args[1]}"
-n="${args[2]:-}"
-extra="${args[3]:-}"
-count=$((${#args[@]} - 2))
+# The print form (#416) goes through the sender's-name code below as a send
+# does, with no --from, and stops once the name is known. It takes nothing
+# else, so a line that names a session cannot be mistaken for a send.
+if [[ $print_from -eq 1 ]]; then
+  [[ -z "$from" && ${#args[@]} -eq 0 ]] ||
+    refuse "--print-from takes no session, type or --from: it prints the name a send signs with when not given --from"
+else
+  [[ ${#args[@]} -ge 2 ]] || {
+    usage >&2
+    exit 2
+  }
+  target="${args[0]}"
+  type="${args[1]}"
+  n="${args[2]:-}"
+  extra="${args[3]:-}"
+  count=$((${#args[@]} - 2))
 
-valid_name "$target" || refuse "'$target' is not a session name (letters, digits, '.', '_', '-')"
+  valid_name "$target" || refuse "'$target' is not a session name (letters, digits, '.', '_', '-')"
+fi
 
 # The sender's name is where a reply goes, so it is the session's own listed
 # name where Claude Code lists one (a name msg can address), the Codex thread's
@@ -197,6 +214,11 @@ if [[ -z "$from" ]]; then
   fi
 fi
 valid_name "$from" || refuse "'$from' is not a session name (letters, digits, '.', '_', '-')"
+
+if [[ $print_from -eq 1 ]]; then
+  printf '%s\n' "$from"
+  exit 0
+fi
 
 need_number() {
   valid_number "$n" || refuse "$type needs a PR or issue number, got '${n}'"
