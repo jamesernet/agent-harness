@@ -22,8 +22,9 @@ recorded as SKILL.md's output section says, with evidence.
 
 ### Immutability
 - Append-only. Corrections are reversing entries plus a new entry — never
-  UPDATE, never DELETE. If the schema permits UPDATE on postings, that's
-  finding #1 regardless of whether the code currently does it.
+  UPDATE, never DELETE. If the schema permits UPDATE on postings, that is
+  always a finding, whether or not the code currently does it; rate it by its
+  consequence.
 - Every entry carries: timestamp, actor/source (which system or human),
   idempotency key, and a reference to the business event that caused it.
 

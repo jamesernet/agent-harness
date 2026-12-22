@@ -13,9 +13,11 @@ evidence, plus the state diagram if one doesn't exist yet.
 Record each finding under the findings and evidence standard that your tool
 adapter names: say whether it is a defect, a decision or an observation; give
 each defect one of its four severities (Blocking, Major, Minor, Polish),
-judged by its consequence; and give each claim its basis and certainty. List
-defects most severe first. Money charged or paid wrongly on every transaction
-of a path, or lost with no upper limit, is Blocking under that standard.
+judged by its consequence as that standard's section 5 says; and give each
+claim its basis and certainty. List defects most severe first. Where section 5
+speaks of a path, it means one way of buying or paying, such as one payment
+method in one currency, not the whole flow this skill calls a money-movement
+path.
 
 The procedure below is the payment-flow pass. Two rule sets travel with it:
 
@@ -39,7 +41,7 @@ column or a ledger schema needs just the matching one.
 - Illegal transitions must be impossible in code, not merely absent from the
   happy path. Refund after void? Capture after expiry? Second capture?
 - If payment state is a single mutable status string with no transition
-  guard, that is finding #1.
+  guard, that is always a finding; rate it by its consequence.
 
 Draw it as a Mermaid `stateDiagram-v2`, labelling every transition with its
 trigger. It renders on the tracker, it diffs, and an illegal transition is

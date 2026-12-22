@@ -12,10 +12,8 @@ deliverable that unlocks everything else.
 Record each finding under the findings and evidence standard that your tool
 adapter names: say whether it is a defect, a decision or an observation; give
 each defect one of its four severities (Blocking, Major, Minor, Polish),
-judged by its consequence for the people whose data it is; and give each claim
-its basis and certainty. List defects most severe first. A privacy exposure,
-or legal exposure the owner has said to avoid, is Blocking under that
-standard.
+judged by its consequence as that standard's section 5 says; and give each
+claim its basis and certainty. List defects most severe first.
 
 ## Procedure
 

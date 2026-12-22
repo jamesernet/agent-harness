@@ -80,13 +80,16 @@ timebox. Standard request list:
 
 ## Output
 1. **Findings memo** — roughly a page per major area; lead with the answer.
-2. **Risk register** — ranked by impact × likelihood: risk, severity,
-   likelihood, evidence, mitigation, cost/effort to mitigate. The severity is
-   the impact if the risk occurs, in the four words of the findings and
-   evidence standard that your tool adapter names (Blocking, Major, Minor,
-   Polish). The likelihood sits beside it as a number or a range, or
-   "likelihood not estimated". A low likelihood never lowers a Blocking
-   impact.
+2. **Risk register** — most severe first: risk, severity, likelihood,
+   evidence, mitigation, cost/effort to mitigate. The severity is the impact if
+   the risk occurs, in the four words of the findings and evidence standard
+   that your tool adapter names (Blocking, Major, Minor, Polish). The
+   likelihood sits beside it as a number or a range, or "likelihood not
+   estimated". Within one severity, order by likelihood, highest first, with
+   "likelihood not estimated" at the top. A low likelihood never lowers a
+   Blocking impact. Threats carried in from threat-model keep their impact and
+   likelihood apart, and every threat whose impact is Blocking is carried,
+   whatever its combined score.
 3. **30/60/90 recommendation** (situation reviews only) — what to fix first
    and what to deliberately not fix.
 
@@ -97,8 +100,9 @@ Rules for findings:
   Each claim carries its basis and certainty.
 - Severity is judged from the audience's perspective (partners, acquirer or founder), not
   engineering aesthetics.
-- Distinguish "expensive to reverse" from "not how I'd do it." Only the
-  former belongs in the top tier.
+- Distinguish "expensive to reverse" from "not how I'd do it." The latter
+  breaks no criterion, so it is at most a decision for the owner, never a
+  defect.
 
 ## Related
 - [threat-model](../threat-model/) · [scope-pci-dss](../scope-pci-dss/) · [review-data-privacy](../review-data-privacy/) · [review-kyc-aml](../review-kyc-aml/) · [improve-codebase-architecture](../improve-codebase-architecture/) (post-diligence deepening)
