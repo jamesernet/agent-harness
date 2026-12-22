@@ -216,33 +216,56 @@ printf 'Fixes #1' | "$CHECK" "$REPO" "$paths" "$dirs.missing" >/dev/null 2>&1 ||
 # Probe line (#483): a change to a probed skill's files -- the skills named in
 # tests/skill-scenarios/cases.json, each with its SKILL.md, its other top-level
 # Markdown files and its DEPENDS_ON entries -- needs `Probe: <skill> N/M,
-# <model>` for each probed skill it changes, or `No probe: <reason>`.
+# <model>` for each probed skill it changes, or `No probe: <reason>`. M is the
+# number of cases a probe of that skill sends (#492), read here the way the
+# check reads it, so a new case does not break these tests.
+EVAL="$SCRIPT_DIR/skill-scenarios/evaluate.py"
+count() { { PYTHONDONTWRITEBYTECODE=1 python3 "$EVAL" counts || true; } | awk -F'\t' -v s="$1" '$1 == s { print $2 }'; }
+g="$(count grab)" d="$(count diagnose-bugs)" r="$(count review-merge-queue)" s="$(count start-a-session)"
+for n in "$g" "$d" "$r" "$s"; do
+  [[ "$n" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'evaluate.py counts gave no case count for a probed skill: %q\n' "$n" >&2
+    exit 1
+  }
+done
 expect_changed fail 'Fixes #1' skills/grab/SKILL.md
-expect_changed pass $'Fixes #1\nProbe: grab 6/6, sonnet' skills/grab/SKILL.md
-expect_changed pass $'Fixes #1\nProbe: grab 5/6, gpt-6.1-sol' skills/grab/SKILL.md
-expect_changed pass $'Fixes #1\r\n  probe: grab 6/6, haiku\r\n' skills/grab/SKILL.md
+expect_changed pass "Fixes #1"$'\n'"Probe: grab $g/$g, sonnet" skills/grab/SKILL.md
+expect_changed pass "Fixes #1"$'\n'"Probe: grab $((g - 1))/$g, gpt-6.1-sol" skills/grab/SKILL.md
+expect_changed pass "Fixes #1"$'\r\n'"  probe: grab $g/$g, haiku"$'\r\n' skills/grab/SKILL.md
 expect_changed pass $'Fixes #1\nNo probe: wording only, no decision changes' skills/grab/SKILL.md
 # A line needs its skill, a result and a model; a reason-less way out fails.
 expect_changed fail $'Fixes #1\nNo probe:' skills/grab/SKILL.md
 expect_changed fail $'Fixes #1\nThere is No probe: here' skills/grab/SKILL.md
-expect_changed fail $'Fixes #1\nProbe: diagnose-bugs 6/6, sonnet' skills/grab/SKILL.md
-expect_changed fail $'Fixes #1\nProbe: grab 6/6' skills/grab/SKILL.md
-expect_changed fail $'Fixes #1\nProbe: grab 7/6, sonnet' skills/grab/SKILL.md
+expect_changed fail "Fixes #1"$'\n'"Probe: diagnose-bugs $d/$d, sonnet" skills/grab/SKILL.md
+expect_changed fail "Fixes #1"$'\n'"Probe: grab $g/$g" skills/grab/SKILL.md
+expect_changed fail "Fixes #1"$'\n'"Probe: grab $((g + 1))/$g, sonnet" skills/grab/SKILL.md
 expect_changed fail $'Fixes #1\nProbe: grab 0/0, sonnet' skills/grab/SKILL.md
-expect_changed fail $'Fixes #1\nProbe: grabber 6/6, sonnet' skills/grab/SKILL.md
+expect_changed fail "Fixes #1"$'\n'"Probe: grabber $g/$g, sonnet" skills/grab/SKILL.md
+# The total is the skill's case count (#492): one more or one fewer fails, and
+# so does the 0/1 that passed before.
+expect_changed fail "Fixes #1"$'\n'"Probe: grab $((g + 1))/$((g + 1)), sonnet" skills/grab/SKILL.md
+expect_changed fail "Fixes #1"$'\n'"Probe: grab $((g - 1))/$((g - 1)), sonnet" skills/grab/SKILL.md
+expect_changed fail $'Fixes #1\nProbe: grab 0/1, x' skills/grab/SKILL.md
+# A number past the shell's arithmetic, which would wrap round to the count or
+# to 0, fails rather than wrapping.
+big="$(python3 -c "print(2**64 + $g)")" zero="$(python3 -c "print(2**64)")"
+expect_changed fail "Fixes #1"$'\n'"Probe: grab $g/$big, sonnet" skills/grab/SKILL.md
+expect_changed fail "Fixes #1"$'\n'"Probe: grab $zero/$g, sonnet" skills/grab/SKILL.md
+# A line with the right total counts even beside one with a wrong total.
+expect_changed pass "Fixes #1"$'\n'"Probe: grab 0/1, x"$'\n'"Probe: grab $g/$g, sonnet" skills/grab/SKILL.md
 # One line for each probed skill the change touches.
-expect_changed fail $'Fixes #1\nProbe: grab 6/6, sonnet' skills/grab/SKILL.md skills/diagnose-bugs/SKILL.md
-expect_changed pass $'Fixes #1\nProbe: grab 6/6, sonnet\nProbe: diagnose-bugs 4/4, sonnet' skills/grab/SKILL.md skills/diagnose-bugs/SKILL.md
+expect_changed fail "Fixes #1"$'\n'"Probe: grab $g/$g, sonnet" skills/grab/SKILL.md skills/diagnose-bugs/SKILL.md
+expect_changed pass "Fixes #1"$'\n'"Probe: grab $g/$g, sonnet"$'\n'"Probe: diagnose-bugs $d/$d, sonnet" skills/grab/SKILL.md skills/diagnose-bugs/SKILL.md
 # The skill's other top-level Markdown, a DEPENDS_ON file, and a skill that
 # names another skill's file each count.
 expect_changed fail 'Fixes #1' skills/review-merge-queue/BRIEF.md
 expect_changed fail 'Fixes #1' rules/behavioral-guidelines.md
-expect_changed pass $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet' rules/behavioral-guidelines.md
-expect_changed fail $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet' skills/review-merge-queue/SKILL.md
-expect_changed pass $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet\nProbe: start-a-session 8/8, sonnet' skills/review-merge-queue/SKILL.md
+expect_changed pass "Fixes #1"$'\n'"Probe: review-merge-queue $r/$r, sonnet" rules/behavioral-guidelines.md
+expect_changed fail "Fixes #1"$'\n'"Probe: review-merge-queue $r/$r, sonnet" skills/review-merge-queue/SKILL.md
+expect_changed pass "Fixes #1"$'\n'"Probe: review-merge-queue $r/$r, sonnet"$'\n'"Probe: start-a-session $s/$s, sonnet" skills/review-merge-queue/SKILL.md
 # A deleted top-level Markdown file (absent from the head's list) counts too.
 expect_changed fail 'Fixes #1' skills/review-merge-queue/OLD-NOTES.md
-expect_changed pass $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet\nProbe: start-a-session 8/8, sonnet' skills/review-merge-queue/OLD-NOTES.md
+expect_changed pass "Fixes #1"$'\n'"Probe: review-merge-queue $r/$r, sonnet"$'\n'"Probe: start-a-session $s/$s, sonnet" skills/review-merge-queue/OLD-NOTES.md
 expect_changed fail 'Fixes #1' '"skills/grab/GONE.md"'
 expect_changed pass 'Fixes #1' skills/grab/references/GONE.md skills/create-motion/GONE.md
 # An unprobed skill, a probed skill's subdirectory, and other paths pass.
@@ -260,12 +283,53 @@ for want in '(R7)' 'grab' 'skills/grab/SKILL.md' 'Probe: <skill> <passed>/<total
     fail=1
   }
 done
+# A wrong total is named with the skill, the total given and the count
+# expected.
+out="$(printf '%s' "Fixes #1"$'\n'"Probe: grab $((g + 1))/$((g + 1)), sonnet" | {
+  printf '%s\n' skills/grab/SKILL.md >"$paths"
+  "$CHECK" "$REPO" "$paths"
+} 2>&1)" || true
+grep -qF -- "wrong total: grab $((g + 1)), expected $g" <<<"$out" || {
+  printf 'a wrong probe total is not named with its expected count:\n%s\n' "$out" >&2
+  fail=1
+}
+out="$(printf 'Fixes #1' | {
+  printf '%s\n' skills/grab/SKILL.md >"$paths"
+  "$CHECK" "$REPO" "$paths"
+} 2>&1)" || true
 # A file both listed by the evaluator and matched as a top-level file is
 # named once.
 [[ "$(grep -cF -- 'grab: skills/grab/SKILL.md' <<<"$out")" -eq 1 ]] || {
   printf 'a probe-line failure names skills/grab/SKILL.md more than once:\n%s\n' "$out" >&2
   fail=1
 }
+# Counts that cannot be read stop the check with 2, never a pass: the copy of
+# the check below finds a stub evaluator beside it, whose counts list grab 1
+# and then fail, list no skill, or give grab 0. Trusted, each would pass one of
+# the two lines.
+stub="$(mktemp -d)"
+trap 'rm -f "$paths" "$dirs"; rm -rf "$stub"' EXIT
+mkdir -p "$stub/bin" "$stub/tests/skill-scenarios"
+cp "$CHECK" "$stub/bin/check-pr-body.sh"
+cat >"$stub/tests/skill-scenarios/evaluate.py" <<'PY'
+import os, sys
+if sys.argv[1] == "files":
+    print("grab\tskills/grab/SKILL.md")
+elif os.environ["STUB_COUNTS"] == "fail":
+    print("grab\t1")
+    sys.exit(1)
+elif os.environ["STUB_COUNTS"] == "zero":
+    print("grab\t0")
+PY
+printf '%s\n' skills/grab/SKILL.md >"$paths"
+for how in fail none zero; do
+  rc=0
+  printf 'Fixes #1\nProbe: grab 0/0, m\nProbe: grab 1/1, m' | STUB_COUNTS="$how" "$stub/bin/check-pr-body.sh" "$REPO" "$paths" >/dev/null 2>&1 || rc=$?
+  [[ "$rc" -eq 2 ]] || {
+    printf 'counts that %s gave rc=%s, not 2\n' "$how" "$rc" >&2
+    fail=1
+  }
+done
 # Without the changed paths there is nothing to check.
 expect pass 'Fixes #1'
 
