@@ -552,6 +552,14 @@ lint
 grep -Fq 'lint: owned: extra/SKILL.md is a second SKILL.md' <<<"$out" ||
   fail "the symlink named SKILL.md was not reported by skill and path: $out"
 rm -rf -- "${fixture:?}/skills/owned/extra"
+# So is a directory of that name: the search does not ask what the entry is
+# (the narrow re-review of #403).
+mkdir -p "$fixture/skills/owned/extra/SKILL.md"
+lint
+[ "$rc" -ne 0 ] || fail "a directory named SKILL.md inside a skill directory passed lint: $out"
+grep -Fq 'lint: owned: extra/SKILL.md is a second SKILL.md' <<<"$out" ||
+  fail "the directory named SKILL.md was not reported by skill and path: $out"
+rm -rf -- "${fixture:?}/skills/owned/extra"
 # A skill directory that is itself a symlink is searched through the link:
 # the install copies what it points at (the first review of the fix for #362).
 mkdir -p "$tmp/elsewhere/linked/extra"
@@ -598,5 +606,39 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 lint
 [ "$rc" -eq 0 ] || fail "the fixture tree did not pass lint after the nested cases: $out"
+
+# 22. A flat install target cannot hold two skills of one name, so a name an
+#     owned and a vendored skill share fails. The names are listed the way the
+#     installer lists them, from the directory globs, which follow a symlink:
+#     a skill directory that is itself a symlink counts, under either root.
+#     The installer refuses such a tree, and the lint is where it is meant to
+#     be caught first (#412).
+reset_bundles
+second_vendored=('---' 'name: vendored' 'description: An owned skill with a vendored name.' '---' '# Vendored')
+# refused_duplicate <name> <what the tree holds>: the lint fails, naming <name>.
+refused_duplicate() {
+  lint
+  [ "$rc" -ne 0 ] || fail "$2 passed lint: $out"
+  grep -Fxq "lint: $1: duplicate skill name" <<<"$out" ||
+    fail "$2 was not reported as a duplicate skill name: $out"
+}
+mkdir -p "$fixture/skills/vendored"
+printf '%s\n' "${second_vendored[@]}" >"$fixture/skills/vendored/SKILL.md"
+refused_duplicate vendored "an owned and a vendored skill of one name"
+rm -rf -- "${fixture:?}/skills/vendored"
+# The owned one is a symlink to a directory kept outside the tree.
+mkdir -p "$tmp/elsewhere/vendored"
+printf '%s\n' "${second_vendored[@]}" >"$tmp/elsewhere/vendored/SKILL.md"
+ln -s "$tmp/elsewhere/vendored" "$fixture/skills/vendored"
+refused_duplicate vendored "a symlinked owned skill directory with a vendored skill's name"
+rm -- "$fixture/skills/vendored"
+# The vendored one is the symlink.
+mkdir -p "$tmp/elsewhere/owned"
+printf '%s\n' '# Vendored skill' >"$tmp/elsewhere/owned/SKILL.md"
+ln -s "$tmp/elsewhere/owned" "$fixture/vendor/owned"
+refused_duplicate owned "a symlinked vendored skill directory with an owned skill's name"
+rm -- "$fixture/vendor/owned"
+lint
+[ "$rc" -eq 0 ] || fail "the fixture tree did not pass lint after the duplicate-name cases: $out"
 
 echo "lint-skills tests: passed"
