@@ -21,6 +21,8 @@ tmp="$(cd "$tmp" && pwd)"
 trap 'rm -rf "$tmp"' EXIT
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
 : >"$GIT_CONFIG_GLOBAL"
+# The caller's SSH command would change what bootstrap writes (#517).
+unset GIT_SSH GIT_SSH_COMMAND
 
 fail() {
   echo "bootstrap test failed: $*" >&2
@@ -160,5 +162,39 @@ GIT_SSH=/usr/bin/ssh HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/git-ssh.out" 2
 [[ -z "$(git -C "$copy" config --local --get core.sshCommand || true)" ]] ||
   fail "bootstrap wrote core.sshCommand, which would override the user's GIT_SSH"
 grep -q 'left core.sshCommand alone' "$tmp/git-ssh.out" || fail "bootstrap did not say it left GIT_SSH alone"
+
+# 8. A conditional include can set an SSH command for only some branches or
+#    directories, so one may be in force where bootstrap does not see it.
+#    Bootstrap writes none while any includeIf is configured.
+copy="$(fresh_copy include-if)"
+printf '[core]\n\tsshCommand = ssh -i ~/.ssh/feature\n' >"$tmp/feature.gitconfig"
+git config --file "$GIT_CONFIG_GLOBAL" 'includeIf.onbranch:feature/**.path' "$tmp/feature.gitconfig"
+HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/include-if.out" 2>&1 ||
+  fail "bootstrap exited non-zero with a conditional include: $(tail -5 "$tmp/include-if.out")"
+git config --file "$GIT_CONFIG_GLOBAL" --remove-section 'includeIf.onbranch:feature/**'
+[[ -z "$(git -C "$copy" config --local --get core.sshCommand || true)" ]] ||
+  fail "bootstrap wrote core.sshCommand beside a conditional include that may set one"
+grep -q 'left core.sshCommand alone' "$tmp/include-if.out" || fail "bootstrap did not say it left a conditional include alone"
+
+# 9. The keepalive written earlier shadows an SSH command the user set since,
+#    so a re-run says so rather than "already keeps SSH pushes alive" alone.
+copy="$(fresh_copy shadow)"
+HOME="$home" "$copy/bin/bootstrap.sh" >/dev/null 2>&1 || fail "bootstrap failed before the shadow case"
+git config --file "$GIT_CONFIG_GLOBAL" core.sshCommand 'ssh -i ~/.ssh/later'
+HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/shadow.out" 2>&1 ||
+  fail "a re-run exited non-zero with a later global SSH command: $(tail -5 "$tmp/shadow.out")"
+git config --file "$GIT_CONFIG_GLOBAL" --unset core.sshCommand
+grep -q 'shadows' "$tmp/shadow.out" || fail "a re-run did not say the keepalive shadows the user's later SSH command"
+
+# 10. A config write that fails is reported, and the steps after it still run.
+copy="$(fresh_copy locked)"
+home="$tmp/home-locked"
+mkdir -p "$home"
+: >"$copy/.git/config.lock"
+status=0
+HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/locked.out" 2>&1 || status=$?
+rm -f "$copy/.git/config.lock"
+grep -q 'could not set core.sshCommand' "$tmp/locked.out" || fail "a failed keepalive write was not reported: $(tail -5 "$tmp/locked.out")"
+[[ -f "$home/.claude/CLAUDE.md" ]] || fail "a failed keepalive write stopped bootstrap before the adapters"
 
 echo "bootstrap tests: passed"

@@ -102,19 +102,33 @@ fi
 # The pre-push suite takes about ten minutes, and git opens the connection to
 # the remote before it runs the hook, so over SSH GitHub closes the idle
 # connection and the push fails after the suite passed (#517). A keepalive
-# holds it open. An SSH command the user already set is theirs: git lets
+# holds it open. An SSH command the user set is theirs: git lets
 # core.sshCommand override GIT_SSH, so writing ours over either would change
-# which key or program their pushes use. Not a failed step either way.
+# which key or program their pushes use. A conditional include (includeIf) can
+# set one for only some branches or directories, where `config --get` here does
+# not see it, so any includeIf also leaves this alone. Not a failed step either
+# way, and a write that fails is reported without stopping the steps after it.
 keepalive='ssh -o ServerAliveInterval=30'
 own_ssh="$(git -C "$SRC" config --get core.sshCommand 2>/dev/null || true)"
 if [ "$own_ssh" = "$keepalive" ]; then
   echo "core.sshCommand already keeps SSH pushes alive -> $SRC"
+  for scope in --system --global; do
+    theirs="$(git -C "$SRC" config "$scope" --includes --get core.sshCommand 2>/dev/null || true)"
+    if [ -n "$theirs" ] && [ "$theirs" != "$keepalive" ]; then
+      echo "  note: it shadows your own ${scope#--} core.sshCommand ('$theirs') in this repository." >&2
+      echo "  to use yours, run: git -C \"$SRC\" config --local --unset core.sshCommand" >&2
+    fi
+  done
 elif [ -n "$own_ssh" ] || [ -n "${GIT_SSH:-}" ]; then
   echo "left core.sshCommand alone: an SSH command is already set (core.sshCommand or GIT_SSH)."
-  echo "  if a push over SSH fails after the pre-push suite passes, give it -o ServerAliveInterval=30 (#517)."
-else
-  git -C "$SRC" config core.sshCommand "$keepalive"
+  echo "  if a push over SSH fails after the pre-push suite passes, add -o ServerAliveInterval=30 to it (#517)."
+elif git -C "$SRC" config --get-regexp '^includeif\.' >/dev/null 2>&1; then
+  echo "left core.sshCommand alone: an includeIf may set an SSH command where bootstrap cannot see it."
+  echo "  if a push over SSH fails after the pre-push suite passes, set one with -o ServerAliveInterval=30 (#517)."
+elif git -C "$SRC" config core.sshCommand "$keepalive"; then
   echo "set core.sshCommand to '$keepalive' so SSH pushes outlast the pre-push suite -> $SRC"
+else
+  echo "bootstrap: could not set core.sshCommand in $SRC; SSH pushes may fail after the pre-push suite (#517)." >&2
 fi
 
 # Agents install AFTER the backstop and never abort it: a hand-written

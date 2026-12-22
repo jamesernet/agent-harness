@@ -47,11 +47,17 @@ fi
 # answer gets no warning.
 ssh_host=""
 case "${2:-}" in
-  ssh://*)
-    ssh_host="${2#ssh://}"
+  ssh://* | git+ssh://* | ssh+git://*)
+    ssh_host="${2#*://}"
     ssh_host="${ssh_host%%/*}"
     ssh_host="${ssh_host##*@}"
-    ssh_host="${ssh_host%%:*}"
+    case "$ssh_host" in
+      \[*\]*)
+        ssh_host="${ssh_host#\[}"
+        ssh_host="${ssh_host%%\]*}"
+        ;;
+      *) ssh_host="${ssh_host%%:*}" ;;
+    esac
     ;;
   *://*) ;;
   *:*) [[ "${2%%:*}" == */* ]] || {
@@ -61,7 +67,11 @@ case "${2:-}" in
 esac
 if [[ -n "$ssh_host" ]]; then
   ssh_cmd="${GIT_SSH_COMMAND:-$(git config --get core.sshCommand || true)}"
-  [[ -n "$ssh_cmd" || -n "${GIT_SSH:-}" ]] || ssh_cmd=ssh
+  own_cmd=1
+  if [[ -z "$ssh_cmd" && -z "${GIT_SSH:-}" ]]; then
+    ssh_cmd=ssh
+    own_cmd=0
+  fi
   interval=""
   if [[ -n "$ssh_cmd" ]]; then
     interval="$(sh -c "$ssh_cmd -G \"\$1\"" sh "$ssh_host" 2>/dev/null |
@@ -69,8 +79,12 @@ if [[ -n "$ssh_host" ]]; then
   fi
   if [[ "$interval" == 0 ]]; then
     echo "warning: this push goes over SSH with no keepalive. The remote can close the connection while" >&2
-    echo "the suite runs, and the push then fails after the suite passes (exit 141). Re-run bin/bootstrap.sh," >&2
-    echo "or set core.sshCommand to 'ssh -o ServerAliveInterval=30' (#517)." >&2
+    echo "the suite runs, and the push then fails after the suite passes (exit 141, #517)." >&2
+    if [[ "$own_cmd" -eq 1 ]]; then
+      echo "your SSH command is '$ssh_cmd': add -o ServerAliveInterval=30 to it." >&2
+    else
+      echo "re-run bin/bootstrap.sh, or set core.sshCommand to 'ssh -o ServerAliveInterval=30'." >&2
+    fi
   fi
 fi
 
