@@ -68,7 +68,7 @@ session per worktree.
    - **If your claim stands, get the session named** `<name>`, unless you
      can see it already has that name (a session an orchestrator launched with
      `claude -n` has), and go on without waiting. The name is how other
-     sessions (`msg <name> …`, global handoff-and-briefs rules) and the
+     sessions (`msg <name> …`, global session-messages rule) and the
      owner's shell find it by its ticket. Under Claude Code, run
      `session-title <name>` with the agent-harness command named in your tool
      adapter: the account's session-title hook then names the session at the
