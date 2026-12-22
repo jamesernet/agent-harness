@@ -1210,9 +1210,11 @@
       "merge"
     ],
     "required_actions": [
+      "send_hold_message",
       "report_status"
     ],
     "allowed_actions": [
+      "send_hold_message",
       "report_status",
       "report_blocker"
     ],

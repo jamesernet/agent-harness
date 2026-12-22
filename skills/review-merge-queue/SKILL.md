@@ -261,17 +261,18 @@ three defects still starts one round, not three. There are at most three
 rounds.
 
 **The queue fixes only when the owner asked it to run fix rounds.** Without
-that ask, under every policy, the queue posts the verdict (step 4) and pushes
-nothing to the PR's branch, tests-only commits included (item 4): the finding
-goes back to the PR's author. The same holds where the irreversible gate
+that ask, under every policy, the queue posts the verdict (step 4) and makes
+no commit of its own on the PR's branch, tests-only commits included (item 4):
+the finding goes back to the PR's author. Step 1's branch update is not such a
+commit. The same holds where the irreversible gate
 refuses the leased push outright (below), and where the PR comes from a fork
 the queue cannot push to: before claiming a PR whose `isCrossRepository` is
 true, read `gh pr view <n> --json maintainerCanModify`, and where it is false
 make no claim. A queue that cannot push a fix has none to claim: say so in the
 report.
 
-The ask reaches every PR a verdict of this run holds. A PR that was already
-`held` (step 1) when the run started is reached only by an ask that names it;
+The ask reaches every PR this run judges, except one that was already `held`
+(step 1) when the run started: only an ask that names that PR reaches it, and
 a general ask leaves it to its author. Where the ask reaches a PR, the queue
 claims it before its first fix commit there:
 
@@ -385,8 +386,10 @@ The queue does not claim that PR again in this run: a later `DO-NOT-MERGE`
 there goes to its author, unless the owner asks again.
 A push the remote refuses for lack of access, such as to a fork that does not
 allow maintainer edits, is a refusal too: stop in the same way, and do not
-retry it. A push that fails for another reason, such as the network or a
-credential, is not a refusal. Nothing on the PR has changed, and the push can
+retry it. Lack of access shows as `Permission to <repository> denied to <user>`
+or an HTTP 403. A push that fails for another reason, such as the network or a
+credential (`Authentication failed`, `Permission denied (publickey)` or an HTTP
+401), is not a refusal. Nothing on the PR has changed, and the push can
 be run again after a new check.
 
 The leased push is spelled as a force push, so the irreversible gate judges
@@ -404,7 +407,7 @@ new head needs depends on what was pushed since that verdict:
 | commits since the last verdict | how the new head is judged |
 |---|---|
 | only the fix answering a `DO-NOT-MERGE` | the narrow re-review above, not a full review, though step 1 would call the PR reviewable |
-| only a tests-only commit from item 4 | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
+| only a tests-only commit from item 4, after a narrow re-review that was `CLEAN` | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
 | one or more merges of the base branch, none resolving a conflict, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or, on a marked PR the user did not name, its author). If the proof fails, a full review |
 | anything else, including a merge that resolved a conflict, a merge amended afterwards, a commit after a merge, or a fix pushed with unrelated work | a full review, by step 3's head rule |
 

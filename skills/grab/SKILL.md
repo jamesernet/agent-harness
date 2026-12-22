@@ -231,10 +231,9 @@ session per worktree.
    the head has moved since the showing, show the owner again.
 
    A hold whose reason is `fix round by <session>` also means: push nothing
-   to this branch until the matching
-   `Merge hold released: fix round by <session>` appears, because a queue is
-   fixing the pull request ([review-merge-queue](../review-merge-queue/)
-   step 5). A hold for any other reason, a `DO-NOT-MERGE` verdict's included,
+   to this branch until that hold is lifted, as
+   [review-merge-queue](../review-merge-queue/) step 1 says, because a queue
+   is fixing the pull request (that skill's step 5). A hold for any other reason, a `DO-NOT-MERGE` verdict's included,
    leaves the fix to this session as before.
 
    - **`hold`** — push, open the pull request, record the review on it, say it
