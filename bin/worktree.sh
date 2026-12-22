@@ -1202,15 +1202,18 @@ case "$cmd" in
         source "$SCRIPT_DIR/lib/policy.sh"
         # Only the branch keys, so a bad value elsewhere in the policy file
         # cannot skip this check (#369); when they do not resolve, say so.
-        if [[ -n "$current" ]]; then
-          if llmctx_policy_resolve_branch "$toplevel"; then
-            protected_list="$LLMCTX_PROTECTED_BRANCHES"
-          else
+        if llmctx_policy_resolve_branch "$toplevel"; then
+          protected_list="$LLMCTX_PROTECTED_BRANCHES"
+        else
+          [[ -z "$current" ]] ||
             echo "worktree.sh new: ${LLMCTX_POLICY_ERROR:-repository policy did not resolve}; treating main master as protected" >&2
-            protected_list="main master"
-          fi
+          protected_list="main master"
+        fi
+        on_protected=0
+        if [[ -n "$current" ]]; then
           for protected in $protected_list; do
             [[ "$current" == "$protected" ]] || continue
+            on_protected=1
             upstream="$(git for-each-ref --format='%(upstream)' "refs/heads/$current")"
             remote="$(git for-each-ref --format='%(upstream:remotename)' "refs/heads/$current")"
             remote_branch="$(git for-each-ref --format='%(upstream:remoteref)' "refs/heads/$current")"
@@ -1228,6 +1231,18 @@ case "$cmd" in
             fi
             break
           done
+        fi
+        # The base is kept, but a branch that is not protected is the base a
+        # reader least expects, so name it and the trunk to pass instead (#455).
+        if [[ "$on_protected" -eq 0 ]]; then
+          trunk="" first=""
+          for protected in $protected_list; do
+            first="${first:-$protected}"
+            trunk="$(git for-each-ref --format='%(upstream:short)' "refs/heads/$protected")"
+            if [[ -n "$trunk" ]]; then break; fi
+          done
+          trunk="${trunk:-$first}"
+          echo "worktree.sh new: starting from ${current:-detached HEAD} at $(git rev-parse --short HEAD), which is not a protected branch; pass a start point (for example $trunk) to start from the trunk." >&2
         fi
       fi
       git worktree add -b "$branch" "$path" "$start"
