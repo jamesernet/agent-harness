@@ -11,7 +11,7 @@ sources:
     title: "Operations reference"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "Original README, Provider accounts and Skills and provenance, now in the operations reference"
+    title: "Original README at fd55406, now in the operations reference"
   - id: adr
     resource: https://github.com/jamesernet/agent-harness/issues/159
     title: "ADR-003, naming"
@@ -49,5 +49,5 @@ See [Source to installed](data-flow.md) for what is written, and
 [Releases and updates](release-and-update.md) for when.
 
 [^ops]: Operations reference, `docs/operations.md`.
-[^readme]: Original README, Provider accounts and Skills and provenance; now in `docs/operations.md`, Provider accounts and Skills and provenance.
+[^readme]: Original README at `fd55406`; now in `docs/operations.md`, Install and verify, Provider accounts and Skills and provenance, and in `README.md`, What this solves.
 [^adr]: ADR-003, naming.

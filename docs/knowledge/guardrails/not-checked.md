@@ -14,7 +14,7 @@ sources:
     title: "Repository policy reference"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "Original README, Repository policy and Environments, now in the operations reference"
+    title: "Original README at fd55406, now in the operations reference"
   - id: hook
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/git-hooks/pre-commit
     title: "Git pre-commit backstop"
@@ -102,7 +102,7 @@ do check are in [Gates](gates.md).
 
 [^adr4]: ADR-004, outward actions need a grant, issue 89.
 [^policy]: Repository policy reference, `docs/repository-policy.md`.
-[^readme]: Original README, Repository policy and Environments; now in `docs/operations.md`, Repository policy and Environments.
+[^readme]: Original README at `fd55406`; now in `docs/operations.md`, Provider accounts, Environments and Repository policy.
 [^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.
 [^rules]: Behavioral guidelines, Operating safety, `rules/behavioral-guidelines.md`.
 [^forms]: Gate forms table, `tests/gate-forms-test.sh`, issue 413.
