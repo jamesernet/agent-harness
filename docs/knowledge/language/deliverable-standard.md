@@ -30,9 +30,9 @@ authority for which standards exist and what each status asks.[^index] Each
 [tool adapter](tool-adapter.md) links every standard by path and says when to
 read it.[^index]
 
-Four are written: visualization, findings and evidence, written deliverables,
-and accessibility. The visualization standard was the first. Other candidates may
-never be written.[^differences][^candidates]
+Five are written: visualization, findings and evidence, written deliverables,
+accessibility, and security. The visualization standard was the first. Other
+candidates may never be written.[^differences][^candidates]
 
 A project or client never copies a standard. It states only where it differs,
 in `docs/standards/` under the standard's file name, citing the version it
