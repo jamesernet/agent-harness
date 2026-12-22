@@ -55,8 +55,10 @@ set -euo pipefail
 # tell" and asks, as the outward gate's rule does (#413). A quoted word with
 # no space in it counts, as it does there: `xargs "git" branch -D` asks. The
 # cost is the outward gate's too: an unquoted `echo git reset --hard HEAD~1`
-# asks, and the quoted form does not. A
-# recursive delete keeps the limit below, and the Codex gate keeps it for Git
+# asks, and the quoted form does not. Under `deny` the rule refuses, as every
+# ask does there, the unquoted mention included, as the outward gate does
+# under its own `deny`; quoting the text avoids it (#413). A recursive delete
+# keeps the limit below, and the Codex gate keeps it for Git
 # actions, because it denies where this asks: it marks the payload it sends
 # here with `"llmctx_caller": "codex-gate"`.
 #

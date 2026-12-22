@@ -240,7 +240,10 @@ hook cannot request approval ([#239](https://github.com/jamesernet/agent-harness
 It leaves outward writes unjudged, by that decision. Codex runs it only once
 the owner has trusted it in `/hooks`, which `agent-harness doctor` reports,
 and a hook that errors or times out lets the command run. *Declared* for other
-agent tools, which rely on the rule text. The lane's grant timing is
+agent tools, which rely on the rule text. A write made through a connector
+(MCP) tool, such as an email sent or a migration run, is judged by no harness
+gate under any tool; it rests on that tool's own permission settings
+(`docs/knowledge/guardrails/not-checked.md`). The lane's grant timing is
 *declared, tried once*, and written into the `grab` skill's steps 4 and 6.
 
 **R9. Each piece of work defines its metrics before agents join it.**
