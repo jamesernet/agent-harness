@@ -768,7 +768,7 @@ reclaim_row() { # ACTION SIZE BRANCH NOTE, then the path
 }
 
 reclaim_report() {
-  local apply="$1" days="$2" status_json live=1 protected
+  local apply="$1" days="$2" status_json live=1
   local path branch ahead dirty locked prunable proof pr_state pr_number
   local action note kb total_kb=0 lock_reason is_protected nested failed=0
 
@@ -777,7 +777,12 @@ reclaim_report() {
     exit 2
   }
   status_json="$(status_report 1)"
-  protected=" $(jq -r '.protectedBranches | join(" ")' <<<"$status_json") "
+  # The list status measured against, asked through the library's one
+  # membership test (#484). Status ran in a subshell, so the library is
+  # sourced here too.
+  # shellcheck source=lib/policy.sh
+  source "$SCRIPT_DIR/lib/policy.sh"
+  LLMCTX_PROTECTED_BRANCHES="$(jq -r '.protectedBranches | join(" ")' <<<"$status_json")"
   # Globals, not locals: the EXIT trap runs after this function has returned.
   RECLAIM_CWDS="$(status_tmp)"
   RECLAIM_ERR="$(status_tmp)"
@@ -798,7 +803,7 @@ reclaim_report() {
     [[ "$path" != "$root" ]] || continue
     action=keep note="" kb=0
     is_protected=false
-    [[ -z "$branch" || "$protected" != *" $branch "* ]] || is_protected=true
+    if [[ -n "$branch" ]] && llmctx_policy_is_protected "$branch"; then is_protected=true; fi
     # First match wins, ordered by what would be lost if the row were acted on.
     if [[ "$prunable" == true || ! -d "$path" ]]; then
       action=skip note="directory missing; git worktree prune clears the record"

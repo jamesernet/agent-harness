@@ -78,8 +78,9 @@ allow.[^branch-keys]
 protected list the same way: `new` to decide whether to check the current
 branch against its remote before choosing a base, and to name the trunk when
 it starts from a branch that is not protected, `status` to decide which
-branches count as landed, `msg` to decide whether the branch can name the
-sending session.[^narrow-callers] Where the four do not resolve, all three
+branches count as landed and which are protected, a list `reclaim` reads to
+keep a worktree on a protected branch, `msg` to decide whether the branch can
+name the sending session.[^narrow-callers] Where the four do not resolve, all three
 still read the list, as the Codex gate does below, and `new` (from a branch)
 and `status` say so in one line.[^one-list]
 
