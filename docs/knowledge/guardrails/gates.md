@@ -60,6 +60,9 @@ sources:
   - id: protection
     resource: https://github.com/jamesernet/agent-harness/issues/436
     title: "Branch protection on main requires a pull request"
+  - id: adapter
+    resource: https://github.com/jamesernet/agent-harness/blob/449462520674e67b41c23a82d047422eb35ac238/bin/build-adapters.sh
+    title: "Adapter builder, the Claude outward-gate paragraph"
 ---
 
 # Gates
@@ -111,7 +114,7 @@ the value in effect is silent.[^outward]
 
 The generated Claude adapter carries this gate's operating rules, but names the
 judged writes only as a set and points at the repository policy reference for the
-list given above.
+list given above.[^adapter]
 
 Before a `gh pr merge` the outward gate also reads the pull request's comments
 for merge holds, by the rules of `review-merge-queue` step 1. A hold that stands
@@ -234,3 +237,5 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^protection]: Branch protection on `main` requires a pull request, issue 436.
 
 [^native-approval]: The Codex adapter states the native approval-policy condition.
+
+[^adapter]: The Claude adapter's outward-gate paragraph, rendered by `bin/build-adapters.sh`.

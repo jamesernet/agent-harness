@@ -19,7 +19,7 @@ Work items are agent-agnostic; route by the work's shape, not by habit:
 
 - **Implementation and orchestration** — either supported coding tool may own a ticket. Choose using the owner's preference, the repository's supported tools, required capabilities and available context. Either may run the merge queue while the other owns the pull request.
 - **Independent review** — use a fresh reviewer that did not author the change. Follow the repository's review requirements and report unavailable review capability.
-- **Tool mechanics** — follow the active tool adapter for hooks and approvals, the `delegate-to-other-agent` skill when delegating across tools, and Messages between sessions below for session addressing. State missing capabilities before depending on them.
+- **Tool mechanics** — follow the active tool adapter for hooks and approvals, the `delegate-to-other-agent` skill when delegating across tools, and the session messages rule your tool adapter links for session addressing. State missing capabilities before depending on them.
 - **Human engineer** — anything requiring judgment the ticket can't encode: ambiguous product calls, credentials/infra access agents shouldn't hold, irreversible migrations. Hand over the ticket, not a chat log.
 - **Mid-flight handoff** (any direction): comment on the ticket saying where the work stands, update its status, stop. The next session resumes from the tracker, not from memory and not from a file.
 
