@@ -103,14 +103,16 @@ url=ssh://git@example.invalid:2222/r.git
 GIT_SSH_COMMAND="$tmp/ssh-idle" push "$new" || fail "a push to an ssh:// URL failed"
 grep -q 'keepalive' "$tmp/err" || fail "a push to an ssh:// URL with no keepalive gave no warning"
 [[ "$(cat "$tmp/ssh-host")" == example.invalid ]] || fail "the ssh:// URL's host was read as '$(cat "$tmp/ssh-host")'"
-for url in https://example.invalid/r.git /srv/r.git file:///srv/r.git ../r.git ./a:b.git /srv/a:b.git; do
+for url in https://example.invalid/r.git /srv/r.git file:///srv/r.git ../r.git ./a:b.git /srv/a:b.git \
+  '/srv/x@[a]:b.git'; do
   GIT_SSH_COMMAND="$tmp/ssh-idle" push "$new" || fail "a push to $url failed"
   [[ ! -s "$tmp/err" ]] || fail "a push to $url, which is not SSH, printed: $(cat "$tmp/err")"
 done
 url=git@example.invalid:r.git
 GIT_SSH_COMMAND="$tmp/ssh-broken" push "$new" || fail "a push whose ssh cannot report its settings failed"
 [[ ! -s "$tmp/err" ]] || fail "a push whose ssh cannot report its settings printed: $(cat "$tmp/err")"
-for url in git+ssh://git@example.invalid/r.git ssh+git://example.invalid/r.git 'ssh://[example.invalid]:22/r.git'; do
+for url in git+ssh://git@example.invalid/r.git ssh+git://example.invalid/r.git 'ssh://[example.invalid]:22/r.git' \
+  'ssh://[git@example.invalid]:22/r.git' '[git@example.invalid]:r.git' 'git@[example.invalid]:r.git'; do
   GIT_SSH_COMMAND="$tmp/ssh-idle" push "$new" || fail "a push to $url failed"
   grep -q 'keepalive' "$tmp/err" || fail "a push to $url with no keepalive gave no warning"
   [[ "$(cat "$tmp/ssh-host")" == example.invalid ]] || fail "the host of $url was read as '$(cat "$tmp/ssh-host")'"
@@ -121,18 +123,25 @@ mkdir -p "$tmp/bin"
 cp "$tmp/ssh-idle" "$tmp/bin/ssh"
 (unset GIT_SSH_COMMAND && PATH="$tmp/bin:$PATH" push "$new") || fail "a push with the default ssh failed"
 grep -q 'bootstrap' "$tmp/err" || fail "a push with the default ssh and no keepalive did not point at bootstrap: $(cat "$tmp/err")"
+grep -q "set core.sshCommand to 'ssh -o ServerAliveInterval=30'" "$tmp/err" ||
+  fail "a push with the default ssh did not say what to set: $(cat "$tmp/err")"
 # GIT_SSH names a program that may not take -G, so it is not asked.
 (unset GIT_SSH_COMMAND && GIT_SSH="$tmp/ssh-idle" PATH="$tmp/bin:$PATH" push "$new") || fail "a push with GIT_SSH failed"
 [[ ! -s "$tmp/err" ]] || fail "a push with GIT_SSH printed: $(cat "$tmp/err")"
 # The user's own SSH command with no keepalive: the advice is to add one to it,
 # since bootstrap leaves a command the user set alone.
 GIT_SSH_COMMAND="$tmp/ssh-idle" push "$new" || fail "a push with the user's own SSH command failed"
-grep -q 'add -o ServerAliveInterval=30' "$tmp/err" || fail "the user's own SSH command got the wrong advice: $(cat "$tmp/err")"
+grep -q 'GIT_SSH_COMMAND.*set ServerAliveInterval=30 in it' "$tmp/err" ||
+  fail "the user's own SSH command got the wrong advice: $(cat "$tmp/err")"
+# The command can carry a secret, so the advice names where it is set, not what it says.
+! grep -q "$tmp/ssh-idle" "$tmp/err" || fail "the advice printed the user's SSH command: $(cat "$tmp/err")"
 
 # core.sshCommand is read when GIT_SSH_COMMAND is not set, as git reads it.
 git -C "$repo" config core.sshCommand "$tmp/ssh-idle"
 (unset GIT_SSH_COMMAND && push "$new") || fail "a push using core.sshCommand failed"
 grep -q 'keepalive' "$tmp/err" || fail "core.sshCommand with no keepalive gave no warning"
+grep -q 'core.sshCommand.*set ServerAliveInterval=30 in it' "$tmp/err" ||
+  fail "core.sshCommand with no keepalive got the wrong advice: $(cat "$tmp/err")"
 git -C "$repo" config core.sshCommand "$tmp/ssh-alive"
 (unset GIT_SSH_COMMAND && push "$new") || fail "a push using a keepalive core.sshCommand failed"
 [[ ! -s "$tmp/err" ]] || fail "core.sshCommand with a keepalive printed: $(cat "$tmp/err")"

@@ -163,9 +163,9 @@ GIT_SSH=/usr/bin/ssh HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/git-ssh.out" 2
   fail "bootstrap wrote core.sshCommand, which would override the user's GIT_SSH"
 grep -q 'left core.sshCommand alone' "$tmp/git-ssh.out" || fail "bootstrap did not say it left GIT_SSH alone"
 
-# 8. A conditional include can set an SSH command for only some branches or
-#    directories, so one may be in force where bootstrap does not see it.
-#    Bootstrap writes none while any includeIf is configured.
+# 8. An onbranch: include can set an SSH command for only some branches, so
+#    one may be in force where bootstrap does not see it. Bootstrap writes
+#    none while any onbranch: include is configured.
 copy="$(fresh_copy include-if)"
 printf '[core]\n\tsshCommand = ssh -i ~/.ssh/feature\n' >"$tmp/feature.gitconfig"
 git config --file "$GIT_CONFIG_GLOBAL" 'includeIf.onbranch:feature/**.path' "$tmp/feature.gitconfig"
@@ -175,6 +175,17 @@ git config --file "$GIT_CONFIG_GLOBAL" --remove-section 'includeIf.onbranch:feat
 [[ -z "$(git -C "$copy" config --local --get core.sshCommand || true)" ]] ||
   fail "bootstrap wrote core.sshCommand beside a conditional include that may set one"
 grep -q 'left core.sshCommand alone' "$tmp/include-if.out" || fail "bootstrap did not say it left a conditional include alone"
+# Only an onbranch: include changes from push to push in one checkout. Git
+# applies gitdir: and hasconfig: includes when bootstrap reads the config, so
+# one that sets no SSH command does not stop the keepalive.
+copy="$(fresh_copy include-gitdir)"
+printf '[user]\n\temail = someone@example.invalid\n' >"$tmp/gitdir.gitconfig"
+git config --file "$GIT_CONFIG_GLOBAL" "includeIf.gitdir:$tmp/.path" "$tmp/gitdir.gitconfig"
+HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/include-gitdir.out" 2>&1 ||
+  fail "bootstrap exited non-zero with a gitdir: include: $(tail -5 "$tmp/include-gitdir.out")"
+git config --file "$GIT_CONFIG_GLOBAL" --remove-section "includeIf.gitdir:$tmp/"
+[[ "$(git -C "$copy" config --local --get core.sshCommand || true)" == 'ssh -o ServerAliveInterval=30' ]] ||
+  fail "a gitdir: include that sets no SSH command stopped the keepalive: $(cat "$tmp/include-gitdir.out")"
 
 # 9. The keepalive written earlier shadows an SSH command the user set since,
 #    so a re-run says so rather than "already keeps SSH pushes alive" alone.
@@ -185,6 +196,12 @@ HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/shadow.out" 2>&1 ||
   fail "a re-run exited non-zero with a later global SSH command: $(tail -5 "$tmp/shadow.out")"
 git config --file "$GIT_CONFIG_GLOBAL" --unset core.sshCommand
 grep -q 'shadows' "$tmp/shadow.out" || fail "a re-run did not say the keepalive shadows the user's later SSH command"
+# The command can carry a secret, so the note names where it is set, not what it says.
+! grep -q 'ssh -i ~/.ssh/later' "$tmp/shadow.out" || fail "the shadow note printed the user's SSH command"
+# git lets core.sshCommand override GIT_SSH too, so a GIT_SSH set since is noted.
+GIT_SSH=/usr/bin/ssh HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/shadow-git-ssh.out" 2>&1 ||
+  fail "a re-run exited non-zero with GIT_SSH set: $(tail -5 "$tmp/shadow-git-ssh.out")"
+grep -q 'shadows.*GIT_SSH' "$tmp/shadow-git-ssh.out" || fail "a re-run did not say the keepalive shadows GIT_SSH: $(cat "$tmp/shadow-git-ssh.out")"
 
 # 10. A config write that fails is reported, and the steps after it still run.
 copy="$(fresh_copy locked)"

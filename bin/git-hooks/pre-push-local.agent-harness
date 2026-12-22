@@ -50,27 +50,41 @@ case "${2:-}" in
   ssh://* | git+ssh://* | ssh+git://*)
     ssh_host="${2#*://}"
     ssh_host="${ssh_host%%/*}"
-    ssh_host="${ssh_host##*@}"
-    case "$ssh_host" in
-      \[*\]*)
-        ssh_host="${ssh_host#\[}"
-        ssh_host="${ssh_host%%\]*}"
-        ;;
-      *) ssh_host="${ssh_host%%:*}" ;;
-    esac
     ;;
   *://*) ;;
-  *:*) [[ "${2%%:*}" == */* ]] || {
-    ssh_host="${2%%:*}"
+  *:*)
+    # As git reads it: a path if a slash comes before the first colon, else
+    # [user@]host:path, where the host part may be in brackets.
+    if [[ "${2%%:*}" != */* ]]; then
+      case "$2" in
+        \[*\]:* | *@\[*\]:*) ssh_host="${2%%\]:*}]" ;;
+        *) ssh_host="${2%%:*}" ;;
+      esac
+    fi
+    ;;
+esac
+# [user@]host[:port], with [host], [user@host] or [ipv6] in brackets.
+case "$ssh_host" in
+  *\[*\]*)
+    ssh_host="${ssh_host#*\[}"
+    ssh_host="${ssh_host%%\]*}"
     ssh_host="${ssh_host##*@}"
-  } ;;
+    ;;
+  *)
+    ssh_host="${ssh_host##*@}"
+    ssh_host="${ssh_host%%:*}"
+    ;;
 esac
 if [[ -n "$ssh_host" ]]; then
-  ssh_cmd="${GIT_SSH_COMMAND:-$(git config --get core.sshCommand || true)}"
-  own_cmd=1
+  ssh_cmd="${GIT_SSH_COMMAND:-}"
+  ssh_from=GIT_SSH_COMMAND
+  if [[ -z "$ssh_cmd" ]]; then
+    ssh_cmd="$(git config --get core.sshCommand || true)"
+    ssh_from=core.sshCommand
+  fi
   if [[ -z "$ssh_cmd" && -z "${GIT_SSH:-}" ]]; then
     ssh_cmd=ssh
-    own_cmd=0
+    ssh_from=""
   fi
   interval=""
   if [[ -n "$ssh_cmd" ]]; then
@@ -80,10 +94,11 @@ if [[ -n "$ssh_host" ]]; then
   if [[ "$interval" == 0 ]]; then
     echo "warning: this push goes over SSH with no keepalive. The remote can close the connection while" >&2
     echo "the suite runs, and the push then fails after the suite passes (exit 141, #517)." >&2
-    if [[ "$own_cmd" -eq 1 ]]; then
-      echo "your SSH command is '$ssh_cmd': add -o ServerAliveInterval=30 to it." >&2
+    if [[ -n "$ssh_from" ]]; then
+      echo "your SSH command, in $ssh_from, has none: set ServerAliveInterval=30 in it." >&2
     else
-      echo "re-run bin/bootstrap.sh, or set core.sshCommand to 'ssh -o ServerAliveInterval=30'." >&2
+      echo "set core.sshCommand to 'ssh -o ServerAliveInterval=30' in this repository; bin/bootstrap.sh" >&2
+      echo "does that when no SSH command and no onbranch: includeIf is set." >&2
     fi
   fi
 fi
