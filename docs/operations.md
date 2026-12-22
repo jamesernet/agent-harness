@@ -452,9 +452,10 @@ base: `bin/worktree.sh new feature/example origin/main`.
 With no start point from a current branch that is not protected, or from a
 detached `HEAD`, `new` still starts at `HEAD`, and prints one line on stderr
 naming that branch (or `detached HEAD`) and its commit, with the trunk to pass
-instead: the upstream of the first protected branch that has one, else the
-first protected branch's name. It prints nothing about the base when a start point is given or
-the branch already exists.
+instead: the first protected branch's upstream that resolves, else a
+remote-tracking ref of a protected branch's name, else the first protected
+branch's name. It prints nothing about the base when a start point is given,
+the branch already exists, or `HEAD` has no commit yet.
 
 `session-name` prints `<scope>-<unit>-<slug>` for a branch, lowercase, so a session can be named after the work it holds and found by it: `feature/305-grab-claims-first` gives `ah-305-grab-claims-first` where the scope is `ah`. Past 32 characters, words come off the end of the slug, but the scope, the unit and the slug's first word stay. The scope is the repository's local `git config llmctx.sessionCode`, else the main checkout's directory name with everything but letters and digits removed. `--unit` names a session that is not one ticket: a review (`--unit pr309 feature/305-grab-claims-first` gives `ah-pr309-grab-claims-first`), a batch (`b300`) or a wave (`--unit b300w2 backlog-wave` gives `ah-b300w2-backlog-wave`); the text need not be a branch. A session is named when it starts, with `claude -n "<name>"`, or `claude --bg -n "<name>"` when an orchestrator launches it, or afterwards by its owner with `/rename`, which takes effect in a terminal session but not in the VS Code extension (#319). In Codex, the owner names a thread with Codex's rename-thread command. `grab` puts the name in its claim comment and, under Claude Code, runs `agent-harness session-title <name>`; it asks the owner for the rename only where that refuses (#333).
 

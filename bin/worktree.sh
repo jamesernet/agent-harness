@@ -1234,15 +1234,27 @@ case "$cmd" in
         fi
         # The base is kept, but a branch that is not protected is the base a
         # reader least expects, so name it and the trunk to pass instead (#455).
-        if [[ "$on_protected" -eq 0 ]]; then
+        # The example must resolve: an upstream that exists, else a
+        # remote-tracking ref of that name, else the bare name.
+        head_short="$(git rev-parse --short --verify --quiet HEAD || true)"
+        if [[ "$on_protected" -eq 0 && -n "$head_short" ]]; then
           trunk="" first=""
           for protected in $protected_list; do
             first="${first:-$protected}"
-            trunk="$(git for-each-ref --format='%(upstream:short)' "refs/heads/$protected")"
-            if [[ -n "$trunk" ]]; then break; fi
+            candidate="$(git for-each-ref --format='%(upstream:short)' "refs/heads/$protected")"
+            if [[ -n "$candidate" ]] && git rev-parse --verify --quiet "$candidate^{commit}" >/dev/null; then
+              trunk="$candidate"
+              break
+            fi
           done
+          if [[ -z "$trunk" ]]; then
+            for protected in $protected_list; do
+              trunk="$(git for-each-ref --count=1 --format='%(refname:short)' "refs/remotes/*/$protected")"
+              if [[ -n "$trunk" ]]; then break; fi
+            done
+          fi
           trunk="${trunk:-$first}"
-          echo "worktree.sh new: starting from ${current:-detached HEAD} at $(git rev-parse --short HEAD), which is not a protected branch; pass a start point (for example $trunk) to start from the trunk." >&2
+          echo "worktree.sh new: starting from ${current:-detached HEAD} at $head_short, which is not a protected branch; pass a start point (for example $trunk) to start from the trunk." >&2
         fi
       fi
       git worktree add -b "$branch" "$path" "$start"

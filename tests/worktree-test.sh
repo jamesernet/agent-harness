@@ -299,6 +299,17 @@ git -C "$fresh_stack" checkout -q feature/local-ahead
   fail "the base warning changed the base new chose from a detached HEAD"
 grep -qxF "worktree.sh new: starting from detached HEAD at $ahead_short, which is not a protected branch; pass a start point (for example origin/main) to start from the trunk." "$tmp/detached.err" ||
   fail "new did not name the commit when it started from a detached HEAD: $(cat "$tmp/detached.err")"
+# The example resolves: a protected branch whose upstream is gone falls back to
+# a remote-tracking ref of its name.
+git -C "$fresh_repo" config branch.main.merge refs/heads/gone
+(cd "$fresh_stack" && "$WT" new feature/gone-upstream >/dev/null 2>"$tmp/gone.err")
+git -C "$fresh_repo" config branch.main.merge refs/heads/main
+grep -qF '(for example origin/main)' "$tmp/gone.err" ||
+  fail "the base warning named an upstream that does not resolve: $(cat "$tmp/gone.err")"
+# An unborn branch has no commit to name, so no base line is printed.
+git init -q -b feat "$tmp/unborn"
+(cd "$tmp/unborn" && "$WT" new feature/from-unborn >/dev/null 2>"$tmp/unborn.err") || true
+if grep -q 'starting from' "$tmp/unborn.err"; then fail "new printed a base line for an unborn HEAD"; fi
 
 # Local commits are retained when both the local and remote branches moved.
 (cd "$fresh_repo" && "$WT" new feature/diverged >/dev/null 2>"$tmp/diverged.err")
