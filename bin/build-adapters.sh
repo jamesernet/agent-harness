@@ -71,7 +71,8 @@ done
 
 # rules/ files loaded into every agent session, in order. Every other file in
 # rules/ is linked by path with a line saying when to read it: git-workflow.md
-# (render_git_workflow) and materials-flow.md (render_materials_flow).
+# (render_git_workflow), session-messages.md (render_session_messages) and
+# materials-flow.md (render_materials_flow).
 # tests/rule-delivery-test.sh fails on a rule that is neither.
 SHARED=(
   behavioral-guidelines.md
@@ -384,6 +385,13 @@ preflight_git_workflow() {
   [[ -r "$reference" ]] || die "unreadable Git workflow reference: $reference"
 }
 
+preflight_session_messages() {
+  local reference="$RULES_DIR/session-messages.md"
+  [[ -f "$reference" ]] || die "missing session messages rule: $reference"
+  [[ -s "$reference" ]] || die "empty session messages rule: $reference"
+  [[ -r "$reference" ]] || die "unreadable session messages rule: $reference"
+}
+
 preflight_materials_flow() {
   local reference="$RULES_DIR/materials-flow.md"
   [[ -f "$reference" ]] || die "missing materials flow rule: $reference"
@@ -413,6 +421,7 @@ preflight_standards() {
 preflight_sources() {
   local f lib
   preflight_git_workflow
+  preflight_session_messages
   preflight_materials_flow
   preflight_command
   preflight_standards
@@ -503,6 +512,12 @@ render_git_workflow() {
   printf 'Before changing Git state or cleaning up worktrees, read the required [Git workflow](<%s/git-workflow.md>). If it cannot be read, stop and report the missing reference.\n\n' "$RULES_DIR"
 }
 
+render_session_messages() {
+  echo "## Session messages"
+  echo
+  printf 'Before sending or answering a message between sessions, or when unsure what `<session>` to sign with, read the [session messages rule](<%s/session-messages.md>). If it cannot be read, stop and report the missing reference.\n\n' "$RULES_DIR"
+}
+
 render_command() {
   echo "## The agent-harness command"
   echo
@@ -543,6 +558,7 @@ render_claude() {
   for f in "${SHARED[@]}"; do echo "@$RULES_DIR/$f"; done
   echo
   render_git_workflow
+  render_session_messages
   render_command
   render_standards
   render_materials_flow
@@ -595,6 +611,7 @@ render_codex() {
     echo
   done
   render_git_workflow
+  render_session_messages
   render_command
   render_standards
   render_materials_flow
@@ -694,6 +711,7 @@ fi
 
 if [[ "$check_only" -eq 1 ]]; then
   preflight_git_workflow
+  preflight_session_messages
   preflight_materials_flow
   preflight_command
   preflight_standards
