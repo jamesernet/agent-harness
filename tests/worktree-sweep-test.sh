@@ -251,6 +251,8 @@ cp "$tmp/prs-good.json" "$prs"
 git -C "$repo" config llmctx.profile bogus
 run_sweep
 all_kept "repository policy did not resolve" "the policy failed"
+# The committed list still counts (#484): release is kept as protected.
+kept release "protected"
 git -C "$repo" config --unset llmctx.profile
 
 cp "$prs" "$tmp/prs-small.json"

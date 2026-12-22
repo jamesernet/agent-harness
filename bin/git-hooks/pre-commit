@@ -34,24 +34,18 @@ if [ -f "$POLICY_LIB" ]; then
   root="$(llmctx_policy_root 2>/dev/null || true)"
   if [ -n "$root" ] && llmctx_policy_resolve_branch "$root"; then
     policy="$LLMCTX_BRANCH_POLICY"
-    protected="$LLMCTX_PROTECTED_BRANCHES"
   else
     echo "warning: agent-harness policy is invalid; branch check skipped: $LLMCTX_POLICY_ERROR" >&2
     policy=off
-    protected=""
   fi
 else
   echo "warning: agent-harness policy library missing; branch check skipped" >&2
   policy=off
-  protected=""
 fi
 
-is_protected=0
-for b in $protected; do
-  [ "$branch" = "$b" ] && is_protected=1 && break
-done
-
-if [ "$is_protected" = "1" ] && [ "$policy" != "off" ]; then
+# Membership is asked only when the policy is not `off`, which is also what a
+# missing library sets.
+if [ "$policy" != "off" ] && llmctx_policy_is_protected "$branch"; then
   if [ "$policy" = "deny" ]; then
     echo "blocked: on protected branch \"$branch\"." >&2
     echo "branch first:  git checkout -b feature/<short-description>   then commit." >&2

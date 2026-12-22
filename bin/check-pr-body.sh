@@ -11,10 +11,11 @@
 #       base's top-level directories is given too.
 #   R7: given the changed paths, a change to a probed skill's files comes with a
 #       line `Probe: <skill> <passed>/<total>, <model>` for each probed skill it
-#       changes, or a line `No probe: <reason>`. A probed skill is one named in
-#       tests/skill-scenarios/cases.json; its files are the ones the evaluator
-#       hands the agent (`evaluate.py files`). The body is all that is read;
-#       no model runs here (#142).
+#       changes, whose total is the number of cases a probe of that skill
+#       sends (`evaluate.py counts`, #492), or a line `No probe: <reason>`.
+#       A probed skill is one named in tests/skill-scenarios/cases.json; its
+#       files are the ones the evaluator hands the agent (`evaluate.py files`).
+#       The body is all that is read; no model runs here (#142).
 # CI's pr-body job runs it; it runs locally the same way:
 #   gh pr view N --json body --jq .body |
 #     bin/check-pr-body.sh OWNER/REPO \
@@ -140,22 +141,41 @@ if [[ "$#" -ge 2 ]]; then
   elif way_out 'no probe'; then
     echo "the body says why the change to a probed skill has no probe"
   else
+    # The total a line must carry is the number of cases a probe of that skill
+    # sends, counted by the evaluator the way its run counts them (#492).
+    counts="$(PYTHONDONTWRITEBYTECODE=1 python3 "$(dirname "${BASH_SOURCE[0]}")/../tests/skill-scenarios/evaluate.py" counts)" || {
+      echo "cannot count the probed skills' cases with tests/skill-scenarios/evaluate.py" >&2
+      exit 2
+    }
     missing=""
+    wrong=""
     while IFS= read -r skill; do
       [[ -n "$skill" ]] || continue
-      # A result line has the skill, passed/total with 0 < total and
-      # passed <= total, and a model.
+      expected="$(awk -F'\t' -v s="$skill" '$1 == s { print $2 }' <<<"$counts")"
+      [[ "$expected" =~ ^[1-9][0-9]*$ ]] || {
+        echo "tests/skill-scenarios/evaluate.py gave no case count for $skill" >&2
+        exit 2
+      }
+      # A result line has the skill, passed/total with total equal to that
+      # count and passed <= total, and a model.
       found=0
+      given=""
       while IFS= read -r line; do
         result="$(sed -nE "s/^[[:space:]]*[Pp][Rr][Oo][Bb][Ee]:[[:space:]]+${skill}[[:space:]]+([0-9]+)\/([0-9]+),[[:space:]]*[^[:space:]].*/\1 \2/p" <<<"$line")"
         [[ -n "$result" ]] || continue
         read -r passed total <<<"$result"
-        if [[ "${#passed}" -le 6 && "${#total}" -le 6 && "$((10#$total))" -gt 0 && "$((10#$passed))" -le "$((10#$total))" ]]; then
+        [[ "${#passed}" -le 6 && "${#total}" -le 6 ]] || continue
+        if [[ "$((10#$total))" -ne "$expected" ]]; then
+          given+="  wrong total: $skill $((10#$total)), expected $expected, the cases a probe of $skill sends"$'\n'
+        elif [[ "$((10#$passed))" -le "$((10#$total))" ]]; then
           found=1
           break
         fi
       done <<<"$body"
-      [[ "$found" -eq 1 ]] || missing+="$skill"$'\n'
+      if [[ "$found" -ne 1 ]]; then
+        missing+="$skill"$'\n'
+        wrong+="$given"
+      fi
     done <<<"$needing"
     if [[ -z "$missing" ]]; then
       echo "the body carries a probe line for each probed skill the change touches"
@@ -164,6 +184,7 @@ if [[ "$#" -ge 2 ]]; then
       {
         echo "The pull request changes a probed skill's files and the body has no probe line for it (R7):"
         sed 's/^/  needs a line: /' <<<"${missing%$'\n'}"
+        [[ -z "$wrong" ]] || printf '%s' "$wrong"
         echo "Files changed:"
         sed -n '1,10p' <<<"$touched"
         cat <<'EOF'

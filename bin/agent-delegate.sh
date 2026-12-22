@@ -152,9 +152,9 @@ source "$SCRIPT_DIR/lib/policy.sh"
 # delegation (#390). A bad branch key still refuses.
 llmctx_policy_resolve_branch "$wt" >/dev/null 2>&1 ||
   refuse "cannot read this repository's protected branches: ${LLMCTX_POLICY_ERROR:-policy unreadable}"
-for p in $LLMCTX_PROTECTED_BRANCHES; do
-  [[ "$branch" != "$p" ]] || refuse "'$wt' is on protected branch $branch"
-done
+if llmctx_policy_is_protected "$branch"; then
+  refuse "'$wt' is on protected branch $branch"
+fi
 [[ -z "$(git -C "$wt" status --porcelain --untracked-files=all)" ]] ||
   refuse "'$wt' is not clean; the child's changes must be all that is there"
 [[ -z "$(git -C "$wt" ls-files -s | awk '$1 == "160000"')" ]] ||
