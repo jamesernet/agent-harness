@@ -652,6 +652,21 @@ printf '%s\n' '# Vendored skill' >"$tmp/elsewhere/owned/SKILL.md"
 ln -s "$tmp/elsewhere/owned" "$fixture/vendor/owned"
 refused_duplicate owned "a symlinked vendored skill directory with an owned skill's name"
 rm -- "$fixture/vendor/owned"
+# Two names that differ only in case are one name where the install target's
+# filesystem ignores case, as the macOS default does, so they are refused too,
+# with every spelling named. The pair sits under different roots here, where
+# such a filesystem can hold both (#498).
+mkdir -p "$fixture/vendor/Owned"
+printf '%s\n' '# Vendored skill' >"$fixture/vendor/Owned/SKILL.md"
+refused_duplicate "Owned, owned" "an owned and a vendored skill whose names differ only in case"
+rm -rf -- "${fixture:?}/vendor/Owned"
+# Within one root the pair needs a filesystem that tells the two names apart.
+if [ ! -e "$fixture/vendor/Vendored" ]; then
+  mkdir -p "$fixture/vendor/Vendored"
+  printf '%s\n' '# Vendored skill' >"$fixture/vendor/Vendored/SKILL.md"
+  refused_duplicate "Vendored, vendored" "two vendored skills whose names differ only in case"
+  rm -rf -- "${fixture:?}/vendor/Vendored"
+fi
 lint
 [ "$rc" -eq 0 ] || fail "the fixture tree did not pass lint after the duplicate-name cases: $out"
 
@@ -697,5 +712,68 @@ grep -Fq 'skills/word-ceilings.conf: missing' <<<"$out" || fail "the missing cei
 printf '%s\n' '# no ceilings yet' >"$ceilings"
 lint
 [ "$rc" -eq 0 ] || fail "a ceilings file with only a comment failed lint: $out"
+
+# 24. Every owned JSON document parses, and a skill directory that is a
+#     symlink is read through the link, because the installer copies through
+#     it. Vendored content stays outside the check (#498).
+reset_bundles
+printf '%s\n' 'core|linked' >>"$bundles"
+linked=('---' 'name: linked' 'description: A skill with a JSON document.' '---' '# Linked')
+# refused_json <what the tree holds>: the lint fails, naming the document
+# once, by its path under skills/.
+refused_json() {
+  lint
+  [ "$rc" -ne 0 ] || fail "$1 passed lint: $out"
+  [ "$(grep -Fxc 'lint: skills/linked/evals/evals.json: invalid JSON' <<<"$out")" -eq 1 ] ||
+    fail "$1 was not reported once as invalid JSON by its path: $out"
+}
+mkdir -p "$fixture/skills/linked/evals"
+printf '%s\n' "${linked[@]}" >"$fixture/skills/linked/SKILL.md"
+printf '%s\n' '{broken' >"$fixture/skills/linked/evals/evals.json"
+refused_json "an invalid JSON document in a skill directory"
+# The same directory, kept outside the tree and reached through a symlink.
+mkdir -p "$tmp/outside"
+mv "$fixture/skills/linked" "$tmp/outside/linked"
+ln -s "$tmp/outside/linked" "$fixture/skills/linked"
+refused_json "an invalid JSON document in a symlinked skill directory"
+# Every symlinked skill directory is searched, not one of them, and a document
+# is reported once.
+mkdir -p "$tmp/outside/also"
+printf '%s\n' '---' 'name: also' 'description: A second linked skill.' '---' '# Also' >"$tmp/outside/also/SKILL.md"
+printf '%s\n' '{broken' >"$tmp/outside/also/also.json"
+ln -s "$tmp/outside/also" "$fixture/skills/also"
+printf '%s\n' 'core|also' >>"$bundles"
+lint
+for document in skills/also/also.json skills/linked/evals/evals.json; do
+  [ "$(grep -Fxc "lint: $document: invalid JSON" <<<"$out")" -eq 1 ] ||
+    fail "two symlinked skill directories did not each have their invalid JSON document reported once: $document: $out"
+done
+rm -- "$fixture/skills/also"
+reset_bundles
+printf '%s\n' 'core|linked' >>"$bundles"
+# A directory find cannot read elsewhere in the tree does not cost the search
+# behind the link. Root reads it anyway, so the fixture means nothing there.
+if [ "$(id -u)" -ne 0 ]; then
+  mkdir -p "$fixture/locked"
+  chmod 000 "$fixture/locked"
+  lint
+  chmod 755 "$fixture/locked"
+  rmdir "$fixture/locked"
+  [ "$rc" -ne 0 ] && grep -Fxq 'lint: skills/linked/evals/evals.json: invalid JSON' <<<"$out" ||
+    fail "an unreadable directory in the tree hid an invalid JSON document in a symlinked skill directory: $out"
+fi
+# A document that parses is not reported, through the link or otherwise.
+printf '%s\n' '{"evals": []}' >"$tmp/outside/linked/evals/evals.json"
+lint
+[ "$rc" -eq 0 ] || fail "a valid JSON document in a symlinked skill directory failed lint: $out"
+rm -- "$fixture/skills/linked"
+reset_bundles
+# Vendored JSON is upstream's: not read in a directory, nor through a symlink.
+printf '%s\n' '{broken' >"$fixture/vendor/vendored/broken.json"
+printf '%s\n' '{broken' >"$tmp/elsewhere/owned/broken.json"
+ln -s "$tmp/elsewhere/owned" "$fixture/vendor/linked"
+lint
+[ "$rc" -eq 0 ] || fail "an invalid JSON document under vendor/ failed lint: $out"
+rm -- "$fixture/vendor/vendored/broken.json" "$fixture/vendor/linked"
 
 echo "lint-skills tests: passed"

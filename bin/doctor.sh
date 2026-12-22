@@ -273,6 +273,7 @@ if command -v git >/dev/null 2>&1 && git -C "$SRC" rev-parse --git-dir >/dev/nul
     add_check self-git-hook FAIL "core.hooksPath is managed externally: $hooks_path" "integrate the agent-harness checks into that hook framework"
     add_check self-policy-library FAIL "policy resolver could not be verified through core.hooksPath" "integrate the policy resolver into that hook framework"
     add_check self-local-checks FAIL "local checks could not be verified through core.hooksPath" "integrate the agent-harness checks into that hook framework"
+    add_check self-push-checks FAIL "push checks could not be verified through core.hooksPath" "integrate the agent-harness checks into that hook framework"
   else
     hooks_dir="$(git -C "$SRC" rev-parse --git-path hooks)"
     case "$hooks_dir" in /*) ;; *) hooks_dir="$SRC/$hooks_dir" ;; esac
@@ -294,11 +295,18 @@ if command -v git >/dev/null 2>&1 && git -C "$SRC" rev-parse --git-dir >/dev/nul
     else
       add_check self-local-checks FAIL "repository-local checks are missing or stale" "$SRC/install.sh"
     fi
+
+    if [[ -x "$hooks_dir/pre-push" ]] && cmp "$SCRIPT_DIR/git-hooks/pre-push-local.agent-harness" "$hooks_dir/pre-push" >/dev/null 2>&1; then
+      add_check self-push-checks PASS "push checks (full test suite) are current" ""
+    else
+      add_check self-push-checks FAIL "push checks (full test suite) are missing or stale" "$SRC/install.sh"
+    fi
   fi
 else
   add_check self-git-hook FAIL "agent-harness source is not a Git repository" "clone agent-harness with Git"
   add_check self-policy-library FAIL "agent-harness source is not a Git repository" "clone agent-harness with Git"
   add_check self-local-checks FAIL "agent-harness source is not a Git repository" "clone agent-harness with Git"
+  add_check self-push-checks FAIL "agent-harness source is not a Git repository" "clone agent-harness with Git"
 fi
 
 build_skill_catalog() {

@@ -124,7 +124,9 @@ direct push, admins included, and refuses a force push. Locally, the branch gate
 Lint, the vendor check and the tests pass before a change merges. A project
 that adopts this rule adds its own type checks.
 *Enforced:* required status checks on the protected branch. Most of the same
-checks run at commit time (`bin/git-hooks/pre-commit-local.agent-harness`).
+checks run before the change leaves the machine: lint and the vendor check at
+commit time (`bin/git-hooks/pre-commit-local.agent-harness`), and the tests at
+push time (`bin/git-hooks/pre-push-local.agent-harness`).
 
 **R3. Tests precede implementation.**
 New behavior ships with a test that failed before the change and passes after.
