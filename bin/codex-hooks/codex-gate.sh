@@ -130,41 +130,12 @@ repo="$(git -C "$scope_dir" rev-parse --show-toplevel 2>/dev/null)" || exit 0
 # The protected list comes from the branch keys alone, so a bad value in an
 # unrelated key leaves the resolver's own tiers in charge (#390). When the
 # branch keys themselves do not resolve -- a typo in branchPolicy, a policy
-# file that does not validate -- the list is still read, in the resolver's
-# order: repo-local git config, the file, global git config, the default
-# (#396). Such a typo must not switch this refusal off, the bug
-# irreversible-gate.sh records fixing for itself. A value of only spaces names
-# no branch, so it is passed over for the next source.
-names_branch() { [[ -n "${1//[[:space:]]/}" ]]; }
-if ! llmctx_policy_resolve_branch "$repo" >/dev/null 2>&1; then
-  why="${LLMCTX_POLICY_ERROR:-the policy did not resolve}"
-  policy_file="$(llmctx_policy_file "$repo")"
-  if LLMCTX_PROTECTED_BRANCHES="$(git -C "$repo" config --local --get llmctx.protectedBranches 2>/dev/null)" &&
-    names_branch "$LLMCTX_PROTECTED_BRANCHES"; then
-    LLMCTX_PROTECTED_BRANCHES_SOURCE="repo-local git config, read directly because $why"
-  elif [[ -f "$policy_file" ]] &&
-    LLMCTX_PROTECTED_BRANCHES="$(jq -r '.protectedBranches // [] | join(" ")' "$policy_file" 2>/dev/null)" &&
-    names_branch "$LLMCTX_PROTECTED_BRANCHES"; then
-    LLMCTX_PROTECTED_BRANCHES_SOURCE="$policy_file, read directly because $why"
-  elif LLMCTX_PROTECTED_BRANCHES="$(git config --global --includes --get llmctx.protectedBranches 2>/dev/null)" &&
-    names_branch "$LLMCTX_PROTECTED_BRANCHES"; then
-    LLMCTX_PROTECTED_BRANCHES_SOURCE="global git config, read directly because $why"
-  else
-    LLMCTX_PROTECTED_BRANCHES="main master"
-    LLMCTX_PROTECTED_BRANCHES_SOURCE="built-in, because $why"
-  fi
-fi
+# file that does not validate -- the library still reads the list from its
+# sources (#396, #484). Such a typo must not switch this refusal off, the bug
+# irreversible-gate.sh records fixing for itself.
+llmctx_policy_protected_list "$repo" >/dev/null 2>&1 || true
 protected="$LLMCTX_PROTECTED_BRANCHES"
-[[ -n "${protected//[[:space:]]/}" ]] || protected="main master"
 current="$(git -C "$scope_dir" symbolic-ref --short -q HEAD 2>/dev/null || true)"
-
-is_protected() { # <branch>
-  local b
-  for b in $protected; do
-    [[ "$1" == "$b" ]] && return 0
-  done
-  return 1
-}
 
 # The verb behind the prefixes a shell allows, lib/target.sh's LLMCTX_CMD_LEAD_RE.
 push_re="${LLMCTX_CMD_LEAD_RE}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}push([[:space:]]|\$)"
@@ -214,7 +185,7 @@ while IFS= read -r raw; do
     break
   fi
   if [[ -z "${refspecs// /}" ]]; then
-    if [[ "$tags" -eq 0 && -n "$current" ]] && is_protected "$current"; then
+    if [[ "$tags" -eq 0 && -n "$current" ]] && llmctx_policy_is_protected "$current"; then
       finding="with no refspec it pushes the checked-out branch, $current, which is protected"
       break
     fi
@@ -241,7 +212,7 @@ while IFS= read -r raw; do
       HEAD | @) dst="$current" ;;
     esac
     dst="${dst#refs/heads/}"
-    if [[ -n "$dst" ]] && is_protected "$dst"; then
+    if [[ -n "$dst" ]] && llmctx_policy_is_protected "$dst"; then
       finding="it pushes to $dst, which is protected"
       break 2
     fi

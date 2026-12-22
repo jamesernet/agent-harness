@@ -346,6 +346,20 @@ custom_tip="$(git -C "$fresh_seed" rev-parse HEAD)"
 (cd "$tmp/org/custom-worktrees/feature-custom" && "$WT" new feature/custom-stacked >/dev/null 2>"$tmp/custom-stacked.err")
 grep -qF '(for example upstream/release)' "$tmp/custom-stacked.err" ||
   fail "the base warning did not name the configured trunk: $(cat "$tmp/custom-stacked.err")"
+# Where a branch key does not resolve, new still reads the configured list
+# (#484): from staging it checks staging against its upstream, and says which
+# branches it treats as protected.
+git -C "$custom_repo" config llmctx.branchPolicy stirct
+git -C "$fresh_seed" -c user.email=t@example.com -c user.name=t \
+  commit -q --allow-empty -m release-advanced-again
+git -C "$fresh_seed" push -q origin release
+custom_next="$(git -C "$fresh_seed" rev-parse refs/heads/release)"
+(cd "$custom_repo" && "$WT" new feature/custom-bad-key >/dev/null 2>"$tmp/custom-bad-key.err")
+[[ "$(git -C "$custom_repo" rev-parse feature/custom-bad-key)" == "$custom_next" ]] ||
+  fail "new did not check the configured protected branch against its upstream when a branch key did not resolve"
+grep -q 'worktree.sh new: invalid.*branchPolicy.*treating staging as protected' "$tmp/custom-bad-key.err" ||
+  fail "new did not name the configured list it treats as protected: $(cat "$tmp/custom-bad-key.err")"
+git -C "$custom_repo" config --unset llmctx.branchPolicy
 
 # A bad value in a key the branch check does not read leaves the check on
 # (#369): only the four branch keys can stop the protected list resolving.
@@ -755,6 +769,20 @@ out_solo="$(rc_run "$solo" --apply)"
 if grep -q "empty folder" <<<"$out_solo"; then
   fail "--apply reported removing the shared <repo>-worktrees folder: $out_solo"
 fi
+
+# A worktree on a protected branch is kept, and its row says so, through the
+# library's membership test (#484). Where a branch key does not resolve, the
+# configured list still counts.
+git -C "$solo" config llmctx.protectedBranches "main keep/this"
+git -C "$solo" worktree add -q -b keep/this "$tmp/org/solo-worktrees/keep-this" main
+for bp in "" stirct; do
+  [[ -z "$bp" ]] || git -C "$solo" config llmctx.branchPolicy "$bp"
+  out_keep="$(rc_run "$solo")"
+  grep -q 'protected branch;' <<<"$(rc_line "$out_keep" keep keep/this)" ||
+    fail "reclaim did not keep keep/this as protected (branchPolicy '${bp:-unset}'): $out_keep"
+done
+git -C "$solo" config --unset llmctx.branchPolicy
+git -C "$solo" config --unset llmctx.protectedBranches
 
 # never forced: neither flag appears in the reclaim code, or in the sections after
 # the sweep. The sweep section itself only prints a leased delete line for the

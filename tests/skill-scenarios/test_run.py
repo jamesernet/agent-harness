@@ -147,6 +147,19 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.run_probe(skill="no-such-skill").returncode, 2)
         self.assertFalse(self.stub_dir.joinpath("argv").exists())
 
+    def test_counts_gives_each_probed_skill_the_number_of_cases_run_sends(self):
+        # R7 checks a Probe line's total against this count (#492).
+        out = subprocess.run([sys.executable, "-B", str(HERE / "evaluate.py"), "counts"], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        counts = dict(line.split("\t") for line in out.stdout.splitlines())
+        self.assertEqual(set(counts), {row["skill"] for row in evaluate.cases()})
+        self.assertEqual(sum(int(n) for n in counts.values()), len(evaluate.cases()))
+        self.respond(json.dumps(self.answers))
+        result = self.run_probe()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (run,) = self.runs()
+        self.assertEqual(json.loads((run / "run.json").read_text())["cases"], int(counts["grab"]))
+
     def test_the_claude_agent_gets_read_only_tools_and_the_model(self):
         self.respond(json.dumps(self.answers))
         self.run_probe(model="haiku")
