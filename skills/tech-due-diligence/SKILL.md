@@ -80,13 +80,21 @@ timebox. Standard request list:
 
 ## Output
 1. **Findings memo** — roughly a page per major area; lead with the answer.
-2. **Risk register** — ranked: risk, severity (impact × likelihood),
-   evidence, mitigation, cost/effort to mitigate.
+2. **Risk register** — ranked by impact × likelihood: risk, severity,
+   likelihood, evidence, mitigation, cost/effort to mitigate. The severity is
+   the impact if the risk occurs, in the four words of the findings and
+   evidence standard that your tool adapter names (Blocking, Major, Minor,
+   Polish). The likelihood sits beside it as a number or a range, or
+   "likelihood not estimated". A low likelihood never lowers a Blocking
+   impact.
 3. **30/60/90 recommendation** (situation reviews only) — what to fix first
    and what to deliberately not fix.
 
 Rules for findings:
 - Every finding cites evidence — a file, a metric, an interview. No vibes.
+- Each finding says whether it is a defect, a decision or an observation, as
+  that standard asks. A missing opportunity is a decision, not a low severity.
+  Each claim carries its basis and certainty.
 - Severity is judged from the audience's perspective (partners, acquirer or founder), not
   engineering aesthetics.
 - Distinguish "expensive to reverse" from "not how I'd do it." Only the

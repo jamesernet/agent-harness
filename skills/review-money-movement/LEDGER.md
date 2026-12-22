@@ -5,8 +5,8 @@ Rule set for trustworthy money records. Loaded by
 wallets, payouts, statements, or reconciliation jobs are in the code under review.
 
 Two uses: design rules for new
-ledger work, and a review procedure for existing systems. Findings ranked by
-severity with evidence.
+ledger work, and a review procedure for existing systems. Findings are
+recorded as SKILL.md's output section says, with evidence.
 
 ## Rules
 

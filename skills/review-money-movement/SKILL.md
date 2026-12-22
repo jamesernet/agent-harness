@@ -7,8 +7,15 @@ effort: xhigh
 # Money Movement Review
 
 How I pressure-test a money-movement path — a PSP integration, payout
-pipeline, refund flow, or internal transfer. Output: a findings list ranked
-by severity with evidence, plus the state diagram if one doesn't exist yet.
+pipeline, refund flow, or internal transfer. Output: a findings list with
+evidence, plus the state diagram if one doesn't exist yet.
+
+Record each finding under the findings and evidence standard that your tool
+adapter names: say whether it is a defect, a decision or an observation; give
+each defect one of its four severities (Blocking, Major, Minor, Polish),
+judged by its consequence; and give each claim its basis and certainty. List
+defects most severe first. Money charged or paid wrongly on every transaction
+of a path, or lost with no upper limit, is Blocking under that standard.
 
 The procedure below is the payment-flow pass. Two rule sets travel with it:
 
