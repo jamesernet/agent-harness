@@ -261,5 +261,97 @@ while IFS= read -r row; do
   done
 done <<<"$TABLE"
 
+# ---------------------------------------------------------------- pushes
+# One table of push arguments, run against the three gates that read what a
+# push names (#484). The forms above vary how a command is written; these vary
+# what the push says, and every gate reads it through lib/target.sh's
+# llmctx_target_push_words and llmctx_target_refspec. {B} is the branch the
+# column is about: main for the branch and Codex gates, which judge a push that
+# reaches a protected branch, and feature/x for the outward gate, whose grant
+# `push` covers only the checked-out branch's own ref. `pass` is no decision:
+# the gate lets the push through. A reason follows a second `|` where the
+# answer is not what the same words would give at the other gates.
+granted="$tmp/granted-repo"
+git init -q -b main "$granted"
+git -C "$granted" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+git -C "$granted" checkout -q -b feature/x
+git -C "$granted" config --local branch.feature/x.llmctxGrant push
+PUSH_COLUMNS="$(
+  cat <<EOF
+branch gate on main|$BRANCH|$onmain|main
+codex gate on feature/x|$CODEX|$feature|main
+outward gate with push on feature/x|$OUTWARD|$granted|feature/x
+EOF
+)"
+IFS= read -r -d '' PUSHES <<'EOF' || true
+ask deny pass|origin {B}
+ask deny pass|origin heads/{B}
+ask deny pass|origin refs/heads/{B}
+ask deny pass|origin HEAD:{B}
+ask deny pass|origin @:{B}
+ask deny ask |origin +{B}|outward: a forced push is never covered by a grant
+ask deny ask |origin feature/y:{B}|outward: another branch's commits pushed to this one
+ask deny ask |origin feature/y {B}|outward: feature/y is not this branch's own ref
+ask pass pass|origin HEAD|codex: the checked-out branch, feature/x, is not protected
+ask pass pass|origin @|codex: the checked-out branch, feature/x, is not protected
+ask pass pass|origin|codex: the checked-out branch, feature/x, is not protected
+ask pass ask |origin {B}:|codex: git refuses `src:`, so nothing is pushed; the branch gate reads it as its source, erring toward asking
+ask deny ask |origin :{B}|codex: a delete, refused by the irreversible check the Codex gate runs first
+ask deny ask |origin :|a bare `:` pushes every branch the remote also has
+ask deny ask |origin *:*
+ask deny ask |origin refs/heads/*:refs/heads/*
+pass pass ask|origin refs/heads/feature/*:refs/heads/feature/*|branch, codex: the wildcard reaches no protected branch
+pass pass ask|origin refs/tags/*:refs/tags/*|branch, codex: tags, not branches
+pass pass ask|origin feature/x:HEAD|branch, codex: after a colon HEAD is a new branch named HEAD, not the checked-out one
+ask deny ask |--all origin
+ask deny ask |--branches origin
+ask deny ask |--mirror origin
+pass pass ask|--tags origin|outward: the grant `push` does not cover --tags
+ask pass ask |--repo origin {B}|codex: git reads {B} as the remote after --repo's value, so the checked-out feature/x is pushed
+ask deny ask |-uo ci.skip origin {B}|outward: the grant `push` does not cover -o
+ask deny pass|origin {B}>/dev/null
+ask deny pass|origin {B} 2>&1
+ask deny pass|origin {B} # a note
+ask pass pass|--dry-run origin {B}|codex: a dry run pushes nothing; the branch gate asks about one as about the push
+pass pass ask|origin $b|branch, codex: a refspec held in a variable is not resolved, a known limit; outward asks about what it cannot read
+EOF
+
+pcol=0
+while IFS='|' read -r label hook cwd b; do
+  pcol=$((pcol + 1))
+  (
+    n=0
+    while IFS='|' read -r expect args reason; do
+      [[ -n "$expect" ]] || continue
+      n=$((n + 1))
+      got="$(decide "$hook" "$cwd" "git push ${args//\{B\}/$b}")"
+      [[ "$got" != none ]] || got=pass
+      printf '%s\t%s\n' "$n" "$got"
+    done <<<"$PUSHES"
+  ) >"$tmp/push.$pcol" &
+  printf '%s\n' "$label" >"$tmp/push-label.$pcol"
+done <<<"$PUSH_COLUMNS"
+wait
+
+n=0
+while IFS='|' read -r expect args reason; do
+  [[ -n "$expect" ]] || continue
+  n=$((n + 1))
+  read -r -a want <<<"$expect"
+  if [[ ${#want[@]} -ne 3 ]]; then
+    echo "FAIL: push row $n has ${#want[@]} decisions, want 3: $expect|$args"
+    fail=1
+    continue
+  fi
+  for c in 1 2 3; do
+    got="$(awk -F'\t' -v r="$n" '$1 == r { print $2 }' "$tmp/push.$c")"
+    if [[ "$got" != "${want[$((c - 1))]}" ]]; then
+      b="$(sed -n "${c}p" <<<"$PUSH_COLUMNS" | cut -d'|' -f4)"
+      echo "FAIL: git push ${args//\{B\}/$b}, $(cat "$tmp/push-label.$c"): got $got, want ${want[$((c - 1))]}"
+      fail=1
+    fi
+  done
+done <<<"$PUSHES"
+
 [[ $fail -eq 0 ]] || exit 1
 echo "gate forms tests: passed"

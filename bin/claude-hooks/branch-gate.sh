@@ -224,39 +224,22 @@ if [[ "$tool" == "Bash" ]]; then
   git_re="${LLMCTX_CMD_LEAD_RE}git[[:space:]]+${git_opts}"
   push_re="${git_re}push([[:space:]]|\$)"
 
-  # Does this refspec land on a protected branch? The gate only reaches here
-  # when the checked-out branch is protected, so `HEAD` and `@` land on one.
-  # `+` is a forced update of the same ref. In `src:dst` the destination is
-  # what lands. Git refuses `src:` as an invalid refspec; it is read as its
-  # source, which errs toward asking. A bare `:` pushes every branch that
-  # matches one on the remote, which includes a protected one. Git resolves
-  # `heads/main` to `refs/heads/main`, and a glob refspec such as
-  # `refs/heads/*:refs/heads/*` pushes every branch it matches, so a
-  # destination is also read as a pattern.
+  # Does this refspec land on a protected branch? lib/target.sh reads it as git
+  # does (#484); this decides. The gate only reaches here when the checked-out
+  # branch is protected, so `HEAD` or `@` alone lands on one, and so does a bare
+  # `:`, which pushes every branch the remote also has. A delete lands on the
+  # branch it deletes. A wildcard lands when a protected branch's full ref
+  # matches it, as git matches it. Git refuses an invalid refspec such as
+  # `src:`; it is read as its source, which errs toward asking.
   lands_on_protected() { # <refspec>
-    local spec="${1#+}" dst b
-    dst="$spec"
-    case "$spec" in
-      *:*)
-        dst="${spec#*:}"
-        [[ -n "$dst" ]] || dst="${spec%%:*}"
-        ;;
+    llmctx_target_refspec "$1"
+    [[ "$LLMCTX_REF_KIND" != invalid ]] || llmctx_target_refspec "${1%%:*}"
+    case "$LLMCTX_REF_KIND" in
+      current | matching) return 0 ;;
+      branch | delete) llmctx_policy_is_protected "$LLMCTX_REF_DST" ;;
+      glob) llmctx_policy_glob_protected "$LLMCTX_REF_DST" ;;
+      *) return 1 ;;
     esac
-    [[ -n "$dst" ]] || return 0
-    case "$dst" in HEAD | @) return 0 ;; esac
-    llmctx_policy_is_protected "$dst" && return 0
-    case "$dst" in
-      heads/*) llmctx_policy_is_protected "${dst#heads/}" && return 0 ;;
-      refs/heads/*) llmctx_policy_is_protected "${dst#refs/heads/}" && return 0 ;;
-    esac
-    # A glob is matched against every name on the list; parsing refspecs once
-    # for every gate is #484's third slice.
-    [[ "$dst" == *'*'* ]] || return 1
-    for b in $LLMCTX_PROTECTED_BRANCHES; do
-      # shellcheck disable=SC2053 # the destination is matched as a glob on purpose
-      [[ "refs/heads/$b" == $dst ]] && return 0
-    done
-    return 1
   }
 
   violation=0
@@ -290,49 +273,19 @@ if [[ "$tool" == "Bash" ]]; then
       violation=1
       break
     fi
-    words=()
-    read -r -a words <<<"${st:${#BASH_REMATCH[0]}}"
-    remote="" refs=0 every=0 tags=0 lands=0 skip=0
-    for w in ${words[@]+"${words[@]}"}; do
-      if [[ "$skip" -eq 1 ]]; then
-        skip=0
-        continue
-      fi
-      case "$w" in
-        '#'*) break ;; # a comment: the shell drops the rest of the line
-        '>'* | '<'* | '&>'* | [0-9]'>'* | [0-9]'<'*)
-          # A redirect is not a ref. One with no target attached takes the next word.
-          case "$w" in *'>' | *'<') skip=1 ;; esac
-          ;;
-        # Git refuses each of these beside a refspec, so a form git accepts
-        # also has no refspec and asks below anyway; this says why it asks.
-        --all | --mirror | --branches) every=1 ;;
-        --tags) tags=1 ;;
-        # Options whose value is the next word, `-o` also at the end of a
-        # cluster of push's valueless short options such as `-uo`. An attached
-        # value (`-otopic=demo`) takes no next word.
-        -o | --push-option | --receive-pack | --exec) skip=1 ;;
-        -*) if [[ "$w" =~ ^-[46dfnquv]+o$ ]]; then skip=1; fi ;;
-        *)
-          # A redirect attached to a word (`main>/dev/null`) ends the word.
-          case "$w" in
-            *'>'* | *'<'*)
-              case "$w" in *'>' | *'<') skip=1 ;; esac
-              w="${w%%[<>]*}"
-              ;;
-          esac
-          if [[ -z "$remote" ]]; then
-            remote="$w"
-          else
-            refs=$((refs + 1))
-            if lands_on_protected "$w"; then lands=1; fi
-          fi
-          ;;
-      esac
+    # lib/target.sh reads the words after `push` (#484): options with a value,
+    # redirects and a comment are not refspecs, and the first argument is the
+    # remote.
+    llmctx_target_push_words "${st:${#BASH_REMATCH[0]}}"
+    lands=0
+    for w in ${LLMCTX_PUSH_REFSPECS[@]+"${LLMCTX_PUSH_REFSPECS[@]}"}; do
+      if lands_on_protected "$w"; then lands=1; fi
     done
     # Refspecs that name only unprotected refs publish other work. `--tags`
-    # with no refspec pushes tags and no branch.
-    if [[ "$every" -eq 0 && "$lands" -eq 0 ]] && [[ "$refs" -gt 0 || "$tags" -eq 1 ]]; then
+    # with no refspec pushes tags and no branch. `--all`, `--branches` and
+    # `--mirror` push every branch, the protected one among them.
+    if [[ -z "$LLMCTX_PUSH_EVERY" && "$lands" -eq 0 ]] &&
+      [[ "${#LLMCTX_PUSH_REFSPECS[@]}" -gt 0 || "$LLMCTX_PUSH_TAGS" -eq 1 ]]; then
       continue
     fi
     violation=1

@@ -17,9 +17,15 @@
 #   $LLMCTX_GIT_GLOBAL_OPTS_RE   (an ERE fragment, see below)
 #   $LLMCTX_CMD_PREFIX_RE        (an ERE fragment, see below)
 #   $LLMCTX_CMD_LEAD_RE          (an anchored ERE: a statement's start up to its verb)
+#   llmctx_target_push_words "<the words after push>"   (what a push names, set in LLMCTX_PUSH_*)
+#   llmctx_target_refspec "<refspec>"   (one refspec as git reads it, set in LLMCTX_REF_*)
+#   $LLMCTX_REDIRECT_RE          (an anchored ERE: a redirect word)
 #
-# Prints the directory the command names, or nothing when it cannot tell.
-# "Cannot tell" is a first-class answer and the caller must handle it.
+# The two push functions are described under "WHAT A PUSH NAMES" below.
+#
+# llmctx_target_from_command prints the directory the command names, or nothing
+# when it cannot tell. "Cannot tell" is a first-class answer and the caller must
+# handle it.
 # Heredoc bodies are not read for it when the whole command only writes text;
 # llmctx_target_without_heredocs names those shapes and the known limits.
 #
@@ -697,4 +703,189 @@ llmctx_target_from_command() {
   esac
 
   printf '%s\n' "$dir"
+}
+
+# ---------------------------------------------------------------- push
+# WHAT A PUSH NAMES (#484). The branch, Codex and outward gates each read a
+# `git push` statement's words with a loop of their own, and the three loops
+# disagreed: one counted `--mirror` as pushing every branch and another did
+# not, one resolved `heads/main` and another did not, one took `--repo`'s value
+# for the remote and another did not. These two functions are the one reading.
+# They report what git does with the words, measured with
+# `git push --dry-run --porcelain`; each gate decides from that by its own
+# policy, so a dry run, a delete or an invalid refspec can still mean different
+# things to different gates.
+
+# A redirect word: its operator, then any target written in the same word.
+# BASH_REMATCH[3] is that target, empty when the target is the next word.
+# shellcheck disable=SC2034 # also read by outward-gate.sh
+LLMCTX_REDIRECT_RE='^(&>>?|[0-9]*(<<<|<<-|<<|>>|>&|<&|<>|>|<))(.*)$'
+
+# llmctx_target_push_words "<the words after push, quotes removed>"
+#
+# Sets:
+#   LLMCTX_PUSH_REMOTE     the first argument, or empty
+#   LLMCTX_PUSH_REFSPECS   an array of the later arguments, as written
+#   LLMCTX_PUSH_OPTIONS    an array of the option words, as written; a value
+#                          given as the next word is not one of them
+#   LLMCTX_PUSH_EVERY      `--all`, `--branches` or `--mirror`, the last one
+#                          given, which push every branch; else empty
+#   LLMCTX_PUSH_TAGS       1 for `--tags`, which pushes tags and no branch
+#   LLMCTX_PUSH_DRY        1 for `--dry-run`, or `-n` in a cluster of short
+#                          options before any `-o`
+#
+# The words are split as written, never matched against files, so
+# `refs/heads/*` stays a refspec. A word that starts with `#` starts a comment
+# and ends the reading. A redirect is not an argument: one written apart takes
+# the next word as its target, and one attached to a word ends that word, as
+# `main>/dev/null` pushes `main`. `-o`, `--push-option`, `--repo`,
+# `--receive-pack` and `--exec` take the next word as their value, and so does
+# a cluster of short options that ends in `o` (`-uo`); after `--repo <x>` the
+# first argument is still the remote, as git reads it. After `--` every word
+# is an argument.
+# shellcheck disable=SC2034 # the gates that call this read what it sets
+llmctx_target_push_words() { # <the words after push>
+  local words=() w skip=0 args=0 nargs=0 letters
+  LLMCTX_PUSH_REMOTE=""
+  LLMCTX_PUSH_REFSPECS=()
+  LLMCTX_PUSH_OPTIONS=()
+  LLMCTX_PUSH_EVERY=""
+  LLMCTX_PUSH_TAGS=0
+  LLMCTX_PUSH_DRY=0
+  read -r -d '' -a words <<<"$1" || true
+  for w in ${words[@]+"${words[@]}"}; do
+    if [[ "$skip" -eq 1 ]]; then
+      skip=0
+      continue
+    fi
+    [[ "$w" != '#'* ]] || break
+    if [[ "$w" =~ $LLMCTX_REDIRECT_RE ]]; then
+      [[ -n "${BASH_REMATCH[3]}" ]] || skip=1
+      continue
+    fi
+    if [[ "$args" -eq 0 && "$w" == -?* ]]; then
+      LLMCTX_PUSH_OPTIONS+=("$w")
+      case "$w" in
+        --) args=1 ;;
+        --all | --branches | --mirror) LLMCTX_PUSH_EVERY="$w" ;;
+        --tags) LLMCTX_PUSH_TAGS=1 ;;
+        --dry-run) LLMCTX_PUSH_DRY=1 ;;
+        --repo | --push-option | --receive-pack | --exec) skip=1 ;;
+        --*) ;;
+        *)
+          # Short options up to an `o`, whose value is the rest of the word,
+          # or the next word when the `o` ends it.
+          letters="${w#-}"
+          letters="${letters%%o*}"
+          [[ "$letters" != *n* ]] || LLMCTX_PUSH_DRY=1
+          [[ "$w" != "-${letters}o" ]] || skip=1
+          ;;
+      esac
+      continue
+    fi
+    case "$w" in
+      *'>'* | *'<'*)
+        case "$w" in *'>' | *'<') skip=1 ;; esac
+        w="${w%%[<>]*}"
+        [[ -n "$w" ]] || continue
+        ;;
+    esac
+    nargs=$((nargs + 1))
+    if [[ "$nargs" -eq 1 ]]; then
+      LLMCTX_PUSH_REMOTE="$w"
+    else
+      LLMCTX_PUSH_REFSPECS+=("$w")
+    fi
+  done
+}
+
+# llmctx_target_refspec "<refspec>"
+#
+# Sets LLMCTX_REF_FORCE (1 for a leading `+`), LLMCTX_REF_SRC and
+# LLMCTX_REF_DST, and LLMCTX_REF_KIND, which says what the destination is:
+#
+#   branch    a branch, named in DST: `main`, `heads/main`, `refs/heads/main`,
+#             and in `src:dst` the destination, spelled any of those ways.
+#             After a colon `HEAD` is a branch named HEAD, as git creates it.
+#   current   `HEAD` or `@` alone: the branch checked out, under its own name
+#   glob      a wildcard, in DST as written; git matches it against full ref
+#             names, so `*` and `refs/heads/*` reach every branch and
+#             `feature/*` reaches none
+#   delete    `:dst`, which deletes DST on the remote
+#   matching  a bare `:`, which pushes every branch the remote also has
+#   other     a ref outside refs/heads/, such as `refs/tags/v1`, in DST
+#   invalid   a refspec git refuses: `src:`, `src:@`, a wildcard on one side
+#   unread    one holding `$` or a backquote, which this does not resolve; the
+#             refspec is in SRC
+#
+# SRC is the source with `refs/heads/` or `heads/` removed, `HEAD` for `HEAD`
+# or `@`, and a wildcard as written; it is empty for a delete or matching push.
+# shellcheck disable=SC2034 # the gates that call this read what it sets
+llmctx_target_refspec() { # <refspec>
+  local s="$1" src dst wild_src=0 wild_dst=0
+  LLMCTX_REF_FORCE=0
+  LLMCTX_REF_SRC=""
+  LLMCTX_REF_DST=""
+  LLMCTX_REF_KIND=""
+  if [[ "$s" == +* ]]; then
+    LLMCTX_REF_FORCE=1
+    s="${s#+}"
+  fi
+  case "$s" in
+    *'$'* | *'`'*)
+      LLMCTX_REF_KIND=unread
+      LLMCTX_REF_SRC="$s"
+      return 0
+      ;;
+  esac
+  if [[ "$s" != *:* ]]; then
+    case "$s" in
+      HEAD | @)
+        LLMCTX_REF_KIND=current
+        LLMCTX_REF_SRC=HEAD
+        return 0
+        ;;
+    esac
+    src="$s" dst="$s"
+  else
+    src="${s%%:*}" dst="${s#*:}"
+  fi
+  case "$src" in
+    *"*"*) LLMCTX_REF_SRC="$src" ;; # a wildcard is matched as written
+    HEAD | @) LLMCTX_REF_SRC=HEAD ;;
+    refs/heads/*) LLMCTX_REF_SRC="${src#refs/heads/}" ;;
+    heads/*) LLMCTX_REF_SRC="${src#heads/}" ;;
+    *) LLMCTX_REF_SRC="$src" ;;
+  esac
+  if [[ -z "$src" && -z "$dst" ]]; then
+    LLMCTX_REF_KIND=matching
+    return 0
+  fi
+  # A wildcard must be on both sides or neither; a delete has no source side.
+  [[ "$src" != *'*'* ]] || wild_src=1
+  [[ "$dst" != *'*'* ]] || wild_dst=1
+  if [[ -z "$dst" || "$dst" == @ ]] || [[ -n "$src" && "$wild_src" -ne "$wild_dst" ]]; then
+    LLMCTX_REF_KIND=invalid
+    return 0
+  fi
+  if [[ "$dst" == *'*'* ]]; then
+    LLMCTX_REF_KIND=glob
+    LLMCTX_REF_DST="$dst"
+    return 0
+  fi
+  case "$dst" in
+    refs/heads/*) LLMCTX_REF_DST="${dst#refs/heads/}" ;;
+    heads/*) LLMCTX_REF_DST="${dst#heads/}" ;;
+    refs/*)
+      LLMCTX_REF_KIND=other
+      LLMCTX_REF_DST="$dst"
+      return 0
+      ;;
+    *) LLMCTX_REF_DST="$dst" ;;
+  esac
+  if [[ -z "$src" ]]; then
+    LLMCTX_REF_KIND=delete
+  else
+    LLMCTX_REF_KIND=branch
+  fi
 }
