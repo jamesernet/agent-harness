@@ -43,7 +43,8 @@ no Claude session id, the thread's stored name, else its id
 session would share that name, so pass --from there.
 --print-from prints that default name and sends nothing: it is the <session>
 of an "Agent:" line. Where a send would be refused for want of a name, it is
-refused too, and so is a Claude Code session whose listing cannot be read.
+refused too. It is also refused where `claude agents --json` fails or gives no
+list: the listed name is then not known.
 Text is one line of at most 200 characters.
 EOF
 }
@@ -108,11 +109,14 @@ done
 # else, so a line that names a session cannot be mistaken for a send. Where no
 # name can be found, a send is told to pass --from; the print form does not
 # take one, so it says what the session messages rule says to sign with.
+sign_with="sign with this session's name if you know it, else unnamed"
 no_name="pass --from <this session's name>"
+no_branch_name="pass --from <name>"
 if [[ $print_from -eq 1 ]]; then
   [[ $from_given -eq 0 && ${#args[@]} -eq 0 ]] ||
     refuse "--print-from takes no session, type or --from: it prints the name a send signs with when not given --from"
-  no_name="sign with this session's name if you know it, else unnamed"
+  no_name="$sign_with"
+  no_branch_name="$sign_with"
 else
   [[ ${#args[@]} -ge 2 ]] || {
     usage >&2
@@ -134,14 +138,18 @@ fi
 # and a reply to it would reach no one or the wrong session: there the sender
 # has to say who it is.
 # Returns 2 when the listing fails or is not a list, which is not the same as
-# a listing that does not carry this session: the name is then not known.
+# a listing that does not carry this session: the name is then not known for
+# certain. A name the output still carries is printed all the same, as it was
+# before the print form: a send signs with it whatever the listing's status.
 listed_name() {
   [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && command -v claude >/dev/null 2>&1 || return 1
-  local listing
-  listing="$(claude agents --json 2>/dev/null)" && [[ -n "$listing" ]] || return 2
+  local listing failed=0
+  listing="$(claude agents --json 2>/dev/null)" || failed=1
+  [[ -n "$listing" ]] || return 2
   jq -r --arg id "$CLAUDE_CODE_SESSION_ID" '
     if type == "array" then [.[] | select(.sessionId? == $id) | .name? | strings] else error("not a list") end
     | if length == 1 then .[0] else empty end' <<<"$listing" 2>/dev/null || return 2
+  [[ $failed -eq 0 ]] || return 2
 }
 
 # Codex's newest thread store: the state_N.sqlite under CODEX_HOME with the
@@ -219,12 +227,12 @@ if [[ -z "$from" ]]; then
   if [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]]; then
     listed=0
     from="$(listed_name)" || listed=$?
-    # A send goes on with the branch's name and fails at the same listing
-    # below, so nothing is signed with it. The print form would hand that name
-    # out, and the next comment, written once the listing works, would carry
-    # another.
+    # A send goes on with what it has, the name the output carried or else
+    # the branch's, and fails at the same listing below unless that one
+    # works. The print form would hand that name out as certain, and the next
+    # comment, written once the listing works, could carry another.
     if [[ $print_from -eq 1 && $listed -eq 2 ]]; then
-      echo "agent-harness msg: could not list Claude sessions, so the name this session is listed under is not known" >&2
+      echo "agent-harness msg: could not list Claude sessions, so the name this session is listed under is not known; $sign_with" >&2
       exit 1
     fi
   else
@@ -235,7 +243,7 @@ if [[ -z "$from" ]]; then
       refuse "on a protected branch, or none, the branch does not name this session; $no_name"
     fi
     from="$("$SCRIPT_DIR/worktree.sh" session-name 2>/dev/null)" ||
-      refuse "cannot name this session from its branch; $no_name"
+      refuse "cannot name this session from its branch; $no_branch_name"
   fi
 fi
 valid_name "$from" || refuse "'$from' is not a session name (letters, digits, '.', '_', '-')"
