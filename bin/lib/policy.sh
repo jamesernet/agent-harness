@@ -19,6 +19,9 @@
 
 LLMCTX_POLICY_SCHEMA_VERSION=1
 LLMCTX_POLICY_ERROR=""
+# The protected list where no source names one. The only place it is written
+# (#484): every reader takes the list from this library.
+LLMCTX_PROTECTED_DEFAULT="main master"
 
 llmctx_policy_error() {
   LLMCTX_POLICY_ERROR="$1"
@@ -333,11 +336,10 @@ llmctx_policy_resolve_merge() {
 # overrides. It also returns 1 when the value that wins comes from Git config
 # and is invalid (for protectedBranches, empty or only spaces). A global Git
 # config value that a higher tier overrides is not read. The branch gate and
-# the backstop then allow; `worktree.sh new`, `worktree.sh status` and
-# `agent-harness msg` fall back to main and master (#369, #382); the Codex gate
-# reads the list itself (#390); `agent-delegate` refuses (#390); and
-# `repo diff` reports the value. #323 kept that as it was and narrowed which
-# keys can cause it.
+# the backstop then allow; the Codex gate, `worktree.sh` and `agent-harness
+# msg` take the list from llmctx_policy_protected_list below (#396, #484);
+# `agent-delegate` refuses (#390); and `repo diff` reports the value. #323 kept
+# that as it was and narrowed which keys can cause it.
 llmctx_policy_resolve_branch() {
   local root="$1" file value profile_default
   llmctx_policy_validate_branch "$root" || return 1
@@ -387,7 +389,7 @@ llmctx_policy_resolve_branch() {
     LLMCTX_PROTECTED_BRANCHES="$value"
     LLMCTX_PROTECTED_BRANCHES_SOURCE="git-global"
   else
-    LLMCTX_PROTECTED_BRANCHES="main master"
+    LLMCTX_PROTECTED_BRANCHES="$LLMCTX_PROTECTED_DEFAULT"
     LLMCTX_PROTECTED_BRANCHES_SOURCE="built-in"
   fi
   [[ -n "$LLMCTX_PROTECTED_BRANCHES" ]] ||
@@ -396,6 +398,49 @@ llmctx_policy_resolve_branch() {
   # (#389); otherwise it would resolve and protect nothing.
   [[ -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]] ||
     llmctx_policy_error "resolved protectedBranches holds no branch name"
+}
+
+# The protected list for a caller that must have one even when the branch keys
+# do not resolve: the Codex gate, which refuses a push to a protected branch
+# whatever the policy says, `worktree.sh` and `agent-harness msg`. It returns 0
+# when llmctx_policy_resolve_branch does. When that fails -- a typo in
+# branchPolicy, a file that does not validate -- the list is still read, in the
+# resolver's order: repo-local git config, the file, global git config, then
+# the default. A value of only spaces names no branch and is passed over for
+# the next source. The source says it was read directly and why, and the
+# function returns 1 with LLMCTX_POLICY_ERROR kept for the caller to report
+# (#396, #484). Call it where a non-zero return does not stop the script.
+llmctx_policy_protected_list() {
+  local root="$1" why file
+  llmctx_policy_resolve_branch "$root" && return 0
+  why="${LLMCTX_POLICY_ERROR:-the policy did not resolve}"
+  file="$(llmctx_policy_file "$root")"
+  if LLMCTX_PROTECTED_BRANCHES="$(git -C "$root" config --local --get llmctx.protectedBranches 2>/dev/null)" &&
+    [[ -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]]; then
+    LLMCTX_PROTECTED_BRANCHES_SOURCE="repo-local git config, read directly because $why"
+  elif [[ -f "$file" ]] &&
+    LLMCTX_PROTECTED_BRANCHES="$(jq -r '.protectedBranches // [] | join(" ")' "$file" 2>/dev/null)" &&
+    [[ -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]]; then
+    LLMCTX_PROTECTED_BRANCHES_SOURCE="$file, read directly because $why"
+  elif LLMCTX_PROTECTED_BRANCHES="$(git config --global --includes --get llmctx.protectedBranches 2>/dev/null)" &&
+    [[ -n "${LLMCTX_PROTECTED_BRANCHES//[[:space:]]/}" ]]; then
+    LLMCTX_PROTECTED_BRANCHES_SOURCE="global git config, read directly because $why"
+  else
+    LLMCTX_PROTECTED_BRANCHES="$LLMCTX_PROTECTED_DEFAULT"
+    LLMCTX_PROTECTED_BRANCHES_SOURCE="built-in, because $why"
+  fi
+  return 1
+}
+
+# Whether <branch> is on the protected list the last resolve set, by exact
+# name: the one membership test for every gate and tool (#484). The list is
+# split on whitespace, as every reader split it before.
+llmctx_policy_is_protected() { # <branch>
+  local b
+  for b in ${LLMCTX_PROTECTED_BRANCHES:-}; do
+    [[ "$1" == "$b" ]] && return 0
+  done
+  return 1
 }
 
 # Every key, for the callers that report or inspect: `explain`, `repo diff`,

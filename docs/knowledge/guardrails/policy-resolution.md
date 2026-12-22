@@ -30,6 +30,9 @@ sources:
   - id: outward-reads
     resource: https://github.com/jamesernet/agent-harness/issues/390
     title: "The outward and Codex gates and agent-delegate still read the protected list through the whole-file resolver"
+  - id: one-list
+    resource: https://github.com/jamesernet/agent-harness/issues/484
+    title: "The four command gates read a command through one shared reader"
 ---
 
 # Policy resolution
@@ -76,20 +79,25 @@ protected list the same way: `new` to decide whether to check the current
 branch against its remote before choosing a base, and to name the trunk when
 it starts from a branch that is not protected, `status` to decide which
 branches count as landed, `msg` to decide whether the branch can name the
-sending session. Where the four do not resolve, all three treat `main` and
-`master` as protected, and `new` (from a branch) and `status` say so in one
-line.[^narrow-callers]
+sending session.[^narrow-callers] Where the four do not resolve, all three
+still read the list, as the Codex gate does below, and `new` (from a branch)
+and `status` say so in one line.[^one-list]
 
 The Codex gate and `agent-harness delegate` read it the same way too: the gate
 to refuse a push to a protected branch, `delegate` to refuse a worktree on
 one. With a bad value in another key, both get the list the branch gate
 gets, so the committed file outranks a global one in either direction. Where
-the four do not resolve, `delegate` refuses, and the gate reads the list
-itself in the resolver's order: repo-local Git config, the file, global Git
-config, then `main` and `master`, passing over a value of only
+the four do not resolve, `delegate` refuses, and the gate reads the list in
+the resolver's order: repo-local Git config, the file, global Git config, then
+`main` and `master`, passing over a value of only
 spaces.[^codex-fallback] The outward gate is the exception: it reads the list with the rest
 of the file, and protects every branch when the file does not
 resolve.[^outward-reads]
+
+That fallback read is `llmctx_policy_protected_list` in `bin/lib/policy.sh`,
+and `llmctx_policy_is_protected` there is the one test of whether a branch is
+on the list, for every gate and tool that asks. The default list is written
+there and nowhere else.[^one-list]
 
 The keys `agent-harness explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the
@@ -114,3 +122,4 @@ The keys themselves are described under
 [^codex-fallback]: When the branch keys do not resolve, the Codex gate's own read ranks a global protected list above the repository's file, issue 396.
 [^local-only]: The policy resolver never reads llmctx keys set through a repo-local include or config.worktree, issue 399.
 [^outward-reads]: The outward and Codex gates and agent-delegate still read the protected list through the whole-file resolver, issue 390.
+[^one-list]: The four command gates read a command through one shared reader, issue 484, first slice.
