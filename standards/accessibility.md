@@ -263,7 +263,12 @@ Breaking any of these is a hard failure:
   - the terminal rules, which WCAG does not define;
   - requiring a screen-reader pass at the deliverable tier;
   - treating a project's `ACCESSIBILITY.md` as a stated difference.
-- **Still unverified:** this standard has not yet been used on real work. Its
-  rules have not been tried against an agent's generated interface code.
+- **Tried on real work once:** on 20 Dec 2026, VoiceOver in Safari read six of
+  this repository's pages as GitHub renders them, and the standard was adopted
+  on that use ([#457](https://github.com/jamesernet/agent-harness/pull/457)).
+  `ACCESSIBILITY.md` records what was read and what was found.
+- **Still unverified:** the rules have not been tried against an agent's
+  generated interface code, against command output, or with a screen reader
+  other than VoiceOver.
 - **Not built:** automated checks in this repository, such as a lint that
   every Mermaid diagram carries `accDescr`.
