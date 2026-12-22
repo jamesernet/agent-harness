@@ -9,6 +9,8 @@ set -euo pipefail
 #    every registered Claude and Codex account's skills directory
 # 2. installs the branch backstop + this repo's own pre-commit checks
 #    (lint-skills + build-adapters --check) into THIS repo's .git/hooks
+# 2a. sets a keepalive on THIS repo's SSH connections, so a push outlasts the
+#    pre-push suite, unless the user already set an SSH command (#517)
 # 2b. installs managed agents into <account>/agents (a conflict is reported,
 #    not fatal)
 # 3. builds the tool adapters (<claude-home>/CLAUDE.md,
@@ -95,6 +97,24 @@ else
   cp "$SCRIPT_DIR/git-hooks/pre-push-local.agent-harness" "$push_hook"
   chmod +x "$push_hook"
   echo "installed pre-push (full test suite) -> $SRC"
+fi
+
+# The pre-push suite takes about ten minutes, and git opens the connection to
+# the remote before it runs the hook, so over SSH GitHub closes the idle
+# connection and the push fails after the suite passed (#517). A keepalive
+# holds it open. An SSH command the user already set is theirs: git lets
+# core.sshCommand override GIT_SSH, so writing ours over either would change
+# which key or program their pushes use. Not a failed step either way.
+keepalive='ssh -o ServerAliveInterval=30'
+own_ssh="$(git -C "$SRC" config --get core.sshCommand 2>/dev/null || true)"
+if [ "$own_ssh" = "$keepalive" ]; then
+  echo "core.sshCommand already keeps SSH pushes alive -> $SRC"
+elif [ -n "$own_ssh" ] || [ -n "${GIT_SSH:-}" ]; then
+  echo "left core.sshCommand alone: an SSH command is already set (core.sshCommand or GIT_SSH)."
+  echo "  if a push over SSH fails after the pre-push suite passes, give it -o ServerAliveInterval=30 (#517)."
+else
+  git -C "$SRC" config core.sshCommand "$keepalive"
+  echo "set core.sshCommand to '$keepalive' so SSH pushes outlast the pre-push suite -> $SRC"
 fi
 
 # Agents install AFTER the backstop and never abort it: a hand-written

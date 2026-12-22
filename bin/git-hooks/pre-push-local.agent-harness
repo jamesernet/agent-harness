@@ -38,4 +38,40 @@ fi
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "warning: the working tree has uncommitted changes; the suite tests them, not only what is pushed" >&2
 fi
+
+# Git opened the connection to the remote before running this hook. Over SSH,
+# GitHub closes it while the suite runs unless something keeps it alive, and
+# the push then fails after the suite passed (#517). Ask the SSH command git
+# will use for its effective settings (-G connects to nothing) and warn when
+# the keepalive is off. A remote that is not SSH, GIT_SSH, or an ssh that cannot
+# answer gets no warning.
+ssh_host=""
+case "${2:-}" in
+  ssh://*)
+    ssh_host="${2#ssh://}"
+    ssh_host="${ssh_host%%/*}"
+    ssh_host="${ssh_host##*@}"
+    ssh_host="${ssh_host%%:*}"
+    ;;
+  *://*) ;;
+  *:*) [[ "${2%%:*}" == */* ]] || {
+    ssh_host="${2%%:*}"
+    ssh_host="${ssh_host##*@}"
+  } ;;
+esac
+if [[ -n "$ssh_host" ]]; then
+  ssh_cmd="${GIT_SSH_COMMAND:-$(git config --get core.sshCommand || true)}"
+  [[ -n "$ssh_cmd" || -n "${GIT_SSH:-}" ]] || ssh_cmd=ssh
+  interval=""
+  if [[ -n "$ssh_cmd" ]]; then
+    interval="$(sh -c "$ssh_cmd -G \"\$1\"" sh "$ssh_host" 2>/dev/null |
+      awk '$1 == "serveraliveinterval" { print $2; exit }' || true)"
+  fi
+  if [[ "$interval" == 0 ]]; then
+    echo "warning: this push goes over SSH with no keepalive. The remote can close the connection while" >&2
+    echo "the suite runs, and the push then fails after the suite passes (exit 141). Re-run bin/bootstrap.sh," >&2
+    echo "or set core.sshCommand to 'ssh -o ServerAliveInterval=30' (#517)." >&2
+  fi
+fi
+
 tests/run.sh

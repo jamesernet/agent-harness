@@ -28,9 +28,18 @@ git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m init
 sha="$(git -C "$repo" rev-parse HEAD)"
 zero=0000000000000000000000000000000000000000
 
+# Stand-ins for ssh: asked for its effective configuration (-G <host>), each
+# reports a keepalive interval and records the host it was asked about (#517).
+printf '#!/bin/sh\nfor a; do h=$a; done; echo "$h" >"%s/ssh-host"\necho "serveraliveinterval 30"\n' "$tmp" >"$tmp/ssh-alive"
+printf '#!/bin/sh\nfor a; do h=$a; done; echo "$h" >"%s/ssh-host"\necho "serveraliveinterval 0"\n' "$tmp" >"$tmp/ssh-idle"
+printf '#!/bin/sh\nexit 255\n' >"$tmp/ssh-broken"
+chmod +x "$tmp/ssh-alive" "$tmp/ssh-idle" "$tmp/ssh-broken"
+export GIT_SSH_COMMAND="$tmp/ssh-alive"
+url=git@example.invalid:r.git
+
 push() { # push <stdin text>: runs the hook from the repository, as git does
   rm -f "$tmp/runs"
-  (cd "$repo" && printf '%s' "$1" | "$HOOK" origin git@example.invalid:r.git) 2>"$tmp/err"
+  (cd "$repo" && printf '%s' "$1" | "$HOOK" origin "$url") 2>"$tmp/err"
 }
 runs() { if [[ -f "$tmp/runs" ]]; then wc -l <"$tmp/runs" | tr -d ' '; else echo 0; fi; }
 
@@ -80,5 +89,32 @@ grep -q 'uncommitted changes' "$tmp/err" || fail "a push from a changed tree gav
 git -C "$repo" checkout -q -- tests/run.sh
 push "refs/heads/x $sha refs/heads/x $zero"$'\n' || fail "a push from a clean tree failed"
 [[ ! -s "$tmp/err" ]] || fail "a push from a clean tree printed: $(cat "$tmp/err")"
+
+# A push over SSH with no keepalive is warned about before the suite runs:
+# GitHub can close the idle connection during it, and the push then fails
+# after the suite passed (#517). The suite still runs.
+new="refs/heads/x $sha refs/heads/x $zero"$'\n'
+GIT_SSH_COMMAND="$tmp/ssh-idle" push "$new" || fail "a push over SSH with no keepalive failed"
+grep -q 'keepalive' "$tmp/err" || fail "a push over SSH with no keepalive gave no warning: $(cat "$tmp/err")"
+[[ "$(runs)" == 1 ]] || fail "a push over SSH with no keepalive ran the suite $(runs) times"
+[[ "$(cat "$tmp/ssh-host")" == example.invalid ]] || fail "the scp-style URL's host was read as '$(cat "$tmp/ssh-host")'"
+url=ssh://git@example.invalid:2222/r.git
+GIT_SSH_COMMAND="$tmp/ssh-idle" push "$new" || fail "a push to an ssh:// URL failed"
+grep -q 'keepalive' "$tmp/err" || fail "a push to an ssh:// URL with no keepalive gave no warning"
+[[ "$(cat "$tmp/ssh-host")" == example.invalid ]] || fail "the ssh:// URL's host was read as '$(cat "$tmp/ssh-host")'"
+for url in https://example.invalid/r.git /srv/r.git file:///srv/r.git ../r.git; do
+  GIT_SSH_COMMAND="$tmp/ssh-idle" push "$new" || fail "a push to $url failed"
+  [[ ! -s "$tmp/err" ]] || fail "a push to $url, which is not SSH, printed: $(cat "$tmp/err")"
+done
+url=git@example.invalid:r.git
+GIT_SSH_COMMAND="$tmp/ssh-broken" push "$new" || fail "a push whose ssh cannot report its settings failed"
+[[ ! -s "$tmp/err" ]] || fail "a push whose ssh cannot report its settings printed: $(cat "$tmp/err")"
+# core.sshCommand is read when GIT_SSH_COMMAND is not set, as git reads it.
+git -C "$repo" config core.sshCommand "$tmp/ssh-idle"
+(unset GIT_SSH_COMMAND && push "$new") || fail "a push using core.sshCommand failed"
+grep -q 'keepalive' "$tmp/err" || fail "core.sshCommand with no keepalive gave no warning"
+git -C "$repo" config core.sshCommand "$tmp/ssh-alive"
+(unset GIT_SSH_COMMAND && push "$new") || fail "a push using a keepalive core.sshCommand failed"
+[[ ! -s "$tmp/err" ]] || fail "core.sshCommand with a keepalive printed: $(cat "$tmp/err")"
 
 echo "pre-push hook tests: passed"

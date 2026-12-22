@@ -49,6 +49,11 @@ cmp -s "$SRC/bin/git-hooks/pre-push-local.agent-harness" "$hooks_dir/pre-push" |
   fail "pre-push is not this repository's push-checks hook after a clean bootstrap"
 [[ -x "$hooks_dir/pre-push" ]] || fail "the installed pre-push is not executable"
 grep -q 'installed pre-push' "$tmp/clean.out" || fail "clean bootstrap did not report the push hook"
+# The pre-push suite outlasts GitHub's idle SSH timeout, so bootstrap keeps
+# this repository's SSH connections alive when nothing else sets a command (#517).
+[[ "$(git -C "$copy" config --local --get core.sshCommand)" == 'ssh -o ServerAliveInterval=30' ]] ||
+  fail "a clean bootstrap did not set the SSH keepalive: '$(git -C "$copy" config --local --get core.sshCommand || true)'"
+grep -q 'set core.sshCommand' "$tmp/clean.out" || fail "clean bootstrap did not report the SSH keepalive"
 
 # 2. Run again: our own hook is refreshed, not refused — an upgrade must not
 #    read a previous version of this same file as foreign.
@@ -135,5 +140,25 @@ grep -q "NOT overwriting $copy/.git/hooks/pre-push" "$tmp/foreign-push.out" ||
 grep -q "pre-push was NOT installed" "$tmp/foreign-push.out" || fail "the summary did not name the push hook"
 cmp -s "$SRC/bin/git-hooks/pre-commit-local.agent-harness" "$copy/.git/hooks/pre-commit.local" ||
   fail "a foreign pre-push stopped bootstrap before this repository's local checks"
+
+# 7. An SSH command the user already set, in git config or as GIT_SSH, is
+#    theirs: bootstrap writes none of its own and says why (#517). git lets
+#    core.sshCommand override GIT_SSH, so writing ours would also break that.
+copy="$(fresh_copy own-ssh)"
+home="$tmp/home-own-ssh"
+mkdir -p "$home"
+git config --file "$GIT_CONFIG_GLOBAL" core.sshCommand 'ssh -i ~/.ssh/other'
+HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/own-ssh.out" 2>&1 ||
+  fail "bootstrap exited non-zero with the user's own SSH command: $(tail -5 "$tmp/own-ssh.out")"
+git config --file "$GIT_CONFIG_GLOBAL" --unset core.sshCommand
+[[ -z "$(git -C "$copy" config --local --get core.sshCommand || true)" ]] ||
+  fail "bootstrap wrote core.sshCommand over the user's own global one"
+grep -q 'left core.sshCommand alone' "$tmp/own-ssh.out" || fail "bootstrap did not say it left the user's SSH command alone"
+copy="$(fresh_copy git-ssh)"
+GIT_SSH=/usr/bin/ssh HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/git-ssh.out" 2>&1 ||
+  fail "bootstrap exited non-zero with GIT_SSH set: $(tail -5 "$tmp/git-ssh.out")"
+[[ -z "$(git -C "$copy" config --local --get core.sshCommand || true)" ]] ||
+  fail "bootstrap wrote core.sshCommand, which would override the user's GIT_SSH"
+grep -q 'left core.sshCommand alone' "$tmp/git-ssh.out" || fail "bootstrap did not say it left GIT_SSH alone"
 
 echo "bootstrap tests: passed"
