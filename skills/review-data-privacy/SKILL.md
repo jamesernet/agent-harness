@@ -5,9 +5,15 @@ description: Review how a system collects, stores, shares, and deletes personal 
 
 # Data Privacy Review
 
-How I audit a system's handling of personal data. Output: a findings list
-ranked by severity, plus the PII inventory if one doesn't exist — the
-inventory is usually the deliverable that unlocks everything else.
+How I audit a system's handling of personal data. Output: a findings list,
+plus the PII inventory if one doesn't exist — the inventory is usually the
+deliverable that unlocks everything else.
+
+Record each finding under the findings and evidence standard that your tool
+adapter names: say whether it is a defect, a decision or an observation; give
+each defect one of its four severities (Blocking, Major, Minor, Polish),
+judged by its consequence as that standard's section 5 says; and give each
+claim its basis and certainty. List defects most severe first.
 
 ## Procedure
 

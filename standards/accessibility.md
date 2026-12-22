@@ -263,7 +263,19 @@ Breaking any of these is a hard failure:
   - the terminal rules, which WCAG does not define;
   - requiring a screen-reader pass at the deliverable tier;
   - treating a project's `ACCESSIBILITY.md` as a stated difference.
-- **Still unverified:** this standard has not yet been used on real work. Its
-  rules have not been tried against an agent's generated interface code.
+- **Tried on real work once:** on 20 Dec 2026, VoiceOver in Safari read six of
+  this repository's pages as GitHub renders them, and the pass recorded the
+  text spoken, not the audio
+  ([#457](https://github.com/jamesernet/agent-harness/pull/457)). The owner
+  counts that pass as the use on real work that adopted status requires
+  ([#488](https://github.com/jamesernet/agent-harness/issues/488)).
+  `ACCESSIBILITY.md` records what was read and what was found.
+- **Still unverified:** everything that pass did not reach. The rules have not
+  been tried against an agent's generated interface code, against command
+  output, on audio, video, PDF or slides, or with a screen reader other than
+  VoiceOver. No automated, keyboard or zoom check from section 9 has been run
+  on real work. The contrast rule has not been checked on any image, and the
+  alt text of this repository's two SVG diagrams has not been read through a
+  screen reader.
 - **Not built:** automated checks in this repository, such as a lint that
   every Mermaid diagram carries `accDescr`.

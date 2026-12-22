@@ -309,8 +309,12 @@ set -euo pipefail
 #
 # Behind `xargs`, a `git config` that names the grant key or a policy key with
 # no value written is "cannot tell" too, not a read: xargs appends what it
-# reads from stdin, and that may be the value (#407). The cost is that
-# `xargs -I{} git config <key>`, which appends nothing, asks.
+# reads from stdin, and that may be the value (#407). So is a `git config`
+# behind `xargs` with no key written at all, unless it is plainly a read: the
+# key may come from stdin too, as in `echo llmctx.outwardPolicy off | xargs git
+# config` (#413). The cost is that `xargs -I{} git config <key>`, which
+# appends nothing, asks, and so does any `xargs git config` with no key, such
+# as `xargs git config -f <file>`.
 #
 # WHAT IT DOES NOT CLAIM TO CATCH:
 #
@@ -368,14 +372,42 @@ set -euo pipefail
 #     `gh api` call to a merge endpoint, `gh pr --body x merge 12`, a merge
 #     behind a wrapper, in `bash -c` or in quoted text. Those ask or pass as
 #     they did. Nor a hold posted after the read, which is one moment before
-#     the merge, nor one by an account the rules do not trust. Nor a hold
-#     line in a review's body or an inline review comment: only the pull
-#     request's own comments are read. Nor a merge that runs as another
-#     account by a way the gate does not read: `sudo`, `unset GH_TOKEN`, a
-#     `gh auth switch` earlier in the command.
+#     the merge, nor one by an account the rules do not trust. A hold line in
+#     a review's body or an inline review comment is not read, and is not a
+#     hold: step 1 counts only comments in the pull request's conversation
+#     (#448). Nor a merge that runs as another account by a way the gate does
+#     not read: `sudo`, `unset GH_TOKEN`, a `gh auth switch` earlier in the
+#     command. Those are read as if the account were the hook's.
 #   * A verdict's release that does not name the head exactly as its hold
 #     does: a short SHA on either side, or a full stop after it, leaves the
 #     hold standing, and the merge asks until the owner releases all.
+#   * A hold line a reader takes for one and the rules do not, or the other
+#     way round. A `DO-NOT-MERGE` hold with no head after it is an ordinary
+#     hold, lifted by a release with the same signature. A hold line behind a
+#     no-break space or a byte-order mark, in lower case or in bold, is not a
+#     hold.
+#   * A fence in a block that contains it. The gate reads fence lines as if
+#     every one stood at the top level, and knows no other block. A fence
+#     line inside an HTML block, such as `<!--` … `-->` or `<pre>`, is read
+#     as a fence where GitHub renders HTML. A fence inside a list item ends
+#     where the item ends, and the gate reads on to a closing line instead,
+#     so an unindented ``` after such an item opens a fence on GitHub and
+#     closes one here. Either way the gate's fences can fall out of step
+#     with the rendered ones, and a release line inside a rendered fence
+#     after them can count.
+#   * Time outside the five seconds. `jq` applies the rules after the wait,
+#     and is not timed. A long run of spaces with more text after it in its
+#     line costs time that grows with the square of the run's length,
+#     because trailing whitespace is trimmed by a pattern; a run that ends
+#     its line costs almost nothing. One trusted comment holding a run of
+#     32,000 spaces took 2.3 to 2.9 seconds in #446's review, and a line of
+#     16,000 spaces ending in a backtick took 12.7 seconds on a loaded
+#     machine in #480's. `claude/settings.json` sets no timeout for this
+#     hook, so Claude Code's own default applies.
+#   * Why a read failed, when something in `hold_read` other than gh fails.
+#     The call sends its errors to /dev/null, so the hook stays quiet when gh
+#     dies of a signal; it still asks, with its general reason. And a `gh`
+#     wrapper killed at the time limit can leave a child of its own running.
 #   * A `gh` alias, an extension, and every `gh` command not listed above:
 #     `gh release`, `gh repo`, `gh workflow run` and the rest
 #     write to GitHub and are not judged. Nor is how often a grant is used:
@@ -431,6 +463,9 @@ mention_re="p${j}u${j}s${j}h|(^|[^[:alnum:]_.-]|\\\\[ntr])${j}g${j}h${j}([^[:aln
 mention_re="${mention_re}|l${j}l${j}m${j}c${j}t${j}x"
 mention_re="${mention_re}|r${j}e${j}n${j}a${j}m${j}e|-${j}-${j}r${j}e${j}n"
 mention_re="${mention_re}|b${j}r${j}a${j}n${j}c${j}h"
+# A git config behind xargs may take its key from stdin, so it has no word above
+# (#413).
+mention_re="${mention_re}|x${j}a${j}r${j}g${j}s.*c${j}o${j}n${j}f${j}i${j}g"
 # git with a first word that is not written out: an expansion, a glob, a brace.
 mention_re="${mention_re}|(^|[^[:alnum:]_.-])g${j}i${j}t${j}[[:space:]]+[^[:space:]]*[\$?*{[]"
 mentions() { # <text>
@@ -893,6 +928,40 @@ config_key_opaque() { # <words after config>
   return 1
 }
 
+# Is this a `git config` with no key written at all: only flags, a subcommand,
+# and the values of the flags that take one? Behind xargs the key may then
+# come from stdin. Returns 1 for anything else.
+config_key_absent() { # <statement>
+  local rest words=() w n=0 skip=0
+  [[ "$1" =~ $config_re ]] || return 1
+  rest="${1:${#BASH_REMATCH[0]}}"
+  read -r -a words <<<"$rest"
+  for w in ${words[@]+"${words[@]}"}; do
+    if [[ "$skip" -eq 1 ]]; then
+      skip=0
+      continue
+    fi
+    n=$((n + 1))
+    case "$n:$w" in
+      *:--*=*) continue ;;
+      # Git takes a unique prefix of a long option, so --typ is --type.
+      *:-f | *:-t | *:--fil* | *:--bl* | *:--t* | *:--v* | *:--d* | *:--c*)
+        skip=1
+        continue
+        ;;
+      # In a short cluster the first f or t takes the rest of the word as its
+      # value (-fout), or the next word when it is the last letter (-zf).
+      *:-[!-]*[ft])
+        [[ "${w%?}" == *[ft]* ]] || skip=1
+        continue
+        ;;
+      *:-* | 1:set | 1:get | 1:unset | 1:list | 1:edit | 1:rename-section | 1:remove-section) continue ;;
+    esac
+    return 1
+  done
+  return 0
+}
+
 # Which covered command a statement is, by its verb alone. Used on both
 # readings, so it must not depend on arguments being in the right places.
 # Sets SIG (empty: not covered).
@@ -957,7 +1026,8 @@ sig_of() { # <statement>
 # runs, and that is "not covered". Looked for among the unquoted words of the
 # quote-aware reading only, so text inside quotes never counts. Behind `xargs`,
 # a grant or policy key with no value written is not taken for a read: xargs
-# appends what it reads from stdin, and that may be the value (#407). Sets
+# appends what it reads from stdin, and that may be the value (#407). Nor is a
+# `git config` with no key written: the key may come that way too (#413). Sets
 # STRAY.
 stray_of() { # <statement>
   local words=() n i xargs=0
@@ -972,6 +1042,11 @@ stray_of() { # <statement>
     # One more word, as xargs would append it, turns this read into a write.
     if [[ "$xargs" -eq 1 && ("$SIG" == "grant:read" || "$SIG" == "policy:read") ]]; then
       sig_of "${words[*]:i} x"
+    fi
+    # With no key written, xargs may append the key too: read it as if the
+    # policy key and a value arrived that way.
+    if [[ "$xargs" -eq 1 && -z "$SIG" ]] && config_key_absent "${words[*]:i}"; then
+      sig_of "${words[*]:i} llmctx.outwardPolicy x"
     fi
     case "$SIG" in
       "" | *:read) ;;
@@ -1934,9 +2009,18 @@ hold_target() { # <statement> <flag>
 #     in as (`viewerDidAuthor`) or by the repository's owner (`authorAssociation`
 #     `OWNER`). Who GitHub calls the owner of an organisation's repository is
 #     GitHub's to say; step 1 does not settle it, and neither does this.
-#   * The line starts the line, with nothing in front of it. One inside a code
-#     fence counts like any other: the skill's rule knows no fences, and a hold
-#     too many asks, where one too few would not.
+#   * The line starts the line, with nothing in front of it. A hold line inside
+#     a code fence counts like any other, and a release line inside one lifts
+#     nothing (#448): a hold too many asks, where a release too many lets a
+#     merge through. A fence at the top level is read as CommonMark has it:
+#     it opens at a line starting with three or more backticks or tildes,
+#     after up to three spaces, and closes at a line of at least as many of
+#     the same character and nothing else; one never closed runs to the end
+#     of the comment. A fence inside another block is not, as the limits
+#     above say. A
+#     backtick line with a backtick after its run is inline code, not an
+#     opening. Taken as one, it would close at the next real opening and let
+#     a release inside that fence count.
 #   * A comment's signature is its last line that is not blank, when that line
 #     starts `Agent:`. A release lifts the holds of earlier comments with the
 #     same signature, and an unsigned one lifts unsigned holds.
@@ -1946,7 +2030,8 @@ hold_target() { # <statement> <flag>
 #     naming the same head lifts it, whoever signs that, or the unsigned `all`.
 #     Such a release lifts nothing else. Each release line naming a head lifts
 #     one hold at that head, the earliest, so a `CLEAN` carries the line once
-#     for each verdict it closes.
+#     for each verdict it closes. A comment that carries the hold line for one
+#     head more than once is one verdict, and places one hold at that head.
 #
 # The skill has that release line carried by a `CLEAN` that marks each finding
 # answered. Whether a comment is one is prose, and the gate parses no verdict
@@ -1960,6 +2045,15 @@ def tidy: sub("[ \t\r]+$"; "");
 def after($p): ltrimstr($p) | sub("^[ \t]+"; "");
 def head_of: if test("^DO-NOT-MERGE at [^ \t]") then capture("^DO-NOT-MERGE at (?<h>[^ \t]+)").h else null end;
 def short: if length > 240 then .[0:240] + "..." else . end;
+def unfenced:
+  [foreach .[] as $l ({f: "", keep: false};
+    .f as $f
+    | if $f == "" then
+        if ($l | test("^ {0,3}(```+[^`]*|~~~+.*)$")) then {f: ($l | capture("^ {0,3}(?<m>`+|~+)").m), keep: false}
+        else {f: "", keep: true} end
+      elif ($l | test("^ {0,3}" + $f[0:1] + "{" + ($f | length | tostring) + ",}[ \t]*$")) then {f: "", keep: false}
+      else .keep = false end;
+    select(.keep) | $l)];
 if type != "object" or (.url | type) != "string" or (.comments | type) != "array"
 then error("not a pull request with its comments") else . end
 | .url as $pr
@@ -1967,11 +2061,12 @@ then error("not a pull request with its comments") else . end
           | select(.viewerDidAuthor == true or .authorAssociation == "OWNER")) as $c
     ([];
       (($c.body // "") | split("\n") | map(tidy)) as $lines
+      | ($lines | unfenced) as $open
       | ([$lines[] | select(length > 0)] | last // "") as $last
       | (if ($last | startswith("Agent:")) then $last else "" end) as $sig
       | (any($lines[]; startswith("Agent:")) | not) as $bare
-      | [$lines[] | select(startswith("Merge hold released:")) | after("Merge hold released:")] as $released
-      | (any($lines[]; . == "Merge hold released: all") and $bare) as $all
+      | [$open[] | select(startswith("Merge hold released:")) | after("Merge hold released:")] as $released
+      | (any($open[]; . == "Merge hold released: all") and $bare) as $all
       | [$released[] | head_of | select(. != null)] as $heads
       | any($released[]; head_of == null) as $plain
       | (map(select(
@@ -1982,8 +2077,10 @@ then error("not a pull request with its comments") else . end
          | reduce $heads[] as $h (.;
              (map(.head == $h) | index(true)) as $i
              | if $i == null then . else del(.[$i]) end))
-      + [$lines[] | select(startswith("Merge hold:"))
+      + ([$lines[] | select(startswith("Merge hold:"))
           | {line: ., sig: $sig, url: ($c.url // ""), head: (after("Merge hold:") | head_of)}]
+         | reduce .[] as $h ([];
+             if $h.head != null and any(.[]; .head == $h.head) then . else . + [$h] end))
     )
 | $pr, (.[] | "`\(.line | short)`, \(if .sig == "" then "unsigned" else .sig | short end), in \(.url)")
 '

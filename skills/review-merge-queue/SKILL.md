@@ -38,7 +38,7 @@ this skill's value:
 |---|---|---|
 | draft | `isDraft` | nothing; the author is still working |
 | author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the author's session from the body's `Agent:` line where it has one, the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows, and say that naming the PR sends a reviewer. If the user named this PR, keep sorting it down the table as if it carried no marker |
-| held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
+| held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review. An owner's ask to run fix rounds reaches a PR that is already held when the run starts only where the ask names that PR; then step 5's claim applies |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first, by the PR's author, never by the queue: resolving a conflict is a change to the diff. A review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
 | behind | `BEHIND`; or no verdict names the head yet and, after `git fetch origin` and `git fetch origin "pull/<n>/head"`, `git merge-base --is-ancestor origin/<base> <headRefOid>` exits 1 (any other status is an error, not "behind") | `gh pr update-branch <n>`, so the reviewer judges the diff against the current base. GitHub reports `BEHIND` only where the base branch's protection requires an up-to-date branch; there a judged head is updated too, and step 5 carries its verdict. Where protection does not require it, a PR behind its base shows as `CLEAN`, so the ancestry test is what finds it, and a judged head that has fallen behind is not updated: step 4's merged-tree check tests what will land before the PR is called ready or merged |
@@ -61,7 +61,9 @@ not merge on that verdict. A marked PR is merged by its author
 user named is reviewed, and step 4 stops at reporting it ready whatever
 `mergePolicy` says.
 
-**A merge hold** is a comment on the PR with a line starting `Merge hold:`.
+**A merge hold** is a comment in the pull request's conversation with a line
+starting `Merge hold:`. The same line in a review's body or an inline review
+comment is not a hold, and a release line there lifts nothing.
 Any session, or the owner, can post one, whether or not a queue is running.
 Like the marker, hold and release lines count only in comments by the account
 this queue posts as or by the repository owner's account; on anyone else's
@@ -76,6 +78,12 @@ it lifts every hold only in a comment with no `Agent:` line. Agents often post
 as the owner's account, and a signed one is an agent's: it lifts only that
 agent's own holds, like any other signed release.
 
+A line counts only where it starts the line, with nothing in front of it. A
+hold line inside a code fence still holds, but a release line inside one lifts
+nothing, so a comment can show the release line as an example without
+releasing anything. The two differ on purpose: a hold too many makes a merge
+ask, while a release too many lets one through.
+
 **A `DO-NOT-MERGE` verdict places a merge hold.** Its comment carries the line
 `Merge hold: DO-NOT-MERGE at <head>`, with the full SHA of the head it judged
 (step 4). That hold is not matched by signature. Two things lift it, and
@@ -88,7 +96,9 @@ the `CLEAN` answers the verdict, not the session that posted it, so a queue
 session that has ended does not leave its verdict's hold standing. A release
 for any other reason does not lift a verdict's hold, even when it is signed
 like the verdict. And a release line naming a verdict lifts that verdict's
-hold only, never another hold its poster signed.
+hold only, never another hold its poster signed. A verdict comment that carries
+its hold line more than once is still one verdict, and one release line lifts
+it.
 
 A PR under a merge hold keeps its bucket, and one that is reviewable is still
 reviewed, but step 4 does not merge it: its merge check stops and shows the
@@ -252,10 +262,19 @@ rounds.
 
 **The queue fixes only when the owner asked it to run fix rounds.** Without
 that ask, under every policy, the queue posts the verdict (step 4) and makes
-no fix: the finding goes back to the PR's author. The same holds where the
-irreversible gate refuses the leased push outright (below), because a queue
-that cannot push a fix has none to claim: say so in the report. Otherwise the
-queue claims the PR before its first fix commit there:
+no commit of its own on the PR's branch, tests-only commits included (item 4):
+the finding goes back to the PR's author. Step 1's branch update is not such a
+commit. The same holds where the irreversible gate
+refuses the leased push outright (below), and where the PR comes from a fork
+the queue cannot push to: before claiming a PR whose `isCrossRepository` is
+true, read `gh pr view <n> --json maintainerCanModify`, and where it is false
+make no claim. A queue that cannot push a fix has none to claim: say so in the
+report.
+
+The ask reaches every PR this run judges, except one that was already `held`
+(step 1) when the run started: only an ask that names that PR reaches it, and
+a general ask leaves it to its author. Where the ask reaches a PR, the queue
+claims it before its first fix commit there:
 
 - Post one comment that says the queue is fixing this PR, carries the line
   `Merge hold: fix round by <session>`, with this session's name, and ends
@@ -278,7 +297,8 @@ comment that ends with the same `Agent:` line:
 - where item 5 stops the loop, round three's verdict comment;
 - for any other stop, such as a refused push (below), the owner calling the
   rounds off or no reviewer for a re-review, a comment of its own. Then, if
-  the PR names its author's session, send `msg <session> doorbell <n> <head>`.
+  the PR names its author's session, send
+  `msg <author's session> doorbell <n> <head>`.
 
 It does not lift the verdict's hold, which only that verdict's `CLEAN` or the
 owner lifts. If the session ends without lifting its own, only the owner's
@@ -287,7 +307,8 @@ owner lifts. If the session ends without lifting its own, only the owner's
 An agent launched to make a fix commit runs on `sonnet`, or under Codex a
 model of that tier, named at launch. It need not be the `implementer` agent.
 Where that model is not smaller than the launching session's, the subagent
-model rule's ask comes first.
+model rule's ask comes first, unless that rule lets the agent launch unasked:
+a managed agent whose pinned model is no larger than the session's.
 
 1. **Say the stop condition before starting**: defects are fixed, in at most
    three rounds; anything else is recorded and not fixed in this PR. A defect
@@ -306,7 +327,12 @@ model rule's ask comes first.
    comment naming the head it judged, and the note goes in that comment; it
    goes in the PR body only where this session authored the PR.
 4. **A test gap found by a narrow re-review is a tests-only commit.** It is not
-   a round and gets no re-review.
+   a round and gets no re-review. The PR's author makes it on its own branch.
+   The queue makes it only where the owner's ask to run fix rounds reaches
+   this PR (above), under the claim and the lease below, as a fix commit is. Where the queue
+   finds the gap without that ask, the gap is a blocking finding: the verdict
+   is `DO-NOT-MERGE`, the author writes the test, and that commit is judged as
+   a fix is, by a narrow re-review.
 5. **If the third round's re-review still finds a defect, stop and tell the
    user who ran this skill, naming the PR's author.** No fourth fix is made
    and the PR stays `DO-NOT-MERGE`. The change is not converging, and whether
@@ -314,7 +340,8 @@ model rule's ask comes first.
 
 **Before the queue pushes a commit to a PR's branch, check that the PR can
 still take it.** This covers its fix commits and item 4's tests-only commit,
-which go to a branch another session opened. It does not change how an
+which go to a branch another session opened, and which the queue makes only
+where the owner's ask to run fix rounds reaches the PR. It does not change how an
 authoring session pushes a fix to its own branch ([grab](../grab/) step 6).
 Immediately before the push, read the PR again:
 
@@ -357,9 +384,13 @@ that is still open again by step 1: a moved head is a new head, judged by the
 table below.
 The queue does not claim that PR again in this run: a later `DO-NOT-MERGE`
 there goes to its author, unless the owner asks again.
-A push that fails for another reason, such as the network or a credential, is
-not a refusal. Nothing on the PR has changed, and the push can be run again
-after a new check.
+A push the remote refuses for lack of access, such as to a fork that does not
+allow maintainer edits, is a refusal too: stop in the same way, and do not
+retry it. Lack of access shows as `Permission to <repository> denied to <user>`
+or an HTTP 403. A push that fails for another reason, such as the network or a
+credential (`Authentication failed`, `Permission denied (publickey)` or an HTTP
+401), is not a refusal. Nothing on the PR has changed, and the push can
+be run again after a new check.
 
 The leased push is spelled as a force push, so the irreversible gate judges
 it. Under Claude Code that gate asks, and its prompt is the owner's yes for
@@ -376,7 +407,7 @@ new head needs depends on what was pushed since that verdict:
 | commits since the last verdict | how the new head is judged |
 |---|---|
 | only the fix answering a `DO-NOT-MERGE` | the narrow re-review above, not a full review, though step 1 would call the PR reviewable |
-| only a tests-only commit from item 4 | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
+| only a tests-only commit from item 4, after a narrow re-review that was `CLEAN` | no review: required CI on the new head, then a comment naming that head and the `CLEAN` it carries forward |
 | one or more merges of the base branch, none resolving a conflict, last, on top of the verdict's head or of commits one of the two rows above covers | judge the commits before the merges by their own row first, at the head just before them; required CI on the new head stands in for CI on a tests-only head pushed together with the merges. Then the verdict carries to the new head if the base-merge proof below holds and required CI passes on the new head: post a comment naming the verdict, the new head, the head it carries from, and the proof's output (the queue posts it, or, on a marked PR the user did not name, its author). If the proof fails, a full review |
 | anything else, including a merge that resolved a conflict, a merge amended afterwards, a commit after a merge, or a fix pushed with unrelated work | a full review, by step 3's head rule |
 

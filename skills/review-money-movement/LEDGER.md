@@ -5,8 +5,8 @@ Rule set for trustworthy money records. Loaded by
 wallets, payouts, statements, or reconciliation jobs are in the code under review.
 
 Two uses: design rules for new
-ledger work, and a review procedure for existing systems. Findings ranked by
-severity with evidence.
+ledger work, and a review procedure for existing systems. Findings are
+recorded as SKILL.md's output section says, with evidence.
 
 ## Rules
 
@@ -22,8 +22,9 @@ severity with evidence.
 
 ### Immutability
 - Append-only. Corrections are reversing entries plus a new entry — never
-  UPDATE, never DELETE. If the schema permits UPDATE on postings, that's
-  finding #1 regardless of whether the code currently does it.
+  UPDATE, never DELETE. If the schema permits UPDATE on postings, that is
+  always a finding, whether or not the code currently does it; rate it by its
+  consequence.
 - Every entry carries: timestamp, actor/source (which system or human),
   idempotency key, and a reference to the business event that caused it.
 
