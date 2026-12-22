@@ -1,6 +1,6 @@
 # Findings and evidence standard
 
-**STATUS: proposed.** Version 1.2.
+**STATUS: proposed.** Version 1.3.
 
 How an agent records a finding and says how it knows. A claim carries two
 fields: its **basis**, what it rests on, and its **certainty**, how settled it
@@ -219,10 +219,11 @@ recoverable, such as a late delivery.
 - **Rate a defect that is not established by its consequence if true,** and
   print its certainty beside the severity: "Major, probable", "Minor,
   unverified".
-- **Likelihood times impact is a method, not a level.** Where a skill reaches a
-  rating that way (threat modelling, diligence), keep its rating and state the
-  likelihood with a number or a range (section 3). Give the impact if it occurs
-  as the severity. A low likelihood never quietly lowers a Blocking impact: the
+- **Likelihood times impact is a method, not a level.** Where a skill combines
+  the two into one rating (threat modelling), keep its rating; where it keeps
+  them apart (diligence), keep both. Either way, state the likelihood with a
+  number or a range (section 3), and give the impact if it occurs as the
+  severity. A low likelihood never quietly lowers a Blocking impact: the
   owner accepts the risk or not (section 6).
 - **Urgency is a flag, not a fifth level.** Add "Urgent" where harm is
   happening now or will before the next planned fix: an exposed credential, a
@@ -382,10 +383,17 @@ Each skill's levels read as follows.
   - Its evidence labels are bases: browser-observed, source-confirmed and
     screenshot-observed are observed; code-inferred is inferred; "potential" is
     unverified. Its confidence label is not converted (section 3).
-- **`threat-model` and `tech-due-diligence`.** No mapping. Keep the
-  likelihood-times-impact rating. Where the evidence supports it, give the
-  impact if it occurs as the severity, with the likelihood as a number beside
-  it.
+- **`threat-model`.** No mapping. Keep the likelihood-times-impact rating.
+  Where the evidence supports it, give the impact if it occurs as the severity,
+  with the likelihood as a number beside it.
+- **`tech-due-diligence`.** No mapping: its risk register already gives the
+  impact if the risk occurs as the severity, in the four words, so it needs no
+  label in brackets. Keep both factors: the likelihood sits beside the severity
+  as a number, a range or "likelihood not estimated". Order the register most
+  severe first, then by likelihood, highest first, with "likelihood not
+  estimated" at the top of its severity. A threat carried in from
+  `threat-model` keeps its impact and likelihood apart, and every one whose
+  impact is Blocking is carried, whatever its combined score.
 - **`website-audit-package` states.**
   - "Open" is open.
   - "Fixed in source, awaiting publish" is fixed.
