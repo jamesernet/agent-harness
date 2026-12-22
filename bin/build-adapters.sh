@@ -567,6 +567,13 @@ render_subagent_models() {
   printf 'Whenever delegating work, read the [subagent-model rule](<%s/subagent-models.md>). If it cannot be read, do not delegate until the owner supplies it.\n\n' "$RULES_DIR"
 }
 
+render_skill_library() {
+  [[ -f "$SRC/skills/README.md" && -s "$SRC/skills/README.md" && -r "$SRC/skills/README.md" ]] || return 0
+  echo '## Optional skill library'
+  echo
+  printf 'When a task needs a procedure beyond the selected skills, consult the [skill catalogue](<%s/skills/README.md>), then read only the matching canonical skill and its required references.\n\n' "$SRC"
+}
+
 # "Say so" rather than the Git workflow's "stop": drawing a chart without the
 # standard is recoverable, and the work should not halt on a missing reference.
 render_standards() {
@@ -604,6 +611,7 @@ render_claude() {
   render_session_messages
   render_command
   render_subagent_models
+  render_skill_library
   render_standards
   render_materials_flow
   # WHICH ACCOUNT THIS IS. Claude Code loads ~/.claude/CLAUDE.md in addition to the
@@ -658,6 +666,7 @@ render_codex() {
   render_session_messages
   render_command
   render_subagent_models
+  render_skill_library
   render_standards
   render_materials_flow
   echo "## Codex specifics"
@@ -688,6 +697,7 @@ render_grok() {
   render_session_messages
   render_command
   render_subagent_models
+  render_skill_library
   render_standards
   render_materials_flow
   echo '## Grok specifics'

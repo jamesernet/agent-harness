@@ -5,10 +5,11 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=fixtures/copy-source-tree.sh
 source "$SRC/tests/fixtures/copy-source-tree.sh"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-runner-test.XXXXXX")"
+tmp="$(cd "$tmp" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
 fixture="$tmp/source with spaces"
 mkdir -p "$fixture" "$tmp/account home"
-copy_source_tree "$SRC" "$fixture" bin rules standards claude
+copy_source_tree "$SRC" "$fixture" bin rules standards claude skills/README.md
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"
 CLI="$fixture/bin/agent-harness"
@@ -26,6 +27,7 @@ for runner in claude codex grok; do
   "${RUN[@]}" runner render "$runner" >"$tmp/$runner.md"
   [[ -s "$tmp/$runner.md" ]] || fail "$runner rendered nothing"
   grep -Fq 'Global Defaults' "$tmp/$runner.md" || fail "$runner has no shared rules"
+  grep -Fq "$fixture/skills/README.md" "$tmp/$runner.md" || fail "$runner cannot discover the optional skill library"
 done
 grep -Fq 'Grok specifics' "$tmp/grok.md" || fail 'Grok adapter missing'
 grep -Fq 'not installed' "$tmp/grok.md" || fail 'Grok control limit omitted'

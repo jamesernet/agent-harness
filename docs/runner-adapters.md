@@ -28,6 +28,10 @@ instruction entry point, with no managed Grok hook or account installation.
 `runtimeVerified: false`. It executes no runner, model or network call. A
 declared mechanism does not prove that the active client loaded or enforced it.
 
+When the skill catalogue is packaged with the source, each adapter links it on
+demand. A small installed bundle therefore keeps the rest of the procedure
+library discoverable without loading every skill description or body.
+
 The Grok entry point links the canonical shared rules instead of concatenating
 them into one rule file. The documented Grok limit is 10,000 characters per rule
 file; a long concatenation can truncate requirements. Its entry point requires
