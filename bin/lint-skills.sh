@@ -12,6 +12,8 @@ set -euo pipefail
 #   - cross-skill relative links resolve
 #   - no relative link leaves skills/ and vendor/
 #   - STUB-marked skills must have disable-model-invocation: true
+#   - a SKILL.md named in skills/word-ceilings.conf has no more words than its
+#     ceiling (a skill that grows is raised there, with the reason)
 # Plus: duplicate-name and vendor presence checks, JSON validation, and bash -n
 # on every owned shell script.
 # Used by .github/workflows/ci.yml and this repo's pre-commit.local.
@@ -261,6 +263,34 @@ if [ -f "$bundles_file" ]; then
   done < <(grep -n -v '^[[:space:]]*#' "$bundles_file" | grep '|' | sed 's/:/|/' || true)
 else
   err "skills/bundles.conf" "missing"
+fi
+
+# Word ceilings: skills/word-ceilings.conf holds one `skill|ceiling|reason`
+# line for each skill whose SKILL.md must not grow unnoticed. The count is
+# `wc -w`. A raise is a change to this file, with its reason, so the pull
+# request that grows a skill shows it in its diff.
+ceilings_file="$SRC/skills/word-ceilings.conf"
+if [ -f "$ceilings_file" ]; then
+  while IFS='|' read -r lineno skill ceiling reason; do
+    where="skills/word-ceilings.conf:$lineno"
+    case "$ceiling" in
+      '' | *[!0-9]*)
+        err "$where" "\"$skill\" is not a skill|ceiling|reason line with a whole-number ceiling"
+        continue
+        ;;
+    esac
+    [ -n "${reason//[[:space:]]/}" ] || err "$where" "the ceiling for \"$skill\" has no reason; write skill|ceiling|reason"
+    if [ ! -f "$SRC/skills/$skill/SKILL.md" ]; then
+      err "$where" "ceiling names \"$skill\", which has no SKILL.md under skills/"
+      continue
+    fi
+    count="$(wc -w <"$SRC/skills/$skill/SKILL.md" | tr -d ' ')"
+    if [ "$count" -gt "$ceiling" ]; then
+      err "$skill" "SKILL.md has $count words, over its ceiling of $ceiling in skills/word-ceilings.conf; raise the ceiling there with the reason, or move detail to a supporting file the skill links to"
+    fi
+  done < <(grep -n -v '^[[:space:]]*#' "$ceilings_file" | grep -v '^[0-9]*:[[:space:]]*$' | sed 's/:/|/' || true)
+else
+  err "skills/word-ceilings.conf" "missing"
 fi
 
 # Agents: agents/<name>.md must be a loadable subagent definition. A bad model

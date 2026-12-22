@@ -71,7 +71,8 @@ done
 
 # rules/ files loaded into every agent session, in order. Every other file in
 # rules/ is linked by path with a line saying when to read it: git-workflow.md
-# (render_git_workflow) and materials-flow.md (render_materials_flow).
+# (render_git_workflow), session-messages.md (render_session_messages) and
+# materials-flow.md (render_materials_flow).
 # tests/rule-delivery-test.sh fails on a rule that is neither.
 SHARED=(
   behavioral-guidelines.md
@@ -384,6 +385,13 @@ preflight_git_workflow() {
   [[ -r "$reference" ]] || die "unreadable Git workflow reference: $reference"
 }
 
+preflight_session_messages() {
+  local reference="$RULES_DIR/session-messages.md"
+  [[ -f "$reference" ]] || die "missing session messages rule: $reference"
+  [[ -s "$reference" ]] || die "empty session messages rule: $reference"
+  [[ -r "$reference" ]] || die "unreadable session messages rule: $reference"
+}
+
 preflight_materials_flow() {
   local reference="$RULES_DIR/materials-flow.md"
   [[ -f "$reference" ]] || die "missing materials flow rule: $reference"
@@ -413,6 +421,7 @@ preflight_standards() {
 preflight_sources() {
   local f lib
   preflight_git_workflow
+  preflight_session_messages
   preflight_materials_flow
   preflight_command
   preflight_standards
@@ -503,6 +512,12 @@ render_git_workflow() {
   printf 'Before changing Git state or cleaning up worktrees, read the required [Git workflow](<%s/git-workflow.md>). If it cannot be read, stop and report the missing reference.\n\n' "$RULES_DIR"
 }
 
+render_session_messages() {
+  echo "## Session messages"
+  echo
+  printf 'Before sending or answering a message between sessions, or when unsure what `<session>` to sign with, read the [session messages rule](<%s/session-messages.md>). If it cannot be read, stop and report the missing reference.\n\n' "$RULES_DIR"
+}
+
 render_command() {
   echo "## The agent-harness command"
   echo
@@ -543,6 +558,7 @@ render_claude() {
   for f in "${SHARED[@]}"; do echo "@$RULES_DIR/$f"; done
   echo
   render_git_workflow
+  render_session_messages
   render_command
   render_standards
   render_materials_flow
@@ -571,7 +587,7 @@ render_claude() {
   echo
   echo "The same four values govern a second key, \`git config llmctx.irreversiblePolicy\`, behind \`$CLAUDE_CONFIG_DISPLAY/hooks/irreversible-gate.sh\`. It judges the ACTION rather than the branch: force push, hard reset, history rewrite, force branch deletion, remote branch deletion, and a recursive delete reaching outside the repository. Its default is \`ask\` everywhere — \"stop and confirm\" is not a strictness dial, so unlike \`branchPolicy\` it is not derived from the repository profile, and \`remind\` is treated as \`ask\` because warning once and then allowing every destructive command after it protects nothing."
   echo
-  echo "A third key, \`git config llmctx.outwardPolicy\` (default \`ask\` everywhere; \`remind\` means \`ask\`), sits behind \`$CLAUDE_CONFIG_DISPLAY/hooks/outward-gate.sh\`. Where no grant covers them it governs \`git push\`, \`gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert\`, \`gh issue create|comment|edit|close|reopen|lock|unlock|pin|unpin|delete|transfer|develop\` and a \`gh api\` write; other \`gh\` writes (\`gh release create\`) are not judged. A grant is the owner's yes for one branch, in local git config as \`branch.<branch>.llmctxGrant\`: \`push\`, \`pr:new\`, \`pr:N\`, \`issue:N\` or \`merge:N\`. No item grant covers \`gh pr revert\` or \`gh issue delete|transfer|develop\`; those receive the policy. Known literal \`gh issue develop N --list\` forms only read linked branches; unknown flags, unquoted argument expansion or additional write options receive the policy. Writing one asks under every policy but \`off\`; that prompt is the approval, so once asked to publish, write only the grants needed, in one command. No grant counts on a protected branch (\`llmctx.protectedBranches\`, default \`main master\`), so write none there. Run the push and each \`gh\` write as its own command: behind a heredoc or a \`git checkout\`, a covered one gets the policy even when granted."
+  echo "A third key, \`git config llmctx.outwardPolicy\` (default \`ask\` everywhere; \`remind\` means \`ask\`), sits behind \`$CLAUDE_CONFIG_DISPLAY/hooks/outward-gate.sh\`. Where no grant covers them it governs \`git push\`, a named set of \`gh pr\`, \`gh issue\` and \`gh api\` writes (the [repository policy reference](<$SRC/docs/repository-policy.md>) lists them in full and says which a grant cannot cover); other \`gh\` writes (\`gh release create\`) are not judged. A grant is the owner's yes for one branch, in local git config as \`branch.<branch>.llmctxGrant\`: \`push\`, \`pr:new\`, \`pr:N\`, \`issue:N\` or \`merge:N\`. Writing one asks under every policy but \`off\`; that prompt is the approval, so once asked to publish, write only the grants needed, in one command. No grant counts on a protected branch (\`llmctx.protectedBranches\`, default \`main master\`), so write none there. Run the push and each \`gh\` write as its own command: behind a heredoc or a \`git checkout\`, a covered one gets the policy even when granted."
   echo
   echo "Database drops, migrations against a non-local environment, \`git rebase\` and \`commit --amend\` are NOT checked, deliberately: none is recognisable from a command string without guessing, and a guard that is wrong on ordinary work gets switched off."
 }
@@ -595,6 +611,7 @@ render_codex() {
     echo
   done
   render_git_workflow
+  render_session_messages
   render_command
   render_standards
   render_materials_flow
@@ -694,6 +711,7 @@ fi
 
 if [[ "$check_only" -eq 1 ]]; then
   preflight_git_workflow
+  preflight_session_messages
   preflight_materials_flow
   preflight_command
   preflight_standards

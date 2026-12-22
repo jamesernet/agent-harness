@@ -50,18 +50,35 @@ jq -n --arg foreign "$foreign" '{
 
 HOME="$test_home" "$SRC/bin/build-adapters.sh" >/dev/null
 
-# The generated instructions must describe the approval boundary this release
-# ships, including the writes whose coverage was added in #210.
+# The generated instructions keep the outward gate's operating rules and name
+# the writes it judges as a set, with the path of the reference that lists each
+# one. The list itself is not repeated in what every session loads (#486), so
+# it must not come back; docs/repository-policy.md still has to hold it.
 claude_adapter="$test_home/.claude/CLAUDE.md"
 if grep -Fq 'other `gh` writes (`gh issue delete`' "$claude_adapter"; then
   fail "generated Claude instructions still exclude the covered issue delete"
 fi
-for coverage in \
+policy_reference="$SRC/docs/repository-policy.md"
+for kept in \
+  'default `ask` everywhere; `remind` means `ask`' \
+  '`push`, `pr:new`, `pr:N`, `issue:N` or `merge:N`' \
+  'Writing one asks under every policy but `off`' \
+  'No grant counts on a protected branch' \
+  'Run the push and each `gh` write as its own command' \
+  'a named set of `gh pr`, `gh issue` and `gh api` writes' \
+  "[repository policy reference](<$policy_reference>)"; do
+  grep -Fq -- "$kept" "$claude_adapter" || fail "generated Claude instructions omit: $kept"
+done
+[[ -s "$policy_reference" ]] || fail "the policy reference the adapter names does not exist: $policy_reference"
+for listed in \
   'gh pr create|comment|edit|review|ready|close|merge|reopen|lock|unlock|update-branch|revert' \
   'gh issue create|comment|edit|close|reopen|lock|unlock|pin|unpin|delete|transfer|develop' \
-  'No item grant covers `gh pr revert` or `gh issue delete|transfer|develop`' \
-  'Known literal `gh issue develop N --list` forms only read linked branches'; do
-  grep -Fq "$coverage" "$claude_adapter" || fail "generated Claude instructions omit: $coverage"
+  'No grant covers `gh pr revert` or `gh issue delete|transfer|develop`' \
+  'Known literal `gh issue develop N --list` forms'; do
+  grep -Fq -- "$listed" "$policy_reference" || fail "the policy reference omits: $listed"
+  if grep -Fq -- "$listed" "$claude_adapter"; then
+    fail "the always-loaded Claude instructions repeat what the policy reference lists: $listed"
+  fi
 done
 
 jq -e --arg foreign "$foreign" \

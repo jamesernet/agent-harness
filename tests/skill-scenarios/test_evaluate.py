@@ -10,6 +10,16 @@ evaluate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(evaluate)
 
 
+class ProbedFilesTests(unittest.TestCase):
+    def test_files_lists_each_skill_with_its_markdown_and_dependencies(self):
+        pairs = {tuple(line.split("\t")) for line in evaluate.probed_files()}
+        self.assertIn(("grab", "skills/grab/SKILL.md"), pairs)
+        self.assertIn(("review-merge-queue", "skills/review-merge-queue/BRIEF.md"), pairs)
+        self.assertIn(("review-merge-queue", "rules/behavioral-guidelines.md"), pairs)
+        self.assertIn(("start-a-session", "skills/review-merge-queue/SKILL.md"), pairs)
+        self.assertEqual({skill for skill, _ in pairs}, {row["skill"] for row in evaluate.cases()})
+
+
 class ScorerTests(unittest.TestCase):
     def setUp(self):
         self.rows = evaluate.cases()

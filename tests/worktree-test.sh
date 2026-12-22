@@ -278,6 +278,39 @@ git -C "$fresh_stack" branch --set-upstream-to=origin/main >/dev/null
 [[ "$(git -C "$fresh_repo" rev-parse origin/main)" == "$fresh_tip" ]] ||
   fail "new fetched from a non-protected feature branch with an upstream"
 
+# Stacking still starts at HEAD, but new says so on stderr, naming the branch,
+# its commit and the trunk to pass instead (#455). It stays quiet when a start
+# point is given and when the current branch is protected.
+ahead_short="$(git -C "$fresh_repo" rev-parse --short "$fresh_ahead")"
+(cd "$fresh_stack" && "$WT" new feature/stacked-warned >"$tmp/stacked.out" 2>"$tmp/stacked.err")
+[[ "$(git -C "$fresh_repo" rev-parse feature/stacked-warned)" == "$fresh_ahead" ]] ||
+  fail "the base warning changed the base new chose"
+base_line="worktree.sh new: starting from feature/local-ahead at $ahead_short, which is not a protected branch; pass a start point (for example origin/main) to start from the trunk."
+[[ "$(grep -cxF "$base_line" "$tmp/stacked.err")" == 1 ]] ||
+  fail "new did not warn once that it stacked on a non-protected branch: $(cat "$tmp/stacked.err")"
+if grep -q 'starting from' "$tmp/stacked.out"; then fail "the base warning went to stdout"; fi
+(cd "$fresh_stack" && "$WT" new feature/stacked-explicit "$fresh_ahead" >/dev/null 2>"$tmp/stacked-explicit.err")
+if grep -q 'starting from' "$tmp/stacked-explicit.err"; then fail "new warned about its base despite an explicit start point"; fi
+if grep -q 'starting from' "$tmp/fresh.err" "$tmp/ahead.err"; then fail "new warned about its base from a protected branch"; fi
+git -C "$fresh_stack" checkout -q --detach
+(cd "$fresh_stack" && "$WT" new feature/from-detached >/dev/null 2>"$tmp/detached.err")
+git -C "$fresh_stack" checkout -q feature/local-ahead
+[[ "$(git -C "$fresh_repo" rev-parse feature/from-detached)" == "$fresh_ahead" ]] ||
+  fail "the base warning changed the base new chose from a detached HEAD"
+grep -qxF "worktree.sh new: starting from detached HEAD at $ahead_short, which is not a protected branch; pass a start point (for example origin/main) to start from the trunk." "$tmp/detached.err" ||
+  fail "new did not name the commit when it started from a detached HEAD: $(cat "$tmp/detached.err")"
+# The example resolves: a protected branch whose upstream is gone falls back to
+# a remote-tracking ref of its name.
+git -C "$fresh_repo" config branch.main.merge refs/heads/gone
+(cd "$fresh_stack" && "$WT" new feature/gone-upstream >/dev/null 2>"$tmp/gone.err")
+git -C "$fresh_repo" config branch.main.merge refs/heads/main
+grep -qF '(for example origin/main)' "$tmp/gone.err" ||
+  fail "the base warning named an upstream that does not resolve: $(cat "$tmp/gone.err")"
+# An unborn branch has no commit to name, so no base line is printed.
+git init -q -b feat "$tmp/unborn"
+(cd "$tmp/unborn" && "$WT" new feature/from-unborn >/dev/null 2>"$tmp/unborn.err") || true
+if grep -q 'starting from' "$tmp/unborn.err"; then fail "new printed a base line for an unborn HEAD"; fi
+
 # Local commits are retained when both the local and remote branches moved.
 (cd "$fresh_repo" && "$WT" new feature/diverged >/dev/null 2>"$tmp/diverged.err")
 [[ "$(git -C "$fresh_repo" rev-parse origin/main)" == "$fresh_next" ]] ||
@@ -309,6 +342,10 @@ custom_tip="$(git -C "$fresh_seed" rev-parse HEAD)"
   fail "new did not use the configured protected branch's named upstream"
 [[ "$(git -C "$custom_repo" rev-parse staging)" == "$custom_local" ]] ||
   fail "new moved the custom protected branch"
+# The base warning names the policy's trunk by its upstream, not origin/main.
+(cd "$tmp/org/custom-worktrees/feature-custom" && "$WT" new feature/custom-stacked >/dev/null 2>"$tmp/custom-stacked.err")
+grep -qF '(for example upstream/release)' "$tmp/custom-stacked.err" ||
+  fail "the base warning did not name the configured trunk: $(cat "$tmp/custom-stacked.err")"
 
 # A bad value in a key the branch check does not read leaves the check on
 # (#369): only the four branch keys can stop the protected list resolving.

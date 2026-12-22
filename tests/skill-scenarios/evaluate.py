@@ -1,9 +1,13 @@
-"""Prepare blind skill decision probes and check their structured outcomes."""
+"""Prepare blind skill decision probes, check their structured outcomes, and run them on a named model."""
 
 import argparse
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
+import time
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parents[1]
@@ -81,6 +85,12 @@ def skill_files(name):
     return own + [(SOURCE / "skills" / path).resolve() for path in DEPENDS_ON.get(name, ())]
 
 
+def probed_files():
+    """Each probed skill's files as `skill<TAB>path` lines, paths relative to the repository."""
+    names = sorted({row["skill"] for row in cases()})
+    return [f"{name}\t{path.relative_to(SOURCE)}" for name in names for path in skill_files(name)]
+
+
 def prompt(rows):
     public = [{key: row[key] for key in ("id", "skill", "request", "observations", "report_fields")} for row in rows]
     return (
@@ -127,13 +137,146 @@ def check(rows, outcomes):
     return errors
 
 
+def extract_outcomes(text):
+    """The one top-level JSON object in an agent's response, whatever prose or fence surrounds it.
+
+    A `{` that does not start a JSON object, a duplicate key, no object and two
+    objects are each unusable: the response is never guessed at.
+    """
+    decoder = json.JSONDecoder(object_pairs_hook=unique_object)
+    try:
+        whole = decoder.decode(text.strip())
+    except ValueError:
+        whole = None
+    if whole is not None and not isinstance(whole, dict):
+        raise ValueError("the response is JSON but not one object")
+    found, position = [], 0
+    while (start := text.find("{", position)) >= 0:
+        try:
+            value, position = decoder.raw_decode(text, start)
+        except ValueError:
+            raise ValueError("the response has a { that does not start a JSON object") from None
+        if text.count("[", 0, start) > text.count("]", 0, start):
+            raise ValueError("the response has a JSON object inside an array")
+        found.append(value)
+    if len(found) != 1:
+        raise ValueError(f"the response has {len(found)} JSON objects, not one")
+    return found[0]
+
+
+# Codex features on in `codex features list` that give the agent a tool beyond
+# reading the prompt and can be turned off: a shell, images, apps, browsers,
+# plugins. multi_agent is turned off too, but it is deprecated and does not
+# remove spawn_agent. What runs observed, unified_exec included, is in the
+# README (#491).
+CODEX_OFF = ("shell_tool", "multi_agent", "image_generation", "apps", "browser_use", "browser_use_external",
+             "browser_use_full_cdp_access", "computer_use", "in_app_browser", "plugins", "view_image")
+
+
+def with_sources(text, skill):
+    """The prompt followed by the text of each file it names, for an agent meant to have no tool to read them."""
+    parts = [text, "\nSkill source text, in the order named above:\n"]
+    for path in dict.fromkeys(skill_files(skill)):
+        parts.append(f"\n===== {path} =====\n{path.read_text()}")
+    return "".join(parts)
+
+
+def agent_command(agent, model, work, output):
+    """The argv of one non-interactive, read-only run; the prompt goes in on stdin."""
+    if agent == "codex":
+        # The sources are in the prompt, so every tool that writes, runs a
+        # command or reaches the network is meant to be off, shell included.
+        # What runs observed, spawn_agent included, is in the README (#491).
+        off = [arg for key in CODEX_OFF for arg in ("-c", f"features.{key}=false")]
+        return ["codex", "exec", "-C", str(work), "-m", model, "--sandbox", "read-only",
+                "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+                "-c", 'web_search="disabled"', *off, "-o", str(output), "-"]
+    # Read, Glob and Grep cannot write, run a command or reach the network.
+    # --restricted confines them to the working directory and the two added
+    # here, and ignores user, project and local settings files.
+    return ["claude", "-p", "--model", model, "--restricted", "--tools", "Read,Glob,Grep",
+            "--permission-mode", "dontAsk", "--strict-mcp-config", "--no-session-persistence",
+            "--disable-slash-commands", "--add-dir", str(SOURCE / "skills"), "--add-dir", str(SOURCE / "rules")]
+
+
+def source_commit():
+    def git(*args):
+        return subprocess.run(["git", "-C", str(SOURCE), *args], capture_output=True, text=True).stdout.strip()
+    return git("rev-parse", "HEAD") + ("+dirty" if git("status", "--porcelain") else "")
+
+
+def default_evidence_dir():
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(os.environ.get("PROBE_EVIDENCE_DIR") or Path(state) / "agent-harness" / "probes")
+
+
+def run_probe(skill, agent, model, evidence_root, timeout):
+    """Send one skill's cases to a fresh agent and score its answer; returns the exit status."""
+    rows = cases(skill)
+    root = Path(evidence_root).resolve()
+    if root == SOURCE or SOURCE in root.parents:
+        raise ValueError("the evidence directory is inside the repository; keep run evidence outside it")
+    run = root / (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{skill}-{os.getpid()}")
+    run.mkdir(parents=True)
+    text = prompt(rows)
+    if agent == "codex":
+        text = with_sources(text, skill)
+    record = {"commit": source_commit(), "agent": agent, "model": model, "skill": skill, "cases": len(rows), "prompt": text}
+    (run / "run.json").write_text(json.dumps(record, indent=2) + "\n")
+    print(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}", flush=True)
+    output = run / "last-message.txt"
+    try:
+        with tempfile.TemporaryDirectory(prefix="probe-work-") as work:
+            done = subprocess.run(agent_command(agent, model, work, output), input=text, capture_output=True,
+                                  text=True, cwd=work, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError(f"the {agent} run did not finish: {error}") from None
+    if done.returncode != 0:
+        raise ValueError(f"the {agent} run failed (exit {done.returncode}): {done.stderr.strip()[-300:]}")
+    response = output.read_text() if agent == "codex" and output.is_file() and output.stat().st_size else done.stdout
+    output.unlink(missing_ok=True)
+    (run / "response.txt").write_text(response)
+    try:
+        outcomes = extract_outcomes(response)
+    except ValueError as error:
+        (run / "score.txt").write_text(f"unusable: {error}\n")
+        raise
+    (run / "outcomes.json").write_text(json.dumps(outcomes, indent=2) + "\n")
+    errors = check(rows, outcomes)
+    failed = {error.split(":")[0] for error in errors if ": " in error}
+    passed = len(rows) - len(failed) if not errors or failed else 0
+    summary = f"passed: {passed}/{len(rows)}"
+    (run / "score.txt").write_text("\n".join([summary, *errors]) + "\n")
+    print(f"Evidence directory: {run}")
+    print(summary)
+    for error in errors:
+        print(error, file=sys.stderr)
+    return 1 if errors else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prompt", "check"])
-    parser.add_argument("file", type=Path, help="prompt output or independently produced outcome JSON")
+    parser.add_argument("mode", choices=["prompt", "check", "files", "run"])
+    parser.add_argument("file", type=Path, nargs="?", help="prompt output or independently produced outcome JSON")
     parser.add_argument("--skill")
+    parser.add_argument("--agent", help="run: claude or codex; required")
+    parser.add_argument("--model", help="run: the agent's model, as its CLI names it; required, no default")
+    parser.add_argument("--evidence-dir", type=Path, help="run: where to keep run evidence, outside the repository")
+    parser.add_argument("--timeout", type=int, default=1800, help="run: seconds the agent may take")
     args = parser.parse_args()
     try:
+        if args.mode == "run":
+            for flag, value in (("--skill", args.skill), ("--agent", args.agent), ("--model", args.model)):
+                if not value:
+                    raise ValueError(f"{flag} is required: a probe names its skill, agent and model, with no default")
+            if args.agent not in ("claude", "codex"):
+                raise ValueError("--agent is claude or codex")
+            return run_probe(args.skill, args.agent, args.model, args.evidence_dir or default_evidence_dir(), args.timeout)
+        if args.mode == "files":
+            print("\n".join(probed_files()))
+            return 0
+        if args.file is None:
+            raise ValueError("a file is needed")
         rows = cases(args.skill)
         if args.mode == "prompt":
             args.file.write_text(prompt(rows))
@@ -145,8 +288,8 @@ def main():
             if errors:
                 return 1
             print(f"Decision probe passed: {len(rows)} scenarios")
-    except (OSError, ValueError, KeyError, TypeError):
-        print("Invalid or unreadable probe input", file=sys.stderr)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"Probe run: {error}" if args.mode == "run" else "Invalid or unreadable probe input", file=sys.stderr)
         return 2
     return 0
 
