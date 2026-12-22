@@ -30,6 +30,15 @@ sources:
   - id: models
     resource: https://github.com/jamesernet/agent-harness/blob/d2ecd30d1bf1afc291833012adbf369de6c48569/rules/behavioral-guidelines.md
     title: "Behavioral guidelines, subagent models"
+  - id: codex
+    resource: https://github.com/jamesernet/agent-harness/blob/d2ecd30d1bf1afc291833012adbf369de6c48569/bin/codex-hooks/codex-gate.sh
+    title: "Codex gate, attached to the shell tool"
+  - id: delegate
+    resource: https://github.com/jamesernet/agent-harness/blob/d2ecd30d1bf1afc291833012adbf369de6c48569/bin/agent-delegate.sh
+    title: "agent-harness delegate, the --model requirement"
+  - id: lint
+    resource: https://github.com/jamesernet/agent-harness/blob/d2ecd30d1bf1afc291833012adbf369de6c48569/bin/lint-skills.sh
+    title: "Skills lint, managed agent definitions"
 ---
 
 # What is not checked
@@ -44,14 +53,20 @@ nothing. Several things are left unchecked for that reason.[^readme]
   connection string points where.[^policy]
 - `git rebase` and `git commit --amend`. They are the ordinary way to tidy a
   branch before review.[^policy]
-- A call to a connector (MCP) tool. The managed settings attach the gates to
-  the shell and file-edit tools only, and declare no permission entries, so a
-  write made through a connector is judged by no harness hook: an email sent, a
-  chat message posted, a database migration run or a file published. It rests
-  on the agent tool's own permission settings.[^settings]
-- The model a subagent is launched with. The subagent model rule asks for the
-  smallest capable model, named explicitly, and no hook reads the model an
-  agent launch names, so the rule is prose only.[^models]
+- A call to a connector (MCP) tool. The managed Claude Code settings attach the
+  gates to the shell and file-edit tools only, and declare no permission
+  entries, and the Codex gate is attached to the shell tool alone, so a write
+  made through a connector is judged by no harness gate: an email sent, a chat
+  message posted, a database migration run or a file published. It rests on the
+  agent tool's own permission settings.[^settings][^codex] A commit a connector
+  makes still meets the [Git backstop](git-backstop.md) where that is installed,
+  if the connector runs Git's hooks.
+- The model of a native subagent launch. No hook reads the model an agent
+  launch names, so the subagent model rule's ask for the smallest capable
+  model, and for the owner's yes before an equal or larger one, is checked
+  nowhere.[^models] Two parts of it are checked: `agent-harness delegate`
+  refuses a run of the other coding agent with no `--model`,[^delegate] and the
+  skills lint fails a managed agent definition that pins no model.[^lint]
 
 **Limits of the checks that exist**
 
@@ -93,3 +108,6 @@ do check are in [Gates](gates.md).
 [^forms]: Gate forms table, `tests/gate-forms-test.sh`, issue 413.
 [^settings]: Managed Claude Code settings, hooks, `claude/settings.json`.
 [^models]: Behavioral guidelines, subagent models, `rules/behavioral-guidelines.md`.
+[^codex]: Codex gate, `bin/codex-hooks/codex-gate.sh`.
+[^delegate]: agent-harness delegate, `bin/agent-delegate.sh`.
+[^lint]: Skills lint, `bin/lint-skills.sh`.
