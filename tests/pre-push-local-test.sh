@@ -118,6 +118,12 @@ for url in git+ssh://git@example.invalid/r.git ssh+git://example.invalid/r.git '
   grep -q 'keepalive' "$tmp/err" || fail "a push to $url with no keepalive gave no warning"
   [[ "$(cat "$tmp/ssh-host")" == example.invalid ]] || fail "the host of $url was read as '$(cat "$tmp/ssh-host")'"
 done
+# An IPv6 address keeps its colons: only digits alone after a colon are a port.
+for url in 'ssh://[::1]/r.git' '[::1]:r.git' 'ssh://git@[::1]:22/r.git'; do
+  GIT_SSH_COMMAND="$tmp/ssh-idle" push "$new" || fail "a push to $url failed"
+  grep -q 'keepalive' "$tmp/err" || fail "a push to $url with no keepalive gave no warning"
+  [[ "$(cat "$tmp/ssh-host")" == ::1 ]] || fail "the host of $url was read as '$(cat "$tmp/ssh-host")'"
+done
 url=git@example.invalid:r.git
 # With no SSH command set, git runs ssh from PATH, and so does the check.
 mkdir -p "$tmp/bin"
