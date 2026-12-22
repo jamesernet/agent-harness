@@ -28,10 +28,12 @@ For an opt-in local measurement of managed hook process overhead, run:
 python3 bin/benchmark-hooks.py --samples 25 --output /tmp/hook-benchmark.json
 ```
 
-The benchmark feeds safe, synthetic hook payloads to each hook in a subprocess;
-commands contained in payloads are only parsed by the hooks and are never run.
-It records per-invocation elapsed time plus median and mean, the baseline
-revision, platform, shell metadata and sample count. This measures process and
+The benchmark feeds the same synthetic `Bash` / `git status --short` payload to
+each hook in a subprocess; the command is only parsed by the hooks and is never
+run. It invokes the resolved Bash executable explicitly and records its path
+and version. Results include per-invocation elapsed time, median and mean, the
+baseline revision, platform, sample count and whether the source tree was
+dirty. Each subprocess has a ten-second timeout. This measures process and
 hook work only; it does not include model or token latency. Results are local
 measurements, not timing thresholds or a claim about end-to-end session speed.
 The benchmark is independent of the parser work in [#484](https://github.com/jamesernet/agent-harness/issues/484), which remains owned by its existing contributors.
