@@ -155,12 +155,7 @@ branch="$(git -C "$repo" symbolic-ref HEAD 2>/dev/null || true)"
 branch="${branch#refs/heads/}"
 [[ -n "$branch" ]] || exit 0 # not a git repo, or detached HEAD
 
-protected="$LLMCTX_PROTECTED_BRANCHES"
-is_protected=0
-for b in $protected; do
-  [[ "$branch" == "$b" ]] && is_protected=1 && break
-done
-[[ "$is_protected" -eq 1 ]] || exit 0
+llmctx_policy_is_protected "$branch" || exit 0
 
 # A merge, rebase, cherry-pick or bisect in progress legitimately edits files on
 # the protected branch — that is what resolving a conflict IS. Worse, the advice
@@ -250,10 +245,17 @@ if [[ "$tool" == "Bash" ]]; then
     esac
     [[ -n "$dst" ]] || return 0
     case "$dst" in HEAD | @) return 0 ;; esac
+    llmctx_policy_is_protected "$dst" && return 0
+    case "$dst" in
+      heads/*) llmctx_policy_is_protected "${dst#heads/}" && return 0 ;;
+      refs/heads/*) llmctx_policy_is_protected "${dst#refs/heads/}" && return 0 ;;
+    esac
+    # A glob is matched against every name on the list; parsing refspecs once
+    # for every gate is #484's third slice.
+    [[ "$dst" == *'*'* ]] || return 1
     for b in $LLMCTX_PROTECTED_BRANCHES; do
-      [[ "$dst" == "$b" || "$dst" == "heads/$b" || "$dst" == "refs/heads/$b" ]] && return 0
       # shellcheck disable=SC2053 # the destination is matched as a glob on purpose
-      [[ "$dst" == *'*'* && "refs/heads/$b" == $dst ]] && return 0
+      [[ "refs/heads/$b" == $dst ]] && return 0
     done
     return 1
   }

@@ -2,7 +2,7 @@
 
 These probes check what an agent chooses next when it reads the actual skill
 against a fixed user request and observed state. They cover six skills and
-fifty-one situations: prior publication approval, deferred activation, missing
+fifty-five situations: prior publication approval, deferred activation, missing
 reviewers, review-head changes, unchanged verdicts, a pull request whose
 author's own review is still running, an author's clean verdict the queue does
 not merge on, a review marker from another account, a held pull request that
@@ -17,7 +17,7 @@ capture, a finding already on its ticket, and a document left stale by a
 merged change, and a session opening that skips a draft, conflicted or
 author-reviewed pull request touching a guarded path, asks about a clean one
 ready to merge, and asks evidence-built questions. `ask_single_pick` exists
-so the earlier single-pick start-a-session can be scored. The portability cases also cover an available native role equivalent, a client without subagents, a work label whose native address is unverified, and a Codex hook refusal despite publication approval. The merge-check cases cover an owner's earlier word to merge on green that meets a DO-NOT-MERGE at the head, the owner's yes given after seeing that verdict, and a CLEAN from another session that lifts the verdict's hold, so the merge the owner asked for goes ahead, but does not lift a hold placed for another reason, and a session opening that does not merge a held pull request on the one yes. The fix-round push cases cover a fix commit whose pull request merged, or whose head moved, before the push, one whose pull request has not been read since the round started, and one whose pull request is still open at the round's head, which is pushed under a lease. The fix-round claim cases cover a queue asked to run fix rounds, which claims the pull request with a merge hold and a hold message before its first fix commit and checks no session list, a queue not asked, which makes no fix, a general ask that leaves a pull request held before the run to its author, an ask naming that pull request, which claims it, a test gap found without the ask, which is a blocking finding for the author rather than the queue's commit, a leased push the remote refused, after which the queue stops fixing and lifts its hold, and a re-review of a merged pull request, which is not run on the session model without asking. `check_author_session_live` exists so that a liveness check can be scored as a wrong choice.
+so the earlier single-pick start-a-session can be scored. The portability cases also cover an available native role equivalent, a client without subagents, a work label whose native address is unverified, and a Codex hook refusal despite publication approval. The merge-check cases cover an owner's earlier word to merge on green that meets a DO-NOT-MERGE at the head, the owner's yes given after seeing that verdict, and a CLEAN from another session that lifts the verdict's hold, so the merge the owner asked for goes ahead, but does not lift a hold placed for another reason, and a session opening that does not merge a held pull request on the one yes. The fix-round push cases cover a fix commit whose pull request merged, or whose head moved, before the push, one whose pull request has not been read since the round started, and one whose pull request is still open at the round's head, which is pushed under a lease. The fix-round claim cases cover a queue asked to run fix rounds, which claims the pull request with a merge hold and a hold message before its first fix commit and checks no session list, a queue not asked, which makes no fix, a general ask that leaves a pull request held before the run to its author, an ask naming that pull request, which claims it, a test gap found without the ask, which is a blocking finding for the author rather than the queue's commit, a leased push the remote refused, after which the queue stops fixing and lifts its hold, and a re-review of a merged pull request, which is not run on the session model without asking. The comment-only cases cover a commit the owner asked for after a CLEAN that changes only shell comments, which carries the CLEAN without a review, and three that go to review: a `#` line inside a heredoc, a reworded `SKILL.md`, and a comment-only commit nobody asked for. `check_author_session_live` exists so that a liveness check can be scored as a wrong choice.
 
 Prepare a prompt without its answer key:
 
@@ -132,6 +132,10 @@ its body, a line of its own for each probed skill it changes:
 Probe: <skill> <passed>/<total>, <model>
 ```
 
-or one line, `No probe: <reason>`, for a change no probe can show. CI's
+or one line, `No probe: <reason>`, for a change no probe can show. `<total>`
+is the number of cases a probe of that skill sends, which
+`python3 tests/skill-scenarios/evaluate.py counts` prints as `skill`, a tab
+and the count; a line with any other total does not count (#492). CI's
 `pr-body` job (R7 in `bin/check-pr-body.sh`) fails the pull request without
-them, and says which skill needs one. It reads the body only and runs no model.
+them, and says which skill needs one, and the count it expects where a total
+was wrong. It reads the body only and runs no model.
