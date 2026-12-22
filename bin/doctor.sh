@@ -774,14 +774,17 @@ fi
 # exit when its input closes must not hang doctor, and macOS ships no
 # `timeout`.
 check_codex_hook_trust() { # <codex home> <check id>
-  local dir="$1" id="$2" hook="$1/hooks/codex-gate.sh" work resp answer status enabled warnings detail i pid
-  if [[ ! -f "$hook" ]]; then
-    # The adapters check already fails for this, with the remedy.
-    add_check "$id" PASS "Codex hook trust not checked: the hook is not installed (see the adapters check)" ""
-    return 0
-  fi
-  if ! command -v codex >/dev/null 2>&1; then
-    add_check "$id" PASS "Codex hook trust not checked: codex is not on PATH" ""
+  local dir="$1" id="$2" hook work resp answer status enabled warnings detail i pid
+  local hook_id event registration matches count command
+  if ! command -v codex >/dev/null 2>&1 ||
+    [[ ! -f "$dir/hooks/codex-gate.sh" && ! -f "$dir/hooks/environment-notice.sh" ]]; then
+    for hook in "$dir/hooks/codex-gate.sh" "$dir/hooks/environment-notice.sh"; do
+      hook_id="$id"
+      [[ "$hook" != */environment-notice.sh ]] || hook_id="$id:session-start"
+      detail='codex is not on PATH'
+      [[ -f "$hook" ]] || detail='the hook is not installed (see the adapters check)'
+      add_check "$hook_id" PASS "Codex hook trust not checked: $detail" ""
+    done
     return 0
   fi
   work="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-codex-hooks.XXXXXX")"
@@ -826,23 +829,46 @@ check_codex_hook_trust() { # <codex home> <check id>
   } 2>/dev/null
   answer="$(jq -cs 'map(select(type == "object" and .id == 2)) | .[0].result.data[0] // empty' "$resp" 2>/dev/null || true)"
   rm -rf "$work"
-  if [[ -z "$answer" ]]; then
-    add_check "$id" PASS "Codex hook trust not checked: codex app-server did not answer hooks/list" ""
-    return 0
-  fi
-  warnings="$(jq -r '[.warnings[]?, .errors[]?] | map(tostring) | join("; ")' <<<"$answer")"
-  local hook_id
+  warnings=""
+  [[ -z "$answer" ]] || warnings="$(jq -r '[.warnings[]?, .errors[]?] | map(tostring) | join("; ")' <<<"$answer")"
   for hook in "$dir/hooks/codex-gate.sh" "$dir/hooks/environment-notice.sh"; do
     hook_id="$id"
-    [[ "$hook" != */environment-notice.sh ]] || hook_id="$id:session-start"
-    if [[ ! -f "$hook" ]]; then
-      add_check "$hook_id" PASS "Codex hook trust not checked: the hook is not installed (see the adapters check)" ""
+    event=preToolUse
+    if [[ "$hook" == */environment-notice.sh ]]; then
+      hook_id="$id:session-start"
+      event=sessionStart
+    fi
+    if [[ ! -f "$hook" || -z "$answer" ]]; then
+      detail='codex app-server did not answer hooks/list'
+      [[ -f "$hook" ]] || detail='the hook is not installed (see the adapters check)'
+      add_check "$hook_id" PASS "Codex hook trust not checked: $detail" ""
       continue
     fi
-    status="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .trustStatus] | first // ""' <<<"$answer")"
-    enabled="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .enabled] | first | if . == false then "false" else "true" end' <<<"$answer")"
+    command="$(jq -nr --arg h "$hook" '$h | if test("^[A-Za-z0-9_./:-]+$") then . else @sh end')"
+    registration="$(jq -c --arg h "$hook" --arg c "$command" --arg e "$event" '
+      [.hooks[if $e == "preToolUse" then "PreToolUse" else "SessionStart" end][]?
+       | . as $g | .hooks[]?
+       | select(.type == "command" and (.command == $c or .command == $h))
+       | {command:.command, matcher:($g.matcher // null)}]' "$dir/hooks.json" 2>/dev/null || echo '[]')"
+    if ! jq -e --arg e "$event" 'length == 1 and
+      .[0].matcher == (if $e == "preToolUse" then "Bash" else null end)' <<<"$registration" >/dev/null; then
+      add_check "$hook_id" FAIL "Codex hook trust not verified: missing or ambiguous managed registration: $hook" "$SRC/install.sh"
+      continue
+    fi
+    matches="$(jq -c --arg c "$(jq -r '.[0].command' <<<"$registration")" \
+      --arg e "$event" --arg p "$dir/hooks.json" --argjson r "$registration" '
+      [.hooks[]? | select(.command == $c and .eventName == $e and
+        .source == "user" and .sourcePath == $p and .handlerType == "command" and
+        (.matcher // null) == $r[0].matcher)]' <<<"$answer")"
+    count="$(jq length <<<"$matches")"
+    if [[ "$count" -gt 1 ]]; then
+      add_check "$hook_id" FAIL "Codex hook trust not verified: ambiguous hooks/list registrations: $hook" "open Codex and inspect /hooks"
+      continue
+    fi
+    status="$(jq -r '.[0].trustStatus // ""' <<<"$matches")"
+    enabled="$(jq -r '.[0].enabled | if . == false then "false" else "true" end' <<<"$matches")"
     if [[ -z "$status" ]]; then
-      detail="Codex does not list the managed hook $hook"
+      detail="Codex hook trust not verified: Codex does not list the intended managed event and source registration for $hook"
       [[ -z "$warnings" ]] || detail="$detail; Codex reports: $warnings"
       add_check "$hook_id" FAIL "$detail" "$SRC/install.sh"
     elif [[ "$status" != "trusted" ]]; then

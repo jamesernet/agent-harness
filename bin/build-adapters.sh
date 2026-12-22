@@ -49,6 +49,7 @@ source "$SCRIPT_DIR/lib/accounts.sh"
 
 check_only=0
 account=""
+account_given=0
 render_only=""
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
@@ -57,10 +58,12 @@ while [[ "$#" -gt 0 ]]; do
       shift
       ;;
     --account)
+      account_given=1
       account="${2:-}"
       shift 2
       ;;
     --account=*)
+      account_given=1
       account="${1#--account=}"
       shift
       ;;
@@ -89,7 +92,7 @@ if [[ -n "$render_only" ]]; then
     exit 2
     ;;
   esac
-  [[ "$check_only" -eq 0 && -z "$account" ]] || {
+  [[ "$check_only" -eq 0 && "$account_given" -eq 0 ]] || {
     echo 'error: --render cannot be combined with --check or --account' >&2
     exit 2
   }
@@ -344,35 +347,32 @@ managed_subset() {
 # gates fail too (codex-gate.sh says why).
 render_codex_hooks_src() {
   jq -n --arg c "$CODEX_HOOKS_DEST/codex-gate.sh" --arg e "$CODEX_HOOKS_DEST/environment-notice.sh" \
-    '{hooks: {
-      PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: $c, timeout: 30}]}],
-      SessionStart: [{hooks: [{type: "command", command: $e, timeout: 10}]}]
+    'def shell_path: if test("^[A-Za-z0-9_./:-]+$") then . else @sh end;
+    {hooks: {
+      PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: ($c | shell_path), timeout: 30}]}],
+      SessionStart: [{hooks: [{type: "command", command: ($e | shell_path), timeout: 10}]}]
     }}'
 }
 
-# HOOK_MERGE_JQ's union, with one difference: nothing moves. Codex records a
-# hook's trust against its position (`hooks.json:pre_tool_use:<group>:<handler>`),
-# so the Claude merge's "this repository's entries first" would push the owner's
-# hooks down one place on the first install and leave them untrusted. A managed
-# entry is replaced where it stands, a second copy of it is dropped, and a new
-# one goes after everything already there. A group holding the managed handler
-# is replaced whole, as HOOK_MERGE_JQ replaces one: a handler of the owner's
-# added to that group is not kept, so add yours in a group of its own.
+# Match the installed command exactly (including the old unquoted spelling).
+# A basename cannot establish ownership of an owner's startup hook. Preserve
+# group metadata and every handler position; duplicate registrations are
+# ambiguous, so refuse them rather than shifting an owner's trust identities.
 CODEX_HOOK_MERGE_JQ='
-def cmd_name: (.command // empty) | if type == "string" then split("/") | last else empty end;
-def entry_cmds: [.hooks[]? | cmd_name];
-. as $local
-| .hooks = (
-    reduce ($repo.hooks | keys_unsorted[]) as $e (($local.hooks // {});
-      ([$repo.hooks[$e][]? | entry_cmds[]] | unique) as $rc
-      | (.[$e] // []) as $current
-      | if any($current[]; entry_cmds | any(IN($rc[]))) then
-          .[$e] = (reduce $current[] as $g ({out: [], placed: false};
-            if ($g | entry_cmds | any(IN($rc[]))) then
-              if .placed then . else {out: (.out + $repo.hooks[$e]), placed: true} end
-            else .out += [$g] end) | .out)
-        else .[$e] = $current + $repo.hooks[$e] end)
-  )
+def owned($e; $h):
+  ($h.type == "command") and
+  (($h.command == $repo.hooks[$e][0].hooks[0].command) or
+   ($h.command == ($paths[$e])));
+reduce ($repo.hooks | keys_unsorted[]) as $e (. ;
+  ([.hooks[$e][]? | .hooks[]? | select(owned($e; .))] | length) as $n
+  | if any(.hooks[$e][]?; any(.hooks[]?; owned($e; .)) and
+        ((.matcher // null) != ($repo.hooks[$e][0].matcher // null)))
+      then error("managed hook has an unexpected matcher for " + $e)
+    elif $n > 1 then error("ambiguous managed hook registrations for " + $e)
+    elif $n == 0 then .hooks[$e] = ((.hooks[$e] // []) + $repo.hooks[$e])
+    else .hooks[$e] |= map(.hooks |= map(
+      if owned($e; .) then $repo.hooks[$e][0].hooks[0] else . end))
+    end)
 '
 
 # The hooks.json that SHOULD be on disk: the owner's file as the base, the
@@ -381,16 +381,16 @@ def entry_cmds: [.hooks[]? | cmd_name];
 render_codex_hooks() {
   local current="{}"
   [[ -s "$CODEX_HOOKS_JSON" ]] && current="$(cat "$CODEX_HOOKS_JSON")"
-  printf '%s' "$current" | jq --argjson repo "$(render_codex_hooks_src)" "$CODEX_HOOK_MERGE_JQ"
+  printf '%s' "$current" | jq --argjson repo "$(render_codex_hooks_src)" \
+    --argjson paths "$(jq -nc --arg c "$CODEX_HOOKS_DEST/codex-gate.sh" --arg e "$CODEX_HOOKS_DEST/environment-notice.sh" '{PreToolUse:$c,SessionStart:$e}')" \
+    "$CODEX_HOOK_MERGE_JQ"
 }
 
-# The part of the live hooks.json this repository manages, for --check.
-codex_hooks_managed_subset() {
-  [[ -s "$CODEX_HOOKS_JSON" ]] || {
-    echo '{}'
-    return
-  }
-  jq --argjson repo "$(render_codex_hooks_src)" --argjson retired '[]' "$HOOK_SUBSET_JQ" "$CODEX_HOOKS_JSON"
+# Compare the complete merge result with the current file: this uses the same
+# ownership rules as installation, while ignoring unrelated owner settings.
+codex_hooks_in_sync() {
+  [[ -s "$CODEX_HOOKS_JSON" ]] || return 1
+  diff <(jq -S . "$CODEX_HOOKS_JSON") <(render_codex_hooks | jq -S .) >/dev/null 2>&1
 }
 
 # Codex drops every hook in a hooks.json it cannot parse (openai/codex#64486),
@@ -465,6 +465,7 @@ preflight_sources() {
   for f in "${SHARED[@]}"; do
     [[ -f "$RULES_DIR/$f" ]] || die "missing source: $RULES_DIR/$f"
     [[ -s "$RULES_DIR/$f" ]] || die "empty source: $RULES_DIR/$f"
+    [[ -r "$RULES_DIR/$f" ]] || die "unreadable source: $RULES_DIR/$f"
   done
   # A library named in HOOK_LIBS but absent from bin/lib would otherwise fail
   # mid-install, after some accounts had been written, with `install: No such
@@ -487,6 +488,7 @@ preflight_codex_hooks() {
     use_codex_account "$account_dir"
     codex_hooks_parse ||
       die "$CODEX_HOOKS_JSON does not parse as JSON, and Codex drops every hook in a file it cannot parse. Nothing was written: fix or move it, then rerun."
+    render_codex_hooks >/dev/null || die "$CODEX_HOOKS_JSON has ambiguous managed hooks; nothing was written"
   done <<<"$codex_accounts"
 }
 
@@ -720,7 +722,14 @@ if [[ -n "$render_only" ]]; then
       use_codex_account "${CODEX_HOME:-$HOME/.codex}"
       render_codex
       ;;
-    grok) render_grok ;;
+    grok)
+      grok_output="$(render_grok)" || die 'could not render Grok rules'
+      # Count the final newline too. Buffer before printing so a refused rule
+      # file cannot be mistaken for a usable, silently truncated adapter.
+      [[ "$((${#grok_output} + 1))" -le 10000 ]] ||
+        die 'Grok rules exceed the 10000-character limit; move the source checkout to a shorter path and render again'
+      printf '%s\n' "$grok_output"
+      ;;
   esac
   exit 0
 fi
@@ -912,7 +921,7 @@ if [[ "$check_only" -eq 1 ]]; then
       if ! codex_hooks_parse; then
         echo "drift: $CODEX_HOOKS_JSON (does not parse as JSON; Codex drops every hook in it)"
         drift=1
-      elif ! diff <(render_codex_hooks_src | jq -S .) <(codex_hooks_managed_subset | jq -S .) >/dev/null 2>&1; then
+      elif ! codex_hooks_in_sync; then
         echo "drift: $CODEX_HOOKS_JSON"
         drift=1
       fi
@@ -1006,7 +1015,7 @@ if [[ -z "$account" ]]; then
       echo "built: $CODEX_HOOKS_DEST/$(basename "$h")"
     done
     entry_changed=0
-    diff <(render_codex_hooks_src | jq -S .) <(codex_hooks_managed_subset | jq -S .) >/dev/null 2>&1 || entry_changed=1
+    codex_hooks_in_sync || entry_changed=1
     codex_hooks_tmp="$(mktemp "$CODEX_DIR/.llmctx-hooks.XXXXXX")"
     trap 'rm -f "$codex_hooks_tmp"' EXIT
     render_codex_hooks >"$codex_hooks_tmp" || die "$CODEX_HOOKS_JSON could not be merged; it is left unchanged"

@@ -42,6 +42,42 @@ if env "HOME=$tmp/account home" "$fixture/bin/build-adapters.sh" --render grok -
   fail 'render and check combination accepted'
 fi
 
+# Option presence matters even when an account value is explicitly empty.
+for form in equals separate; do
+  args=(--render grok --account=)
+  [[ "$form" != separate ]] || args=(--account '' --render grok)
+  status=0
+  env "HOME=$tmp/account home" "$fixture/bin/build-adapters.sh" "${args[@]}" >"$tmp/out" 2>"$tmp/error" || status=$?
+  [[ "$status" == 2 && ! -s "$tmp/out" && ! -e "$tmp/account home/.claude" ]] || fail 'empty account bypassed render exclusion'
+done
+# Repeated --render retains the existing last-target-wins behavior.
+env "HOME=$tmp/account home" "$fixture/bin/build-adapters.sh" --render claude --render grok >"$tmp/out"
+cmp -s "$tmp/out" "$tmp/grok.md" || fail 'repeated render behavior changed'
+
+# All shared rules must be readable before any renderer emits output.
+if [[ "$(id -u)" != 0 ]]; then
+  chmod 000 "$fixture/rules/behavioral-guidelines.md"
+  for runner in claude codex grok; do
+    if "${RUN[@]}" runner render "$runner" >"$tmp/out" 2>"$tmp/error"; then
+      fail "$runner accepted an unreadable shared rule"
+    fi
+    [[ ! -s "$tmp/out" ]] || fail "$runner emitted partial unreadable-rule output"
+  done
+  chmod 644 "$fixture/rules/behavioral-guidelines.md"
+fi
+
+# Long valid checkout paths must fail before printing a truncated Grok rule.
+deep="$tmp"
+for _ in 1 2 3 4 5 6; do deep="$deep/$(printf '%0100d' 0)"; done
+mkdir -p "$deep/source"
+cp -R "$fixture/." "$deep/source/"
+if env "HOME=$tmp/account home" "$deep/source/bin/build-adapters.sh" --render grok >"$tmp/out" 2>"$tmp/error"; then
+  [[ "$(wc -m <"$tmp/out")" -le 10000 ]] || fail 'deep-path Grok output exceeds its limit'
+else
+  [[ ! -s "$tmp/out" ]] || fail 'oversized Grok output was partially printed'
+  grep -qF 'shorter path' "$tmp/error" || fail 'oversized Grok refusal lacks a remedy'
+fi
+
 "${RUN[@]}" runner describe grok >"$tmp/description.json"
 jq -e '.runner == "grok" and .runtimeVerified == false and
   .managedInstall == false and .controls.outwardWrites == "behavioral"' \
