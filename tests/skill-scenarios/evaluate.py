@@ -165,13 +165,15 @@ def extract_outcomes(text):
 
 
 # Codex features on in `codex features list` that give the agent a tool beyond
-# reading the prompt: a shell, other agents, images, apps, browsers, plugins.
+# reading the prompt and can be turned off: a shell, other agents, images,
+# apps, browsers, plugins. unified_exec stays on; that turning off the shell
+# removes it too is inferred, not confirmed by a run (README).
 CODEX_OFF = ("shell_tool", "multi_agent", "image_generation", "apps", "browser_use", "browser_use_external",
              "browser_use_full_cdp_access", "computer_use", "in_app_browser", "plugins", "view_image")
 
 
 def with_sources(text, skill):
-    """The prompt followed by the text of each file it names, for an agent with no tool to read them."""
+    """The prompt followed by the text of each file it names, for an agent meant to have no tool to read them."""
     parts = [text, "\nSkill source text, in the order named above:\n"]
     for path in dict.fromkeys(skill_files(skill)):
         parts.append(f"\n===== {path} =====\n{path.read_text()}")
@@ -182,7 +184,8 @@ def agent_command(agent, model, work, output):
     """The argv of one non-interactive, read-only run; the prompt goes in on stdin."""
     if agent == "codex":
         # The sources are in the prompt, so every tool that writes, runs a
-        # command or reaches the network is off, shell included.
+        # command or reaches the network is meant to be off, shell included;
+        # unified_exec stays on, and its removal is inferred, not confirmed.
         off = [arg for key in CODEX_OFF for arg in ("-c", f"features.{key}=false")]
         return ["codex", "exec", "-C", str(work), "-m", model, "--sandbox", "read-only",
                 "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",

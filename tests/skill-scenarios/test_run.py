@@ -167,11 +167,11 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.1-sol")
         self.assertEqual(argv[argv.index("--sandbox") + 1], "read-only")
         self.assertEqual(json.loads((self.runs()[0] / "run.json").read_text())["agent"], "codex")
-        # No tool that runs a command, writes or reaches the network is left on.
+        # Each feature that can be turned off is (unified_exec cannot be).
         for key in ("shell_tool", "multi_agent", "image_generation", "apps", "browser_use", "computer_use", "plugins"):
             self.assertEqual(argv[argv.index(f"features.{key}=false") - 1], "-c")
         self.assertEqual(argv[argv.index('web_search="disabled"') - 1], "-c")
-        # With no tool to read files, the prompt carries each named file's text.
+        # The prompt carries each named file's text, so no file tool is needed.
         prompt = (self.stub_dir / "stdin").read_text()
         for path in evaluate.skill_files("grab"):
             self.assertIn(path.read_text(), prompt)
