@@ -42,6 +42,7 @@ git diff --no-renames --name-only -z J N | while IFS= read -r -d '' f; do
   esac
 done
 rm -r "$t"
+shopt -u nocasematch
 ```
 
 It passes a commit that adds, deletes, renames and re-modes no file, changes
@@ -54,7 +55,9 @@ no symlink or submodule, and changes only these:
   included: skills read ADRs, architecture notes, knowledge pages and agent
   configuration there and act on them, and no list of such paths stays
   complete. A wording change in one can change what an agent does, so it keeps
-  its review. A README is read for orientation, not followed.
+  its review. Some READMEs are followed too, such as one holding a procedure
+  a skill points to. They still carry: the owner accepted that cost rather
+  than keep a list of them.
 - **Shell, by shfmt's own test, whose minified form is unchanged.**
   `shfmt -mn` drops comments and keeps everything else. So a `#` line inside a
   heredoc or a quoted string, which is code or data, fails the check, where a
