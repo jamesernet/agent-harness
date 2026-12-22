@@ -106,6 +106,15 @@ cannot answer, trust is reported as not checked. A trusted but disabled hook
 refuses nothing. Read those individual results when deciding whether the
 controls you intend to use are active.
 
+Doctor also inspects the Codex home-level `AGENTS.override.md` and reports when
+a nonempty file shadows `AGENTS.md`. This is a file-level observation: it does
+not resolve project guidance for a launch directory, parse configured
+instruction byte limits, or prove what an existing session loaded. It reports
+the documented `$HOME/.agents/skills` location alongside the legacy
+`$CODEX_HOME/skills` location used by this installer; it does not move skills.
+When the Codex CLI is missing, these effective-guidance checks remain
+`NOT_VERIFIED`.
+
 To query trust, `doctor` starts `codex app-server` in each Codex account. Codex
 can create its own installation id and databases there, as opening Codex would.
 This check does not grant trust for you.

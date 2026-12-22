@@ -147,6 +147,55 @@ if [[ -z "$account" ]]; then
   fi
 fi
 
+# These are file-level observations only. Codex project discovery depends on
+# the launch directory and config; doctor does not parse config.toml or prove
+# which instruction files a running client loaded.
+if [[ -z "$account" && -z "$codex_accounts_error" ]]; then
+  while IFS=$'\t' read -r codex_account_name codex_home; do
+    [[ -n "$codex_account_name" ]] || continue
+    guidance_suffix=""
+    [[ "$codex_account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]] || guidance_suffix="[$codex_account_name]"
+    codex_override="$codex_home/AGENTS.override.md"
+    codex_base="$codex_home/AGENTS.md"
+    if [[ -f "$codex_override" && -s "$codex_override" ]]; then
+      if [[ -s "$codex_base" ]]; then
+        add_check "codex-global-guidance$guidance_suffix" REVIEW \
+          "$codex_override is nonempty and takes precedence over $codex_base; inspected files, effective client guidance not verified" \
+          "review $codex_override and remove or empty it to use $codex_base"
+      else
+        add_check "codex-global-guidance$guidance_suffix" REVIEW \
+          "$codex_override is nonempty; inspected file, effective client guidance not verified" \
+          "review $codex_override"
+      fi
+    elif [[ -f "$codex_override" ]]; then
+      add_check "codex-global-guidance$guidance_suffix" PASS \
+        "$codex_override is empty and skipped; inspected files, effective client guidance not verified" ""
+    else
+      add_check "codex-global-guidance$guidance_suffix" PASS \
+        "$codex_override is absent; inspected files, effective client guidance not verified" ""
+    fi
+
+    legacy_skill_dir="$codex_home/skills"
+    agents_skill_dir="$HOME/.agents/skills"
+    skill_paths="documented user path $agents_skill_dir"
+    [[ -d "$agents_skill_dir" ]] || skill_paths="$skill_paths (absent)"
+    if [[ -d "$legacy_skill_dir" ]]; then
+      skill_paths="$skill_paths; legacy harness path $legacy_skill_dir exists"
+    else
+      skill_paths="$skill_paths; legacy harness path $legacy_skill_dir absent"
+    fi
+    if command -v codex >/dev/null 2>&1; then
+      add_check "codex-guidance-coverage$guidance_suffix" NOT_VERIFIED \
+        "$skill_paths; configured instruction byte limits and effective discovery are not parsed or verified" \
+        "inspect Codex project instructions and config.toml in the client"
+    else
+      add_check "codex-guidance-coverage$guidance_suffix" NOT_VERIFIED \
+        "$skill_paths; Codex CLI is unavailable, and configured instruction byte limits and effective discovery are not verified" \
+        "install or open Codex to inspect effective guidance"
+    fi
+  done <<<"$codex_accounts"
+fi
+
 adapter_check=("$SCRIPT_DIR/build-adapters.sh" --check)
 [[ -z "$account" ]] || adapter_check+=(--account "$account")
 if "${adapter_check[@]}" >/dev/null 2>&1; then
