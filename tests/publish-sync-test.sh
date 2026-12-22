@@ -311,4 +311,17 @@ for entry in "${SYNC_MAP[@]}"; do
     fail "helper import changed a consumer file"
 done
 
+# 5. The synced handoff rule sends its reader to the session messages rule, so
+# the consumer that carries the one carries the other (#503).
+handoff_consumer=""
+messages_consumer=""
+for entry in "${SYNC_MAP[@]}"; do
+  case "${entry%%|*}" in
+    rules/handoff-and-briefs.md) handoff_consumer="$(consumer_of "$entry")" ;;
+    rules/session-messages.md) messages_consumer="$(consumer_of "$entry")" ;;
+  esac
+done
+[[ -n "$handoff_consumer" && "$messages_consumer" == "$handoff_consumer" ]] ||
+  fail "the handoff rule is synced to ${handoff_consumer:-no consumer}, but the session messages rule it points to is synced to ${messages_consumer:-no consumer}"
+
 echo "publish-sync tests: passed"
