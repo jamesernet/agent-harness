@@ -73,10 +73,11 @@ allow.[^branch-keys]
 
 `worktree.sh new`, `worktree.sh status` and `agent-harness msg` read the
 protected list the same way: `new` to decide whether to check the current
-branch against its remote before choosing a base, `status` to decide which
+branch against its remote before choosing a base, and to name the trunk when
+it starts from a branch that is not protected, `status` to decide which
 branches count as landed, `msg` to decide whether the branch can name the
 sending session. Where the four do not resolve, all three treat `main` and
-`master` as protected, and `new` and `status` say so in one
+`master` as protected, and `new` (from a branch) and `status` say so in one
 line.[^narrow-callers]
 
 The Codex gate and `agent-harness delegate` read it the same way too: the gate
