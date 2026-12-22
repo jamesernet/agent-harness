@@ -202,21 +202,16 @@ codex_own_address() {
 # symbolic ref, as branch-gate.sh reads it, does not become heads/main when a
 # tag or remote is also called main.
 on_protected_branch() {
-  local root branch protected b
+  local root branch
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
   branch="$(git -C "$root" symbolic-ref --quiet HEAD 2>/dev/null)" || return 0
   branch="${branch#refs/heads/}"
   # shellcheck source=lib/policy.sh
   source "$SCRIPT_DIR/lib/policy.sh"
-  protected="main master"
-  # Only the branch keys, so a bad value in another key keeps the list (#369).
-  if llmctx_policy_resolve_branch "$root" 2>/dev/null; then
-    protected="$LLMCTX_PROTECTED_BRANCHES"
-  fi
-  for b in $protected; do
-    [[ "$branch" == "$b" ]] && return 0
-  done
-  return 1
+  # Only the branch keys, so a bad value in another key keeps the list (#369);
+  # where those do not resolve, the library still reads it (#484).
+  llmctx_policy_protected_list "$root" 2>/dev/null || true
+  llmctx_policy_is_protected "$branch"
 }
 
 if [[ -z "$from" ]]; then
