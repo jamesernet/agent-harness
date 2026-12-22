@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# llmctx-push-checks
+# Repo-local pre-push checks for agent-harness ITSELF. Installed as
+# .git/hooks/pre-push by bin/bootstrap.sh. The marker on line 2 is how
+# bootstrap.sh knows the file at that path is this one and not a foreign hook.
+#
+# The full suite runs here, once per push, and not on every commit (#500). It
+# takes about ten minutes; the fast checks stay at commit time, in
+# pre-commit.local. It tests the working tree, so a push whose commit is not
+# this checkout's HEAD is refused: push it from the worktree that has it checked
+# out. Uncommitted changes to tracked files are warned about, since the suite
+# tests them too; untracked files are not. Only branches are judged: a push
+# that only deletes branches, or sends only tags, runs nothing. A tag names a
+# commit the release steps already tested, and push.followTags adds annotated
+# tags from older commits to an ordinary branch push.
+# Escape hatch (use rarely, deliberately): git push --no-verify
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+# Git writes one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
+# A deletion has an all-zero local sha.
+head="$(git rev-parse -q --verify HEAD 2>/dev/null || true)"
+sends=0
+other=""
+while read -r local_ref local_sha remote_ref _; do
+  [[ "$remote_ref" == refs/heads/* ]] || continue
+  [[ -n "$local_sha" && ! "$local_sha" =~ ^0+$ ]] || continue
+  sends=1
+  [[ "$local_sha" == "$head" ]] || other="$local_ref"
+done
+[[ "$sends" -eq 1 ]] || exit 0
+if [[ -n "$other" ]]; then
+  echo "blocked: $other is not this checkout's HEAD, and the suite tests the checkout." >&2
+  echo "push it from the worktree that has it checked out, or test it there and use git push --no-verify." >&2
+  exit 1
+fi
+
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  echo "warning: the working tree has uncommitted changes; the suite tests them, not only what is pushed" >&2
+fi
+tests/run.sh

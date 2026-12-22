@@ -79,6 +79,24 @@ else
   echo "installed pre-commit.local (skill lint + adapter drift check) -> $SRC"
 fi
 
+# pre-push runs the full suite, once per push rather than once per commit
+# (#500). Nothing else in the harness writes that slot, so a file already there
+# that does not carry the marker on line 2 is a foreign hook, kept as it is.
+push_hook="$hooks_dir/pre-push"
+push_hook_status=0
+push_hook_line2=""
+[ ! -f "$push_hook" ] || push_hook_line2="$(sed -n '2p' "$push_hook")"
+if [ -f "$push_hook" ] && [ "$push_hook_line2" != '# llmctx-push-checks' ]; then
+  push_hook_status=1
+  echo "bootstrap: NOT overwriting $push_hook" >&2
+  echo "  it is not this repository's push-checks hook. Move it aside, or fold its checks" >&2
+  echo "  into bin/git-hooks/pre-push-local.agent-harness, then re-run." >&2
+else
+  cp "$SCRIPT_DIR/git-hooks/pre-push-local.agent-harness" "$push_hook"
+  chmod +x "$push_hook"
+  echo "installed pre-push (full test suite) -> $SRC"
+fi
+
 # Agents install AFTER the backstop and never abort it: a hand-written
 # ~/.claude/agents/reviewer.md is a conflict, not a reason to leave the repo
 # without its branch backstop. Only the flags it understands are forwarded —
@@ -119,6 +137,10 @@ fi
 if ((local_hook_status != 0)); then
   failed=$((failed + 1))
   echo "bootstrap: this repository's pre-commit.local was NOT installed; a foreign hook occupies the slot (see above)." >&2
+fi
+if ((push_hook_status != 0)); then
+  failed=$((failed + 1))
+  echo "bootstrap: this repository's pre-push was NOT installed; a foreign hook occupies the slot (see above)." >&2
 fi
 if ((agents_status != 0)); then
   failed=$((failed + 1))
