@@ -38,7 +38,7 @@ this skill's value:
 |---|---|---|
 | draft | `isDraft` | nothing; the author is still working |
 | author reviewing | opened by the account this queue posts as (`gh api user --jq .login`), the body carries the line `Review: by the authoring session`, and no verdict comment names the current `headRefOid` | nothing, not even a branch update: its author's fresh reviewer has this head, and a second reviewer or a moved head races it. Report it as held by its author, naming the author's session from the body's `Agent:` line where it has one, the current head, when it was pushed, and the head the last verdict named, if any, so a stalled review shows, and say that naming the PR sends a reviewer. If the user named this PR, keep sorting it down the table as if it carried no marker |
-| held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review |
+| held | the newest review comment states a blocking finding and no commit has landed since | the fix, by its author; re-reviewing an unaddressed finding says nothing new. It sits above the three buckets that act on the branch, so nothing is done to it until the fix lands: a merge-forward or a branch update moves the head, and a moved head would let the unanswered finding go to a fresh review. An owner's ask to run fix rounds reaches a PR that is already held when the run starts only where the ask names that PR; then step 5's claim applies |
 | conflicted | `mergeStateStatus` is `CONFLICTING`/`DIRTY` | a merge-forward or rebase first, by the PR's author, never by the queue: resolving a conflict is a change to the diff. A review of a diff that cannot land is wasted |
 | stacked child | its base branch is merged or gone | retarget with `gh pr edit <n> --base <trunk>` — nothing does this automatically, and the child's diff shows only its own commits, so nothing in it signals the dependency |
 | behind | `BEHIND`; or no verdict names the head yet and, after `git fetch origin` and `git fetch origin "pull/<n>/head"`, `git merge-base --is-ancestor origin/<base> <headRefOid>` exits 1 (any other status is an error, not "behind") | `gh pr update-branch <n>`, so the reviewer judges the diff against the current base. GitHub reports `BEHIND` only where the base branch's protection requires an up-to-date branch; there a judged head is updated too, and step 5 carries its verdict. Where protection does not require it, a PR behind its base shows as `CLEAN`, so the ancestry test is what finds it, and a judged head that has fallen behind is not updated: step 4's merged-tree check tests what will land before the PR is called ready or merged |
@@ -261,11 +261,19 @@ three defects still starts one round, not three. There are at most three
 rounds.
 
 **The queue fixes only when the owner asked it to run fix rounds.** Without
-that ask, under every policy, the queue posts the verdict (step 4) and makes
-no fix: the finding goes back to the PR's author. The same holds where the
-irreversible gate refuses the leased push outright (below), because a queue
-that cannot push a fix has none to claim: say so in the report. Otherwise the
-queue claims the PR before its first fix commit there:
+that ask, under every policy, the queue posts the verdict (step 4) and pushes
+nothing to the PR's branch, tests-only commits included (item 4): the finding
+goes back to the PR's author. The same holds where the irreversible gate
+refuses the leased push outright (below), and where the PR comes from a fork
+the queue cannot push to: before claiming a PR whose `isCrossRepository` is
+true, read `gh pr view <n> --json maintainerCanModify`, and where it is false
+make no claim. A queue that cannot push a fix has none to claim: say so in the
+report.
+
+The ask reaches every PR a verdict of this run holds. A PR that was already
+`held` (step 1) when the run started is reached only by an ask that names it;
+a general ask leaves it to its author. Where the ask reaches a PR, the queue
+claims it before its first fix commit there:
 
 - Post one comment that says the queue is fixing this PR, carries the line
   `Merge hold: fix round by <session>`, with this session's name, and ends
@@ -288,7 +296,8 @@ comment that ends with the same `Agent:` line:
 - where item 5 stops the loop, round three's verdict comment;
 - for any other stop, such as a refused push (below), the owner calling the
   rounds off or no reviewer for a re-review, a comment of its own. Then, if
-  the PR names its author's session, send `msg <session> doorbell <n> <head>`.
+  the PR names its author's session, send
+  `msg <author's session> doorbell <n> <head>`.
 
 It does not lift the verdict's hold, which only that verdict's `CLEAN` or the
 owner lifts. If the session ends without lifting its own, only the owner's
@@ -297,7 +306,8 @@ owner lifts. If the session ends without lifting its own, only the owner's
 An agent launched to make a fix commit runs on `sonnet`, or under Codex a
 model of that tier, named at launch. It need not be the `implementer` agent.
 Where that model is not smaller than the launching session's, the subagent
-model rule's ask comes first.
+model rule's ask comes first, unless that rule lets the agent launch unasked:
+a managed agent whose pinned model is no larger than the session's.
 
 1. **Say the stop condition before starting**: defects are fixed, in at most
    three rounds; anything else is recorded and not fixed in this PR. A defect
@@ -316,7 +326,12 @@ model rule's ask comes first.
    comment naming the head it judged, and the note goes in that comment; it
    goes in the PR body only where this session authored the PR.
 4. **A test gap found by a narrow re-review is a tests-only commit.** It is not
-   a round and gets no re-review.
+   a round and gets no re-review. The PR's author makes it on its own branch.
+   The queue makes it only where the owner's ask to run fix rounds reaches
+   this PR (above), under the claim and the lease below, as a fix commit is. Where the queue
+   finds the gap without that ask, the gap is a blocking finding: the verdict
+   is `DO-NOT-MERGE`, the author writes the test, and that commit is judged as
+   a fix is, by a narrow re-review.
 5. **If the third round's re-review still finds a defect, stop and tell the
    user who ran this skill, naming the PR's author.** No fourth fix is made
    and the PR stays `DO-NOT-MERGE`. The change is not converging, and whether
@@ -324,7 +339,8 @@ model rule's ask comes first.
 
 **Before the queue pushes a commit to a PR's branch, check that the PR can
 still take it.** This covers its fix commits and item 4's tests-only commit,
-which go to a branch another session opened. It does not change how an
+which go to a branch another session opened, and which the queue makes only
+where the owner's ask to run fix rounds reaches the PR. It does not change how an
 authoring session pushes a fix to its own branch ([grab](../grab/) step 6).
 Immediately before the push, read the PR again:
 
@@ -367,9 +383,11 @@ that is still open again by step 1: a moved head is a new head, judged by the
 table below.
 The queue does not claim that PR again in this run: a later `DO-NOT-MERGE`
 there goes to its author, unless the owner asks again.
-A push that fails for another reason, such as the network or a credential, is
-not a refusal. Nothing on the PR has changed, and the push can be run again
-after a new check.
+A push the remote refuses for lack of access, such as to a fork that does not
+allow maintainer edits, is a refusal too: stop in the same way, and do not
+retry it. A push that fails for another reason, such as the network or a
+credential, is not a refusal. Nothing on the PR has changed, and the push can
+be run again after a new check.
 
 The leased push is spelled as a force push, so the irreversible gate judges
 it. Under Claude Code that gate asks, and its prompt is the owner's yes for

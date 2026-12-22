@@ -230,6 +230,13 @@ session per worktree.
    over a `DO-NOT-MERGE` or a hold, it must be the head the owner was shown; if
    the head has moved since the showing, show the owner again.
 
+   A hold whose reason is `fix round by <session>` also means: push nothing
+   to this branch until the matching
+   `Merge hold released: fix round by <session>` appears, because a queue is
+   fixing the pull request ([review-merge-queue](../review-merge-queue/)
+   step 5). A hold for any other reason, a `DO-NOT-MERGE` verdict's included,
+   leaves the fix to this session as before.
+
    - **`hold`** — push, open the pull request, record the review on it, say it
      is ready (where its head does not contain the base's tip, only once the
      merged-tree check of [review-merge-queue](../review-merge-queue/) step 4
