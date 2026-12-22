@@ -114,11 +114,13 @@ HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/provider-bundles.json" 2>/
 jq -e 'any(.checks[]; .id == "skill-bundle" and .status == "PASS" and
   (.detail | contains("claude/default=")) and (.detail | contains("codex/default=")) and
   (.detail | contains("llmctx.skillBundle.codex.default.value")))' "$tmp/provider-bundles.json" >/dev/null || fail "summary omitted Codex selection"
-# Empty config errors still produce structured JSON.
-git config --global llmctx.skillBundle.codex.default.value ''
-HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/empty-bundle.json" 2>/dev/null || true
-jq -e 'any(.checks[]; .id == "skill-bundle" and .status == "FAIL" and
-  (.detail | contains("llmctx.skillBundle.codex.default.value")))' "$tmp/empty-bundle.json" >/dev/null || fail "empty selection truncated doctor JSON"
+# Empty and newline-bearing config values must produce structured failures.
+for invalid_bundle in '' $'default\n' $'default\n\n'; do
+  git config --global llmctx.skillBundle.codex.default.value "$invalid_bundle"
+  HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/empty-bundle.json" 2>/dev/null || true
+  jq -e 'any(.checks[]; .id == "skill-bundle" and .status == "FAIL" and
+  (.detail | contains("llmctx.skillBundle.codex.default.value")))' "$tmp/empty-bundle.json" >/dev/null || fail "invalid selection was accepted or truncated doctor JSON"
+done
 git config --global --unset llmctx.skillBundle.codex.default.value
 
 # An old broad install and an explicitly metered install are both extras after

@@ -55,17 +55,68 @@ if GIT_CONFIG_GLOBAL="$tmp/broken.gitconfig" HOME="$copy_home" "$fixture/bin/ski
 fi
 [[ -d "$copy_home/.claude/skills/vendored" ]] || fail "failed read pruned skills"
 
+# Trailing newlines must survive resolution until validation. Snapshot every
+# target's paths, inodes, contents and link destinations before each attempt.
+source "$SRC/bin/lib/skills.sh"
+snapshot_newline_targets() {
+  local entry
+  find "$copy_home/.claude/skills" "$copy_home/.claude-one/skills" "$copy_home/.codex/skills" -print |
+    LC_ALL=C sort | while IFS= read -r entry; do
+    ls -id "$entry"
+    if [[ -L "$entry" ]]; then
+      readlink "$entry"
+    elif [[ -f "$entry" ]]; then
+      llmctx_skill_hash_file "$entry"
+    fi
+  done
+}
+cp "$fixture/skills/bundles.conf" "$tmp/original-bundles"
+printf '%s\n' 'default|owned' 'core|vendored' >"$fixture/skills/bundles.conf"
+git config --global --add llmctx.claudeAccount "1=$copy_home/.claude-one"
+git config --global llmctx.skillBundle default
+git config --global llmctx.skillBundle.claude.1.value core
+for newline_mode in copy dev; do
+  newline_args=(--bundle all)
+  newline_install_args=(--account=)
+  if [[ "$newline_mode" == dev ]]; then
+    newline_args+=(--dev)
+    newline_install_args+=(--dev)
+  fi
+  HOME="$copy_home" "$fixture/bin/skills-install.sh" "${newline_args[@]}" >/dev/null
+  for newline_value in $'default\n' $'default\n\n'; do
+    for newline_source in config cli; do
+      snapshot_newline_targets >"$tmp/newline-before"
+      newline_status=0
+      if [[ "$newline_source" == config ]]; then
+        git config --global llmctx.skillBundle.codex.default.value "$newline_value"
+        HOME="$copy_home" "$fixture/bin/skills-install.sh" "${newline_install_args[@]}" >"$tmp/newline-invalid.log" 2>&1 || newline_status=$?
+        git config --global --unset llmctx.skillBundle.codex.default.value
+      else
+        HOME="$copy_home" "$fixture/bin/skills-install.sh" "${newline_args[@]}" --bundle "$newline_value" >"$tmp/newline-invalid.log" 2>&1 || newline_status=$?
+      fi
+      snapshot_newline_targets >"$tmp/newline-after"
+      cmp "$tmp/newline-before" "$tmp/newline-after" >/dev/null || fail "trailing newline in $newline_source changed $newline_mode targets"
+      [[ "$newline_status" -ne 0 ]] || fail "trailing newline in $newline_source accepted"
+    done
+  done
+done
+git config --global --unset-all llmctx.claudeAccount
+git config --global --unset llmctx.skillBundle.claude.1.value
+git config --global --unset llmctx.skillBundle
+cp "$tmp/original-bundles" "$fixture/skills/bundles.conf"
+HOME="$copy_home" "$fixture/bin/skills-install.sh" >/dev/null
+
 # Config must be read once per target; a later read may yield another selection.
 mkdir -p "$tmp/git-shim"
 real_git="$(command -v git)"
 cat >"$tmp/git-shim/git" <<'SH'
 #!/usr/bin/env bash
-if [[ "$*" == 'config --global --includes --get llmctx.skillBundle.claude.default.value' ]]; then
+if [[ "$*" == 'config --global --includes --null --get llmctx.skillBundle.claude.default.value' ]]; then
   if [[ -f "$BUNDLE_READ_MARKER" ]]; then
-    printf '%s\n' default
+    printf '%s\0' default
   else
     touch "$BUNDLE_READ_MARKER"
-    printf '%s\n' core
+    printf '%s\0' core
   fi
 else
   exec "$BUNDLE_REAL_GIT" "$@"

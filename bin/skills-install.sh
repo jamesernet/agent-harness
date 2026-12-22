@@ -53,10 +53,6 @@ done
 # different needs — a fintech backend and a marketing site share almost nothing.
 # A single global key would let a plain `agent-harness install` re-apply one account's
 # choice to every other account, which is the same silent widening one level up.
-bundle_for_account() {
-  llmctx_bundle_selection "$2" "$1" "$bundle_opt" "$SRC/skills/bundles.conf" "$bundle_opt_set"
-}
-
 command -v jq >/dev/null 2>&1 || {
   echo "error: jq is required to install managed skills" >&2
   exit 1
@@ -288,7 +284,11 @@ fi
 # not leave the first one already pruned.
 target_bundles=()
 for i in "${!targets[@]}"; do
-  target_bundle="$(bundle_for_account "${target_accounts[$i]}" "${target_providers[$i]}")" || exit 1
+  # Use the resolver's raw result: command substitution strips trailing newlines
+  # from both CLI and configured input before validation could reject them.
+  llmctx_bundle_resolve "${target_providers[$i]}" "${target_accounts[$i]}" \
+    "$bundle_opt" "$bundles_file" "$bundle_opt_set" || exit 1
+  target_bundle="$LLMCTX_BUNDLE_SELECTION"
   validate_bundle "$target_bundle"
   target_bundles+=("$target_bundle")
   resolve_skills "$target_bundle"

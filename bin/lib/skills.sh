@@ -17,7 +17,7 @@ LLMCTX_SKILL_MANAGED_BY="jamesernet/llm-context"
 # shellcheck disable=SC2034  # LLMCTX_BUNDLE_SOURCE is read by resolver callers.
 llmctx_bundle_resolve() {
   local provider="$1" acct="$2" override="${3:-}" bundle_file="${4:-}"
-  local override_set="${5:-}" key value status
+  local override_set="${5:-}" key value status value_file
   local keys=()
   LLMCTX_BUNDLE_SELECTION=""
   LLMCTX_BUNDLE_SOURCE="--bundle"
@@ -38,9 +38,19 @@ llmctx_bundle_resolve() {
     fi
   fi
   keys+=(llmctx.skillBundle)
+  value_file="$(mktemp "${TMPDIR:-/tmp}/llmctx-bundle-value.XXXXXX")" || return 1
   for key in "${keys[@]}"; do
     LLMCTX_BUNDLE_SOURCE="$key"
-    if value="$(git config --global --includes --get "$key" 2>/dev/null)"; then
+    if git config --global --includes --null --get "$key" >"$value_file" 2>/dev/null; then
+      # Read the exact value, including trailing newlines. Verify its single
+      # NUL terminator too, so embedded NULs cannot silently truncate a value.
+      if ! IFS= read -r -d '' value <"$value_file" ||
+        ! printf '%s\0' "$value" | cmp -s - "$value_file"; then
+        rm -f "$value_file"
+        echo "error: invalid bundle value in $key" >&2
+        return 1
+      fi
+      rm -f "$value_file"
       [[ -n "$value" ]] || {
         echo "error: empty bundle in $key" >&2
         return 1
@@ -50,11 +60,13 @@ llmctx_bundle_resolve() {
     else
       status=$?
       [[ "$status" -eq 1 ]] || {
+        rm -f "$value_file"
         echo "error: cannot read $key (git config exit $status)" >&2
         return 1
       }
     fi
   done
+  rm -f "$value_file"
   LLMCTX_BUNDLE_SOURCE="implicit fallback"
   LLMCTX_BUNDLE_SELECTION=default
   [[ -z "$bundle_file" || -f "$bundle_file" ]] || LLMCTX_BUNDLE_SELECTION=all
