@@ -14,7 +14,7 @@ sources:
     title: "Agents reference"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/47342a049f7d0665061fec69c4270bd0bea10df9/README.md
-    title: "README, Skills and provenance"
+    title: "Original README, Skills and provenance, now in the operations reference"
 ---
 
 # Managed agents
@@ -55,6 +55,6 @@ Not to be confused with an
 copied out and never installed.
 
 [^agents]: Agents reference, `agents/README.md`.
-[^readme]: README, Skills and provenance, `README.md`.
+[^readme]: Original README, Skills and provenance; now in `docs/operations.md`, Skills and provenance.
 
 [^codex-native]: Codex custom-agent configuration and precedence.

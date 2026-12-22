@@ -8,7 +8,7 @@ status: draft
 sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Provider accounts"
+    title: "Original README, Provider accounts, now in the operations reference"
   - id: settings
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/claude/settings.json
     title: "Managed Claude settings"
@@ -42,5 +42,5 @@ Two consequences:
 The services the skills themselves call are listed under
 [External services](external-services.md).
 
-[^readme]: README, Provider accounts, `README.md`.
+[^readme]: Original README, Provider accounts; now in `docs/operations.md`, Provider accounts.
 [^settings]: Managed Claude settings, `claude/settings.json`.

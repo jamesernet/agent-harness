@@ -67,9 +67,8 @@ content across those boundaries.
 - Keep shell code portable across supported macOS and Linux environments.
 - Name a new script in `bin/` for the `agent-harness` subcommand it backs
   (`skills-install.sh` backs `agent-harness skills install`), or verb-noun when it has
-  no subcommand. Three older scripts keep their names: `bootstrap.sh` backs
-  `agent-harness install`, and an `install.sh` there would sit beside the one at the
-  root; `env-check.sh` backs two subcommands; `worktree.sh` has none.
+  no subcommand. Some older scripts keep other names; `bin/agent-harness` maps each
+  subcommand to the script that backs it.
 - Keep each change small and limited to one concern.
 
 ## Verify the change
