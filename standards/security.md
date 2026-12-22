@@ -6,7 +6,7 @@ How an agent makes code, configuration, CI and dependency changes that cross a
 trust boundary: sign-in and sessions, secrets, untrusted input, personal data,
 money, file uploads, webhooks, admin actions and outbound calls. It also covers
 any page or message that asks a person to consent, pay or cancel, or that
-speaks for a person or an organization. The aim is work that fails safe, keeps
+speaks for an organization, or for a person to people outside the work. The aim is work that fails safe, keeps
 only the data it needs, does not mislead the people it affects, and says
 honestly how far its security was checked. It sets a floor and names the
 options an organization or project sets above it. It is not a compliance
@@ -71,8 +71,10 @@ Effort follows the furthest audience the work is expected to reach.
    endpoint authenticated unless the change says why not.
 3. **Authorize on the server, per object.** Every request that reads or changes
    non-public data checks that this caller may act on this record, not only
-   that the caller is signed in. Hiding a control in the interface is not
-   access control.
+   that the caller is signed in. A caller that is not a user, such as a
+   webhook sender or another service, is checked by its signature or
+   credential instead. Hiding a control in the interface is not access
+   control.
 4. **Validate at the boundary, encode at the output.** Untrusted input is
    checked where it enters, against the shape and size the code expects.
    Output is encoded for where it goes: SQL through parameters, a shell
@@ -81,13 +83,17 @@ Effort follows the furthest audience the work is expected to reach.
    these by joining strings. A webhook's signature is verified before its body
    is used. Where the sender provides a timestamp or delivery ID, a delivery
    older than the sender's tolerance, or one already processed, is rejected.
-5. **Secrets stay out.** A secret is never in the tree, a log, an error
+5. **Secrets stay out.** A secret is a credential, private key or token that
+   grants access; a key published by design, such as a payment provider's
+   publishable key, or a value that works only in tests is not one. A secret
+   is never in the tree, a log, an error
    message, a URL, a prompt, a ticket or a client bundle. Code reads it from
    the environment or a secret store and refers to it by name. A secret that
    was exposed is reported to the owner for rotation; deleting it from history
    does not undo the exposure.
-6. **Dependencies are pinned.** A new dependency comes from the language's
-   public registry or a source the project names, and is pinned to an exact
+6. **Dependencies are pinned.** A new dependency, CI actions included, comes
+   from the language's public registry, the CI platform's marketplace or a
+   source the project names, and is pinned to an exact
    version, a lockfile entry or a commit. A range or a moving tag, such as
    `@v4` or `latest`, is not pinned. An update is reviewed in a pull request
    like any other change.
@@ -101,8 +107,9 @@ Effort follows the furthest audience the work is expected to reach.
 9. **Use proven mechanisms.** Cryptography, password hashing, sessions and
    cross-site request forgery protection come from the platform or a
    maintained library, never written from scratch.
-10. **Log security events without sensitive values.** A sign-in, a permission
-    change, a failed authorization and an admin action are logged with who,
+10. **Log security events without sensitive values.** A sign-in, a failed
+    sign-in, a permission change, a failed authorization and an admin action
+    are logged with who,
     what, when and the source address. The log holds no secrets, and no
     personal data beyond the user's identifier and the source address.
 
@@ -142,8 +149,9 @@ material, as restricted.
 |---|---|---|
 | Public | Published pages, open-source code | No limit |
 | Internal | Private code, tickets, design documents | Kept in the organization's systems and the services approved for it |
-| Confidential | Personal data, customer records | Encrypted in transit and at rest, access logged, sent only to services approved for it, never used as a test fixture |
-| Restricted | Credentials, card and health data, contracts, legal opinions, design source files | As confidential, and kept only where the obligation allows. Never pasted into a prompt, a log, a comment or a document: cited by name, digest and page instead. It includes the T2 material in the [operating principles](../docs/agentic-operating-principles.md), RM5 |
+| Confidential | Personal data, customer records | Encrypted in transit and at rest, access by staff and services logged, sent only to services approved for it, never used as a test fixture |
+| Restricted | Credentials, card and health data | As confidential, kept only where the obligation allows, and never in a log or a comment |
+| Restricted, T2 | Contracts, legal opinions, design source files: the T2 material in the [operating principles](../docs/agentic-operating-principles.md), RM5 | Read where it is kept and cited by name, digest and page; never pasted into a prompt, a comment or a document |
 
 **Approved services.** Which outside services, AI providers included, may
 receive each class from the system being built. By default nothing above
@@ -206,7 +214,7 @@ treats them.
 
 | When the work involves | Skill |
 |---|---|
-| A new flow across a trust boundary: sign-in, payments, webhooks, uploads, admin | `threat-model` |
+| A new flow across a trust boundary: sign-in, payments, webhooks, uploads, admin; whether it runs is set by the posture (section 4) | `threat-model` |
 | Personal data collected, shared, kept or deleted; tracking and consent | `review-data-privacy` |
 | Card data | `scope-pci-dss` |
 | Money moving, a ledger or monetary amounts | `review-money-movement` |
@@ -220,18 +228,20 @@ route for reporting a vulnerability is its `SECURITY.md`.
 
 Any of these is a hard failure:
 
-- A secret, key or token in the diff, a log line, a fixture or a client bundle.
+- A secret, as rule 3.5 means it, in the diff, a log line, a fixture or a
+  client bundle.
 - An endpoint that reads or changes non-public data and can be reached without
   sign-in, where the change does not say why.
-- An endpoint that reads or changes non-public data without a per-object
-  authorization check.
-- Untrusted input joined into a query, a shell command, a file path or HTML.
+- An endpoint that reads or changes non-public data for a signed-in user
+  without checking that this user may act on that record.
+- Untrusted input joined into a query, a shell command or HTML, or into a file
+  path that is not resolved and checked against its base directory.
 - An authorization or validation check that lets the request through when it
   fails.
 - A new dependency that is not pinned (section 3, rule 6).
 - Real personal data in a test fixture, an example, a screenshot or a demo.
 - Tracking that loads before consent where consent is required, or a deceptive
-  pattern from section 5.
+  pattern from section 5, rule 2.
 - A claim of "secure", "encrypted" or "compliant" with no scope or no check
   behind it.
 - A check reported as run that was not run, including one that a subagent or a
@@ -256,7 +266,8 @@ Any of these is a hard failure:
   Applications (2025). No clause is mapped to a numbered item, so the Top 10's
   edition is not pinned. The list in section 5, rule 2, follows the US Federal
   Trade Commission's September 2022 staff report, *Bringing Dark Patterns to
-  Light*.
+  Light*. The threshold in section 5, rule 5, "legal or similarly significant
+  effect", is the wording of GDPR Article 22(1).
 - **House choices:** the three tiers and what each owes, the three postures, their
   checks and the default posture, the four data classes, the default for
   approved services, and section 5 apart from the list in rule 2.
