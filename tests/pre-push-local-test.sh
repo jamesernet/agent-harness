@@ -63,11 +63,15 @@ grep -q 'not this checkout' "$tmp/err" || fail "a refused push did not say why: 
 status=0
 push "refs/heads/x $second refs/heads/x $zero"$'\n'"refs/heads/other $sha refs/heads/other $zero"$'\n' || status=$?
 [[ "$status" -ne 0 ]] || fail "a push of HEAD beside another commit was let through"
-# An annotated tag on HEAD names HEAD's commit.
-git -C "$repo" -c user.name=t -c user.email=t@example.invalid tag -a -m v v1
+# Only branches are judged. A tag on an older commit, which push.followTags
+# adds to an ordinary branch push, is neither refused nor tested.
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid tag -a -m v v1 "$sha"
 tag="$(git -C "$repo" rev-parse v1)"
-push "refs/tags/v1 $tag refs/tags/v1 $zero"$'\n' || fail "a push of a tag on HEAD failed: $(cat "$tmp/err")"
-[[ "$(runs)" == 1 ]] || fail "a push of a tag on HEAD ran the suite $(runs) times"
+push "refs/tags/v1 $tag refs/tags/v1 $zero"$'\n' || fail "a tag-only push failed: $(cat "$tmp/err")"
+[[ "$(runs)" == 0 ]] || fail "a tag-only push ran the suite"
+push "refs/heads/x $second refs/heads/x $zero"$'\n'"refs/tags/v1 $tag refs/tags/v1 $zero"$'\n' ||
+  fail "a branch push with an older tag beside it failed: $(cat "$tmp/err")"
+[[ "$(runs)" == 1 ]] || fail "a branch push with an older tag beside it ran the suite $(runs) times"
 sha="$second"
 
 echo changed >>"$repo/tests/run.sh"
