@@ -26,7 +26,7 @@ grep -Fq 'For an ordinary review, read sections 1–8 and 10.' "$fixture/standar
     echo 'standards test failed: findings task entry does not route ordinary reviews'
     exit 1
   }
-grep -Fq 'For an ordinary review note, read sections 1–5, 7, 9–11.' "$fixture/standards/written-deliverables.md" ||
+grep -Fq 'A sketch reads sections 1–3 and applicable hard failures in' "$fixture/standards/written-deliverables.md" ||
   {
     echo 'standards test failed: written-deliverables task entry does not route ordinary reviews'
     exit 1
