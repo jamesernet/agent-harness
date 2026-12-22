@@ -21,6 +21,9 @@ sources:
   - id: nameless
     resource: https://github.com/jamesernet/agent-harness/issues/384
     title: "A Codex thread with no stored name signs its replies with a name no route reaches"
+  - id: print
+    resource: https://github.com/jamesernet/agent-harness/issues/416
+    title: "A session cannot print the signature agent-harness msg would use, so its Agent: line can drift from it"
 ---
 
 # Session messages
@@ -33,7 +36,9 @@ it should have from the branch it works on.[^names] A sender signs with its own
 listed name where Claude Code lists a valid one. A Codex thread signs with its
 stored name, or with its thread id when it has no usable name, since `msg` can
 reach a thread by either.[^nameless] Any other sender signs with its branch's
-name; on a protected branch it passes `--from`.
+name; on a protected branch it passes `--from`. `msg --print-from` prints the
+name a send would sign with and sends nothing, so an agent reads its `Agent:`
+line's session from it.[^print]
 
 The mechanics are written down in `rules/session-messages.md`, which each tool
 adapter links by path and says to read before sending or answering a message,
@@ -114,4 +119,5 @@ on the ticket and needs no message at all.
 [^issue]: Issue #318, the design and its verified routes.
 [^names]: Issue #312, the session naming convention.
 [^vscode]: Issue #347, the VS Code queue check of 16 Dec 2026.
+[^print]: Issue #416, the print form.
 [^nameless]: Issue #384, the nameless Codex thread, and the check that a Codex shell carries its thread id.
