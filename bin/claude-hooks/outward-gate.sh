@@ -382,14 +382,22 @@ set -euo pipefail
 #     hold, lifted by a release with the same signature. A hold line behind a
 #     no-break space or a byte-order mark, in lower case or in bold, is not a
 #     hold.
-#   * A fence line inside an HTML block, such as `<!--` … `-->` or `<pre>`.
-#     The gate reads it as a fence where GitHub renders HTML, so its fences
-#     can fall out of step with the rendered ones, and a release line inside
-#     a rendered fence after it can count.
+#   * A fence in a block that contains it. The gate reads fence lines as if
+#     every one stood at the top level, and knows no other block. A fence
+#     line inside an HTML block, such as `<!--` … `-->` or `<pre>`, is read
+#     as a fence where GitHub renders HTML. A fence inside a list item ends
+#     where the item ends, and the gate reads on to a closing line instead,
+#     so an unindented ``` after such an item opens a fence on GitHub and
+#     closes one here. Either way the gate's fences can fall out of step
+#     with the rendered ones, and a release line inside a rendered fence
+#     after them can count.
 #   * Time outside the five seconds. `jq` applies the rules after the wait,
-#     and is not timed: one trusted comment holding a run of 32,000 spaces
-#     took it 2.3 to 2.9 seconds in #446's review. `claude/settings.json` sets
-#     no timeout for this hook, so Claude Code's own default applies.
+#     and is not timed. A long run of spaces in one line costs time that
+#     grows with the square of its length, because trailing whitespace is
+#     trimmed by a pattern: one trusted comment holding a run of 32,000
+#     spaces took 2.3 to 2.9 seconds in #446's review, and 43 to 57 seconds
+#     on a heavily loaded machine in #480's. `claude/settings.json` sets no
+#     timeout for this hook, so Claude Code's own default applies.
 #   * Why a read failed, when something in `hold_read` other than gh fails.
 #     The call sends its errors to /dev/null, so the hook stays quiet when gh
 #     dies of a signal; it still asks, with its general reason. And a `gh`
@@ -1955,10 +1963,12 @@ hold_target() { # <statement> <flag>
 #   * The line starts the line, with nothing in front of it. A hold line inside
 #     a code fence counts like any other, and a release line inside one lifts
 #     nothing (#448): a hold too many asks, where a release too many lets a
-#     merge through. Fences are read as CommonMark has them: one opens at a
-#     line starting with three or more backticks or tildes, after up to three
-#     spaces, and closes at a line of at least as many of the same character
-#     and nothing else; one never closed runs to the end of the comment. A
+#     merge through. A fence at the top level is read as CommonMark has it:
+#     it opens at a line starting with three or more backticks or tildes,
+#     after up to three spaces, and closes at a line of at least as many of
+#     the same character and nothing else; one never closed runs to the end
+#     of the comment. A fence inside another block is not, as the limits
+#     above say. A
 #     backtick line with a backtick after its run is inline code, not an
 #     opening. Taken as one, it would close at the next real opening and let
 #     a release inside that fence count.
