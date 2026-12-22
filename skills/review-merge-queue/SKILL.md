@@ -294,7 +294,8 @@ reason, with the line `Merge hold released: fix round by <session>` in a
 comment that ends with the same `Agent:` line:
 
 - where the rounds end at `CLEAN`, the `CLEAN` comment, or after item 4's
-  tests-only commit the comment that carries that `CLEAN` to its head;
+  tests-only commit, or a comment-only commit the owner asked for, the comment
+  that carries that `CLEAN` to its head;
 - where item 5 stops the loop, round three's verdict comment;
 - for any other stop, such as a refused push (below), the owner calling the
   rounds off or no reviewer for a re-review, a comment of its own. Then, if
