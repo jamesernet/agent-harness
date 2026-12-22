@@ -6,7 +6,7 @@ For a first installation, start with the [adoption guide](adoption.md).
 
 ## Install and verify
 
-Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hook's entry in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unmarked skill directories are preserved.
+Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hooks' entries in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unmarked skill directories are preserved.
 
 `doctor --json` is the stable machine-readable health interface. `doctor --quiet` emits nothing and communicates health only through its exit code.
 

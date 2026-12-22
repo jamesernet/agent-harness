@@ -3,9 +3,12 @@ type: Concept
 title: Session preflight
 description: The check, at the start of a session, that the AWS environment matches what the bound work context allows.
 tags: [environments, aws, guardrails]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+generated: { by: "process:codex", at: 2026-12-22T09:43:36Z }
 status: draft
 sources:
+  - id: builder
+    resource: https://github.com/jamesernet/agent-harness/blob/1874fa634ce56557af51b866c09236b85a7d51db/bin/build-adapters.sh
+    title: "Adapter and hook builder"
   - id: lib
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lib/context-session.sh
     title: "Session check library"
@@ -35,10 +38,11 @@ whole underscore-separated part, in any case. That is R10's notice. It reads
 names only, so a live key under an ordinary name goes unnoticed, and it does
 not change `agent-harness env session`'s exit status.[^lib]
 
-The same library is reached two ways. In Claude Code it is a
-[notice](../guardrails/notices.md), which tells the person and the agent and
-cannot block. From Codex or a shell it is `agent-harness env session`, which returns
-non-zero on an AWS finding.[^cmd]
+The same library backs the startup [notice](../guardrails/notices.md) in
+Claude Code and trusted Codex installations. The notice cannot enforce
+isolation.[^builder] The explicit `agent-harness env session` command also
+works from Codex or a shell and returns non-zero on an AWS finding. It remains
+the fallback when a startup hook is unavailable.[^cmd]
 
 It opens no credential file and calls no AWS command.[^lib] It does not verify
 permissions and is not a substitute for isolating credentials on the machine,
@@ -47,3 +51,4 @@ which is `workstation`'s job.[^readme]
 [^lib]: Session check library, `bin/lib/context-session.sh`.
 [^cmd]: Session preflight command, `bin/env-session.sh`.
 [^readme]: README, Provider accounts, `README.md`.
+[^builder]: Adapter and hook builder, `bin/build-adapters.sh`.

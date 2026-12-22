@@ -97,8 +97,8 @@ keeps the session model. See
 ### Review Codex hook trust
 
 When using Codex, open each intended Codex account and use `/hooks` to review
-and trust its managed `hooks/codex-gate.sh`. Codex asks for trust again when
-that hook's `hooks.json` entry changes. Installation registers the hook;
+and trust its managed `hooks/codex-gate.sh` and `hooks/environment-notice.sh`.
+Codex asks for trust again when a hook's `hooks.json` entry changes. Installation registers the hooks;
 trust is the owner's separate decision.
 
 `doctor` reports per-account trust details. If the Codex CLI is unavailable or
