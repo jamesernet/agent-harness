@@ -51,18 +51,7 @@ done
 # A single global key would let a plain `agent-harness install` re-apply one account's
 # choice to every other account, which is the same silent widening one level up.
 bundle_for_account() {
-  local acct="$1" value=""
-  if [[ -n "$bundle_opt" ]]; then
-    printf '%s\n' "$bundle_opt"
-    return
-  fi
-  if [[ -n "$acct" ]]; then
-    value="$(git config --global --includes --get "llmctx.skillBundle.$acct" 2>/dev/null || true)"
-  fi
-  [[ -n "$value" ]] ||
-    value="$(git config --global --includes --get llmctx.skillBundle 2>/dev/null || true)"
-  [[ -n "$value" ]] || value=all
-  printf '%s\n' "$value"
+  llmctx_bundle_selection "$2" "$1" "$bundle_opt" "$SRC/skills/bundles.conf"
 }
 
 command -v jq >/dev/null 2>&1 || {
@@ -271,10 +260,12 @@ duplicate_names="$(LC_ALL=C sort "$available" | uniq -d)"
 accounts="$(llmctx_accounts_selected "$account")" || exit 1
 targets=()
 target_accounts=()
+target_providers=()
 while IFS=$'\t' read -r account_name account_dir; do
   [[ -n "$account_name" ]] || continue
   targets+=("$account_dir/skills")
   target_accounts+=("$account_name")
+  target_providers+=(claude)
 done <<<"$accounts"
 # A run narrowed to one Claude account remains Claude-only for compatibility.
 # A normal run covers every registered Codex home. Codex homes follow the
@@ -285,20 +276,21 @@ if [[ -z "$account" ]]; then
   while IFS=$'\t' read -r account_name account_dir; do
     [[ -n "$account_name" ]] || continue
     targets+=("$account_dir/skills")
-    target_accounts+=("")
+    target_accounts+=("$account_name")
+    target_providers+=(codex)
   done <<<"$codex_accounts"
 fi
 
 # Validate every target's bundle up front: a typo on the second account must
 # not leave the first one already pruned.
 for i in "${!targets[@]}"; do
-  validate_bundle "$(bundle_for_account "${target_accounts[$i]}")"
+  validate_bundle "$(bundle_for_account "${target_accounts[$i]}" "${target_providers[$i]}")"
 done
 
 failures=0
 for i in "${!targets[@]}"; do
   target="${targets[$i]}"
-  target_bundle="$(bundle_for_account "${target_accounts[$i]}")"
+  target_bundle="$(bundle_for_account "${target_accounts[$i]}" "${target_providers[$i]}")"
   resolve_skills "$target_bundle"
   if [[ "$target_bundle" != all ]]; then
     echo "bundle: $target_bundle ($(wc -l <"$skill_names" | tr -d ' ') of $(wc -l <"$available" | tr -d ' ') skills)${target_accounts[$i]:+ [${target_accounts[$i]}]}"

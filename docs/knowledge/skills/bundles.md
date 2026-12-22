@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Bundles
-description: How an account gets a subset of the skills, why the choice has to be made globally, and which bundles exist.
+description: How an account gets a subset of the skills, how selection is configured, and which bundles exist.
 tags: [skills, bundles, install]
 generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
@@ -25,6 +25,7 @@ copies that are no longer chosen.[^catalogue]
 
 | Bundle | For a project that is |
 |---|---|
+| `default` | wants a small starting set: `repo-knowledge`, `diagnose-bugs` and `tdd` |
 | `core` | any codebase |
 | `website` | something people look at; includes `core` |
 | `webapp` | a website that holds user data; includes `website` |
@@ -38,9 +39,13 @@ The choice has to be made where skills are installed. A project's own skill
 directory is additive and cannot hide a globally installed skill, so until the
 installed set is narrowed every project sees everything.[^readme]
 
-The choice persists in global Git configuration, with a per-account key that
-overrides the general one. Without that, the next plain install would widen the
-set again. An unknown bundle name is refused and changes nothing.[^readme]
+The choice persists in global Git configuration. Selection precedence is the
+installer's `--bundle`, provider-qualified account key
+`llmctx.skillBundle.<provider>.<account>`, legacy
+`llmctx.skillBundle.<account>` for Claude only, global `llmctx.skillBundle`,
+then `default`. Provider names are `claude` and `codex`; same-named accounts
+can use different bundles. An unknown bundle name is refused and changes
+nothing.[^readme]
 
 Every skill must appear in at least one bundle, and `bin/lint-skills.sh` enforces
 it.[^catalogue]

@@ -126,8 +126,9 @@ before relying on it as a guardrail.
 
 ### Choose a skill bundle
 
-The default bundle is `all`. Pick a group that fits your work rather than
-assuming a project's local skill directory hides global skills. For example:
+The default bundle is a small set of foundational skills. Pick a group that
+fits your work rather than assuming a project's local skill directory hides
+global skills. For example:
 
 ```sh
 bin/agent-harness skills install --bundle core

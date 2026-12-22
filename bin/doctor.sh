@@ -385,14 +385,7 @@ skill_link_is_managed() {
 # Mirrors the installer's resolution order: an account's own key, then the
 # global one, then `all`.
 doctor_bundle_for_account() {
-  local acct="$1" value=""
-  if [[ -n "$acct" ]]; then
-    value="$(git config --global --includes --get "llmctx.skillBundle.$acct" 2>/dev/null || true)"
-  fi
-  [[ -n "$value" ]] ||
-    value="$(git config --global --includes --get llmctx.skillBundle 2>/dev/null || true)"
-  [[ -n "$value" ]] || value=all
-  printf '%s\n' "$value"
+  llmctx_bundle_selection "$2" "$1" "" "$SRC/skills/bundles.conf"
 }
 
 check_skill_target() {
@@ -461,7 +454,7 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]] && build_skill_catalog;
   # of --json are unaffected; additional accounts are suffixed with their name.
   while IFS=$'\t' read -r account_name account_dir; do
     [[ -n "$account_name" ]] || continue
-    account_bundle="$(doctor_bundle_for_account "$account_name")"
+    account_bundle="$(doctor_bundle_for_account "$account_name" claude)"
     if [[ "$account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]]; then
       check_skill_target "$account_dir/skills" claude-skills "$account_bundle"
     else
@@ -472,31 +465,31 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]] && build_skill_catalog;
     while IFS=$'\t' read -r codex_account_name codex_account_dir; do
       [[ -n "$codex_account_name" ]] || continue
       if [[ "$codex_account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]]; then
-        check_skill_target "$codex_account_dir/skills" codex-skills "$(doctor_bundle_for_account "")"
+        check_skill_target "$codex_account_dir/skills" codex-skills "$(doctor_bundle_for_account "$codex_account_name" codex)"
       else
         check_skill_target "$codex_account_dir/skills" "codex-skills[$codex_account_name]" \
-          "$(doctor_bundle_for_account "")"
+          "$(doctor_bundle_for_account "$codex_account_name" codex)"
       fi
     done <<<"$codex_accounts"
   fi
 
-  # Report the active bundle. `all` is the default and needs no comment; a
+  # Report the active bundle. `default` is the fallback; a narrowed selection
   # narrowed one does, because the whole point of narrowing is that some skills
   # are deliberately absent — and "absent on purpose" must be distinguishable
   # from "install went wrong" without reading two files to find out.
-  active_bundle="$(git config --global --includes --get llmctx.skillBundle 2>/dev/null || true)"
-  [[ -n "$active_bundle" ]] || active_bundle=all
+  active_bundle="$(llmctx_bundle_selection claude "${LLMCTX_ACCOUNT_DEFAULT_NAME:-default}" "" "$SRC/skills/bundles.conf")"
   # Per-account overrides belong in this line too, or an account narrowed on
   # purpose looks like the global one and its absences look like a bad install.
   overrides=""
   unknown=""
   while IFS=$'\t' read -r account_name _; do
     [[ -n "$account_name" ]] || continue
-    account_bundle="$(git config --global --includes --get "llmctx.skillBundle.$account_name" 2>/dev/null || true)"
+    account_bundle="$(llmctx_bundle_selection claude "$account_name" "" "$SRC/skills/bundles.conf")"
+    [[ "$account_bundle" == "$active_bundle" ]] && continue
     [[ -n "$account_bundle" ]] || continue
     overrides="$overrides, $account_name='$account_bundle'"
     llmctx_bundle_is_known "$SRC/skills/bundles.conf" "$account_bundle" ||
-      unknown="$unknown llmctx.skillBundle.$account_name=$account_bundle"
+      unknown="$unknown llmctx.skillBundle.claude.$account_name=$account_bundle"
   done <<<"$accounts"
 
   if [[ ! -f "$SRC/skills/bundles.conf" && "$active_bundle" != all ]]; then
@@ -508,8 +501,8 @@ if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]] && build_skill_catalog;
     if [[ -n "$unknown" ]]; then
       add_check skill-bundle FAIL "unknown bundle(s):$unknown" \
         "git config --global llmctx.skillBundle <name>"
-    elif [[ "$active_bundle" == all && -z "$overrides" ]]; then
-      add_check skill-bundle PASS "all skills install globally" ""
+    elif [[ "$active_bundle" == default && -z "$overrides" ]]; then
+      add_check skill-bundle PASS "default skills install globally" ""
     else
       add_check skill-bundle PASS "bundle '$active_bundle'${overrides} — some skills are absent on purpose" ""
     fi

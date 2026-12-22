@@ -12,6 +12,7 @@ cp "$SRC/bin/agent-harness" "$SRC/bin/account.sh" "$SRC/bin/skills-install.sh" "
 cp "$SRC/bin/lib/skills.sh" "$SRC/bin/lib/accounts.sh" "$fixture/bin/lib/"
 printf '%s\n' '# Owned skill' >"$fixture/skills/owned/SKILL.md"
 printf '%s\n' '# Vendored skill' >"$fixture/vendor/vendored/SKILL.md"
+printf '%s\n' 'default|owned' 'default|vendored' >"$fixture/skills/bundles.conf"
 git -C "$fixture" init -q
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
 
@@ -58,7 +59,7 @@ HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null
 mkdir -p "$fixture/skills/local" "$copy_home/.claude/skills/local"
 printf '%s\n' '# Local source' >"$fixture/skills/local/SKILL.md"
 printf '%s\n' 'keep me' >"$copy_home/.claude/skills/local/local.txt"
-if HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null 2>&1; then
+if HOME="$copy_home" "$fixture/bin/agent-harness" skills install --bundle all >/dev/null 2>&1; then
   fail "unmanaged directory conflict was accepted"
 fi
 [[ "$(cat "$copy_home/.claude/skills/local/local.txt")" == "keep me" ]] || fail "unmanaged directory was changed"
@@ -72,7 +73,7 @@ cp -R "$fixture/skills/owned" "$copy_home/.claude/skills/owned"
 [[ ! -f "$copy_home/.claude/skills/owned/.llmctx-managed.json" ]] || fail "test setup: the copy is already marked"
 # (The `local` conflict above is left in place on purpose, so every install
 # from here on exits non-zero; the assertions read the output and the marker.)
-out="$(HOME="$copy_home" "$fixture/bin/agent-harness" skills install 2>&1 || true)"
+out="$(HOME="$copy_home" "$fixture/bin/agent-harness" skills install --bundle all 2>&1 || true)"
 grep -q "adopted: $copy_home/.claude/skills/owned" <<<"$out" || fail "an identical unmanaged directory was not adopted: $out"
 grep -q "conflict: .*skills/owned" <<<"$out" && fail "an identical unmanaged directory was reported as a conflict"
 jq -e '.managedBy == "jamesernet/llm-context"' "$copy_home/.claude/skills/owned/.llmctx-managed.json" >/dev/null ||
@@ -85,7 +86,7 @@ grep -q "conflict: $copy_home/.claude/skills/owned is not managed" <<<"$out" ||
   fail "an unmanaged directory that DIFFERS was not reported as a conflict: $out"
 grep -q 'one byte more' "$copy_home/.claude/skills/owned/SKILL.md" || fail "a differing unmanaged directory was overwritten"
 rm -rf "$copy_home/.claude/skills/owned"
-HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null 2>&1 || true
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install --bundle all >/dev/null 2>&1 || true
 [[ -f "$copy_home/.claude/skills/owned/.llmctx-managed.json" ]] || fail "reinstall after the conflict did not restore the managed copy"
 
 dev_home="$tmp/dev-home"
@@ -107,10 +108,18 @@ fi
 bhome="$tmp/bundle-home"
 rm -rf "$bhome" && mkdir -p "$bhome"
 
-HOME="$bhome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 || fail "default install failed"
+HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle all >/dev/null 2>&1 || fail "all-bundle install failed"
 all_n="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
 [ "$all_n" -gt 0 ] || fail "default install produced no skills"
 
+HOME="$bhome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 || fail "default install failed"
+default_n="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
+[ "$default_n" -lt "$all_n" ] || fail "default bundle did not narrow the installed set"
+[ -d "$bhome/.claude/skills/repo-knowledge" ] || fail "default bundle is missing repo-knowledge"
+[ -d "$bhome/.claude/skills/diagnose-bugs" ] || fail "default bundle is missing diagnose-bugs"
+[ -d "$bhome/.claude/skills/tdd" ] || fail "default bundle is missing tdd"
+
+HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle all >/dev/null 2>&1 || fail "reset all bundle failed"
 HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle core >/dev/null 2>&1 || fail "--bundle core failed"
 core_n="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
 [ "$core_n" -lt "$all_n" ] || fail "core bundle did not narrow the installed set ($core_n vs $all_n)"
@@ -208,6 +217,33 @@ while IFS= read -r skill; do
 done < <(metered_members)
 
 # --- per-account bundles ------------------------------------------------------
+# Selection precedence is shared by installer and doctor through this resolver.
+resolver_config="$tmp/resolver.gitconfig"
+test_config="$GIT_CONFIG_GLOBAL"
+GIT_CONFIG_GLOBAL="$resolver_config"
+export GIT_CONFIG_GLOBAL
+source "$SRC/bin/lib/skills.sh"
+git config --global llmctx.skillBundle global-choice
+git config --global llmctx.skillBundle.shared legacy-choice
+git config --global llmctx.skillBundle.claude.shared claude-choice
+git config --global llmctx.skillBundle.codex.shared codex-choice
+[[ "$(llmctx_bundle_selection claude shared)" == claude-choice ]] || fail "qualified Claude key lost precedence"
+[[ "$(llmctx_bundle_selection codex shared)" == codex-choice ]] || fail "qualified Codex key lost precedence"
+[[ "$(llmctx_bundle_selection claude shared legacy-cli)" == legacy-cli ]] || fail "CLI bundle did not win"
+git config --global --unset llmctx.skillBundle.claude.shared
+[[ "$(llmctx_bundle_selection claude shared)" == legacy-choice ]] || fail "legacy Claude selection was not preserved"
+[[ "$(llmctx_bundle_selection codex other)" == global-choice ]] || fail "global selection was not the fallback"
+git config --global --unset llmctx.skillBundle.shared
+[[ "$(llmctx_bundle_selection claude shared)" == global-choice ]] || fail "legacy key affected default resolution unexpectedly"
+git config --global --unset llmctx.skillBundle
+[[ "$(llmctx_bundle_selection claude shared)" == default ]] || fail "default selection did not apply"
+git config --global llmctx.skillBundle core
+if llmctx_bundle_selection claude shared "" "$tmp/missing-bundles.conf" >/dev/null; then
+  fail "an explicit global selection was hidden when the catalogue was missing"
+fi
+GIT_CONFIG_GLOBAL="$test_config"
+export GIT_CONFIG_GLOBAL
+
 # One machine runs accounts with different needs. A single global key would let
 # a plain install re-apply one account's choice to every other account.
 pahome="$tmp/per-account-home"

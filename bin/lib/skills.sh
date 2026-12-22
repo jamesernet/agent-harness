@@ -9,6 +9,34 @@ LLMCTX_SKILL_MARKER_NAME=".llmctx-managed.json"
 # https://github.com/jamesernet/agent-harness/issues/21.
 LLMCTX_SKILL_MANAGED_BY="jamesernet/llm-context"
 
+# Resolve one runner/account selection. CLI override wins, then provider-qualified
+# account config, then the legacy unqualified account key (Claude only), then
+# the global key, then the deliberately small default.
+llmctx_bundle_selection() {
+  local provider="$1" acct="$2" override="${3:-}" bundle_file="${4:-}" value="" key selected=0
+  [[ -n "$override" ]] && {
+    printf '%s\n' "$override"
+    return
+  }
+  if [[ -n "$acct" ]]; then
+    key="llmctx.skillBundle.$provider.$acct"
+    value="$(git config --global --includes --get "$key" 2>/dev/null || true)"
+    [[ -n "$value" ]] && selected=1
+    if [[ -z "$value" && "$provider" == claude ]]; then
+      value="$(git config --global --includes --get "llmctx.skillBundle.$acct" 2>/dev/null || true)"
+      [[ -n "$value" ]] && selected=1
+    fi
+  fi
+  if [[ -z "$value" ]]; then
+    value="$(git config --global --includes --get llmctx.skillBundle 2>/dev/null || true)"
+    [[ -n "$value" ]] && selected=1
+  fi
+  [[ -n "$value" ]] || value=default
+  [[ -z "$bundle_file" || -f "$bundle_file" || "$selected" -eq 0 ]] || return 1
+  [[ -z "$bundle_file" || -f "$bundle_file" ]] || value=all
+  printf '%s\n' "$value"
+}
+
 llmctx_skill_hash_file() {
   if command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$1" | awk '{print $1}'
