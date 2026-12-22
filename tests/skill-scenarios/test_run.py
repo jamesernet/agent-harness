@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -111,7 +112,8 @@ class RunnerTests(unittest.TestCase):
     def test_malformed_json_exits_2(self):
         for text in ('{"a": ', json.dumps(self.answers)[:-1], '[1, 2]', '', '{"x": 1} {"y": 2}',
                      'Mine: ' + json.dumps(self.answers) + ' or ' + json.dumps(self.answers),
-                     '{"a": 1, "a": 2}'):
+                     '{"a": 1, "a": 2}', "[" + json.dumps(self.answers) + "]",
+                     "Here: [" + json.dumps(self.answers) + "]"):
             with self.subTest(text=text[:30]):
                 self.respond(text)
                 self.assertEqual(self.run_probe().returncode, 2)
@@ -153,6 +155,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("--tools") + 1], "Read,Glob,Grep")
         self.assertIn("-p", argv)
         self.assertIn("--strict-mcp-config", argv)
+        self.assertIn("--restricted", argv)
         self.assertNotIn("--dangerously-skip-permissions", argv)
 
     def test_the_codex_agent_is_read_only_and_names_its_model(self):
@@ -164,6 +167,15 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.1-sol")
         self.assertEqual(argv[argv.index("--sandbox") + 1], "read-only")
         self.assertEqual(json.loads((self.runs()[0] / "run.json").read_text())["agent"], "codex")
+        # No tool that runs a command, writes or reaches the network is left on.
+        for key in ("shell_tool", "multi_agent", "image_generation", "apps", "browser_use", "computer_use", "plugins"):
+            self.assertEqual(argv[argv.index(f"features.{key}=false") - 1], "-c")
+        self.assertEqual(argv[argv.index('web_search="disabled"') - 1], "-c")
+        # With no tool to read files, the prompt carries each named file's text.
+        prompt = (self.stub_dir / "stdin").read_text()
+        for path in evaluate.skill_files("grab"):
+            self.assertIn(path.read_text(), prompt)
+        self.assertEqual(json.loads((self.runs()[0] / "run.json").read_text())["prompt"], prompt)
 
     def test_an_agent_that_fails_exits_2(self):
         result = self.run_probe(env={"STUB_EXIT": "3"})
@@ -172,8 +184,10 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(self.runs()), 1)
 
     def test_a_missing_agent_cli_exits_2(self):
+        # PATH holds only temp directories, so no real claude can be found.
         (self.bin / "claude").unlink()
-        result = self.run_probe(env={"PATH": str(self.bin) + ":/usr/bin:/bin"})
+        (self.bin / "git").symlink_to(shutil.which("git"))
+        result = self.run_probe(env={"PATH": str(self.bin)})
         self.assertEqual(result.returncode, 2)
         self.assertIn("claude", result.stderr)
 

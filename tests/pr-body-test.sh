@@ -240,6 +240,11 @@ expect_changed fail 'Fixes #1' rules/behavioral-guidelines.md
 expect_changed pass $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet' rules/behavioral-guidelines.md
 expect_changed fail $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet' skills/review-merge-queue/SKILL.md
 expect_changed pass $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet\nProbe: start-a-session 8/8, sonnet' skills/review-merge-queue/SKILL.md
+# A deleted top-level Markdown file (absent from the head's list) counts too.
+expect_changed fail 'Fixes #1' skills/review-merge-queue/OLD-NOTES.md
+expect_changed pass $'Fixes #1\nProbe: review-merge-queue 25/25, sonnet\nProbe: start-a-session 8/8, sonnet' skills/review-merge-queue/OLD-NOTES.md
+expect_changed fail 'Fixes #1' '"skills/grab/GONE.md"'
+expect_changed pass 'Fixes #1' skills/grab/references/GONE.md skills/create-motion/GONE.md
 # An unprobed skill, a probed skill's subdirectory, and other paths pass.
 expect_changed pass 'Fixes #1' skills/create-motion/SKILL.md
 expect_changed pass 'Fixes #1' skills/grab/agents/openai.yaml docs/x.md

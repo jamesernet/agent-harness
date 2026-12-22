@@ -16,6 +16,8 @@ cp "$SRC/bin/lint-skills.sh" "$fixture/bin/"
 printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
 printf '%s\n' '# Vendored skill' >"$fixture/vendor/vendored/SKILL.md"
 bundles="$fixture/skills/bundles.conf"
+# No ceilings yet: the file must exist, as bundles.conf must.
+printf '%s\n' '# no ceilings yet' >"$fixture/skills/word-ceilings.conf"
 reset_bundles() {
   printf '%s\n' '# comment line' 'core|owned' '' 'website|+core' 'website|vendored' >"$bundles"
 }
@@ -602,17 +604,19 @@ lint
 # 12. A skill with a recorded word ceiling (skills/word-ceilings.conf, one
 #     `skill|ceiling|reason` line each) fails once its SKILL.md has more words
 #     than that, naming the skill, its count and its ceiling; at the ceiling it
-#     passes. The whole file is counted, frontmatter included.
+#     passes. The whole file is counted, frontmatter included. A missing file
+#     and a line that is not skill|digits|reason fail too: the check does not
+#     fail open.
 reset_bundles
 ceilings="$fixture/skills/word-ceilings.conf"
 words="$(wc -w <"$fixture/skills/owned/SKILL.md" | tr -d ' ')"
 printf '%s\n' '# comment line' "owned|$words|the count when the ceiling was set" >"$ceilings"
 lint
 [ "$rc" -eq 0 ] || fail "a SKILL.md at its word ceiling did not pass lint: $out"
-printf '%s\n' 'one more' >>"$fixture/skills/owned/SKILL.md"
+printf '%s\n' 'more' >>"$fixture/skills/owned/SKILL.md"
 lint
-[ "$rc" -ne 0 ] || fail "a SKILL.md two words over its ceiling passed lint: $out"
-grep -Fq "owned: SKILL.md has $((words + 2)) words, over its ceiling of $words" <<<"$out" ||
+[ "$rc" -ne 0 ] || fail "a SKILL.md one word over its ceiling passed lint: $out"
+grep -Fq "owned: SKILL.md has $((words + 1)) words, over its ceiling of $words" <<<"$out" ||
   fail "the over-ceiling skill was not reported with its count and ceiling: $out"
 printf '%s\n' '---' 'name: owned' 'description: An owned skill.' '---' '# Owned' >"$fixture/skills/owned/SKILL.md"
 printf '%s\n' 'owned|one more' >"$ceilings"
@@ -626,6 +630,18 @@ printf '%s\n' "ghost|10|a skill that is gone" >"$ceilings"
 lint
 [ "$rc" -ne 0 ] || fail "a ceiling for a missing skill passed lint: $out"
 grep -Fq 'ghost' <<<"$out" || fail "the missing skill's ceiling was not reported: $out"
+for bad in 'owned: 5, raised for a reason' 'owned|5' 'owned||reason' '|5|reason' 'owned|5|   ' 'owned|5x|reason'; do
+  printf '%s\n' "$bad" >"$ceilings"
+  lint
+  [ "$rc" -ne 0 ] || fail "the ceiling line \"$bad\" passed lint: $out"
+  grep -Fq 'skills/word-ceilings.conf:1' <<<"$out" || fail "the ceiling line \"$bad\" was not reported by line: $out"
+done
 rm -f "$ceilings"
+lint
+[ "$rc" -ne 0 ] || fail "a missing skills/word-ceilings.conf passed lint: $out"
+grep -Fq 'skills/word-ceilings.conf: missing' <<<"$out" || fail "the missing ceilings file was not reported: $out"
+printf '%s\n' '# no ceilings yet' >"$ceilings"
+lint
+[ "$rc" -eq 0 ] || fail "a ceilings file with only a comment failed lint: $out"
 
 echo "lint-skills tests: passed"

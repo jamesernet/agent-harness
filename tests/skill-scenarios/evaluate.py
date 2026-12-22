@@ -144,27 +144,53 @@ def extract_outcomes(text):
     objects are each unusable: the response is never guessed at.
     """
     decoder = json.JSONDecoder(object_pairs_hook=unique_object)
+    try:
+        whole = decoder.decode(text.strip())
+    except ValueError:
+        whole = None
+    if whole is not None and not isinstance(whole, dict):
+        raise ValueError("the response is JSON but not one object")
     found, position = [], 0
     while (start := text.find("{", position)) >= 0:
         try:
             value, position = decoder.raw_decode(text, start)
         except ValueError:
             raise ValueError("the response has a { that does not start a JSON object") from None
+        if text.count("[", 0, start) > text.count("]", 0, start):
+            raise ValueError("the response has a JSON object inside an array")
         found.append(value)
     if len(found) != 1:
         raise ValueError(f"the response has {len(found)} JSON objects, not one")
     return found[0]
 
 
+# Codex features on in `codex features list` that give the agent a tool beyond
+# reading the prompt: a shell, other agents, images, apps, browsers, plugins.
+CODEX_OFF = ("shell_tool", "multi_agent", "image_generation", "apps", "browser_use", "browser_use_external",
+             "browser_use_full_cdp_access", "computer_use", "in_app_browser", "plugins", "view_image")
+
+
+def with_sources(text, skill):
+    """The prompt followed by the text of each file it names, for an agent with no tool to read them."""
+    parts = [text, "\nSkill source text, in the order named above:\n"]
+    for path in dict.fromkeys(skill_files(skill)):
+        parts.append(f"\n===== {path} =====\n{path.read_text()}")
+    return "".join(parts)
+
+
 def agent_command(agent, model, work, output):
     """The argv of one non-interactive, read-only run; the prompt goes in on stdin."""
     if agent == "codex":
+        # The sources are in the prompt, so every tool that writes, runs a
+        # command or reaches the network is off, shell included.
+        off = [arg for key in CODEX_OFF for arg in ("-c", f"features.{key}=false")]
         return ["codex", "exec", "-C", str(work), "-m", model, "--sandbox", "read-only",
                 "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
-                "-c", 'web_search="disabled"', "-o", str(output), "-"]
-    # Read, Glob and Grep cannot write, run a command or reach the network; the
-    # skill folders and rules are the only directories added to the working one.
-    return ["claude", "-p", "--model", model, "--tools", "Read,Glob,Grep",
+                "-c", 'web_search="disabled"', *off, "-o", str(output), "-"]
+    # Read, Glob and Grep cannot write, run a command or reach the network.
+    # --restricted confines them to the working directory and the two added
+    # here, and ignores user, project and local settings files.
+    return ["claude", "-p", "--model", model, "--restricted", "--tools", "Read,Glob,Grep",
             "--permission-mode", "dontAsk", "--strict-mcp-config", "--no-session-persistence",
             "--disable-slash-commands", "--add-dir", str(SOURCE / "skills"), "--add-dir", str(SOURCE / "rules")]
 
@@ -189,6 +215,8 @@ def run_probe(skill, agent, model, evidence_root, timeout):
     run = root / (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{skill}-{os.getpid()}")
     run.mkdir(parents=True)
     text = prompt(rows)
+    if agent == "codex":
+        text = with_sources(text, skill)
     record = {"commit": source_commit(), "agent": agent, "model": model, "skill": skill, "cases": len(rows), "prompt": text}
     (run / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     print(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}", flush=True)

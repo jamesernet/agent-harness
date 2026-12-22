@@ -124,6 +124,15 @@ if [[ "$#" -ge 2 ]]; then
       touched+="  $skill: $path"$'\n'
     fi
   done <<<"$probed"
+  # A deleted top-level Markdown file is no longer in the list above, and its
+  # removal changes what the skill's agent is given.
+  while IFS= read -r skill; do
+    [[ -n "$skill" ]] || continue
+    gone="$(grep -E -- "^skills/${skill}/[^/]+\.md\$" <<<"$unquoted" || true)"
+    [[ -n "$gone" ]] || continue
+    grep -Fxq -- "$skill" <<<"$needing" || needing+="$skill"$'\n'
+    touched+="  $skill: ${gone%%$'\n'*}"$'\n'
+  done < <(cut -f1 <<<"$probed" | sort -u)
   if [[ -z "$needing" ]]; then
     echo "no change to a probed skill's files"
   elif way_out 'no probe'; then

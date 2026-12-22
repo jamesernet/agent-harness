@@ -269,11 +269,11 @@ if [ -f "$ceilings_file" ]; then
     where="skills/word-ceilings.conf:$lineno"
     case "$ceiling" in
       '' | *[!0-9]*)
-        err "$where" "ceiling \"$ceiling\" for \"$skill\" is not a whole number"
+        err "$where" "\"$skill\" is not a skill|ceiling|reason line with a whole-number ceiling"
         continue
         ;;
     esac
-    [ -n "$reason" ] || err "$where" "the ceiling for \"$skill\" has no reason; write skill|ceiling|reason"
+    [ -n "${reason//[[:space:]]/}" ] || err "$where" "the ceiling for \"$skill\" has no reason; write skill|ceiling|reason"
     if [ ! -f "$SRC/skills/$skill/SKILL.md" ]; then
       err "$where" "ceiling names \"$skill\", which has no SKILL.md under skills/"
       continue
@@ -282,7 +282,9 @@ if [ -f "$ceilings_file" ]; then
     if [ "$count" -gt "$ceiling" ]; then
       err "$skill" "SKILL.md has $count words, over its ceiling of $ceiling in skills/word-ceilings.conf; raise the ceiling there with the reason, or move detail to a supporting file the skill links to"
     fi
-  done < <(grep -n -v '^[[:space:]]*#' "$ceilings_file" | grep '|' | sed 's/:/|/' || true)
+  done < <(grep -n -v '^[[:space:]]*#' "$ceilings_file" | grep -v '^[0-9]*:[[:space:]]*$' | sed 's/:/|/' || true)
+else
+  err "skills/word-ceilings.conf" "missing"
 fi
 
 # Agents: agents/<name>.md must be a loadable subagent definition. A bad model

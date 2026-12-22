@@ -62,11 +62,17 @@ just probe review-merge-queue --agent codex --model gpt-6.1-sol
   nothing.
 - It prints how many cases it will send, then starts the agent. A full run of a
   large skill is many cases; the cost is not measured, so read the count first.
-- The agent runs non-interactively with the prompt on stdin: `claude -p` with
-  only the Read, Glob and Grep tools, or `codex exec` in a read-only sandbox.
-  Neither is given a tool that writes or reaches the network. Codex's read-only
-  sandbox can still read any file, so the prompt's "do not read cases.json" is
-  an instruction there, not a block.
+- The agent runs non-interactively with the prompt on stdin. Neither agent is
+  given a tool that writes, runs commands or reaches the network.
+  - Claude: `claude -p --restricted` with only the Read, Glob and Grep tools,
+    confined to the working directory plus `skills/` and `rules/`, with user,
+    project and local settings files ignored. The user-level `CLAUDE.md` still
+    loads, so its instructions, and what they import, reach the agent; only
+    `--bare` avoids that, and it needs an API key.
+  - Codex: `codex exec` in a read-only sandbox with the shell, other-agent,
+    image, app, browser, computer-use and plugin features turned off. It has
+    no tool to read files, so the prompt carries the text of each named skill
+    file.
 - It keeps one directory per run outside the repository, under
   `$PROBE_EVIDENCE_DIR`, else `$XDG_STATE_HOME/agent-harness/probes` (default
   `~/.local/state/agent-harness/probes`), or `--evidence-dir`, and prints that
