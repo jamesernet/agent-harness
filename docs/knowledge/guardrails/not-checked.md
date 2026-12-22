@@ -24,6 +24,12 @@ sources:
   - id: rules
     resource: https://github.com/jamesernet/agent-harness/blob/a0b3e19c5a436177e4d919fd8e95350706db6ab8/rules/behavioral-guidelines.md
     title: "Behavioral guidelines, Operating safety"
+  - id: settings
+    resource: https://github.com/jamesernet/agent-harness/blob/d2ecd30d1bf1afc291833012adbf369de6c48569/claude/settings.json
+    title: "Managed Claude Code settings, hooks"
+  - id: models
+    resource: https://github.com/jamesernet/agent-harness/blob/d2ecd30d1bf1afc291833012adbf369de6c48569/rules/behavioral-guidelines.md
+    title: "Behavioral guidelines, subagent models"
 ---
 
 # What is not checked
@@ -38,6 +44,14 @@ nothing. Several things are left unchecked for that reason.[^readme]
   connection string points where.[^policy]
 - `git rebase` and `git commit --amend`. They are the ordinary way to tidy a
   branch before review.[^policy]
+- A call to a connector (MCP) tool. The managed settings attach the gates to
+  the shell and file-edit tools only, and declare no permission entries, so a
+  write made through a connector is judged by no harness hook: an email sent, a
+  chat message posted, a database migration run or a file published. It rests
+  on the agent tool's own permission settings.[^settings]
+- The model a subagent is launched with. The subagent model rule asks for the
+  smallest capable model, named explicitly, and no hook reads the model an
+  agent launch names, so the rule is prose only.[^models]
 
 **Limits of the checks that exist**
 
@@ -77,3 +91,5 @@ do check are in [Gates](gates.md).
 [^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.
 [^rules]: Behavioral guidelines, Operating safety, `rules/behavioral-guidelines.md`.
 [^forms]: Gate forms table, `tests/gate-forms-test.sh`, issue 413.
+[^settings]: Managed Claude Code settings, hooks, `claude/settings.json`.
+[^models]: Behavioral guidelines, subagent models, `rules/behavioral-guidelines.md`.
