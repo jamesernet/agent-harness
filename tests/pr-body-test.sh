@@ -246,6 +246,11 @@ expect_changed fail "Fixes #1"$'\n'"Probe: grabber $g/$g, sonnet" skills/grab/SK
 expect_changed fail "Fixes #1"$'\n'"Probe: grab $((g + 1))/$((g + 1)), sonnet" skills/grab/SKILL.md
 expect_changed fail "Fixes #1"$'\n'"Probe: grab $((g - 1))/$((g - 1)), sonnet" skills/grab/SKILL.md
 expect_changed fail $'Fixes #1\nProbe: grab 0/1, x' skills/grab/SKILL.md
+# A number past the shell's arithmetic, which would wrap round to the count or
+# to 0, fails rather than wrapping.
+big="$(python3 -c "print(2**64 + $g)")" zero="$(python3 -c "print(2**64)")"
+expect_changed fail "Fixes #1"$'\n'"Probe: grab $g/$big, sonnet" skills/grab/SKILL.md
+expect_changed fail "Fixes #1"$'\n'"Probe: grab $zero/$g, sonnet" skills/grab/SKILL.md
 # A line with the right total counts even beside one with a wrong total.
 expect_changed pass "Fixes #1"$'\n'"Probe: grab 0/1, x"$'\n'"Probe: grab $g/$g, sonnet" skills/grab/SKILL.md
 # One line for each probed skill the change touches.
@@ -298,6 +303,33 @@ out="$(printf 'Fixes #1' | {
   printf 'a probe-line failure names skills/grab/SKILL.md more than once:\n%s\n' "$out" >&2
   fail=1
 }
+# Counts that cannot be read stop the check with 2, never a pass: the copy of
+# the check below finds a stub evaluator beside it, whose counts list grab 1
+# and then fail, list no skill, or give grab 0. Trusted, each would pass one of
+# the two lines.
+stub="$(mktemp -d)"
+trap 'rm -f "$paths" "$dirs"; rm -rf "$stub"' EXIT
+mkdir -p "$stub/bin" "$stub/tests/skill-scenarios"
+cp "$CHECK" "$stub/bin/check-pr-body.sh"
+cat >"$stub/tests/skill-scenarios/evaluate.py" <<'PY'
+import os, sys
+if sys.argv[1] == "files":
+    print("grab\tskills/grab/SKILL.md")
+elif os.environ["STUB_COUNTS"] == "fail":
+    print("grab\t1")
+    sys.exit(1)
+elif os.environ["STUB_COUNTS"] == "zero":
+    print("grab\t0")
+PY
+printf '%s\n' skills/grab/SKILL.md >"$paths"
+for how in fail none zero; do
+  rc=0
+  printf 'Fixes #1\nProbe: grab 0/0, m\nProbe: grab 1/1, m' | STUB_COUNTS="$how" "$stub/bin/check-pr-body.sh" "$REPO" "$paths" >/dev/null 2>&1 || rc=$?
+  [[ "$rc" -eq 2 ]] || {
+    printf 'counts that %s gave rc=%s, not 2\n' "$how" "$rc" >&2
+    fail=1
+  }
+done
 # Without the changed paths there is nothing to check.
 expect pass 'Fixes #1'
 
