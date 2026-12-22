@@ -11,6 +11,12 @@ To start: settle the tier (section 2), copy the template in
 [`templates/deliverables/`](../templates/deliverables/), and follow the working
 order in section 12.
 
+**Task entry:** For an ordinary review note, read sections 1–5, 7, 9–11. Read
+section 6 when choosing the document structure, section 8 when exporting, and
+sections 12–13 for the working order and evidence behind the standard. A
+working or deliverable review still follows the applicable tier obligations
+and hard failures in the sections above.
+
 Findings inside the document follow [findings and evidence](findings-and-evidence.md).
 Visuals inside it follow the [visualization standard](visualization.md). Briefs
 and handoffs are not covered: they live on the tracker, as the handoff rules say.
