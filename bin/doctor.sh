@@ -157,22 +157,35 @@ if [[ -z "$account" && -z "$codex_accounts_error" ]]; then
     [[ "$codex_account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]] || guidance_suffix="[$codex_account_name]"
     codex_override="$codex_home/AGENTS.override.md"
     codex_base="$codex_home/AGENTS.md"
-    if [[ -f "$codex_override" && -s "$codex_override" ]]; then
-      if [[ -s "$codex_base" ]]; then
-        add_check "codex-global-guidance$guidance_suffix" REVIEW \
-          "$codex_override is nonempty and takes precedence over $codex_base; inspected files, effective client guidance not verified" \
-          "review $codex_override and remove or empty it to use $codex_base"
+    # A failed file predicate does not prove absence: the home may be
+    # unsearchable, or the path may be a directory or dangling symlink.
+    # Search permission suffices here; listing the directory is unnecessary.
+    if [[ ! -d "$codex_home" || ! -x "$codex_home" ]]; then
+      add_check "codex-global-guidance$guidance_suffix" NOT_VERIFIED \
+        "$codex_home is not a searchable directory; override presence and effective client guidance not verified" \
+        "review the account directory and its search permissions"
+    elif [[ -f "$codex_override" && -r "$codex_override" ]]; then
+      if [[ -s "$codex_override" ]]; then
+        if [[ -f "$codex_base" && -r "$codex_base" && -s "$codex_base" ]]; then
+          add_check "codex-global-guidance$guidance_suffix" REVIEW \
+            "$codex_override is nonempty; if loaded by Codex, it would take precedence over $codex_base, a readable nonempty regular fallback; inspected files, effective client guidance not verified" \
+            "review $codex_override; after review, move the override path aside to use $codex_base, preserving both files' contents"
+        else
+          add_check "codex-global-guidance$guidance_suffix" REVIEW \
+            "$codex_override is nonempty; inspected readable regular file, effective client guidance not verified; usable fallback not established at $codex_base" \
+            "review $codex_override and the fallback path before moving the override path aside"
+        fi
       else
-        add_check "codex-global-guidance$guidance_suffix" REVIEW \
-          "$codex_override is nonempty; inspected file, effective client guidance not verified" \
-          "review $codex_override"
+        add_check "codex-global-guidance$guidance_suffix" PASS \
+          "$codex_override is empty and skipped if loaded by Codex; inspected readable regular file, effective client guidance not verified" ""
       fi
-    elif [[ -f "$codex_override" ]]; then
-      add_check "codex-global-guidance$guidance_suffix" PASS \
-        "$codex_override is empty and skipped; inspected files, effective client guidance not verified" ""
+    elif [[ -e "$codex_override" || -L "$codex_override" ]]; then
+      add_check "codex-global-guidance$guidance_suffix" NOT_VERIFIED \
+        "$codex_override is not a readable regular file (possibly a dangling link); effective client guidance not verified" \
+        "review the override path, file type and read permissions"
     else
       add_check "codex-global-guidance$guidance_suffix" PASS \
-        "$codex_override is absent; inspected files, effective client guidance not verified" ""
+        "$codex_override is absent in a searchable account directory; inspected path, effective client guidance not verified" ""
     fi
 
     legacy_skill_dir="$codex_home/skills"
