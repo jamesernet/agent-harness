@@ -1233,7 +1233,7 @@ has_grant() { # <value>
 # decide the branch rule, and allows where those fail (#323); this gate gives
 # the policy's answer.
 protected_branch() { # <root, empty inside a git directory> <branch>
-  local b err="this runs inside a git directory, where the gate cannot find the work tree's policy file"
+  local err="this runs inside a git directory, where the gate cannot find the work tree's policy file"
   PROTECTED_WHY=""
   [[ -n "$2" ]] || return 0
   if [[ -n "$1" ]]; then
@@ -1248,11 +1248,9 @@ protected_branch() { # <root, empty inside a git directory> <branch>
     PROTECTED_REFUSAL="No grant counts until the protected branches resolve, so that has to be mended first, or this be done by the owner."
     return 0
   fi
-  for b in $LLMCTX_PROTECTED_BRANCHES; do
-    [[ "$2" == "$b" ]] || continue
-    PROTECTED_WHY="$2 is a protected branch (protectedBranches = $LLMCTX_PROTECTED_BRANCHES, source: $LLMCTX_PROTECTED_BRANCHES_SOURCE), and no grant counts on one"
-    PROTECTED_REFUSAL="Grants do not count on a protected branch, so this has to run from a branch that is not protected, or be done by the owner."
-  done
+  llmctx_policy_is_protected "$2" || return 0
+  PROTECTED_WHY="$2 is a protected branch (protectedBranches = $LLMCTX_PROTECTED_BRANCHES, source: $LLMCTX_PROTECTED_BRANCHES_SOURCE), and no grant counts on one"
+  PROTECTED_REFUSAL="Grants do not count on a protected branch, so this has to run from a branch that is not protected, or be done by the owner."
 }
 
 # ---------------------------------------------------------------- judging

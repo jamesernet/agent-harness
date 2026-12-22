@@ -105,7 +105,7 @@ new top-level directory names an `ADR-NNN` decision record, or the body has
 a line `No ADR: <reason>`. A change to a probed skill's files (the skills in
 `tests/skill-scenarios/cases.json`, with the files `evaluate.py files` lists
 for each) has a line `Probe: <skill> <passed>/<total>, <model>` for each skill
-it changes, from a local `just probe <skill> --agent claude|codex --model <model>` (see
+it changes, with that skill's case count as the total, from a local `just probe <skill> --agent claude|codex --model <model>` (see
 `tests/skill-scenarios/README.md`), or a line `No probe: <reason>`. CI's `pr-body` job fails the pull
 request without these; fix the body and save it, or push the test, and the check runs again (a
 first-time contributor's run waits for a maintainer to approve it). The
