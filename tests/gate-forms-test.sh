@@ -302,6 +302,7 @@ ask  deny ask  deny deny|origin +{B}|outward: a forced push is never covered by 
 ask  deny ask  deny deny|origin feature/y:{B}|outward: another branch's commits pushed to this one
 ask  deny ask  deny deny|origin feature/y {B}|outward: feature/y is not this branch's own ref
 ask  deny ask  deny deny|origin {B}:heads/{B}|outward: after a colon git creates heads/{B} where the remote has no {B}; the others read it as {B}, erring toward refusing
+ask  deny ask  deny deny|origin HEAD:heads/{B}|outward: as above, from HEAD
 ask  pass pass deny pass|origin HEAD|codex on feature/x: the checked-out branch is not protected
 ask  pass pass deny pass|origin @|codex on feature/x: the checked-out branch is not protected
 ask  pass pass deny pass|origin|codex on feature/x: the checked-out branch is not protected
@@ -309,6 +310,7 @@ ask  pass ask  pass pass|origin {B}:|codex: git refuses `src:`, so nothing is pu
 ask  pass ask  pass pass|origin {B}:@|codex: git refuses `src:@`; the branch gate reads it as its source
 ask  pass ask  pass pass|origin *:{B}|codex: git refuses a wildcard on one side only; the branch gate reads its source, `*`, which reaches {B}
 ask  deny ask  deny deny|origin :{B}|a delete of a protected branch; with irreversiblePolicy off the Codex gate's own check still refuses it
+ask  deny ask  deny deny|origin :refs/heads/{B}|a delete, spelled in full
 ask  deny ask  deny deny|origin :|a bare `:` pushes every branch the remote also has
 ask  deny ask  deny deny|origin *:*
 ask  deny ask  deny deny|origin refs/heads/*:refs/heads/*
