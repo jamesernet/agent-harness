@@ -207,6 +207,29 @@ out="$("$fixture/bin/build-adapters.sh" --check 2>&1)" && fail "an unparseable h
 grep -qF "$codex/hooks.json" <<<"$out" || fail "--check does not name the unparseable file: $out"
 cp "$tmp/hooks.before" "$codex/hooks.json"
 
+# An existing file must contain exactly one configuration object. jq accepts
+# empty streams and multiple documents unless the caller checks cardinality.
+for invalid in whitespace empty multiple-documents array null string number boolean; do
+  case "$invalid" in
+    whitespace) printf ' \n \n' >"$codex/hooks.json" ;;
+    empty) : >"$codex/hooks.json" ;;
+    multiple-documents) printf '{}\n{}\n' >"$codex/hooks.json" ;;
+    array) printf '[]\n' >"$codex/hooks.json" ;;
+    null) printf 'null\n' >"$codex/hooks.json" ;;
+    string) printf '"owner configuration"\n' >"$codex/hooks.json" ;;
+    number) printf '1\n' >"$codex/hooks.json" ;;
+    boolean) printf 'true\n' >"$codex/hooks.json" ;;
+  esac
+  cp "$codex/hooks.json" "$tmp/invalid.before"
+  out="$("$fixture/bin/build-adapters.sh" --check 2>&1)" && fail "$invalid hooks.json passed --check"
+  grep -qF "$codex/hooks.json" <<<"$out" || fail "$invalid check did not identify the file"
+  cmp -s "$codex/hooks.json" "$tmp/invalid.before" || fail "$invalid check modified the configuration"
+  out="$("$fixture/bin/build-adapters.sh" 2>&1)" && fail "$invalid hooks.json accepted by installation"
+  grep -qF "$codex/hooks.json" <<<"$out" || fail "$invalid installation did not identify the file"
+  cmp -s "$codex/hooks.json" "$tmp/invalid.before" || fail "$invalid installation modified the configuration"
+done
+cp "$tmp/hooks.before" "$codex/hooks.json"
+
 # The installed hook works from where it was installed.
 repo="$tmp/repo"
 git init -q -b main "$repo"

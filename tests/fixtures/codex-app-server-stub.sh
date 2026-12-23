@@ -43,7 +43,7 @@ while IFS= read -r line; do
              ({command:($s | shell_path), enabled:$e, trustStatus:$st} + metadata("sessionStart"; "fixture-notice"; null))]
             | if env.STUB_CODEX_VARIANT == "other-event-first" then
                 [ (.[1] | .eventName="preToolUse" | .trustStatus="trusted"), .[] ]
-              elif env.STUB_CODEX_VARIANT == "other-event-only" then map(if .eventName=="sessionStart" then .eventName="preToolUse" else . end)
+              elif env.STUB_CODEX_VARIANT == "other-event-only" then map(if .eventName=="sessionStart" then .eventName="preToolUse" | .trustStatus="trusted" else . end)
               elif env.STUB_CODEX_VARIANT == "other-source" then map(.sourcePath="/other/hooks.json")
               elif env.STUB_CODEX_VARIANT == "no-source" then map(del(.sourcePath))
               elif env.STUB_CODEX_VARIANT == "duplicate" then . + [.[1]]
