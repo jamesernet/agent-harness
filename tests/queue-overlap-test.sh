@@ -42,7 +42,7 @@ queue() {
 pr() {
   jq -cn --argjson number "$1" --arg base "$2" --arg head "$3" --argjson count "$4" '{number:$number,baseRefName:$base,headRefName:$head,isCrossRepository:false,headRepository:{nameWithOwner:"acme/widgets"},changedFiles:$count}'
 }
-files() { jq -n --argjson names "$2" '[$names|map({filename:.})]' >"$work/files/$1.json"; }
+files() { jq -n --argjson names "$2" '[$names|map({filename:.,status:"modified"})]' >"$work/files/$1.json"; }
 run() {
   rc=0
   bash "$CHECK" >"$work/out" 2>"$work/err" || rc=$?
@@ -78,6 +78,11 @@ files 2 '["second.md"]'
 run
 expect_output 'No shared files among open pull requests.'
 
+queue "[$(pr 1 main first 1)]"
+files 1 '["first.md"]'
+run
+expect_output 'No shared files among open pull requests.'
+
 # Declared same-repository ancestry is transitive; a fork's matching branch
 # name is not a declaration that its PR belongs to this stack.
 queue "[$(pr 3 second third 1),$(pr 1 main first 1),$(pr 2 first second 1)]"
@@ -105,7 +110,7 @@ jq '.[0] as $page | [$page | .data.repository.pullRequests.nodes as $nodes |
   .data.repository.pullRequests.pageInfo = {hasNextPage:true,endCursor:"cursor"}] +
   [$page | .data.repository.pullRequests.nodes = [.data.repository.pullRequests.nodes[1]]]' "$work/list.json" >"$work/pages"
 mv "$work/pages" "$work/list.json"
-jq -n '[[range(0;100) | {filename:("file-" + tostring)}],[{filename:"last.md"}]]' >"$work/files/1.json"
+jq -n '[[range(0;100) | {filename:("file-" + tostring),status:"modified"}],[{filename:"last.md",status:"modified"}]]' >"$work/files/1.json"
 files 2 '["last.md"]'
 run
 expect_output 'overlap #1 #2
@@ -121,16 +126,16 @@ run
 # A successful files response can still be truncated (including GitHub's
 # 3,000-file cap); compare its distinct paths with the PR's changedFiles count.
 queue "[$(pr 1 main first 101)]"
-jq -n '[[range(0;100) | {filename:("file-" + tostring)}]]' >"$work/files/1.json"
+jq -n '[[range(0;100) | {filename:("file-" + tostring),status:"modified"}]]' >"$work/files/1.json"
 run
 [[ "$rc" -ne 0 && ! -s "$work/out" ]] || fail 'incomplete files reported success'
 [[ "$(cat "$work/err")" == *'incomplete or invalid files for PR #1'* ]] || fail 'files diagnostic did not name the PR'
 queue "[$(pr 1 main first 3001)]"
-jq -n '[range(0;30) as $page | [range($page*100; ($page+1)*100) | {filename:("file-" + tostring)}]]' >"$work/files/1.json"
+jq -n '[range(0;30) as $page | [range($page*100; ($page+1)*100) | {filename:("file-" + tostring),status:"modified"}]]' >"$work/files/1.json"
 run
 [[ "$rc" -ne 0 && ! -s "$work/out" ]] || fail 'the REST file cap hid missing files'
 queue "[$(pr 1 main first 2)]"
-printf '%s\n' '[[{"filename":"same.md"},{"filename":"same.md"}]]' >"$work/files/1.json"
+printf '%s\n' '[[{"filename":"same.md","status":"modified"},{"filename":"same.md","status":"modified"}]]' >"$work/files/1.json"
 run
 [[ "$rc" -ne 0 && ! -s "$work/out" ]] || fail 'duplicate paths satisfied completeness'
 
@@ -141,7 +146,7 @@ for payload in 'null' '{}' '[]' '[{"errors":[{"message":"partial"}]}]' 'not json
   [[ "$rc" -ne 0 && ! -s "$work/out" && -s "$work/err" ]] || fail "invalid listing accepted: $payload"
 done
 queue "[$(pr 1 main first 1)]"
-for mutation in '.totalCount = 0' '.nodes += .nodes' '.nodes[0].number = "1"' '.nodes[0].isCrossRepository = "false"' '.nodes[0].changedFiles = -1' '.pageInfo.hasNextPage = true'; do
+for mutation in '.totalCount = 0' 'del(.totalCount)' '.nodes += .nodes' '.nodes[0].number = "1"' '.nodes[0].isCrossRepository = "false"' '.nodes[0].changedFiles = -1' '.pageInfo.hasNextPage = true'; do
   jq ".[0].data.repository.pullRequests |= ($mutation)" "$work/list.json" >"$work/changed"
   cp "$work/list.json" "$work/saved"
   mv "$work/changed" "$work/list.json"
@@ -149,6 +154,12 @@ for mutation in '.totalCount = 0' '.nodes += .nodes' '.nodes[0].number = "1"' '.
   [[ "$rc" -ne 0 && ! -s "$work/out" && -s "$work/err" ]] || fail "invalid metadata accepted: $mutation"
   mv "$work/saved" "$work/list.json"
 done
+jq '.[0].errors = [{message:"partial"}]' "$work/list.json" >"$work/changed"
+cp "$work/list.json" "$work/saved"
+mv "$work/changed" "$work/list.json"
+run
+[[ "$rc" -ne 0 && ! -s "$work/out" ]] || fail 'partial GraphQL success was accepted'
+mv "$work/saved" "$work/list.json"
 for payload in 'null' '[]' '[null]' '[[{}]]' '[[]]' 'not json'; do
   printf '%s\n' "$payload" >"$work/files/1.json"
   run
@@ -203,6 +214,28 @@ queue "[$(pr 1 main first 0)]"
 files 1 '[]'
 run
 expect_output 'No shared files among open pull requests.'
+
+# REST rename records count as one changed file but touch both paths.
+rename_fixture="$SCRIPT_DIR/fixtures/queue-overlap/rename-files.json"
+queue "[$(pr 1 main first 1),$(pr 2 main second 1)]"
+jq '."rename-a"' "$rename_fixture" >"$work/files/1.json"
+for other in modify-old rename-b modify-new rename-c; do
+  jq --arg other "$other" '.[$other]' "$rename_fixture" >"$work/files/2.json"
+  run
+  case "$other" in
+    modify-old | rename-b) name='old name.md' ;;
+    *) name='new name.md' ;;
+  esac
+  expect_output "overlap #1 #2
+  \"$name\""
+done
+# Malformed rename metadata must fail instead of silently losing the old path.
+for mutation in 'del(.previous_filename)' '.previous_filename = null' '.previous_filename = ""' '.previous_filename = 7' '.previous_filename = []' '.previous_filename = {}' 'del(.status)' '.status = null' '.status = 7'; do
+  jq ".[\"rename-a\"] | .[0][0] |= ($mutation)" "$rename_fixture" >"$work/files/1.json"
+  run
+  [[ "$rc" -ne 0 && ! -s "$work/out" ]] || fail "malformed rename accepted: $mutation"
+  [[ "$(cat "$work/err")" == *'incomplete or invalid files for PR #1'* ]] || fail 'rename diagnostic did not name the PR'
+done
 
 # Replay actual immutable file lists of the published #510 stack, plus the
 # concurrent PRs named in #530. Provenance and scope live with the fixture.

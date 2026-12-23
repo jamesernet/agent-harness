@@ -40,6 +40,7 @@ if ! jq -se '
   def natural: type == "number" and . >= 0 and . == floor;
   def text: type == "string" and length > 0;
   length == 1 and (.[0] |
+    .[0].data.repository.pullRequests.totalCount as $count |
     type == "array" and length > 0 and
     all(.[];
       (.errors == null or .errors == []) and
@@ -56,7 +57,6 @@ if ! jq -se '
     all(.[0:-1][]; .data.repository.pullRequests.pageInfo.hasNextPage == true) and
     ([.[].data.repository.nameWithOwner] | unique | length == 1) and
     ([.[].data.repository.pullRequests.totalCount] | unique | length == 1) and
-    .[0].data.repository.pullRequests.totalCount as $count |
     ([.[].data.repository.pullRequests.nodes[]] |
       length == $count and (unique_by(.number) | length) == $count))
 ' "$work/list.json" >/dev/null 2>&1; then
@@ -77,16 +77,23 @@ while IFS= read -r pr; do
   fi
   count="$(jq -r '.changedFiles' <<<"$pr")"
   if ! jq -se --argjson count "$count" '
+    def text: type == "string" and length > 0;
     length == 1 and (.[0] |
       type == "array" and length > 0 and
       all(.[]; type == "array" and length <= 100 and
-        all(.[]; .filename | type == "string" and length > 0)) and
+        all(.[];
+          (.filename | text) and
+          (.status | text) and
+          (if has("previous_filename") then (.previous_filename | text)
+           else .status != "renamed" end))) and
       ([.[][] | .filename] | length == $count and (unique | length) == $count))
   ' "$work/files.json" >/dev/null 2>&1; then
     printf 'error: incomplete or invalid files for PR #%s; retry with current gh (GitHub caps files at 3000)\n' "$number" >&2
     exit 1
   fi
-  jq -c --argjson pr "$pr" '$pr + {files: ([.[][] | .filename] | unique)}' "$work/files.json" >>"$work/records"
+  # Completeness counts the REST records above; only then expand a rename into
+  # its old and new touched paths for overlap comparison.
+  jq -c --argjson pr "$pr" '$pr + {files: ([.[][] | .filename, .previous_filename? | select(. != null)] | unique)}' "$work/files.json" >>"$work/records"
 done <"$work/prs"
 
 jq -sc '
