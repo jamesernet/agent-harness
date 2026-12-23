@@ -642,18 +642,35 @@ bin/agent-harness publish sync --consumer jamesernet.com \
 
 ## Work contexts
 
-`templates/work-context.example.toml` is the canonical shape for an identity and security boundary. It supports path precedence, public Git identity, explicit provider bindings, projects, environments, and secret-manager references. `templates/client-profile.example.toml` remains as a compatibility example.
+`templates/work-context.example.toml` documents the policy view this harness
+reads. A workstation may generate that view or bind an existing private file
+with `llmctx.contextProfile`; without a workstation, write the file by hand.
+The workstation or personal configuration owns the full work-context schema,
+including identities, paths and provider bindings.
 
-**The pattern lives here; the instances live in the owner's personal overlay** (`contexts/<id>.toml`), which `workstation` loads on each machine. Same split as everything else in this repo — agent-harness owns the reusable form, the consuming repo owns the content.
+**Environment checks** read one file named by `llmctx.contextProfile` through
+`bin/lib/context-policy.sh`. They use `[context] id`, `[cloud] aws_profile` /
+`aws_write_profile`, and `[ai] agents_allowed` / `allow_code_egress`. The legacy
+`[aws] default_profile` / `write_profile` keys remain accepted; conflicting
+values are an error. The checker does not combine a definition and a binding.
+See [Environments](#environments) for what the checks establish and their limits.
 
-Two ideas carry most of the value:
+**Applying model limits.** `bin/agent-harness context apply <work-context.toml>
+[--check]` reads `[providers.claude] account`, `models`, `max_effort` and `policy`.
+It renders model limits into the registered Claude account's `settings.json` as
+`availableModels`, `enforceAvailableModels` and `maxEffortLevel`, preserving
+other settings. `--check` reports drift without writing. `policy = "disabled"`
+prevents applying limits. Omitting `models` removes the model restriction;
+omitting `max_effort` removes the effort ceiling. At least one limit is needed.
 
-- **One enforcement dial.** `level = "low" | "standard" | "high"` expands into branch policy, signing, secret scanning and push policy, because that is how the decision is actually made — "this client has real auditors", not twelve independent switches. Explicit keys still override it.
-- **An `[ai]` section.** `agents_allowed` and `allow_code_egress` record whether you are contractually permitted to run an agent against a client's code. That question has real consequences in regulated work, and nothing else on the machine encodes the answer.
-
-Path resolution uses longest-match precedence, so an organization default can be overridden by one repository without changing the context ID later.
-
-**Executable slice.** `bin/agent-harness context apply <work-context.toml> [--check]` renders the `[providers.claude]` model limits — `account`, `models`, `max_effort` — into that account's `settings.json` as `availableModels`, `enforceAvailableModels` and `maxEffortLevel`, touching nothing else, with a drift check. A work context split into a definition and a binding, as workstation stores it, takes `--binding <binding.toml>`: the model limits and any `policy = "disabled"` come from the definition, the account from the binding (defaulting to the context ID), and a field in the wrong file is an error. `client apply` accepts the older `[ai]` shape as a compatibility alias. `workstation` owns generation of identities, path indexes, and provider registries.
+For a split definition and binding, add `--binding <binding.toml>`. The
+binding's `[binding] context` must match the definition's `[context] id`.
+`models`, `max_effort` and `policy` belong in the definition; `account` belongs
+in the binding and defaults to the context ID when omitted. The command refuses
+`shared_with` bindings and `mode` in either split file. Combined-file legacy
+`mode` remains accepted, including refusal of `mode = "disabled"`.
+`client apply` remains a compatibility alias, and the older `[ai]` model-policy
+input remains accepted. Retiring its example does not retire that behavior.
 
 ## Teams
 
