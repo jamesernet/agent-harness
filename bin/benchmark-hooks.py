@@ -57,7 +57,7 @@ def run_hook(path, payload, env, cwd, bash_path, timeout=TIMEOUT_SECONDS):
 def measure(root, samples, home):
     env = {
         "PATH": os.pathsep.join(
-            os.path.abspath(part or os.curdir)
+            part if os.path.isabs(part) else os.path.join(os.getcwd(), part)
             for part in os.environ.get("PATH", "/usr/bin:/bin").split(os.pathsep)
         ),
         "HOME": str(home),

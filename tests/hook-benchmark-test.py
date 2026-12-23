@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -101,6 +102,48 @@ class HookBenchmarkTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
             self.assertEqual(set(result["hooks"]), set(benchmark.HOOKS))
+
+    def test_parser_path_preserves_symlink_parent_components(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "real" / "d").mkdir(parents=True)
+            (base / "link").symlink_to(base / "real" / "d", target_is_directory=True)
+            tools = base / "tools"
+            tools.mkdir()
+            (tools / "bash").symlink_to(shutil.which("bash"))
+            (tools / "git").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            (tools / "git").chmod(0o755)
+            parser, calls = shutil.which("jq"), base / "jq-calls"
+            self.assertIsNotNone(parser, "jq is required for hook benchmark tests")
+            wrapper = base / "real" / "jq"
+            wrapper.write_text(
+                f"#!/bin/sh\nprintf 'call\\n' >>{shlex.quote(str(calls))}\n"
+                f"exec {shlex.quote(parser)} \"$@\"\n", encoding="utf-8",
+            )
+            wrapper.chmod(0o755)
+            root = base / "source"
+            for relative in benchmark.HOOKS.values():
+                hook = root / relative
+                hook.parent.mkdir(parents=True, exist_ok=True)
+                hook.write_text("jq -er .tool_name >/dev/null || exit 7\n", encoding="utf-8")
+            previous = Path.cwd()
+            original_path = os.environ["PATH"]
+            try:
+                os.chdir(base)
+                for entry in (str(base / "link" / ".."), "link/.."):
+                    for fallback in (False, True):
+                        with self.subTest(entry=entry, fallback=fallback):
+                            calls.write_text("", encoding="utf-8")
+                            home = base / f"home-{entry.startswith('/')}-{fallback}"
+                            home.mkdir()
+                            search = f"{entry}{os.pathsep}{tools}"
+                            if fallback:
+                                search += os.pathsep + original_path
+                            with mock.patch.dict(os.environ, {"PATH": search}):
+                                benchmark.measure(root, 1, home)
+                            self.assertEqual(len(calls.read_text().splitlines()), len(benchmark.HOOKS) + 1)
+            finally:
+                os.chdir(previous)
 
     def test_rejects_invalid_sample_counts(self):
         for value in ("0", "1001", "not-a-number"):
