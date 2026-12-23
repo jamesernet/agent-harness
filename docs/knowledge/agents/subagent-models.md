@@ -7,7 +7,7 @@ generated: { by: "process:codex", at: 2026-12-22T09:43:36Z }
 status: draft
 sources:
   - id: rule
-    resource: https://github.com/jamesernet/agent-harness/blob/1874fa634ce56557af51b866c09236b85a7d51db/rules/subagent-models.md
+    resource: https://github.com/jamesernet/agent-harness/blob/ea819c5bc3aa26c8ce4a83ba8689b2ca0bfb5970/rules/subagent-models.md
     title: "Subagent models rule"
   - id: agents
     resource: https://github.com/jamesernet/agent-harness/blob/47e6454eae4720815880616da34351aa4ca1c7bb/agents/README.md
