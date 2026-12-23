@@ -7,7 +7,7 @@ source "$SRC/tests/fixtures/copy-source-tree.sh"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-runner-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
-fixture="$tmp/source with spaces"
+fixture="$tmp/source with spaces and apostrophe's"
 mkdir -p "$fixture" "$tmp/account home"
 copy_source_tree "$SRC" "$fixture" bin rules standards claude skills/README.md
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
@@ -23,7 +23,7 @@ fail() {
 # Rendering from a linked worktree is safe: it must not install, register an
 # account, or even consult a malformed account registry.
 git config --global --add llmctx.claudeAccount malformed
-for runner in claude codex grok; do
+for runner in claude codex grok gemini; do
   "${RUN[@]}" runner render "$runner" >"$tmp/$runner.md"
   [[ -s "$tmp/$runner.md" ]] || fail "$runner rendered nothing"
   grep -Fq 'Global Defaults' "$tmp/$runner.md" || fail "$runner has no shared rules"
@@ -32,6 +32,24 @@ done
 grep -Fq 'Grok specifics' "$tmp/grok.md" || fail 'Grok adapter missing'
 grep -Fq 'not installed' "$tmp/grok.md" || fail 'Grok control limit omitted'
 grep -Fq 'Codex specifics' "$tmp/codex.md" || fail 'Codex adapter missing'
+grep -Fq 'Gemini CLI specifics' "$tmp/gemini.md" || fail 'Gemini adapter missing'
+grep -Fq 'manual wiring' "$tmp/gemini.md" || fail 'Gemini wiring limit omitted'
+grep -Fq '# Global Behavioral Guidelines' "$tmp/gemini.md" || fail 'Gemini shared rules missing'
+grep -Fq "$fixture/standards/accessibility.md" "$tmp/gemini.md" || fail 'Gemini standard missing'
+python3 - "$fixture" "$tmp/gemini.md" <<'PY'
+import re
+import sys
+from pathlib import Path
+source, output = map(Path, sys.argv[1:])
+text = output.read_text()
+links = set(re.findall(r'\]\(<([^>]+)>\)', text))
+for rule in (source / 'rules').rglob('*.md'):
+    assert str(rule) in links or rule.read_text().strip() in text, f'Gemini cannot discover {rule.name}'
+for standard in ('visualization', 'findings-and-evidence', 'written-deliverables', 'accessibility'):
+    path = source / f'standards/{standard}.md'
+    assert str(path) in links, f'Gemini cannot discover {path.name}'
+    assert path.read_text() not in text, f'Gemini loads {path.name} unconditionally'
+PY
 [[ "$(wc -c <"$tmp/grok.md" | tr -d ' ')" -lt 10000 ]] || fail 'Grok rule file can be truncated'
 [[ ! -e "$tmp/account home/.claude" && ! -e "$tmp/codex home" ]] || fail 'render installed account files'
 if env "HOME=$tmp/account home" "$fixture/bin/build-adapters.sh" --render '' >"$tmp/out" 2>"$tmp/error"; then
@@ -57,7 +75,7 @@ cmp -s "$tmp/out" "$tmp/grok.md" || fail 'repeated render behavior changed'
 # All shared rules must be readable before any renderer emits output.
 if [[ "$(id -u)" != 0 ]]; then
   chmod 000 "$fixture/rules/behavioral-guidelines.md"
-  for runner in claude codex grok; do
+  for runner in claude codex grok gemini; do
     if "${RUN[@]}" runner render "$runner" >"$tmp/out" 2>"$tmp/error"; then
       fail "$runner accepted an unreadable shared rule"
     fi
@@ -86,6 +104,23 @@ jq -e '.runner == "grok" and .runtimeVerified == false and
 jq -e '.runner == "codex" and .runtimeVerified == false and
   .controls.protectedPush == "trusted-hook" and .controls.outwardWrites == "behavioral"' \
   "$tmp/description.json" >/dev/null || fail 'Codex coverage is inaccurate'
+"${RUN[@]}" runner describe gemini >"$tmp/description.json"
+jq -e '.runner == "gemini" and .instructionFile == "GEMINI.md" and
+  .runtimeVerified == false and .managedInstall == false and
+  .controls.protectedPush == "manual-hook-unverified" and
+  .controls.outwardWrites == "behavioral" and .controls.preflight == "manual-session-hook-unverified"' \
+  "$tmp/description.json" >/dev/null || fail 'Gemini coverage is inaccurate'
+"${RUN[@]}" runner hooks gemini >"$tmp/hooks.json"
+jq -e '.hooks.BeforeTool[0].matcher == "^run_shell_command$" and
+  (.hooks.BeforeTool[0].hooks | length) == 1 and
+  (.hooks.SessionStart[0].hooks | length) == 1 and
+  (.hooks | keys | sort) == ["BeforeTool", "SessionStart"]' "$tmp/hooks.json" >/dev/null || fail 'Gemini hook events differ from coverage'
+# Execute the rendered registration with an irrelevant payload: this only
+# checks shell quoting of a source path containing spaces and an apostrophe.
+command="$(jq -r '.hooks.BeforeTool[0].hooks[0].command' "$tmp/hooks.json")"
+printf '{"hook_event_name":"BeforeTool","tool_name":"read_file"}\n' | bash -c "$command" >"$tmp/out"
+jq -e '.decision == "allow"' "$tmp/out" >/dev/null || fail 'Gemini registration path quoting failed'
+[[ ! -e "$tmp/account home/.gemini" ]] || fail 'Gemini rendering installed settings'
 
 for provider in ollama lmstudio; do
   "${RUN[@]}" runner local-config "$provider" >"$tmp/$provider.toml"
@@ -101,7 +136,7 @@ assert not any('key' in key or 'url' in key for key in config)
 PY
 done
 
-for args in 'render unknown' 'describe unknown' 'render' 'unknown codex' 'render grok extra' 'local-config remote'; do
+for args in 'render unknown' 'describe unknown' 'render' 'unknown codex' 'render grok extra' 'local-config remote' 'hooks codex'; do
   status=0
   # Intentional splitting of a fixed list, never user data.
   # shellcheck disable=SC2086
