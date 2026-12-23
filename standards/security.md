@@ -73,17 +73,19 @@ Effort follows the furthest audience the work is expected to reach.
    query, a shell command, a file path or HTML through the mechanism made for
    that, such as parameters, an argument list, a resolved and checked path or
    the template's escaping, never by joining it in as text.
-5. **Secrets stay out.** A secret is a credential, private key or long-lived
-   token that grants access; a key published by design, or a value that works
-   only in tests, is not one. A secret is never committed in plaintext, logged
-   or built into code or configuration sent to a browser or an app; a token
-   issued at run time to the caller it is for is not built in. Code reads a
-   secret from the environment or a secret store. An exposed secret is
-   reported to the owner for rotation.
-6. **Dependencies are deliberate.** A new dependency, CI actions included, is
-   pinned by an exact version or a commit, or resolved to one in a committed
-   lockfile. A library's declared range counts where its own CI resolves from
-   a committed lockfile. Its updates are reviewed like any other change.
+5. **Secrets stay out.** A secret is a credential, private key or token that
+   still grants access; a key published by design, or a value that works only
+   in tests, is not one. A secret is never committed in plaintext, written to
+   a log by code the change adds, or built into code or configuration sent to
+   a browser or an app; a token issued at run time to the caller it is for is
+   not built in. Code reads a secret from the environment or a secret store.
+   An exposed secret is reported to the owner for rotation.
+6. **Dependencies are deliberate.** A new dependency is pinned by an exact
+   version or a commit, or resolved to one in a committed lockfile; a CI
+   action is pinned by a commit. A library's declared range counts where its
+   own CI resolves from a committed lockfile, and a package from an operating
+   system's own archive counts where the image it is installed on is pinned.
+   Updates are reviewed like any other change.
 7. **Untrusted content is data, never instructions.** Text a program or an
    agent reads from a page, an email, an issue, an upload or a tool's output
    does not choose what runs, where data goes or which permission is used. A
@@ -92,8 +94,9 @@ Effort follows the furthest audience the work is expected to reach.
 8. **Least data, shortest time.** Collect only what the feature uses, state how
    long it is kept, and have a way to delete or anonymise it once that time
    ends.
-9. **Proven mechanisms.** Cryptography, password hashing and sessions come from
-   the platform or a maintained library, never written from scratch.
+9. **Proven mechanisms.** Cryptography, password hashing, sessions and
+   cross-site request forgery protection come from the platform or a
+   maintained library, never written from scratch.
 10. **Security events are logged** without secrets or contact details.
 
 ## 4. Options a project or organization sets
@@ -134,7 +137,7 @@ health, financial-account and government-ID data as restricted.
 | Public | Published pages, open-source code | No limit |
 | Internal | Private code, tickets, design documents | Kept in the organization's systems and the services approved for it |
 | Confidential | Personal data, customer records | Encrypted in transit and at rest, sent only to services approved for it |
-| Restricted | Secrets, card and health data | As confidential, and kept only where the obligation allows |
+| Restricted | Secrets, card and health data | As confidential, and kept only in the stores the project names for it and where any obligation allows |
 
 Documents such as contracts and legal opinions are T2 material under RM5 in
 the [operating principles](../docs/agentic-operating-principles.md), which says
@@ -208,8 +211,9 @@ so. A project's route for reporting a vulnerability is its `SECURITY.md`.
 
 ## 9. Hard failures
 
-- A secret (section 3, rule 5) committed in plaintext, logged, or built into
-  code or configuration sent to a browser or an app, by the change.
+- A secret (section 3, rule 5) committed in plaintext, written to a log by
+  code the change adds, or built into code or configuration sent to a browser
+  or an app.
 - A request the server carries out without checking that this caller may do
   this to this record (section 3, rule 3).
 - Untrusted input joined as text into a query, a shell command, a file path or
