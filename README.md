@@ -107,7 +107,8 @@ promise that every agent tool enforces the same rules.
 | Git pre-commit backstop | applies to commits in a repository where installed | the same Git hook, independent of the agent |
 
 Grok has [rendered instructions](docs/runner-adapters.md#render-instructions-without-installing),
-with no managed Grok account or hook installation. The same reference covers
+an [opt-in native discovery check](docs/runner-adapters.md#observe-grok-discovery-in-a-disposable-repository),
+and no managed Grok account or hook installation. The same reference covers
 local-inference configuration for Codex and the separate live qualification
 needed before relying on either path. A model endpoint does not establish an
 authorization boundary.
@@ -127,6 +128,7 @@ and [publication boundary](docs/publication-boundary.md).
 | Check a project's declared environment | `bin/agent-harness env check /path/to/repo` |
 | Run session preflight from Codex or a shell | `bin/agent-harness env session /path/to/repo` |
 | Inspect declared runner controls without starting a model | `bin/agent-harness runner describe grok` |
+| Observe native Grok instruction discovery in a disposable repository | `bin/agent-harness runner discover grok --repo /tmp/trial --expect AGENTS.md` |
 | Message another Claude Code or Codex session | `bin/agent-harness msg <session> <type>` |
 | Hand one slice to the other agent, sandboxed in its own worktree | `bin/agent-harness delegate <claude\|codex> <worktree> <brief-file> --model <model>` |
 
