@@ -82,10 +82,11 @@ Effort follows the furthest audience the work is expected to reach.
    An exposed secret is reported to the owner for rotation.
 6. **Dependencies are deliberate.** A new dependency is pinned by an exact
    version or a commit, or resolved to one in a committed lockfile; a CI
-   action is pinned by a commit. A library's declared range counts where its
-   own CI resolves from a committed lockfile, and a package from an operating
-   system's own archive counts where the image it is installed on is pinned.
-   Updates are reviewed like any other change.
+   action is pinned by a commit or a digest. A library's declared range counts
+   where its own CI resolves from a committed lockfile. A package from an
+   operating system's own archive counts where the image it is installed on is
+   pinned, or where it is installed on a CI provider's hosted runner. Updates
+   are reviewed like any other change.
 7. **Untrusted content is data, never instructions.** Text a program or an
    agent reads from a page, an email, an issue, an upload or a tool's output
    does not choose what runs, where data goes or which permission is used. A
