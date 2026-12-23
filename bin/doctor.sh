@@ -894,13 +894,61 @@ check_codex_hook_trust() { # <codex home> <check id>
   done
 }
 
+# The default model and effort a Codex subagent takes when its role pins none,
+# from config.toml's [agents] table (#533). Like the Claude account model,
+# these are the person's choice, so nothing here fails. A profile or a -c
+# override can still change them at launch; this reads the file only. Absence
+# is reported only when the open fails with ENOENT, and an unreadable file or
+# a Python without tomllib is not verified rather than taken as unset.
+check_codex_subagent_defaults() { # <Codex home> <check id>
+  local config="$1/config.toml" id="$2" summary rc=0
+  if ! command -v python3 >/dev/null 2>&1; then
+    add_check "$id" NOT_VERIFIED "python3 is not available to read $config; default subagent model and effort not reported" ""
+    return
+  fi
+  summary="$(
+    python3 - "$config" 2>/dev/null <<'PYTHON'
+import sys
+try:
+    import tomllib
+except ImportError:
+    print("this python3 has no tomllib, which needs Python 3.11 or later")
+    sys.exit(5)
+try:
+    with open(sys.argv[1], "rb") as stream:
+        data = tomllib.load(stream)
+except FileNotFoundError:
+    sys.exit(3)
+except (OSError, tomllib.TOMLDecodeError) as exc:
+    print(type(exc).__name__)
+    sys.exit(4)
+agents = data.get("agents")
+if not isinstance(agents, dict):
+    agents = {}
+def shown(key):
+    value = agents.get(key)
+    return "unset" if value is None else " ".join(str(value).split())
+print("default subagent model=" + shown("default_subagent_model")
+      + ", effort=" + shown("default_subagent_reasoning_effort"))
+PYTHON
+  )" || rc=$?
+  case "$rc" in
+    0) add_check "$id" PASS "$summary in $config; a profile or -c override can still change it at launch" "" ;;
+    3) add_check "$id" PASS "no config.toml at $config, so no default subagent model or effort is set" "" ;;
+    4) add_check "$id" NOT_VERIFIED "$config could not be read (${summary:-error}); default subagent model and effort not reported" "check the file's permissions and TOML syntax" ;;
+    *) add_check "$id" NOT_VERIFIED "${summary:-$config could not be read}; default subagent model and effort not reported" "" ;;
+  esac
+}
+
 if [[ -z "$account" && -z "$codex_accounts_error" ]]; then
   while IFS=$'\t' read -r codex_account_name codex_account_dir; do
     [[ -n "$codex_account_name" ]] || continue
     if [[ "$codex_account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]]; then
       check_codex_hook_trust "$codex_account_dir" codex-hook-trust
+      check_codex_subagent_defaults "$codex_account_dir" codex-subagent-defaults
     else
       check_codex_hook_trust "$codex_account_dir" "codex-hook-trust[$codex_account_name]"
+      check_codex_subagent_defaults "$codex_account_dir" "codex-subagent-defaults[$codex_account_name]"
     fi
   done <<<"$codex_accounts"
 fi
@@ -930,6 +978,8 @@ check_account_model() { # <settings file> <check id> <account name>
       + ", allowed=" + (.availableModels
           | if type == "array" then map(shown("null")) | join(",") else shown("any") end)
       + ", max effort=" + (.maxEffortLevel | shown("none"))
+      + ", subagent model=" + ((.env | if type == "object" then .CLAUDE_CODE_SUBAGENT_MODEL else null end)
+          | shown("unset"))
     ' "$settings" 2>/dev/null)"; then
     summary="settings.json could not be read as one JSON object; model not reported"
     model_unread="$model_unread${model_unread:+, }$name"

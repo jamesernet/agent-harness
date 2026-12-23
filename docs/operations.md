@@ -455,6 +455,20 @@ about five seconds, the merge asks and the prompt says the pull request was not
 checked. Under `off` the gate makes no read. The hold rules are those of
 [`review-merge-queue`](../skills/review-merge-queue/SKILL.md) step 1.
 
+`agent-harness queue overlap` reports shared files among open PRs in the current
+repository (or `GH_REPO`), using `gh` and `jq`. It makes one paginated listing
+invocation and at most one paginated files invocation per PR. Output is sorted
+by PR number and path; quoted paths escape whitespace and control characters.
+Renames include both old and new paths. Declared same-repository direct and
+transitive stacks are marked separately. Empty/disjoint queues are explicit;
+failed, malformed or incomplete reads exit nonzero, including GitHub's 3,000-file
+cap. The report identifies file intersections, not whether changes conflict.
+Before a plan's parent closes, a fresh integration reviewer judges its complete
+child set, including merged children, against the parent criteria. Its verdict
+gates that closure and never replaces the per-PR merge checks. See the
+[role and launch contract](../agents/integration-reviewer.md).
+
+
 No grant counts on a protected branch. A protected branch is never deleted, so
 a grant written there would never go, and every action the gate covers gets the
 policy there whatever the branch holds: it asks under `ask` and is refused
