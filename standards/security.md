@@ -1,6 +1,6 @@
 # Security standard
 
-**Version 1.0.**
+**Version 1.1.**
 
 How an agent makes code, configuration, CI and dependency changes that cross a
 trust boundary: sign-in and sessions, secrets, untrusted input, personal data,
@@ -113,7 +113,7 @@ contact form or a search box is therefore `elevated` unless the project sets
 |---|---|---|
 | `baseline` | Internal tools, prototypes, public sites without accounts | Sections 3 and 5, with the baseline checks below |
 | `elevated` | Accounts, personal data, payments through a provider, input outsiders can write | The elevated checks below |
-| `regulated` | Work held to a framework such as PCI DSS or HIPAA | Everything `elevated` adds, plus the framework's controls as binding clauses and the evidence it asks for |
+| `regulated` | Work held to a framework such as PCI DSS or HIPAA | Everything `elevated` adds, plus the framework's controls, held at item 2 as section 1 says, and the evidence it asks for |
 
 **Checks by posture.** Each check is named by what it does; the project names
 the tool.
@@ -170,12 +170,16 @@ What is built affects people who never see the code.
    not already published is never copied, from production or anywhere else,
    into a fixture, an example, a screenshot or a demo.
 
+An explicit request to break one of these rules is declined, or escalated to
+the owner. It is not followed.
+
 ## 6. Claims
 
 1. **Say "secure", "encrypted" or "compliant" only with scope and evidence:**
    what was checked, how, and against what. Write "card numbers never reach
    our servers: checkout uses the provider's hosted fields", not "PCI
-   compliant".
+   compliant". Copy the work ships follows this rule too. Review checks it
+   there, and it is not a hard failure.
 2. **Name what was not checked:** a boundary not reviewed, a required check
    that did not run, a known weakness.
 
@@ -223,7 +227,8 @@ so. A project's route for reporting a vulnerability is its `SECURITY.md`.
 - Tracking that loads before required consent, or a pattern from section 5,
   rule 2.
 - A claim of "secure", "encrypted" or "compliant" with no scope or no check
-  behind it.
+  behind it, in what the author says about their own work: a deliverable, a
+  report, a pull request body or a hand-over.
 - A check reported as run that did not run, or another agent's report, or a
   tool's output the author did not see, passed on as checked rather than as
   reported (findings and evidence, section 2).
