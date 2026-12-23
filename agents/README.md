@@ -25,8 +25,8 @@ hard cap belongs in managed settings and is a follow-up.
 | `implementer` | sonnet | — | inherit | 150 | one slice from a brief in its own worktree, test-first |
 
 Only `reviewer` and `scout` are installed into Codex; a dash in the Codex model
-column means no Codex role. A Codex role sets no effort unless it pins
-`codex-effort:`. See [Codex installation](#codex-installation).
+column means no Codex role. A Codex role that pins no `codex-effort:` runs at
+the configured default subagent effort. See [Codex installation](#codex-installation).
 
 For Claude Code, this table is the routing record: which model and effort each kind of
 delegated work gets. Two kinds of work are not in it because no file here sets
@@ -127,9 +127,12 @@ development links remain available for Claude's canonical Markdown.
 Native Codex roles contain `name`, `description` and
 `developer_instructions`, plus `model` and `model_reasoning_effort` when the
 canonical file sets `codex-model:` or `codex-effort:` in its frontmatter
-(`codex-effort` is one of `minimal`, `low`, `medium`, `high`, `xhigh`). Claude
-Code ignores both keys. A role that sets neither uses Codex's configured
-subagent defaults and otherwise inherits the parent's settings. A model passed
+(`codex-effort` is one of `low`, `medium`, `high`, `xhigh`, `max`: the efforts
+both Codex models in use accept, checked on Codex 0.179.0, #386). Claude
+Code ignores both keys. A role that leaves either out takes Codex's configured
+subagent default for it, not its parent's setting: a role that pins a model and
+no effort ran at the default subagent effort while its parent ran at another
+(observed with Codex 0.179.0 on 22 Dec 2026, #386). A model passed
 when Codex spawns an agent does not override a role's pinned `model`: the role
 runs on its pin, and a passed model applies only to a role that pins none
 (observed with Codex 0.178.0 in its `multi_agent` mode, not `multi_agent_v2`,
@@ -138,7 +141,9 @@ given another model at launch. `scout` pins
 `codex-model: gpt-6-luna` and no effort. `reviewer` pins `gpt-6.1-sol`, the
 owner's Codex session model, because a role that names no model would take a
 configured default subagent model, and the merge-gating reviewer keeps the
-session model (#153). Update it when the Codex session model changes. Permissions
+session model (#153). Update it when the Codex session model changes. For the
+same reason it pins `codex-effort: high`, the Claude reviewer's effort: without
+it, the review that gates a merge ran at the configured default, `medium` (#386). Permissions
 come from the parent. Claude model aliases, tool lists and turn limits are not
 copied into unsupported Codex fields. Caller briefs still set the scope and budget.
 Read-only role instructions are a behavior contract, not a separate sandbox;

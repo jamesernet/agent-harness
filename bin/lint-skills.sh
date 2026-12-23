@@ -341,12 +341,20 @@ for f in "$SRC"/agents/*.md; do
   if grep -q '^codex-model:' <<<"$fm"; then
     codex_model="$(printf '%s\n' "$fm" | sed -n 's/^codex-model:[[:space:]]*//p' | head -1 | sed 's/[[:space:]]*$//')"
     [ -n "$codex_model" ] || err "agents/$name" "codex-model is empty: give a Codex model name or remove the key"
+    # The renderer copies the value into TOML as written, so a quote or a
+    # comment would become part of the model name (#386).
+    case "$codex_model" in
+      *[[:space:]\"\'#]*) err "agents/$name" "codex-model \"$codex_model\" contains whitespace, a quote or #: write the bare model name" ;;
+    esac
   fi
   if grep -q '^codex-effort:' <<<"$fm"; then
     codex_effort="$(printf '%s\n' "$fm" | sed -n 's/^codex-effort:[[:space:]]*//p' | head -1 | sed 's/[[:space:]]*$//')"
+    # The efforts both Codex models in use accept, checked by real runs on
+    # Codex 0.179.0 against gpt-6-luna and gpt-6.1-sol (#386). The API also
+    # names none and minimal; neither model accepts them.
     case "$codex_effort" in
-      minimal | low | medium | high | xhigh) ;;
-      *) err "agents/$name" "codex-effort \"$codex_effort\" is not minimal|low|medium|high|xhigh" ;;
+      low | medium | high | xhigh | max) ;;
+      *) err "agents/$name" "codex-effort \"$codex_effort\" is not low|medium|high|xhigh|max" ;;
     esac
   fi
   [ "$fm_name" = "$name" ] || err "agents/$name" "name \"$fm_name\" does not match file name"
