@@ -62,6 +62,10 @@ if [[ "${1:-}" == agents ]]; then
       printf '   \n'
       exit 0
       ;;
+    listbom)
+      printf '\357\273\277 \n'
+      exit 0
+      ;;
     listnulonce)
       if [[ ! -f "$STUB_DIR/claude-listed-once" ]]; then
         : >"$STUB_DIR/claude-listed-once"
@@ -742,7 +746,7 @@ git -C "$repo" checkout -q feature/9-send-a-ping
 # name out with exit 0, so it is refused, and says why and what to sign with.
 # The send fails at the delivery's listing, with that step's words: the unread
 # listing is the print form's to refuse on, not a send's.
-for mode in listfail listnull listgarbage listsilent listempty listblank listexit1; do
+for mode in listfail listnull listgarbage listsilent listempty listblank listbom listexit1; do
   reset_stubs
   listing_with_me ah-320-old-name
   echo "$mode" >"$tmp/claude-mode"
