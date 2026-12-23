@@ -86,13 +86,16 @@ class RunnerTests(unittest.TestCase):
 
     def test_just_preserves_metadata_and_the_explicit_model(self):
         self.respond(json.dumps(self.answers))
+        (self.evidence / "99991231T235959Z-grab-1").mkdir(parents=True)
         for agent, model, flag in (("claude", "sonnet", "--model"), ("codex", "gpt-6.1-sol", "-m")):
             with self.subTest(agent=agent):
+                before = set(self.runs())
                 result = self.run_just_probe("--agent", agent, "--model", model,
                                              "--checkpoint", "label --model other",
                                              "--role", "research assistant", "--server", "lab room 1")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                record = json.loads((self.runs()[-1] / "run.json").read_text())
+                (run,) = set(self.runs()) - before
+                record = json.loads((run / "run.json").read_text())
                 self.assertEqual(record["declared_context"], {
                     "checkpoint": "label --model other", "role": "research assistant", "server": "lab room 1",
                 })
