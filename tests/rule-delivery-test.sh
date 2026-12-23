@@ -73,7 +73,12 @@ import sys
 always, detail = [open(path, encoding='utf-8').read() for path in sys.argv[1:]]
 words = lambda text: len(re.findall(r"\b[\w’.-]+\b", text))
 assert words(always) < 850, f'always-loaded behavioral rule grew to {words(always)} words'
-for phrase in ('smallest capable model', 'equal or larger', 'fresh reviewer', 'gpt-6.3'):
+for phrase in ('Launch it without asking.',
+               'does not apply to the two kinds of work in the next bullet',
+               'even through a role that pins or inherits',
+               'If you can do neither, or the role pins',
+               'smallest model that can do', 'equal to or larger',
+               'fresh reviewer', 'gpt-6.3'):
     assert phrase in detail, f'on-demand model rule omits required policy: {phrase}'
 assert words(detail) > 200, 'on-demand rule lost substantive policy detail'
 PY

@@ -9,6 +9,8 @@ set -euo pipefail
 #    every registered Claude and Codex account's skills directory
 # 2. installs the branch backstop + this repo's own pre-commit checks
 #    (lint-skills + build-adapters --check) into THIS repo's .git/hooks
+# 2a. sets a keepalive on THIS repo's SSH connections, so a push outlasts the
+#    pre-push suite, unless the user already set an SSH command (#517)
 # 2b. installs managed agents into <account>/agents (a conflict is reported,
 #    not fatal)
 # 3. builds the tool adapters (<claude-home>/CLAUDE.md,
@@ -95,6 +97,49 @@ else
   cp "$SCRIPT_DIR/git-hooks/pre-push-local.agent-harness" "$push_hook"
   chmod +x "$push_hook"
   echo "installed pre-push (full test suite) -> $SRC"
+fi
+
+# The pre-push suite takes about ten minutes, and git opens the connection to
+# the remote before it runs the hook, so over SSH GitHub closes the idle
+# connection and the push fails after the suite passed (#517). A keepalive
+# holds it open. An SSH command the user set is theirs: git lets
+# core.sshCommand override GIT_SSH, so writing ours over either would change
+# which key or program their pushes use. `config --get` here applies gitdir:
+# and hasconfig: includes, but an onbranch: include can set one for only some
+# branches, so any onbranch: include also leaves this alone. Known and accepted
+# (#522): a gitdir: include that matches only some checkouts of this
+# repository, such as the main one and not a linked worktree, is not seen from
+# the others, and the keepalive written from one of those shadows it. One
+# `config --local --unset core.sshCommand` undoes that, and a re-run from a
+# checkout the include matches prints the note below. Neither outcome is
+# a failed step, and a write that fails is reported without stopping the steps
+# after it. A note names where the user's command is set but never prints it,
+# since a command can carry a secret.
+keepalive='ssh -o ServerAliveInterval=30'
+own_ssh="$(git -C "$SRC" config --get core.sshCommand 2>/dev/null || true)"
+if [ "$own_ssh" = "$keepalive" ]; then
+  echo "core.sshCommand already keeps SSH pushes alive -> $SRC"
+  for scope in --system --global; do
+    theirs="$(git -C "$SRC" config "$scope" --includes --get core.sshCommand 2>/dev/null || true)"
+    if [ -n "$theirs" ] && [ "$theirs" != "$keepalive" ]; then
+      echo "  note: it shadows your own ${scope#--} core.sshCommand in this repository." >&2
+      echo "  to use yours, run: git -C \"$SRC\" config --local --unset core.sshCommand" >&2
+    fi
+  done
+  if [ -n "${GIT_SSH:-}" ]; then
+    echo "  note: it shadows your GIT_SSH in this repository." >&2
+    echo "  to use yours, run: git -C \"$SRC\" config --local --unset core.sshCommand" >&2
+  fi
+elif [ -n "$own_ssh" ] || [ -n "${GIT_SSH:-}" ]; then
+  echo "left core.sshCommand alone: an SSH command is already set (core.sshCommand or GIT_SSH)."
+  echo "  if a push over SSH fails after the pre-push suite passes, set ServerAliveInterval=30 in it (#517)."
+elif git -C "$SRC" config --get-regexp '^includeif\.onbranch:' >/dev/null 2>&1; then
+  echo "left core.sshCommand alone: an onbranch: includeIf may set an SSH command for some branches."
+  echo "  if a push over SSH fails after the pre-push suite passes, set one with -o ServerAliveInterval=30 (#517)."
+elif git -C "$SRC" config core.sshCommand "$keepalive"; then
+  echo "set core.sshCommand to '$keepalive' so SSH pushes outlast the pre-push suite -> $SRC"
+else
+  echo "bootstrap: could not set core.sshCommand in $SRC; SSH pushes may fail after the pre-push suite (#517)." >&2
 fi
 
 # Agents install AFTER the backstop and never abort it: a hand-written

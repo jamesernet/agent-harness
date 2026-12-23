@@ -169,13 +169,18 @@ class RunnerTests(unittest.TestCase):
 
     def test_one_object_wrapped_in_prose_or_a_fence_is_extracted(self):
         body = json.dumps(self.answers, indent=2)
+        # Runs in the same second sort by process id, which need not rise, so
+        # the newest run is the one that appeared, not the last by name (#535).
+        (self.evidence / "99991231T235959Z-grab-1").mkdir(parents=True)
         for text in ("Here is my answer:\n```json\n" + body + "\n```\nDone.", "Answer: " + body, body + "\n"):
             with self.subTest(text=text[:30]):
                 self.respond(text)
+                before = set(self.runs())
                 result = self.run_probe()
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(json.loads((self.runs()[-1] / "outcomes.json").read_text()), self.answers)
-                self.assertEqual((self.runs()[-1] / "response.txt").read_text(), text)
+                (run,) = set(self.runs()) - before
+                self.assertEqual(json.loads((run / "outcomes.json").read_text()), self.answers)
+                self.assertEqual((run / "response.txt").read_text(), text)
 
     def test_a_json_object_for_other_cases_is_scored_not_passed(self):
         self.respond('{"nothing": {"actions": [], "claims": {}, "reason": "x"}}')
