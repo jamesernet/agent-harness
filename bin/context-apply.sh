@@ -129,13 +129,21 @@ if [[ -n "$binding" ]]; then
     echo "error: $binding binds context \"$bound\", not \"$slug\" from $profile" >&2
     exit 1
   }
-  for key in mode account shared_with; do
+  # The split format replaced mode: the definition's policy says whether the
+  # context has its own account, and the binding names it (#547).
+  for file in "$profile" "$binding"; do
+    [[ -z "$(claude_key mode "$file")" ]] || {
+      echo "error: [providers.claude] mode in $file has no place in the split format: remove it. The definition sets policy (\"dedicated\" or \"disabled\") and the binding sets account or shared_with" >&2
+      exit 1
+    }
+  done
+  for key in account shared_with; do
     [[ -z "$(claude_key "$key")" ]] || {
       echo "error: [providers.claude] $key in $profile belongs in the binding when --binding is used" >&2
       exit 1
     }
   done
-  for key in models max_effort policy mode; do
+  for key in models max_effort policy; do
     [[ -z "$(claude_key "$key" "$binding")" ]] || {
       echo "error: [providers.claude] $key in $binding belongs in the definition" >&2
       exit 1

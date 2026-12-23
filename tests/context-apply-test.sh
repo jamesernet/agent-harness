@@ -168,6 +168,13 @@ expect_refusal "model limits in a binding" "belongs in the definition" "$definit
 printf '[binding]\ncontext = "acme"\n' >"$binding"
 printf '[context]\nid = "acme"\n\n[providers.claude]\naccount = "acme"\nmax_effort = "low"\n' >"$tmp/combined-def.toml"
 expect_refusal "an account in the definition alongside --binding" "belongs in the binding" "$tmp/combined-def.toml" --binding "$binding"
+# The split format has no mode in either file, so both refusals give the same
+# advice rather than each sending mode to the other file (#547).
+mode_advice='mode .* has no place in the split format: remove it. The definition sets policy ("dedicated" or "disabled") and the binding sets account or shared_with'
+printf '[context]\nid = "acme"\n\n[providers.claude]\nmode = "dedicated"\nmax_effort = "low"\n' >"$tmp/mode-def.toml"
+expect_refusal "mode in the definition alongside --binding" "$mode_advice" "$tmp/mode-def.toml" --binding "$binding"
+printf '[binding]\ncontext = "acme"\n\n[providers.claude]\nmode = "dedicated"\n' >"$tmp/mode-binding.toml"
+expect_refusal "mode in a binding" "$mode_advice" "$definition" --binding "$tmp/mode-binding.toml"
 printf '[context]\nid = "acme"\n\n[providers.claude]\npolicy = "disabled"\nmax_effort = "low"\n' >"$tmp/off.toml"
 expect_refusal "a disabled policy with a binding" "disabled" "$tmp/off.toml" --binding "$binding"
 printf '[context]\nid = "acme"\n\n[providers.claude]\npolicy = "disabled"\naccount = "acme"\nmax_effort = "low"\n' >"$tmp/off.toml"
