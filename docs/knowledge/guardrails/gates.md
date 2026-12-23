@@ -17,7 +17,7 @@ sources:
     title: "Managed Claude settings"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Provider accounts and Repository policy"
+    title: "Original README, Provider accounts and Repository policy, now in the operations reference"
   - id: retired
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/claude-hooks/retired.conf
     title: "Retired hook names"
@@ -217,7 +217,7 @@ What no gate looks at is in [What is not checked](not-checked.md).
 [^settings]: Managed Claude settings, `claude/settings.json`.
 [^adr4]: ADR-004, outward actions need a grant, issue 89.
 [^grants]: A grant on a protected branch never expires, issue 211.
-[^readme]: README, Provider accounts and Repository policy, `README.md`.
+[^readme]: Original README, Provider accounts and Repository policy; now in `docs/operations.md`, Provider accounts and Repository policy.
 [^retired]: Retired hook names, `bin/claude-hooks/retired.conf`.
 [^account]: Account gate, `bin/claude-hooks/account-gate.sh`.
 [^outward]: Outward gate, header, `bin/claude-hooks/outward-gate.sh`.
