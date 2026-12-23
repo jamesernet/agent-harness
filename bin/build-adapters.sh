@@ -98,10 +98,8 @@ if [[ -n "$render_only" ]]; then
   }
 fi
 
-# rules/ files loaded into every agent session, in order. Every other file in
-# rules/ is linked by path with a line saying when to read it: git-workflow.md
-# (render_git_workflow), session-messages.md (render_session_messages) and
-# materials-flow.md (render_materials_flow).
+# rules/ files loaded into every agent session, in order. Other rules are
+# linked by the render_* helpers with their task-specific reading triggers.
 # tests/rule-delivery-test.sh fails on a rule that is neither.
 SHARED=(
   behavioral-guidelines.md

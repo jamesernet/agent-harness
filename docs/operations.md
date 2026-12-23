@@ -6,7 +6,7 @@ For a first installation, start with the [adoption guide](adoption.md).
 
 ## Install and verify
 
-Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hooks' entries in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unmarked skill directories are preserved.
+Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hooks' entries in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unselected unmarked skill directories are preserved. Selected skill directories can be adopted after the installer's content check; see [skill ownership](#skills-and-provenance).
 
 `doctor --json` is the stable machine-readable health interface. `doctor --quiet` emits nothing and communicates health only through its exit code.
 
@@ -43,6 +43,8 @@ hook work only; it does not include model or token latency. Results are local
 measurements, not timing thresholds or a claim about end-to-end session speed.
 The benchmark is independent of the parser work in [#484](https://github.com/jamesernet/agent-harness/issues/484), which remains owned by its existing contributors.
 
+### Command reference
+
 ```sh
 bin/agent-harness version [--json]
 bin/agent-harness install [--account <name>]
@@ -58,6 +60,9 @@ bin/agent-harness account remove [--provider claude|codex] <name>
 bin/agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
 bin/agent-harness agents install [--dev] [--provider claude|codex] [--account <name>]
 bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
+bin/agent-harness runner render <claude|codex|grok>
+bin/agent-harness runner describe <claude|codex|grok>
+bin/agent-harness runner local-config <ollama|lmstudio>
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
@@ -73,15 +78,43 @@ keeps an explicit decline distinct from a stale managed installation. See
 [repository policy](repository-policy.md#declining-managed-hooks) for the
 ownership checks and their enforcement limits.
 
+The [runner reference](runner-adapters.md) explains rendered integration output,
+local inference and role qualification. `runner render`, `runner describe` and
+`runner local-config` print instructions or configuration without starting a
+model or installing a runner.
+
+### Skill bundles
+
 `skills install` uses managed copies by default. `--dev` is an explicit development mode that links directly to this checkout so skill edits take effect immediately.
 
-`--bundle` narrows what lands in `~/.claude/skills` to a named group from [`skills/bundles.conf`](../skills/bundles.conf) — `core`, `website`, `webapp`, `platform`, `fintech`, or several comma-separated. With no selection configured, installs use the small `default` bundle (`repo-knowledge`, `diagnose-bugs` and `tdd`). Choose `all` explicitly to install the full set.
+`--bundle` selects a named group for the selected Claude and Codex accounts from
+[`skills/bundles.conf`](../skills/bundles.conf): `core`, `website`, `webapp`,
+`platform`, `fintech`, or several comma-separated. With no selection configured,
+installs use `default`: `repo-knowledge`, `diagnose-bugs` and `tdd`. `all` selects
+the non-metered set and must stand alone. To opt into procedures that can bill a
+third-party API, combine a named bundle with `metered`, such as `webapp,metered`.
 
-Narrowing here is the only thing that makes skill selection real. A project's own `.claude/skills/` is **additive** and cannot hide a globally installed skill, so until the global set is reduced every project sees everything. The global choice persists in `git config --global llmctx.skillBundle`; without that, installs use `default`. `agent-harness doctor` reports the active bundle, so "absent on purpose" stays distinguishable from "install went wrong".
+`--bundle` overrides configuration for that invocation; it does not save the
+selection. To make a choice persist across installation and diagnostics, set
+Git configuration first:
+
+```sh
+git config --global llmctx.skillBundle core
+bin/agent-harness skills install
+bin/agent-harness doctor
+```
+
+Project-local skill directories are additive: they cannot hide a globally
+installed skill. Selecting a smaller managed bundle reduces the harness's
+global set; other skill sources remain independent. `doctor` reports the
+configured selection for each account and flags managed skills outside it.
+After a one-shot override, diagnostics resolve saved keys or the implicit default.
 
 Selection applies to Claude and Codex accounts. Precedence is `--bundle`, `llmctx.skillBundle.<provider>.<account>.value`, legacy `llmctx.skillBundle.<account>` (Claude only), global `llmctx.skillBundle`, then `default`. The fixed `.value` key lets numeric account names work with Git configuration. Provider-qualified keys use `claude` or `codex`, so the same account name can select different bundles for each runner. The legacy key remains a Claude alias; it never affects Codex. Registered Codex accounts use their own qualified key, the global selection, or `default`.
 
-An unknown bundle name is refused and changes nothing — resolving it to the empty set would prune every installed skill over one missing letter.
+Invalid bundle names, explicit empty selections and failed configuration reads
+stop skill installation before copies or pruning. Installation and diagnostics
+use the same resolver.
 
 ## Provider accounts
 
@@ -171,10 +204,14 @@ raises the baseline is not named.
 | `standards/` | a link by path in both adapters; read on demand, nothing copied |
 | `claude/settings.json` | `<claude-account>/settings.json` (portable keys merged) |
 | `bin/claude-hooks/` | `<claude-account>/hooks/` |
-| `bin/codex-hooks/` | `<codex-account>/hooks/` and one entry in `<codex-account>/hooks.json` |
+| `bin/codex-hooks/` and shared hook helpers | `<codex-account>/hooks/` and command-gate/startup-notice entries in `<codex-account>/hooks.json` |
 | `skills/` and `vendor/` | `<claude-account>/skills/` and `<codex-account>/skills/` |
 | `agents/` | `<claude-account>/agents/` and TOML rendered into `<codex-account>/agents/` |
 | `brand/` | existing publication repositories, only when published explicitly |
+
+The Codex startup notice reuses `bin/claude-hooks/environment-notice.sh` and
+shared libraries under `bin/lib/`. Its `SessionStart` registration is separate
+from the command gate's `PreToolUse` registration; each requires native trust.
 
 The default accounts and every registered account are covered by a normal install.
 
@@ -193,24 +230,26 @@ installed over a user-owned destination.
 Deliverable standards under [standards/](../standards/README.md) reach an agent
 the same way. Each adapter names the file by path and says when to read it:
 the visualization standard before producing a chart or a diagram, the findings
-and evidence standard before recording a finding or a severity, and the written
-deliverables standard before writing a report or a proposal. It then tells the
-agent to read the project's own differences in `docs/standards/`, if there are
-any. Nothing is imported or concatenated, and installation and drift checks
+and evidence standard before recording a finding or a severity, the written
+deliverables standard before writing a report or a proposal, and accessibility
+before building output a person uses or reads. Findings and written deliverables
+also name the sections needed for the task and keep background reading separate.
+The adapter then tells the agent to read the project's own differences in
+`docs/standards/`, if there are any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
 
-Besides the Git workflow, two more rules are linked and not loaded. The first
-is session messages, [rules/session-messages.md](../rules/session-messages.md):
-how `msg` delivers, what to do with a message that arrives, which `<session>`
-to sign with and how a session becomes reachable. Each adapter names its path
-and says to read it before sending or answering a message, or when unsure what
-`<session>` to sign with. The always-loaded handoff rule keeps that a message
-is a doorbell and not the record, and the `Agent:` signing line. The second is
-the materials flow, [rules/materials-flow.md](../rules/materials-flow.md). Each
-adapter names its path and says when to read it, and keeps the guard: it is a pattern and not
-a default, the project's own docs come first, and nothing is set up unless the
-owner asks. Installation and drift checks refuse a missing, empty, or
-unreadable file for either rule.
+Three other rules are linked for reading at their named triggers:
+
+- [Subagent models](../rules/subagent-models.md): read before delegating work.
+  It owns model selection and approval requirements, including merge reviewers.
+- [Session messages](../rules/session-messages.md): read before sending or
+  answering a message, or when unsure what `<session>` to sign with. The shared
+  handoff rule keeps the doorbell/record distinction and the `Agent:` signature.
+- [Materials flow](../rules/materials-flow.md): read when the project's own docs
+  adopt the pattern or the owner asks. The project's docs come first, and
+  nothing is set up without the owner's request.
+
+Installation and drift checks refuse a missing, empty or unreadable reference.
 
 Each adapter also names the agent-harness command by absolute path. Rules and
 skills are read in every repository, where `bin/agent-harness` does not
@@ -427,7 +466,16 @@ There is intentionally no repository-init command. `agent-harness repo diff` rep
 
 ## Skills and provenance
 
-Owned skills live in `skills/`; third-party skills live in `vendor/`. The catalogue — what each skill focuses on, what it adds over asking the model cold, how to use one without installing the rest, and which ones lean on tools outside this repository — is [`skills/README.md`](../skills/README.md). Every installed copy contains `.llmctx-managed.json` with its source path, release or revision, and content hash. The installer updates or prunes only marked copies and known development links. An unrelated real directory is preserved as a conflict.
+Owned skills live in `skills/`; third-party skills live in `vendor/`. The catalogue — what each skill focuses on, what it adds over asking the model cold, how to use one without installing the rest, and which ones lean on tools outside this repository — is [`skills/README.md`](../skills/README.md). Every installed copy contains `.llmctx-managed.json` with its source path, release or revision, and content hash. The installer updates or prunes marked copies and known development links. Selected unmanaged directories use the adoption comparison below.
+
+A selected unmanaged real directory can be adopted when its installer hash
+matches the source skill. The comparison covers regular-file paths and contents,
+excluding `.llmctx-managed.json` files; it does not include symlinks. A match
+allows replacement of the whole directory, so entries outside the comparison
+can be lost. Copy mode replaces it with a marked managed copy; `--dev` replaces
+it with a source link. It is then managed and can be updated or pruned later.
+A hash mismatch is a conflict and leaves that destination unchanged. Unmarked
+directories outside the selection are left alone.
 
 `vendor.lock.json` records the full upstream commit, selected skills, and deterministic content digest. Vendor updates require an explicit tag or commit:
 
@@ -666,7 +714,7 @@ Fetch tags, deliberately check out the desired release, run `install.sh`, then r
 
 ## Develop skills
 
-Run `bin/agent-harness skills install --dev` to replace managed copies with links into the current checkout. Return to release-like behavior with `bin/agent-harness skills install`. Both modes preserve unrelated real directories and fail on name conflicts. `bin/agent-harness agents install --dev` links single canonical files for Claude accounts. Codex roles remain rendered TOML copies in either mode. An agent file the installer did not write is preserved, and a source name colliding with one is a conflict.
+Run `bin/agent-harness skills install --dev` to replace managed copies with links into the current checkout. Return to release-like behavior with `bin/agent-harness skills install`. Both modes use the [adoption and conflict checks](#skills-and-provenance). `bin/agent-harness agents install --dev` links single canonical files for Claude accounts. Codex roles remain rendered TOML copies in either mode. An agent file the installer did not write is preserved, and a source name colliding with one is a conflict.
 
 ## Publish
 

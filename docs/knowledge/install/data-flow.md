@@ -3,14 +3,14 @@ type: Concept
 title: Source to installed
 description: Which directory in this repository becomes which file in an account, and the one path that can fail without an error.
 tags: [install, data-flow]
-generated: { by: process:codex-docs-update, at: 2026-12-16T02:55:22Z }
+generated: { by: process:codex, at: 2026-12-23T05:06:55Z }
 status: draft
 sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/66989d84ae201dcf2b72ef5953d483866110f31a/README.md
     title: "Original README data-flow mapping, now in the operations reference"
   - id: builder
-    resource: https://github.com/jamesernet/agent-harness/blob/66989d84ae201dcf2b72ef5953d483866110f31a/bin/build-adapters.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/cf50146682997cee74dc6b93696a42aaf68bbc80/bin/build-adapters.sh
     title: "Adapter builder"
   - id: ops
     resource: https://github.com/jamesernet/agent-harness/blob/66989d84ae201dcf2b72ef5953d483866110f31a/docs/operations.md
@@ -37,9 +37,13 @@ installation steps.[^builder]
 | `standards/` | a link in the account's tool adapter | named by path, nothing copied |
 | `claude/settings.json` | a Claude account's `settings.json` | portable keys merged in |
 | `bin/claude-hooks/` | a Claude account's `hooks/` | copied |
-| `bin/codex-hooks/` | a Codex account's `hooks/` and one entry in `hooks.json` | copied and registered; Codex requires trust |
+| `bin/codex-hooks/` and shared hook helpers | a Codex account's `hooks/` and command-gate/startup-notice entries in `hooks.json` | copied and registered; Codex requires trust |
 | `skills/` and `vendor/` | the account's `skills/` | copied with an ownership marker |
 | `agents/` | a Claude account's `agents/`, and TOML rendered into a Codex account's `agents/` | copied or rendered with an ownership marker |
+
+The Codex `SessionStart` notice reuses `bin/claude-hooks/environment-notice.sh`
+and shared libraries under `bin/lib/`; its registration is separate from the
+`PreToolUse` gate. Both require native trust.[^builder]
 
 `brand/` is not on this list. It reaches other repositories only through an
 explicit [publish](../language/mirror-and-publish.md).[^readme]

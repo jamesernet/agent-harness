@@ -78,7 +78,7 @@ in to providers for you. Account registration and routing are explained in
 | Global Claude/Codex adapters | generated from canonical source; some references remain paths into the checkout |
 | Claude settings and shipped hooks | declared portable keys and managed entries; personal settings survive |
 | Codex shipped hooks and managed `hooks.json` entries | account-specific command gate and startup notice; owner hooks survive, and Codex requires trust for each |
-| Selected skills and native Claude/Codex agent definitions | managed copies or explicit development links; unmarked directories are preserved |
+| Selected skills and native Claude/Codex agent definitions | managed copies or explicit development links; unselected unmarked directories are preserved; selected skill directories can be adopted after the installer's content check |
 | This checkout's Git hooks | branch backstop and local checks; other projects need separate hook adoption |
 
 The [file-level data flow](operations.md#data-flow) and
@@ -131,13 +131,15 @@ fits your work rather than assuming a project's local skill directory hides
 global skills. For example:
 
 ```sh
-bin/agent-harness skills install --bundle core
+git config --global llmctx.skillBundle core
+bin/agent-harness skills install
 bin/agent-harness doctor
 ```
 
-The selection persists in machine-local Git configuration. Claude and Codex
-accounts can have independent individual overrides.
-See [bundle selection](operations.md#daily-commands) and the
+The Git setting persists across installation and diagnostics. `--bundle core`
+is a one-shot override and does not save that choice. Claude and Codex accounts
+can have independent individual overrides.
+See [bundle selection](operations.md#skill-bundles) and the
 [bundle catalogue](../skills/README.md#bundles).
 
 ## Adopt one repository

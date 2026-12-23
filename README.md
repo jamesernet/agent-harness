@@ -66,8 +66,10 @@ git checkout --detach "refs/tags/$HARNESS_RELEASE" &&
 
 Installation changes managed agent configuration, including the Codex hooks,
 and this checkout's Git hooks.
-It preserves unmanaged settings and unmarked skill directories. Review the
-[adoption guide](docs/adoption.md) for scope, account selection, conflicts and
+It preserves unmanaged settings and unselected unmarked skill directories;
+selected skill directories can be adopted after the installer's content check.
+Review the [adoption guide](docs/adoption.md) for scope, account selection,
+conflicts and
 what to check before using it in another repository. Codex users review and
 trust the managed hook in `/hooks`; `doctor` reports its state.
 
@@ -81,6 +83,13 @@ trust the managed hook in `/hooks`; `doctor` reports its state.
 | Skills | procedures for design, research, audits and implementation | [Skill catalogue](skills/README.md) |
 | Agents and templates | Managed subagent definitions, the [subagent model rule](docs/knowledge/agents/subagent-models.md), and copyable prompts and teams | [Agents](agents/README.md) and [templates](templates/agents/README.md) |
 | Diagnostics | installation, repository and environment checks | [Daily commands](#daily-commands) |
+
+The session core contains three shared rules. Other rules are linked at the
+operation that needs them. The [standards index](standards/README.md) maps output
+types to applicable standards; findings and written deliverables also name task
+entry sections, keeping ordinary reading separate from research and calibration.
+The [skill catalogue](skills/README.md) keeps additional procedures discoverable
+alongside a small installed bundle.
 
 ## Capabilities and limits
 
@@ -97,6 +106,12 @@ promise that every agent tool enforces the same rules.
 | Outward-write authorization | outward gate and branch grants | shared authorization rules; no general outward gate |
 | Git pre-commit backstop | applies to commits in a repository where installed | the same Git hook, independent of the agent |
 
+Grok has [rendered instructions](docs/runner-adapters.md#render-instructions-without-installing),
+with no managed Grok account or hook installation. The same reference covers
+local-inference configuration for Codex and the separate live qualification
+needed before relying on either path. A model endpoint does not establish an
+authorization boundary.
+
 `doctor` checks the installation and registered accounts; `repo diff` checks
 one repository. Environment checks test declared bindings, not IAM permissions
 or authentication isolation. See the [known limits](docs/knowledge/guardrails/not-checked.md)
@@ -111,6 +126,7 @@ and [publication boundary](docs/publication-boundary.md).
 | Inspect one project's policy and conventions | `bin/agent-harness repo diff /path/to/repo` |
 | Check a project's declared environment | `bin/agent-harness env check /path/to/repo` |
 | Run session preflight from Codex or a shell | `bin/agent-harness env session /path/to/repo` |
+| Inspect declared runner controls without starting a model | `bin/agent-harness runner describe grok` |
 | Message another Claude Code or Codex session | `bin/agent-harness msg <session> <type>` |
 | Hand one slice to the other agent, sandboxed in its own worktree | `bin/agent-harness delegate <claude\|codex> <worktree> <brief-file> --model <model>` |
 
@@ -175,10 +191,13 @@ explains the compatibility boundary and links the decisions.
 
 ## Skills and provenance
 
-Select a bundle for the work you do. Installers update managed copies and
-preserve unrelated directories. [The catalogue](skills/README.md) describes the
-bundles and upstream attribution; [the operating reference](docs/operations.md#skills-and-provenance)
-covers ownership markers and vendor updates.
+A fresh install starts with `repo-knowledge`, `diagnose-bugs` and `tdd`.
+Choose broader bundles independently for each Claude or Codex account; see
+[persistent selection and one-shot overrides](docs/operations.md#skill-bundles).
+Installers update managed copies; unselected unmanaged directories are preserved.
+[The catalogue](skills/README.md) describes bundles and upstream attribution;
+[the operating reference](docs/operations.md#skills-and-provenance) covers
+ownership markers and vendor updates.
 
 ## Safe multi-agent work
 
