@@ -31,6 +31,148 @@ fail() {
   exit 1
 }
 
+# Exercise only the source diagnostic block: no installed client or adapters
+# are needed to distinguish file kinds, permissions and linked guidance.
+# Variables below are consumed by the extracted diagnostic block.
+# shellcheck disable=SC2034
+(
+  guidance_tmp="$tmp/guidance"
+  mkdir -p "$guidance_tmp"
+  sed -n '/^# These are file-level observations only\./,/^adapter_check=/p' "$SRC/bin/doctor.sh" | sed '$d' >"$guidance_tmp/check.sh"
+  guidance_accounts=""
+  for name in absent empty normal directory dangling symlink hardlink reverse-link acl base-directory base-empty base-missing base-unreadable unreadable blocked search-only missing-home invalid-home; do
+    folder="$guidance_tmp/$name"
+    mkdir -p "$folder"
+    printf 'fallback\n' >"$folder/AGENTS.md"
+    case "$name" in
+      absent | missing-home | invalid-home) ;;
+      empty) : >"$folder/AGENTS.override.md" ;;
+      directory) mkdir "$folder/AGENTS.override.md" ;;
+      dangling) ln -s missing "$folder/AGENTS.override.md" ;;
+      symlink) ln -s AGENTS.md "$folder/AGENTS.override.md" ;;
+      hardlink) ln "$folder/AGENTS.md" "$folder/AGENTS.override.md" ;;
+      reverse-link)
+        mv "$folder/AGENTS.md" "$folder/AGENTS.override.md"
+        ln -s AGENTS.override.md "$folder/AGENTS.md"
+        ;;
+      *) printf 'override\n' >"$folder/AGENTS.override.md" ;;
+    esac
+    guidance_accounts="${guidance_accounts}${name}"$'\t'"${folder}"$'\n'
+  done
+  mv "$guidance_tmp/base-directory/AGENTS.md" "$guidance_tmp/base-directory/saved"
+  mkdir "$guidance_tmp/base-directory/AGENTS.md"
+  : >"$guidance_tmp/base-empty/AGENTS.md"
+  mv "$guidance_tmp/base-missing/AGENTS.md" "$guidance_tmp/base-missing/saved"
+  chmod 000 "$guidance_tmp/base-unreadable/AGENTS.md" "$guidance_tmp/unreadable/AGENTS.override.md"
+  chmod 600 "$guidance_tmp/blocked"
+  chmod 300 "$guidance_tmp/search-only"
+  mv "$guidance_tmp/missing-home" "$guidance_tmp/saved-home"
+  mv "$guidance_tmp/invalid-home" "$guidance_tmp/saved-invalid"
+  : >"$guidance_tmp/invalid-home"
+  acl_added=0
+  trap 'if [[ "$acl_added" -eq 1 ]]; then /bin/chmod -N "$guidance_tmp/acl/AGENTS.override.md"; fi; chmod 700 "$guidance_tmp/blocked" "$guidance_tmp/search-only"; chmod 600 "$guidance_tmp/base-unreadable/AGENTS.md" "$guidance_tmp/unreadable/AGENTS.override.md"' EXIT
+  acl_enforced=0
+  if [[ "$(uname -s)" == Darwin ]] && command -v python3 >/dev/null 2>&1 &&
+    /bin/chmod +a 'everyone deny readattr' "$guidance_tmp/acl/AGENTS.override.md" 2>/dev/null; then
+    acl_added=1
+    if python3 - "$guidance_tmp/acl/AGENTS.override.md" <<'PYTHON'; then
+import errno
+import os
+import sys
+try:
+    os.lstat(sys.argv[1])
+except OSError as exc:
+    sys.exit(0 if exc.errno == errno.EACCES else 1)
+sys.exit(1)
+PYTHON
+      acl_enforced=1
+    fi
+  fi
+  if [[ "$acl_enforced" -ne 1 ]]; then
+    echo 'SKIP: macOS file readattr ACL denial is unavailable or not enforced'
+  fi
+  add_check() {
+    jq -cn --arg id "$1" --arg status "$2" --arg detail "$3" --arg remediation "$4" \
+      '{id:$id,status:$status,detail:$detail,remediation:$remediation}' >>"$guidance_tmp/checks.jsonl"
+  }
+  account="" codex_accounts_error="" codex_accounts="$guidance_accounts" LLMCTX_ACCOUNT_DEFAULT_NAME=absent
+  source "$guidance_tmp/check.sh"
+  jq -s . "$guidance_tmp/checks.jsonl" >"$guidance_tmp/checks.json"
+  guidance_assert() {
+    jq -e --arg id "codex-global-guidance${1}" "any(.[]; .id == \$id and ($2))" "$guidance_tmp/checks.json" >/dev/null ||
+      fail "Codex guidance $1: $2"
+  }
+  guidance_assert '' '.status == "PASS" and (.detail | contains("is absent"))'
+  guidance_assert '[empty]' '.status == "PASS" and (.detail | contains("empty")) and (.detail | contains("if loaded"))'
+  guidance_assert '[normal]' '.status == "REVIEW" and (.detail | contains("if loaded")) and (.detail | contains("readable nonempty regular fallback"))'
+  for name in directory dangling invalid-home; do
+    guidance_assert "[$name]" '.status != "PASS" and (.detail | contains("is absent") | not)'
+  done
+  guidance_assert '[missing-home]' '.status == "NOT_VERIFIED" and (.detail | contains("is absent") | not)'
+  if [[ "$acl_enforced" -eq 1 ]]; then
+    guidance_assert '[acl]' '.status == "NOT_VERIFIED" and (.detail | contains("is absent") | not)'
+  fi
+  for name in normal symlink hardlink reverse-link; do
+    guidance_assert "[$name]" '(.remediation | test("establish an independent readable fallback.*before.*moving")) and (.remediation | contains("move the override path aside to use") | not)'
+  done
+  for name in symlink hardlink; do
+    guidance_assert "[$name]" '.status == "REVIEW" and (.remediation | contains("moving")) and (.remediation | test("empty|remove") | not)'
+    [[ "$(cat "$guidance_tmp/$name/AGENTS.md")" == fallback ]] || fail "linked fallback was changed"
+  done
+  # This readable fallback depends on the override's name. Moving only the
+  # override breaks it, so the remedy must require an independent guide first.
+  mv "$guidance_tmp/reverse-link/AGENTS.override.md" "$guidance_tmp/reverse-link/saved"
+  [[ -L "$guidance_tmp/reverse-link/AGENTS.md" && ! -e "$guidance_tmp/reverse-link/AGENTS.md" ]] || fail 'reverse-link fixture did not become dangling'
+  mv "$guidance_tmp/reverse-link/saved" "$guidance_tmp/reverse-link/AGENTS.override.md"
+  for name in base-directory base-empty base-missing; do
+    guidance_assert "[$name]" '(.detail | contains("readable nonempty regular fallback") | not) and (.remediation | contains("to use") | not)'
+  done
+  # Root and some ACL environments retain access despite chmod; do not claim
+  # permission coverage unless the running user's access predicates enforce it.
+  if [[ ! -r "$guidance_tmp/unreadable/AGENTS.override.md" ]]; then
+    guidance_assert '[unreadable]' '.status == "NOT_VERIFIED" and (.detail | contains("takes precedence") | not)'
+  else
+    echo 'SKIP: override permission denial is not enforced for this user'
+  fi
+  if [[ ! -r "$guidance_tmp/base-unreadable/AGENTS.md" ]]; then
+    guidance_assert '[base-unreadable]' '(.detail | contains("readable nonempty regular fallback") | not)'
+  else
+    echo 'SKIP: fallback permission denial is not enforced for this user'
+  fi
+  if [[ ! -x "$guidance_tmp/blocked" ]]; then
+    guidance_assert '[blocked]' '.status == "NOT_VERIFIED" and (.detail | contains("is absent") | not)'
+  else
+    echo 'SKIP: directory search denial is not enforced for this user'
+  fi
+  guidance_assert '[search-only]' '.status == "REVIEW" and (.detail | contains("is nonempty"))'
+  # Search permission suffices to verify an absent known filename; listing the
+  # account directory must not be required.
+  mv "$guidance_tmp/search-only/AGENTS.override.md" "$guidance_tmp/search-only/saved"
+  : >"$guidance_tmp/checks.jsonl"
+  source "$guidance_tmp/check.sh"
+  jq -s . "$guidance_tmp/checks.jsonl" >"$guidance_tmp/checks.json"
+  guidance_assert '[search-only]' '.status == "PASS" and (.detail | contains("is absent"))'
+  # An unavailable metadata probe must never certify absence. A failing
+  # executable also covers shim/startup errors without changing the real PATH.
+  (
+    python3() { return 2; }
+    : >"$guidance_tmp/checks.jsonl"
+    source "$guidance_tmp/check.sh"
+    jq -s . "$guidance_tmp/checks.jsonl" >"$guidance_tmp/checks.json"
+    guidance_assert '' '.status == "NOT_VERIFIED" and (.detail | contains("is absent") | not)'
+  )
+  mkdir -p "$guidance_tmp/no-python"
+  ln -s "$(command -v jq)" "$guidance_tmp/no-python/jq"
+  : >"$guidance_tmp/checks.jsonl"
+  PATH="$guidance_tmp/no-python" source "$guidance_tmp/check.sh"
+  jq -s . "$guidance_tmp/checks.jsonl" >"$guidance_tmp/checks.json"
+  guidance_assert '' '.status == "NOT_VERIFIED" and (.detail | contains("is absent") | not)'
+  : >"$guidance_tmp/checks.jsonl"
+  account=default
+  source "$guidance_tmp/check.sh"
+  [[ ! -s "$guidance_tmp/checks.jsonl" ]] || fail 'Claude-only scope included Codex guidance'
+)
+
 # shellcheck source=fixtures/codex-stub-path.sh
 source "$SCRIPT_DIR/fixtures/codex-stub-path.sh"
 
@@ -52,10 +194,36 @@ jq -e --argjson n "$declared_hooks" \
   "$test_home/.claude/settings.json" >/dev/null || fail "private Claude settings were not preserved"
 HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/healthy.json" ||
   fail "installed machine was reported unhealthy"
-jq -e '.healthy == true and all(.checks[]; .status == "PASS")' "$tmp/healthy.json" >/dev/null ||
+jq -e '.healthy == true and all(.checks[]; .status != "FAIL")' "$tmp/healthy.json" >/dev/null ||
   fail "healthy JSON contained a failure"
+jq -e 'any(.checks[]; .id == "codex-guidance-coverage" and .status == "NOT_VERIFIED")' "$tmp/healthy.json" >/dev/null ||
+  fail "Codex guidance coverage was presented as verified"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json --account default >"$tmp/claude-only.json" ||
+  fail "Claude-only account check failed"
+jq -e 'all(.checks[]; (.id | startswith("codex-global-guidance")) or (.id | startswith("codex-guidance-coverage")) | not)' \
+  "$tmp/claude-only.json" >/dev/null || fail "Claude-only account check included Codex guidance checks"
 jq -e '.scope == "installation-and-accounts" and .estateChecked == false' "$tmp/healthy.json" >/dev/null ||
   fail "doctor health did not disclose its limited scope"
+
+# Global override findings describe file presence and content, not effective
+# project guidance. An empty override is skipped; a nonempty one shadows AGENTS.md.
+mkdir -p "$test_home/.codex"
+: >"$test_home/.codex/AGENTS.override.md"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/empty-override.json" ||
+  fail "empty global override made doctor fail"
+jq -e 'any(.checks[]; .id == "codex-global-guidance" and .status == "PASS" and (.detail | contains("empty and skipped")))' \
+  "$tmp/empty-override.json" >/dev/null || fail "empty override was not reported as skipped"
+printf '%s\n' 'temporary guidance' >"$test_home/.codex/AGENTS.override.md"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/nonempty-override.json" ||
+  fail "nonempty global override made doctor fail"
+jq -e 'any(.checks[]; .id == "codex-global-guidance" and .status == "REVIEW" and
+  (.detail | contains("AGENTS.override.md is nonempty")) and (.detail | contains("AGENTS.md")))' \
+  "$tmp/nonempty-override.json" >/dev/null || fail "nonempty override did not name shadowed guidance"
+rm "$test_home/.codex/AGENTS.override.md"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/absent-override.json" ||
+  fail "absent global override made doctor fail"
+jq -e 'any(.checks[]; .id == "codex-global-guidance" and (.detail | contains("is absent")))' \
+  "$tmp/absent-override.json" >/dev/null || fail "absent override was not reported"
 
 # #174: doctor judges the checkout it runs from. It names that checkout, and
 # says plainly when it is not the runtime the accounts were installed from, so

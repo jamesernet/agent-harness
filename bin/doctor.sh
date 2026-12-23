@@ -147,6 +147,84 @@ if [[ -z "$account" ]]; then
   fi
 fi
 
+# These are file-level observations only. Codex project discovery depends on
+# the launch directory and config; doctor does not parse config.toml or prove
+# which instruction files a running client loaded.
+if [[ -z "$account" && -z "$codex_accounts_error" ]]; then
+  while IFS=$'\t' read -r codex_account_name codex_home; do
+    [[ -n "$codex_account_name" ]] || continue
+    guidance_suffix=""
+    [[ "$codex_account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]] || guidance_suffix="[$codex_account_name]"
+    codex_override="$codex_home/AGENTS.override.md"
+    codex_base="$codex_home/AGENTS.md"
+    # A failed file predicate does not prove absence: the home may be
+    # unsearchable, or the path may be a directory or dangling symlink.
+    # Search permission suffices here; listing the directory is unnecessary.
+    if [[ ! -d "$codex_home" || ! -x "$codex_home" ]]; then
+      add_check "codex-global-guidance$guidance_suffix" NOT_VERIFIED \
+        "$codex_home is not a searchable directory; override presence and effective client guidance not verified" \
+        "review the account directory and its search permissions"
+    elif [[ -f "$codex_override" && -r "$codex_override" ]]; then
+      if [[ -s "$codex_override" ]]; then
+        if [[ -f "$codex_base" && -r "$codex_base" && -s "$codex_base" ]]; then
+          add_check "codex-global-guidance$guidance_suffix" REVIEW \
+            "$codex_override is nonempty; if loaded by Codex, it would take precedence over $codex_base, a readable nonempty regular fallback; inspected files, effective client guidance not verified" \
+            "review $codex_override and establish an independent readable fallback at $codex_base before moving the override path aside; preserve the guidance contents"
+        else
+          add_check "codex-global-guidance$guidance_suffix" REVIEW \
+            "$codex_override is nonempty; inspected readable regular file, effective client guidance not verified; usable fallback not established at $codex_base" \
+            "review $codex_override and establish an independent readable fallback at $codex_base before moving the override path aside; preserve the guidance contents"
+        fi
+      else
+        add_check "codex-global-guidance$guidance_suffix" PASS \
+          "$codex_override is empty and skipped if loaded by Codex; inspected readable regular file, effective client guidance not verified" ""
+      fi
+    elif [[ -e "$codex_override" || -L "$codex_override" ]]; then
+      add_check "codex-global-guidance$guidance_suffix" NOT_VERIFIED \
+        "$codex_override is not a readable regular file (possibly a dangling link); effective client guidance not verified" \
+        "review the override path, file type and read permissions"
+    # Shell predicates also return false for metadata access errors. Python
+    # is optional: only an actual ENOENT from lstat can confirm absence, and
+    # no directory listing is needed (search-only homes remain inspectable).
+    elif command -v python3 >/dev/null 2>&1 && python3 - "$codex_override" 2>/dev/null <<'PYTHON'; then
+import errno
+import os
+import sys
+try:
+    os.lstat(sys.argv[1])
+except OSError as exc:
+    sys.exit(0 if exc.errno == errno.ENOENT else 1)
+sys.exit(1)
+PYTHON
+      add_check "codex-global-guidance$guidance_suffix" PASS \
+        "$codex_override is absent in a searchable account directory; inspected path, effective client guidance not verified" ""
+    else
+      add_check "codex-global-guidance$guidance_suffix" NOT_VERIFIED \
+        "$codex_override presence could not be established; metadata access or the optional Python probe may be unavailable; effective client guidance not verified" \
+        "review the override path and metadata permissions; Python 3 is needed to confirm an absent path"
+    fi
+
+    legacy_skill_dir="$codex_home/skills"
+    agents_skill_dir="$HOME/.agents/skills"
+    skill_paths="documented user path $agents_skill_dir"
+    [[ -d "$agents_skill_dir" ]] || skill_paths="$skill_paths (absent)"
+    if [[ -d "$legacy_skill_dir" ]]; then
+      skill_paths="$skill_paths; legacy harness path $legacy_skill_dir exists"
+    else
+      skill_paths="$skill_paths; legacy harness path $legacy_skill_dir absent"
+    fi
+    if command -v codex >/dev/null 2>&1; then
+      add_check "codex-guidance-coverage$guidance_suffix" NOT_VERIFIED \
+        "$skill_paths; configured instruction byte limits and effective discovery are not parsed or verified" \
+        "inspect Codex project instructions and config.toml in the client"
+    else
+      add_check "codex-guidance-coverage$guidance_suffix" NOT_VERIFIED \
+        "$skill_paths; Codex CLI is unavailable, and configured instruction byte limits and effective discovery are not verified" \
+        "install or open Codex to inspect effective guidance"
+    fi
+  done <<<"$codex_accounts"
+fi
+
 adapter_check=("$SCRIPT_DIR/build-adapters.sh" --check)
 [[ -z "$account" ]] || adapter_check+=(--account "$account")
 if "${adapter_check[@]}" >/dev/null 2>&1; then

@@ -14,12 +14,12 @@ It is not a rule, a skill or a template:
 
 ## Standards
 
-| Standard | Status | Read before |
+| Standard | Version | Read before |
 |---|---|---|
-| [Visualization](visualization.md) | proposed, 1.3 | producing a chart, a diagram or other visual documentation |
-| [Findings and evidence](findings-and-evidence.md) | proposed, 1.3 | recording a finding or a severity, or labelling the evidence for a claim, in a review, an audit or a report |
-| [Written deliverables](written-deliverables.md) | proposed, 1.2 | writing a report, an audit, a review, a proposal or another document someone else will read |
-| [Accessibility](accessibility.md) | adopted, 1.0 | building a user interface, a web page or other output a person uses or reads |
+| [Visualization](visualization.md) | 1.3 | producing a chart, a diagram or other visual documentation |
+| [Findings and evidence](findings-and-evidence.md) | 1.3 | recording a finding or a severity, or labelling the evidence for a claim, in a review, an audit or a report |
+| [Written deliverables](written-deliverables.md) | 1.2 | writing a report, an audit, a review, a proposal or another document someone else will read |
+| [Accessibility](accessibility.md) | 1.0 | building a user interface, a web page or other output a person uses or reads |
 
 ## How an agent reaches a standard
 
@@ -29,13 +29,23 @@ installed release. The file is not loaded into every session. If the path
 cannot be read, the agent says so and does not describe its work as following
 the standard.
 
-## What a status asks of you
+## What a standard asks of you
 
-- **proposed**: follow it. Where it cannot be followed, or following it gives a
-  worse result, say so when you hand the work over, so the standard can be
-  corrected. Its numbers are starting values.
-- **adopted**: whoever maintains the standards has reviewed it after use on
-  real work.
+A standard on `main` is one this repository recommends: the default wherever
+nothing above it in the order below says otherwise. It is recommended, not
+enforced. No hook checks work against a standard, and a project's or
+organization's differences rank above it. A standard carries no status
+([#536](https://github.com/jamesernet/agent-harness/issues/536)).
+
+- **Follow it.** Where it cannot be followed, or following it gives a worse
+  result, say so when you hand the work over, so the standard can be corrected.
+- **Its house numbers are starting values.** A number it cites from an outside
+  source, such as WCAG, is that source's.
+- **Its last section says what real use it has had** and what that use did not
+  reach. Read that as how far the standard has been tried.
+
+A draft stays on a branch or in a pull request until it is ready. An idea goes
+under "Candidates, not written" below.
 
 ## Versions
 
@@ -44,7 +54,7 @@ rule added, changed or removed, or a word in one of its vocabularies changed.
 The number after the dot moves (1.1 to 1.2). A fix to wording, a link or a
 typo that changes no requirement does not move it. A project's differences file
 cites the version it differs from, so a change inside one version would be
-invisible to it. The status line at the top of each standard and its row in the
+invisible to it. The version line at the top of each standard and its row in the
 table above show the same number; `tests/standards-test.sh` checks that.
 The same test compares shared precedence, the never-overridden paragraph and
 tier meanings, preserving subject-specific examples and obligations.
@@ -141,5 +151,5 @@ automated checks, examples, diagram patterns for payment flows) is in
 
 Add the file here, a row to the table above, and a line to `STANDARDS` in
 `bin/build-adapters.sh`; `tests/standards-test.sh` fails when a standard here
-is not linked. No version in the filename; the document states its version and
-status at the top. Define nothing here that a skill already owns.
+is not linked. No version in the filename; the document states its version at
+the top. Define nothing here that a skill already owns.

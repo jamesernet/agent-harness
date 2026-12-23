@@ -1,6 +1,6 @@
 # Visualization standard
 
-**STATUS: proposed.** Version 1.3.
+**Version 1.3.**
 
 How an agent makes a chart, a diagram, an architecture illustration or any other
 visual documentation, in any renderer and any output format. The aim is a visual
