@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# llmctx-hook: irreversible-gate.sh from jamesernet/agent-harness
 set -euo pipefail
 
 # Claude Code PreToolUse hook: an action that cannot be undone stops first.
