@@ -150,6 +150,30 @@ def test_failed_draft_upload_recovers_without_repeating_paid_steps(store, privat
     assert result["status"] == "ok" and len(result["drafts"]) == 1 and not resumed.calls
 
 
+def test_a_later_retry_reads_the_saved_stories_and_delivers_the_paid_draft(store, private_contract, fake_replies, monkeypatch):
+    # 01:00 and 17:00 on 2026-11-04: by the evening every saved story is older than the 36-hour lookback.
+    morning, evening = NOW + timedelta(hours=19), NOW + timedelta(hours=35)
+    put = store.client.put_object
+    def interrupted(**kwargs):
+        if kwargs["Key"].startswith("drafts/"):
+            raise OSError("upload interrupted")
+        return put(**kwargs)
+
+    monkeypatch.setattr(store.client, "put_object", interrupted)
+    paid = model(fake_replies)
+    with pytest.raises(OSError, match="interrupted"):
+        cloud_cycle(private_contract, store, request_id="interrupted", now=morning,
+                    fetch=file_fetch, llm_factory=lambda *args:paid)
+    assert len(paid.calls) == 3
+    monkeypatch.setattr(store.client, "put_object", put)
+    resumed = FakeLLM({})
+    resumed.usage = []
+    result = cloud_cycle(private_contract, store, request_id="recovered", now=evening,
+                         llm_factory=lambda *args:resumed)
+    assert not resumed.calls
+    assert (result["status"], result["day"], result["stories"], len(result["drafts"])) == ("ok", "2026-11-04", 6, 1)
+
+
 def test_next_day_remembers_stories_seen_yesterday(store, private_contract, fake_replies):
     cloud_cycle(private_contract, store, request_id="first-day", now=NOW,
                 fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))

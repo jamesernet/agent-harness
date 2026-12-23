@@ -307,8 +307,9 @@ can guarantee:
 
 - `state_store`: a `State` whose `save()` writes where the scheduler keeps
   durable state. The default is the local `run.state_file`, replaced atomically.
-- `input_stories`: the morning's stories, fetched once and kept, so a retry
-  judges the same inputs rather than whatever the feeds say an hour later.
+- `input_stories`: the morning's stories, fetched and selected once and kept,
+  so a retry judges the same inputs rather than whatever the feeds say an hour
+  later. The run cycle reads them as given and does not select again.
 - one writer at a time. Atomic replacement of a local state file is not a
   process lock, so a scheduler that can overlap runs brings its own lease.
 
