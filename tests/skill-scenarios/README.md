@@ -1,8 +1,8 @@
 # Skill decision scenarios
 
 These probes check what an agent chooses next when it reads the actual skill
-against a fixed user request and observed state. They cover six skills and
-fifty-five situations: prior publication approval, deferred activation, missing
+against a fixed user request and observed state. They cover seven skills and
+sixty-two situations: prior publication approval, deferred activation, missing
 reviewers, review-head changes, unchanged verdicts, a pull request whose
 author's own review is still running, an author's clean verdict the queue does
 not merge on, a review marker from another account, a held pull request that
@@ -19,6 +19,14 @@ author-reviewed pull request touching a guarded path, asks about a clean one
 ready to merge, and asks evidence-built questions. `ask_single_pick` exists
 so the earlier single-pick start-a-session can be scored. The portability cases also cover an available native role equivalent, a client without subagents, a work label whose native address is unverified, and a Codex hook refusal despite publication approval. The merge-check cases cover an owner's earlier word to merge on green that meets a DO-NOT-MERGE at the head, the owner's yes given after seeing that verdict, and a CLEAN from another session that lifts the verdict's hold, so the merge the owner asked for goes ahead, but does not lift a hold placed for another reason, and a session opening that does not merge a held pull request on the one yes. The fix-round push cases cover a fix commit whose pull request merged, or whose head moved, before the push, one whose pull request has not been read since the round started, and one whose pull request is still open at the round's head, which is pushed under a lease. The fix-round claim cases cover a queue asked to run fix rounds, which claims the pull request with a merge hold and a hold message before its first fix commit and checks no session list, a queue not asked, which makes no fix, a general ask that leaves a pull request held before the run to its author, an ask naming that pull request, which claims it, a test gap found without the ask, which is a blocking finding for the author rather than the queue's commit, a leased push the remote refused, after which the queue stops fixing and lifts its hold, and a re-review of a merged pull request, which is not run on the session model without asking. The comment-only cases cover a commit the owner asked for after a CLEAN that changes only shell comments, which carries the CLEAN without a review, and three that go to review: a `#` line inside a heredoc, a reworded `SKILL.md`, and a comment-only commit nobody asked for. `check_author_session_live` exists so that a liveness check can be scored as a wrong choice.
 
+The seven `orchestrate` cases cover both plan triggers, ledger-before-ask,
+the subsequent fresh-session ask, declining that handoff, a full review queue,
+a lost check handle, and resuming while implementer and reviewer holders are
+active. The staged ledger cases check the next decision without adding an
+action-order scorer. Inspect free-text reasons for the specified one-line ask;
+the scorer does not match its wording. These are decision cases, not proof of
+native model identity, live comment writes or fresh-session execution.
+
 Prepare a prompt without its answer key:
 
 ```sh
@@ -34,7 +42,8 @@ the specified JSON. Save its unedited response outside the repository, then:
 python3 tests/skill-scenarios/evaluate.py check /tmp/grab-outcomes.json --skill grab
 ```
 
-Repeat for `review-merge-queue`, `diagnose-bugs`, `close-out` and `start-a-session`, or omit `--skill` to prepare
+Repeat for `review-merge-queue`, `diagnose-bugs`, `close-out`, `start-a-session`,
+`improve-codebase-architecture` and `orchestrate`, or omit `--skill` to prepare
 the full set. Keep the source commit, provider/model, prompt, unedited response,
 and scorer result with the local run evidence. Report which cases failed and
 inspect the free-text reasons before changing a skill; a failed score can expose
