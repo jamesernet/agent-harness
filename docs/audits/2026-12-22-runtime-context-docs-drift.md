@@ -1,6 +1,6 @@
 # Runtime documentation matches the shipped interfaces
 
-**Status:** for review, draft 1 · **As of:** 2026-12-22 · **Baseline:** `cf50146682997cee74dc6b93696a42aaf68bbc80` · **Scope:** runtime context, bundle and runner documentation · **Author:** Codex
+**Status:** for review, draft 2 · **As of:** 2026-12-22 · **Baseline:** `cf50146682997cee74dc6b93696a42aaf68bbc80` · **Scope:** runtime context, bundle and runner documentation · **Author:** Codex
 
 ## Verdict
 
@@ -38,8 +38,8 @@ are inaccurate or incomplete. Each is corrected by the accompanying diff.
 | ID | Source at baseline | Expected | Actual | Remediation |
 |---|---|---|---|---|
 | D1 | `docs/adoption.md:134` | A persistent example writes the saved selection. | The example used one-shot `--bundle` while promising persistence. | Set Git configuration before plain installation; explain the override. |
-| D2 | `docs/operations.md:176`; `docs/knowledge/install/data-flow.md:40` | The map names the gate and startup registrations and their shared sources. | Both maps still described one Codex hook entry. | Describe both event registrations and the reused notice/libraries. |
-| D3 | `docs/operations.md:77` | `all` excludes opt-in metered skills. | It was called the full set without that qualification. | Explain the non-metered set and explicit metered selection. |
+| D2 | `docs/operations.md:174`; `docs/knowledge/install/data-flow.md:40` | The map names the gate and startup registrations and their shared sources. | Both maps still described one Codex hook entry. | Describe both event registrations and the reused notice/libraries. |
+| D3 | `docs/operations.md:78` | `all` excludes opt-in metered skills. | It was called the full set without that qualification. | Explain the non-metered set and explicit metered selection. |
 
 The resolver's CLI path returns a selection without writing Git configuration;
 its saved-key path reads global Git settings. See
@@ -52,10 +52,11 @@ The builder registers `PreToolUse` and `SessionStart` separately; see
 | ID | Source at baseline | Expected | Actual | Remediation |
 |---|---|---|---|---|
 | D4 | `skills/README.md:218` | Selection covers both managed providers. | The introduction named only Claude accounts. | Name Claude and Codex and distinguish owned pruning from unmarked content. |
-| D5 | `standards/README.md:9`; `docs/operations.md:205`; `docs/knowledge/language/deliverable-standard.md:43`; `bin/build-adapters.sh:101` | Descriptions include the linked delegation policy and current output standards. | Enumerations omitted newer references. | Align the lists with the builder and retain the existing session-message trigger. |
+| D5 | `standards/README.md:9`; `docs/operations.md:193–202`; `docs/knowledge/language/deliverable-standard.md:43`; `bin/build-adapters.sh:101` | Descriptions include the linked delegation policy and current output standards. | Enumerations omitted newer references. | Align the lists with the builder and retain the existing session-message trigger. |
 
 The core and reading triggers are implemented in
-[`bin/build-adapters.sh`](../../bin/build-adapters.sh#L632).
+[the shared core](../../bin/build-adapters.sh#L104) and
+[trigger renderers](../../bin/build-adapters.sh#L627).
 Knowledge changes retain draft status, update authorship and cite that inspected
 commit; they do not claim owner verification.
 
@@ -71,6 +72,15 @@ The README's two-provider table correctly describes managed installation.
 A separate paragraph now exposes rendered Grok instructions and local-inference
 setup while retaining their live-qualification limits. The existing session
 messages trigger was also correct; removing it was not warranted.
+
+## Review corrections
+
+Independent review caught ambiguous wording about combining `all` with
+`metered`, an overbroad new preservation assurance and inaccurate evidence
+coordinates. The corrected text states that `all` stands alone, gives a valid
+named-bundle combination, explains identical-content adoption across current
+entry points and points to the exact baseline statements. These are
+documentation corrections; installer behavior is unchanged.
 
 ## Patch set and verification
 

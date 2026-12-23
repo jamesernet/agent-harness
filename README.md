@@ -66,7 +66,8 @@ git checkout --detach "refs/tags/$HARNESS_RELEASE" &&
 
 Installation changes managed agent configuration, including the Codex hooks,
 and this checkout's Git hooks.
-It preserves unmanaged settings and unmarked skill directories. Review the
+It preserves unmanaged settings and unselected unmarked skill directories;
+selected content-identical skills can be adopted. Review the
 [adoption guide](docs/adoption.md) for scope, account selection, conflicts and
 what to check before using it in another repository. Codex users review and
 trust the managed hook in `/hooks`; `doctor` reports its state.

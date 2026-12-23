@@ -6,7 +6,7 @@ For a first installation, start with the [adoption guide](adoption.md).
 
 ## Install and verify
 
-Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hooks' entries in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unmarked skill directories are preserved.
+Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hooks' entries in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unselected unmarked skill directories are preserved. Selected content-identical skills can be adopted; see [skill ownership](#skills-and-provenance).
 
 `doctor --json` is the stable machine-readable health interface. `doctor --quiet` emits nothing and communicates health only through its exit code.
 
@@ -91,8 +91,8 @@ model or installing a runner.
 [`skills/bundles.conf`](../skills/bundles.conf): `core`, `website`, `webapp`,
 `platform`, `fintech`, or several comma-separated. With no selection configured,
 installs use `default`: `repo-knowledge`, `diagnose-bugs` and `tdd`. `all` selects
-the non-metered set; add `metered` explicitly for procedures that can bill a
-third-party API.
+the non-metered set and must stand alone. To opt into procedures that can bill a
+third-party API, combine a named bundle with `metered`, such as `webapp,metered`.
 
 `--bundle` overrides configuration for that invocation; it does not save the
 selection. To make a choice persist across installation and diagnostics, set
@@ -467,6 +467,13 @@ There is intentionally no repository-init command. `agent-harness repo diff` rep
 ## Skills and provenance
 
 Owned skills live in `skills/`; third-party skills live in `vendor/`. The catalogue — what each skill focuses on, what it adds over asking the model cold, how to use one without installing the rest, and which ones lean on tools outside this repository — is [`skills/README.md`](../skills/README.md). Every installed copy contains `.llmctx-managed.json` with its source path, release or revision, and content hash. The installer updates or prunes only marked copies and known development links. An unrelated real directory is preserved as a conflict.
+
+There is one adoption case: if a selected unmanaged skill directory has the same
+content as the source skill, copy mode replaces it with a managed copy carrying
+the ownership marker; `--dev` replaces it with a source link. It is then owned
+and can be updated or pruned on later installations. Different unmanaged
+content is refused unchanged, and unmarked directories outside the selection
+are left alone.
 
 `vendor.lock.json` records the full upstream commit, selected skills, and deterministic content digest. Vendor updates require an explicit tag or commit:
 
