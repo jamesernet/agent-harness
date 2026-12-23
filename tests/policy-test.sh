@@ -502,6 +502,32 @@ if llmctx_policy_is_protected main; then
   fail "main counted as protected with no list resolved"
 fi
 
+# A wildcard destination reaches a protected branch when the branch's full ref
+# matches it, as git matches it (#484): `*` and `refs/heads/*` reach main,
+# `refs/heads/feature/*`, `feature/*` and `refs/tags/*` do not.
+LLMCTX_PROTECTED_BRANCHES="$(printf 'main\trelease/1')"
+for p in '*' 'refs/heads/*' 'refs/*' 'refs/heads/ma*' 'refs/heads/release/*'; do
+  llmctx_policy_glob_protected "$p" || fail "'$p' did not count as reaching a protected branch"
+done
+for p in 'refs/heads/feature/*' 'feature/*' 'refs/tags/*' 'heads/*' 'main*'; do
+  if llmctx_policy_glob_protected "$p"; then
+    fail "'$p' counted as reaching a protected branch of '$LLMCTX_PROTECTED_BRANCHES'"
+  fi
+done
+# The list is split as written, never matched against files: an entry holding
+# `?` names itself, even in a directory where a file matches it.
+mkdir -p "$tmp/globdir"
+: >"$tmp/globdir/mainx"
+LLMCTX_PROTECTED_BRANCHES='main?'
+(
+  cd "$tmp/globdir"
+  if llmctx_policy_is_protected mainx; then
+    fail "an entry holding ? was matched against the files of the current directory"
+  fi
+  llmctx_policy_is_protected 'main?' || fail "an entry holding ? did not name itself"
+)
+unset LLMCTX_PROTECTED_BRANCHES
+
 # The list for a caller that needs one even when the branch keys do not
 # resolve (#396, #484): read from each source in the resolver's order, passing
 # over a value of only spaces, else the default; it then returns 1 and keeps

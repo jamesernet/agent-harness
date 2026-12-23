@@ -12,9 +12,9 @@ sources:
   - id: catalogue
     resource: https://github.com/jamesernet/agent-harness/blob/d95428c7b0c0ad5260a2e654e6434e6f69e00cf5/skills/README.md
     title: "Skill catalogue"
-  - id: readme
-    resource: https://github.com/jamesernet/agent-harness/blob/d95428c7b0c0ad5260a2e654e6434e6f69e00cf5/README.md
-    title: "README, Daily commands"
+  - id: ops
+    resource: https://github.com/jamesernet/agent-harness/blob/6a8053c62fa916d92d022070c2f2c86d34f89a57/docs/operations.md
+    title: "Operations reference, Skill bundles"
   - id: resolver
     resource: https://github.com/jamesernet/agent-harness/blob/d95428c7b0c0ad5260a2e654e6434e6f69e00cf5/bin/lib/skills.sh
     title: "Shared bundle selection resolver"
@@ -40,7 +40,7 @@ The file is the authority for which skill is in which bundle.[^conf]
 
 The choice has to be made where skills are installed. A project's own skill
 directory is additive and cannot hide a globally installed skill, so until the
-installed set is narrowed every project sees everything.[^readme]
+installed set is narrowed every project sees everything.[^ops]
 
 The choice persists in global Git configuration. Selection precedence is the
 installer's `--bundle`, provider-qualified account key
@@ -65,5 +65,5 @@ The families the bundles draw from:
 
 [^conf]: Bundle definitions, `skills/bundles.conf`.
 [^catalogue]: Skill catalogue, `skills/README.md`.
-[^readme]: README, Daily commands, `README.md`.
+[^ops]: Operations reference, Skill bundles, `docs/operations.md`.
 [^resolver]: Shared bundle selection resolver, `bin/lib/skills.sh`.

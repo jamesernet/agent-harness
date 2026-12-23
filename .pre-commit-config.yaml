@@ -66,7 +66,10 @@ repos:
         # *.template.sh files carry a shebang because the file they BECOME is a
         # script, but they are templates copied into other repos and made
         # executable there. Marking them +x here would be wrong.
-        exclude: '^vendor/|\.template\.sh$'
+        # tests/fixtures/codex-hooks-unmarked/ holds the bytes of old installed
+        # hooks, which are data: executable, they would be linted as shell and
+        # could be reformatted, and then no longer match the hashes they stand for.
+        exclude: '^vendor/|\.template\.sh$|^tests/fixtures/codex-hooks-unmarked/'
       - id: check-merge-conflict
       - id: check-yaml
         exclude: '^vendor/'
