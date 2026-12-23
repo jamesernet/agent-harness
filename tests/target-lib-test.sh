@@ -461,4 +461,21 @@ cd $tmp/a
 EOF
 )\""
 
+# LLMCTX_CMD_LEAD_RE: a statement's start up to its verb, the one definition the
+# branch, irreversible and Codex gates anchor on (#484).
+lead_git="${LLMCTX_CMD_LEAD_RE}git[[:space:]]+"
+for stmt in "git push" "  git push" "sudo -u root git push" "env A=1 /usr/bin/git push" \
+  "op run -- git push" "nice op run -- timeout 60 git push" "A=1 B=2 git push"; do
+  [[ "$stmt" =~ $lead_git ]] || {
+    echo "target lib test failed: the lead regex does not reach the verb in: $stmt" >&2
+    exit 1
+  }
+done
+for stmt in "echo git push" "grep -r git push ." "op run git push" "xargs git push"; do
+  if [[ "$stmt" =~ $lead_git ]]; then
+    echo "target lib test failed: the lead regex reads git as the verb in: $stmt" >&2
+    exit 1
+  fi
+done
+
 echo "target lib tests: passed"

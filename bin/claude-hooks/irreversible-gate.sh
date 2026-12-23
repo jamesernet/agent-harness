@@ -209,13 +209,13 @@ has_short() { # <statement> <letter>
 # A prefix command's flag may take a separate value (`sudo -u root`), so each
 # flag may be followed by one non-flag word; the regex backtracks when that
 # word turns out to be the verb. `op run --` passes the following command
-# through as well; recognize that explicit separator without evaluating op.
-prefix_re="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
+# through as well. The regex is lib/target.sh's LLMCTX_CMD_LEAD_RE, shared with
+# the branch and Codex gates (#484).
 # git's global options between `git` and the subcommand: the fragment the
 # branch guard uses, defined beside the target resolver so both hooks see the
 # same spelling (#79). `-C <dir>` is both scope and spelling.
-git_re="${prefix_re}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}"
-rm_re="${prefix_re}rm([[:space:]]|\$)"
+git_re="${LLMCTX_CMD_LEAD_RE}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}"
+rm_re="${LLMCTX_CMD_LEAD_RE}rm([[:space:]]|\$)"
 
 # Is this statement `git <subcommand>` — the subcommand as the verb, behind any
 # of the prefixes above? `echo git push --force` and `grep -r "reset --hard"`

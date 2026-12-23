@@ -137,9 +137,8 @@ llmctx_policy_protected_list "$repo" >/dev/null 2>&1 || true
 protected="$LLMCTX_PROTECTED_BRANCHES"
 current="$(git -C "$scope_dir" symbolic-ref --short -q HEAD 2>/dev/null || true)"
 
-# The verb behind the prefixes a shell allows, as irreversible-gate.sh spells it.
-prefix_re="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
-push_re="${prefix_re}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}push([[:space:]]|\$)"
+# The verb behind the prefixes a shell allows, lib/target.sh's LLMCTX_CMD_LEAD_RE.
+push_re="${LLMCTX_CMD_LEAD_RE}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}push([[:space:]]|\$)"
 
 finding=""
 while IFS= read -r raw; do
