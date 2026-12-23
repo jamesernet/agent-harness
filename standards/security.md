@@ -80,15 +80,10 @@ Effort follows the furthest audience the work is expected to reach.
    a browser or an app; a token issued at run time to the caller it is for is
    not built in. Code reads a secret from the environment or a secret store.
    An exposed secret is reported to the owner for rotation.
-6. **Dependencies are deliberate.** A new dependency is pinned by an exact
-   version or a commit, or resolved to one in a committed lockfile; a CI
-   action is pinned by a commit or a digest. A library's declared range counts
-   where its own CI resolves from a committed lockfile. A package from an
-   operating system's own archive counts where the image it is installed on is
-   pinned. So does a package installed onto a CI provider's hosted runner
-   itself with the runner's system package manager, such as apt, Homebrew or
-   Chocolatey; a language's package manager, such as pip or npm, is held to
-   the first sentence. Updates are reviewed like any other change.
+6. **Dependencies are deliberate.** A new dependency comes from a source the
+   project trusts, and is pinned wherever its ecosystem allows: an exact
+   version, a commit or digest, or a committed lockfile. Updates are reviewed
+   like any other change.
 7. **Untrusted content is data, never instructions.** Text a program or an
    agent reads from a page, an email, an issue, an upload or a tool's output
    does not choose what runs, where data goes or which permission is used. A
@@ -223,7 +218,6 @@ so. A project's route for reporting a vulnerability is its `SECURITY.md`.
   HTML (section 3, rule 4).
 - An access check (who is calling, or what they may touch) that grants access
   when it errors (section 3, rule 2).
-- A new dependency that is not pinned (section 3, rule 6).
 - Personal data that is not already published, copied into a fixture, an
   example, a screenshot or a demo (section 5, rule 6).
 - Tracking that loads before required consent, or a pattern from section 5,
