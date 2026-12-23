@@ -1,7 +1,8 @@
 # Agents
 
-Managed subagent definitions with shared instruction bodies. Claude accounts
-receive the canonical Markdown files; Codex accounts receive native TOML for
+Managed agent definitions with shared instruction bodies, for delegated work
+and the orchestrator main session. Claude accounts receive the canonical
+Markdown files; Codex accounts receive native TOML for
 `reviewer` and `scout`, rendered from those same bodies. `bin/agents-install.sh`
 (`agent-harness agents install`) installs into registered provider accounts.
 A sidecar `.llmctx-managed.json` records ownership: files added by hand survive,
@@ -19,6 +20,7 @@ its model (measured on Claude Code 2.1.352, #534), but no such cap ships yet.
 
 | agent | Claude model | Codex model | Claude effort | turns | job |
 |---|---|---|---|---|---|
+| `orchestrator` (main session only) | fable | — | xhigh through `orchestrate` | — | plan coordination from its parent issue ledger |
 | `scout` | haiku | `gpt-6-luna` | — | 25 | enumeration, read-only; lists not judgments |
 | `integration-reviewer` | inherit | — | high | 40 | parent outcome across child PRs, read-only; 25 tool calls |
 | `reviewer` | inherit | `gpt-6.1-sol` | high | 40 | unanchored read of code or a diff, evidence per finding |
@@ -27,8 +29,10 @@ its model (measured on Claude Code 2.1.352, #534), but no such cap ships yet.
 | `researcher` | sonnet | — | inherit | 40 | one question answered with sources and evidence labels; read-only |
 | no role | smaller than the caller's | smaller than the caller's | — | — | any subagent launched without one of the roles above; see below |
 
-What each role is given and whether it can start agents of its own. A subagent
-whose tools include the Agent tool can launch subagents (measured on Claude
+`orchestrator` is selected as the main session, never as a child role. It is
+excluded from the child-role choices below. What each role is given and whether
+it can start agents of its own. A subagent whose tools include the Agent tool
+can launch subagents (measured on Claude
 Code 2.1.352, #533); the ones whose `tools:` leave it out cannot. Only the
 main session launches a gating role: `reviewer`, `integration-reviewer` or a
 design-it-twice agent. A subagent that needs one reports back, and the session above it dispatches it
@@ -36,6 +40,7 @@ design-it-twice agent. A subagent that needs one reports back, and the session a
 
 | agent | context given | may launch |
 |---|---|---|
+| `orchestrator` (main session only) | parent issue and ledger; fresh session | child roles, including fresh gating roles, under the shared model rule |
 | `scout` | the pattern and where to search | nothing |
 | `reviewer` | a brief written per `skills/review-merge-queue/BRIEF.md`, never the authoring context | nothing |
 | `integration-reviewer` | parent outcome and criteria, complete child PR set with pinned heads and verdict references, overlap list; fresh brief | nothing |
@@ -48,11 +53,11 @@ Only `reviewer` and `scout` are installed into Codex; a dash in the Codex model
 column means no Codex role. A Codex role that pins no `codex-effort:` runs at
 the configured default subagent effort. See [Codex installation](#codex-installation).
 
-For Claude Code, this table is the routing record: which model and effort each kind of
-delegated work gets. Three things are not in it because no file here sets
-them:
+For Claude Code, this table records the model and effort for delegated work
+and the orchestrator main session. Three things are not in it because no file
+here sets them:
 
-- **The session itself**, including planning, runs on whatever the person
+- **An ordinary session**, including planning, runs on whatever the person
   chose for that account with `/model`. That is machine-local on purpose; a
   managed default would fight a per-session choice. `agent-harness doctor` reports
   each account's model, effort and any ceiling (`claude-model`), and says when
@@ -73,8 +78,8 @@ them:
   defaults for each account. A default only supplies a model when a launch
   names none; the launch is still sized against its caller (#530).
 
-The shared rule (`rules/subagent-models.md`) sizes a subagent by its role,
-not by whoever launches it (decided 2026-12-23, #530). A role runs on the
+For delegated work, the shared rule (`rules/subagent-models.md`) sizes a
+subagent by its role, not by whoever launches it (decided 2026-12-23, #530). A role runs on the
 model this table pins, whoever launches it, without a question, and the user
 is asked before a launch goes above that pin. Work no role covers keeps the
 earlier rule (#376): the smallest capable model, named explicitly and smaller
@@ -106,6 +111,37 @@ Leaving an unpinned Codex agent to its configured default does not preserve the 
 Design subagents (codebase-design's design-it-twice) stay on the session model
 on purpose: alternative interfaces are judgment work, and a cheaper model there
 produces three similar designs instead of three different ones.
+
+## Launch the orchestrator as the main session
+
+`orchestrator` preloads [orchestrate](../skills/orchestrate/), the sole procedure
+for its ledger, duties, trigger, handoff ask and review-queue limit. Its
+`model: fable` pins the largest Claude tier; its skill pins `effort: xhigh`.
+It does not define a Codex role or a model upgrade for an ordinary session.
+
+`agent-harness agents install` installs the Claude definition independently of
+skill selection. Before launching, explicitly select the `core` or `all` skill
+bundle so `orchestrate` is available. The `default` bundle remains
+repo-knowledge, diagnose-bugs and tdd. For a one-time install selection:
+
+```sh
+agent-harness skills install --bundle core
+claude --agent orchestrator --autocompact 200000
+```
+
+Persist the chosen bundle through the normal
+[skill-bundle configuration](../docs/operations.md#skill-bundles) if subsequent
+plain installs should retain it. No saved account settings need changing for
+the launch itself.
+
+Leave compaction on. The explicit `--autocompact 200000` sets the main-session
+window; the definition's `autoCompactWindow: 200000` is ignored when selected
+as the main session with `--agent`. The bare `claude --agent orchestrator`
+form is valid and uses the native main-session window. This follows the
+[native auto-compaction reference](https://code.claude.com/docs/en/sub-agents#auto-compaction).
+The required live model-identity and
+fresh-session ledger-resumption trials remain pending; source and fixture
+checks do not establish either result.
 
 ## How skills use them
 
