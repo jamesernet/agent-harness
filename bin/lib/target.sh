@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# llmctx-hook: target.sh from jamesernet/agent-harness
 # Which directory does a shell command act on?
 #
 # Both Claude hooks have to answer this, and both used to answer it separately.

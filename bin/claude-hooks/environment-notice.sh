@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# llmctx-hook: environment-notice.sh from jamesernet/agent-harness
 # SessionStart can notify the person and agent, but cannot refuse execution.
 set -euo pipefail
 trap 'exit 0' ERR

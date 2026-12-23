@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# llmctx-hook: context-session.sh from jamesernet/agent-harness
 # Read the same explicit policy as env check. No AWS command or credential file
 # is opened. An installed hook finds its libraries beside itself.
 llmctx_context_session_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

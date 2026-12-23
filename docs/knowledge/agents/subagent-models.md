@@ -3,7 +3,7 @@ type: Concept
 title: Subagent models
 description: How an agent chooses the model a subagent runs on, the two exceptions that keep the session model, and where each model setting is defined and installed for Claude Code and Codex.
 tags: [agents, install]
-generated: { by: claude-code/claude-opus-5-5, at: 2026-12-17T01:30:00Z }
+generated: { by: "process:codex", at: 2026-12-22T09:43:36Z }
 status: draft
 sources:
   - id: rule

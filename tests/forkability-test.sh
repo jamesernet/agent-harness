@@ -39,10 +39,17 @@ allow=(
   "docs/agentic-operating-principles.md"                          # links to the issues that track a declared rule or roadmap item, and to knowledge pages: a fork retargets or drops them
   "docs/operations.md"                                            # moved ADR links, publication examples and frozen-marker explanation: a fork retargets URLs/examples and keeps protocol identifiers
   "docs/publication-boundary.md"                                  # repository-specific branch-protection evidence: a fork replaces the link and records its own settings
-  "bin/build-adapters.sh"                                         # GEN_NOTE names the generator so an edited adapter says where to edit instead: a fork renames it
+  "bin/build-adapters.sh"                                         # GEN_NOTE is editable attribution; the llmctx-hook marker is an ownership protocol: a compatible fork preserves it
+  "bin/claude-hooks/environment-notice.sh"                        # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
+  "bin/claude-hooks/irreversible-gate.sh"                         # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
+  "bin/codex-hooks/codex-gate.sh"                                 # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/git-hooks/pre-commit"                                      # the hook header names its source repository: a fork renames it
   "bin/install-git-hooks.sh"                                      # the default REPOS list: a fork replaces it (the llmctx.repo registry is the per-machine way)
+  "bin/lib/context-policy.sh"                                     # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
+  "bin/lib/context-session.sh"                                    # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
+  "bin/lib/policy.sh"                                             # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/lib/skills.sh"                                             # LLMCTX_SKILL_MANAGED_BY -- a fork must NOT change this; see the comment on the line and ADR-001
+  "bin/lib/target.sh"                                             # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/lib/publish.sh"                                            # SYNC_MAP consumer roots and ADR link: a fork replaces/empties the map and retargets the link
   "bin/publish-sync.sh"                                           # CLI example names a default consumer: a fork edits the example
   "docs/command-execution.md"                                     # upstream parser/workstation issue references: a fork keeps provenance or replaces its tracking
@@ -56,6 +63,7 @@ allow=(
   "targets/cloudflare-pages.conf"                                 # "modelled on" note: a fork may leave it
   "templates/prompts/worked-examples.md"                          # historical public harness cases: a fork keeps their source citations or substitutes its own examples
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
+  "tests/codex-hook-upgrade-test.sh"                              # legacy fixture marker removal uses the ownership protocol: keep aligned with the builder and hook/library markers
   "tests/forkability-test.sh"                                     # this file
   "tests/git-hook-test.sh"                                        # asserts the default REPOS entry is skipped when absent: changes with bin/install-git-hooks.sh
   "tests/agents-install-test.sh"                                  # asserts the frozen marker value: must NOT change
