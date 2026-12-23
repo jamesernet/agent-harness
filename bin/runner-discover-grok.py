@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 
@@ -22,6 +23,15 @@ def emit(evidence, reason=None):
 
 def reject_constant(_value):
     raise ValueError('non-JSON numeric constant')
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('duplicate JSON key')
+        result[key] = value
+    return result
 
 
 def supported(report, repo):
@@ -49,6 +59,11 @@ def supported(report, repo):
                for key in ('sizeBytes', 'approxTokens')):
             return False
         if type(item.get('disabled', False)) is not bool:
+            return False
+    for key in ('configWarnings', 'mcpConfigProblems'):
+        if key in report and (not isinstance(report[key], list) or any(
+            not isinstance(item, dict) for item in report[key]
+        )):
             return False
     sources = report.get('configSources')
     if not isinstance(sources, dict) or not isinstance(sources.get('layers'), list):
@@ -84,9 +99,14 @@ def main():
     parser.add_argument('--executable', default='grok')
     parser.add_argument('--timeout', type=int, default=10, metavar='SECONDS')
     args = parser.parse_args()
+    if not args.repo:
+        parser.error('name an existing disposable repository')
     try:
         repo = Path(args.repo).resolve(strict=True)
-        expected = [(repo / path).resolve(strict=True) for path in args.expect]
+        original_expected = [os.path.join(str(repo), path) for path in args.expect]
+        if not all(stat.S_ISREG(os.stat(path).st_mode) for path in original_expected):
+            parser.error('expected instruction paths must name regular files')
+        expected = [Path(path).resolve(strict=True) for path in original_expected]
     except (OSError, ValueError, RuntimeError):
         parser.error('use readable paths inside an existing disposable repository')
     if not 1 <= args.timeout <= 60:
@@ -143,7 +163,7 @@ def main():
     if len(raw) > 1024 * 1024:
         return emit(evidence, 'unsupported-output')
     try:
-        report = json.loads(raw, parse_constant=reject_constant)
+        report = json.loads(raw, parse_constant=reject_constant, object_pairs_hook=unique_object)
     except (ValueError, RecursionError):
         return emit(evidence, 'unsupported-output')
     if not supported(report, repo):
@@ -156,8 +176,17 @@ def main():
     ):
         return emit(evidence, 'native-config-incomplete')
     try:
-        paths = [(repo / item['path']).resolve() for item in report['projectInstructions']
-                 if not item.get('disabled', False)]
+        paths = []
+        for item in report['projectInstructions']:
+            if item.get('disabled', False):
+                continue
+            original = os.path.join(str(repo), item['path'])
+            try:
+                regular = stat.S_ISREG(os.stat(original).st_mode)
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            if regular:
+                paths.append(Path(original).resolve(strict=True))
     except (OSError, ValueError, RuntimeError):
         return emit(evidence, 'unsupported-output')
     evidence['discovery'] = {

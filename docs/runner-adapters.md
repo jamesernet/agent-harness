@@ -62,11 +62,15 @@ bin/agent-harness runner discover grok \
 ```
 
 Repeat `--expect` for each required instruction file, using paths relative to
-the disposable repository. The repository and expected files must already
-exist. Invalid argument paths produce a generic parser error and no discovery
-JSON record. Absolute paths, paths escaping the repository, and disabled or
+the disposable repository. Name a nonempty, existing repository directory;
+explicit `.` is allowed. Expected paths must name existing regular files using
+their original OS spelling, before normalization. Invalid argument paths produce
+a generic parser error and no discovery JSON record. Absolute paths, paths
+escaping the repository, and disabled or
 absent native instruction entries cannot pass; an existing expected file absent
 from the native report returns structured `expected-instruction-missing`.
+Native reported paths must also name regular files using their original
+spelling before canonical paths can match the expected files.
 The executable is a
 single program name or path, never a shell command. Its dependencies must be
 available on the system's default search path. Timeout defaults to 10 seconds
@@ -76,7 +80,10 @@ over 1 MiB is unsupported.
 The [upstream inspection implementation at `2bdd1d6`](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/src/inspect/mod.rs)
 was checked on 23 Dec 2026. It serializes `grokVersion`, `cwd`,
 `projectTrusted`, `projectInstructions` and `configSources.layers` in camel case.
-The helper validates the fields it uses and the discovery section arrays. The
+The helper validates the fields it uses and the discovery section arrays.
+Duplicate JSON keys are unsupported. Present `configWarnings` and
+`mcpConfigProblems` must be arrays of objects; nonempty valid arrays return
+`native-config-incomplete`. The
 README documents inspection but provides no stable JSON schema guarantee;
 other shapes return `unsupported-output` and require a fresh source check.
 The fixture follows that observed shape; it establishes no released-client
@@ -90,6 +97,8 @@ values, endpoints, repository paths or native stdout/stderr. Claude counts use
 explicit vendor tags or recognizable path components; zero does not establish
 that no inherited source exists. Duplicate counts detect paths, not repeated
 content. Neither count is an automatic qualification verdict.
+`sourceRevision` identifies harness HEAD when available; it does not attest
+that the working tree was clean.
 
 Exit 0 means the supported inspection shape reported a trusted project and
 every expected instruction was present and enabled. Missing executables,

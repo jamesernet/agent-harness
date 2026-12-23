@@ -83,6 +83,38 @@ print(json.dumps({
         executable.write_text(success_program.replace('print(json.dumps({', 'report = {').replace(
             '}))', '}\n' + changes + '\nprint(json.dumps(report))'))
 
+    for reported_path in ('absent/../AGENTS.md', 'AGENTS.md/../AGENTS.md', 'AGENTS.md/'):
+        write_report("report['projectInstructions'][0]['path'] = " + repr(reported_path))
+        invalid = subprocess.run(command, capture_output=True, text=True)
+        assert invalid.returncode != 0, reported_path
+        assert json.loads(invalid.stdout)['discovery']['expectedInstructions'] == [
+            {'index': 1, 'matched': False}]
+        assert 'private-sentinel' not in invalid.stdout + invalid.stderr
+    write_report("report['projectInstructions'][0]['path'] = 'AGENTS.md'")
+    relative_report = subprocess.run(command, capture_output=True, text=True)
+    assert relative_report.returncode == 0, (relative_report.stdout, relative_report.stderr)
+
+    executable.write_text(success_program.replace('}))', '''}).replace(
+    '"projectTrusted": true', '"projectTrusted": false, "projectTrusted": true'))'''))
+    ambiguous = subprocess.run(command, capture_output=True, text=True)
+    assert ambiguous.returncode != 0
+    assert json.loads(ambiguous.stdout)['discovery']['reason'] == 'unsupported-output'
+    for field in ('configWarnings', 'mcpConfigProblems'):
+        for value in (False, None, 0, {}, 'private-sentinel', [False]):
+            write_report('report[' + repr(field) + '] = ' + repr(value))
+            invalid = subprocess.run(command, capture_output=True, text=True)
+            assert invalid.returncode != 0, (field, value)
+            assert json.loads(invalid.stdout)['discovery']['reason'] == 'unsupported-output'
+            assert 'private-sentinel' not in invalid.stdout + invalid.stderr
+        write_report('report[' + repr(field) + '] = []')
+        empty = subprocess.run(command, capture_output=True, text=True)
+        assert empty.returncode == 0
+        write_report('report[' + repr(field) + "] = [{'message': 'private-sentinel'}]")
+        incomplete = subprocess.run(command, capture_output=True, text=True)
+        assert incomplete.returncode != 0
+        assert json.loads(incomplete.stdout)['discovery']['reason'] == 'native-config-incomplete'
+        assert 'private-sentinel' not in incomplete.stdout + incomplete.stderr
+
     for constant in ('nan', 'inf', '-inf'):
         write_report("report['private-sentinel'] = float(" + repr(constant) + ")")
         invalid = subprocess.run(command, capture_output=True, text=True)
@@ -123,5 +155,17 @@ print(json.dumps({
     executable.write_text(success_program)
     relative = subprocess.run(command[:-1] + ['./fake grok'], cwd=root, capture_output=True, text=True)
     assert relative.returncode == 0, (relative.stdout, relative.stderr)
+    (repo / 'private-sentinel-directory').mkdir()
+    executable.write_text(success_program.replace("assert 'XAI_API_KEY'",
+        "Path('invocation-marker').write_text('called')\nassert 'XAI_API_KEY'"))
+    marker = repo / 'invocation-marker'
+    for arguments in (['--repo', ''], ['--expect', 'private-sentinel-directory'],
+                      ['--expect', 'AGENTS.md/']):
+        invalid = subprocess.run(command + arguments, cwd=repo, capture_output=True, text=True)
+        assert invalid.returncode == 2 and not invalid.stdout, arguments
+        assert not marker.exists(), arguments
+        assert 'Traceback' not in invalid.stderr and 'private-sentinel' not in invalid.stderr
+    explicit_current = subprocess.run(command + ['--repo', '.'], cwd=repo, capture_output=True, text=True)
+    assert explicit_current.returncode == 0 and marker.is_file()
 print('runner discovery tests: passed')
 PY
