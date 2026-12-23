@@ -143,10 +143,12 @@ fi
 # session on a protected branch, or on none, would get the same branch name,
 # and a reply to it would reach no one or the wrong session: there the sender
 # has to say who it is.
-# Returns 2 when the listing fails or is not a list, which is not the same as
+# Returns 2 when the listing fails or is not one list, which is not the same as
 # a listing that does not carry this session: the name is then not known for
-# certain. A name the output still carries is printed all the same, as it was
-# before the print form: a send signs with it whatever the listing's status.
+# certain. Where the output is one list and only the command's exit status
+# says it failed, the name it carries is printed all the same, as it was
+# before the print form: a send signs with it. Output that holds anything
+# else, such as a list followed by other text, prints no name (#550).
 listed_name() {
   [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && command -v claude >/dev/null 2>&1 || return 1
   local listing failed=0
