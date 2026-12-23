@@ -307,10 +307,10 @@ owner lifts. If the session ends without lifting its own, only the owner's
 `Merge hold released: all` does (step 1).
 
 An agent launched to make a fix commit runs on `sonnet`, or under Codex a
-model of that tier, named at launch. It need not be the `implementer` agent.
-Where that model is not smaller than the launching session's, the subagent
-model rule's ask comes first, unless that rule lets the agent launch unasked:
-a managed agent whose pinned model is no larger than the session's.
+model of that tier, named at launch. The `implementer` agent pins that model,
+so it launches unasked, whoever the launching session is. Any other agent for
+the fix is work no role covers: where `sonnet` is not smaller than the
+launching session's model, the subagent model rule's ask comes first.
 
 1. **Say the stop condition before starting**: defects are fixed, in at most
    three rounds; anything else is recorded and not fixed in this PR. A defect
