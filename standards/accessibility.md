@@ -1,6 +1,6 @@
 # Accessibility standard
 
-**STATUS: adopted.** Version 1.0.
+**Version 1.0.**
 
 How an agent makes something a person uses or reads, so that a person who uses a
 screen reader, a keyboard, magnification, captions or a high-contrast setting
@@ -267,7 +267,7 @@ Breaking any of these is a hard failure:
   this repository's pages as GitHub renders them, and the pass recorded the
   text spoken, not the audio
   ([#457](https://github.com/jamesernet/agent-harness/pull/457)). The owner
-  counts that pass as the use on real work that adopted status requires
+  counts that pass as this standard's first use on real work
   ([#488](https://github.com/jamesernet/agent-harness/issues/488)).
   `ACCESSIBILITY.md` records what was read and what was found.
 - **Still unverified:** everything that pass did not reach. The rules have not
