@@ -43,6 +43,8 @@ allow=(
   "bin/claude-hooks/environment-notice.sh"                        # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/claude-hooks/irreversible-gate.sh"                         # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/codex-hooks/codex-gate.sh"                                 # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
+  "bin/gemini-hooks/gemini-gate.sh"                               # llmctx-hook source marker: preserve if promoting render-only hooks to managed installation
+  "bin/gemini-hooks/environment-notice.sh"                        # llmctx-hook source marker: preserve if promoting render-only hooks to managed installation
   "bin/git-hooks/pre-commit"                                      # the hook header names its source repository: a fork renames it
   "bin/install-git-hooks.sh"                                      # the default REPOS list: a fork replaces it (the llmctx.repo registry is the per-machine way)
   "bin/lib/context-policy.sh"                                     # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
