@@ -32,6 +32,7 @@ IDENTIFIER="jamesernet"
 # path                                                      what the appearance is, and what a fork does with it
 allow=(
   "AGENTS.md"                                                     # ADR links into this repository's issue tracker: a fork retargets or drops them
+  "CONTRIBUTING.md"                                               # ADR link for the script-naming exceptions: a fork retargets or drops it
   "README.md"                                                     # clone URL, ADR links, and the explanation of the frozen marker: a fork edits the URLs, keeps the explanation
   "SECURITY.md"                                                   # security contact: a fork replaces it
   "LICENSING.md"                                                  # names the owner of brand/: a fork replaces it with its own owner
