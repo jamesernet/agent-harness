@@ -20,6 +20,29 @@ The `claude-imports` check, named per account the same way, reads the `@import` 
 
 ## Daily commands
 
+### Benchmark hook overhead
+
+For an opt-in local measurement of managed hook process overhead, run:
+
+```sh
+python3 bin/benchmark-hooks.py --samples 25 --output /tmp/hook-benchmark.json
+```
+
+The benchmark feeds the same synthetic `Bash` / `git status --short` payload to
+each hook in a subprocess; the command is only parsed by the hooks and is never
+run. It invokes the resolved Bash executable explicitly and records its path
+and version. Results include per-invocation elapsed time, median and mean, the
+baseline revision, platform, sample count and whether the source tree was
+dirty (`null` when Git status is unavailable). It resolves relative PATH entries
+before changing directories and verifies jq before collecting samples. Each
+subprocess, including setup and metadata commands, has a ten-second timeout;
+a timeout fails the run. Any hook stderr also fails this quiet workload, even
+when the hook exits successfully; verify hook dependencies on PATH before retrying.
+This measures process and
+hook work only; it does not include model or token latency. Results are local
+measurements, not timing thresholds or a claim about end-to-end session speed.
+The benchmark is independent of the parser work in [#484](https://github.com/jamesernet/agent-harness/issues/484), which remains owned by its existing contributors.
+
 ```sh
 bin/agent-harness version [--json]
 bin/agent-harness install [--account <name>]
