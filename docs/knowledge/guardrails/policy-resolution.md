@@ -74,15 +74,17 @@ validate, leaves their answer unchanged, and `explain` and `repo diff` still
 report it. A value the resolver rejects in one of the four makes both
 allow.[^branch-keys]
 
-`worktree.sh new`, `worktree.sh status` and `agent-harness msg` read the
-protected list the same way: `new` to decide whether to check the current
-branch against its remote before choosing a base, and to name the trunk when
-it starts from a branch that is not protected, `status` to decide which
-branches count as landed and which are protected, a list `reclaim` reads to
-keep a worktree on a protected branch, `msg` to decide whether the branch can
-name the sending session.[^narrow-callers] Where the four do not resolve, all three
-still read the list, as the Codex gate does below, and `new` (from a branch)
-and `status` say so in one line.[^one-list]
+`worktree.sh new`, `worktree.sh status`, `worktree.sh sweep` and
+`agent-harness msg` read the protected list the same way: `new` to decide
+whether to check the current branch against its remote before choosing a base,
+and to name the trunk when it starts from a branch that is not protected,
+`status` to decide which branches count as landed and which are protected, a
+list `reclaim` reads to keep a worktree on a protected branch, `sweep` to keep a
+protected branch off the branches it offers to delete, `msg` to decide whether
+the branch can name the sending session.[^narrow-callers] Where the four do not
+resolve, `sweep` offers nothing for deletion, the other three still read the
+list, as the Codex gate does below, and `new` (from a branch) and `status` say
+so in one line.[^one-list]
 
 The Codex gate and `agent-harness delegate` read it the same way too: the gate
 to refuse a push to a protected branch, `delegate` to refuse a worktree on
@@ -97,8 +99,12 @@ resolve.[^outward-reads]
 
 That fallback read is `llmctx_policy_protected_list` in `bin/lib/policy.sh`,
 and `llmctx_policy_is_protected` there is the one test of whether a branch is
-on the list, for every gate and tool that asks. The default list is written
-there and nowhere else.[^one-list]
+on the list, for every gate and tool that asks. `llmctx_policy_glob_protected`
+answers the same for a push's wildcard destination, matching it against each
+branch's full ref as git does, so `refs/heads/*` reaches `main` and
+`feature/*` reaches nothing. Both take the list's entries as written, never as
+patterns matched against files. The default list is written there and nowhere
+else.[^one-list]
 
 The keys `agent-harness explain` accepts are resolved this way. Not every key has every
 tier: the repository profile has no global tier, so it comes from the
@@ -123,4 +129,4 @@ The keys themselves are described under
 [^codex-fallback]: When the branch keys do not resolve, the Codex gate's own read ranks a global protected list above the repository's file, issue 396.
 [^local-only]: The policy resolver never reads llmctx keys set through a repo-local include or config.worktree, issue 399.
 [^outward-reads]: The outward and Codex gates and agent-delegate still read the protected list through the whole-file resolver, issue 390.
-[^one-list]: The four command gates read a command through one shared reader, issue 484, first slice.
+[^one-list]: The four command gates read a command through one shared reader, issue 484, first and third slices.

@@ -478,4 +478,107 @@ for stmt in "echo git push" "grep -r git push ." "op run git push" "xargs git pu
   fi
 done
 
+# llmctx_target_push_words: what a push names, read once for the branch, Codex
+# and outward gates (#484). Each line: the words after `push`, then the remote,
+# the refspecs joined by `,`, every, tags and dry, separated by `|`.
+push_read() {
+  local r
+  llmctx_target_push_words "$1"
+  r="${LLMCTX_PUSH_REFSPECS[*]+${LLMCTX_PUSH_REFSPECS[*]}}"
+  printf '%s|%s|%s|%s|%s' "$LLMCTX_PUSH_REMOTE" "${r// /,}" "$LLMCTX_PUSH_EVERY" "$LLMCTX_PUSH_TAGS" "$LLMCTX_PUSH_DRY"
+}
+while IFS='|' read -r words want_remote want_refs want_every want_tags want_dry; do
+  [[ -n "$words" ]] || continue
+  words="${words%"${words##*[![:space:]]}"}"
+  got="$(push_read "$words")"
+  want="$want_remote|$want_refs|$want_every|$want_tags|$want_dry"
+  [[ "$got" == "$want" ]] || fail "push words '$words': got '$got', want '$want'"
+done <<'EOF'
+                                   ||||0|0
+origin                             |origin|||0|0
+origin main                        |origin|main||0|0
+origin feature/x main              |origin|feature/x,main||0|0
+-u origin main                     |origin|main||0|0
+--repo origin main                 |main|||0|0
+--repo=origin main                 |main|||0|0
+-o ci.skip origin main             |origin|main||0|0
+-uo ci.skip origin main            |origin|main||0|0
+-uoci.skip origin main             |origin|main||0|0
+--push-option ci.skip origin main  |origin|main||0|0
+--receive-pack x origin main       |origin|main||0|0
+--exec x origin main               |origin|main||0|0
+--all origin                       |origin||--all|0|0
+--branches origin                  |origin||--branches|0|0
+--mirror origin                    |origin||--mirror|0|0
+--tags origin                      |origin|||1|0
+--follow-tags origin main          |origin|main||0|0
+--dry-run origin main              |origin|main||0|1
+-n origin main                     |origin|main||0|1
+-fn origin main                    |origin|main||0|1
+-on origin main                    |origin|main||0|0
+origin main >/dev/null             |origin|main||0|0
+origin main > /dev/null            |origin|main||0|0
+origin main>/dev/null              |origin|main||0|0
+origin main> /dev/null             |origin|main||0|0
+origin main 2>&1                   |origin|main||0|0
+origin main &>/dev/null            |origin|main||0|0
+origin main # then main2           |origin|main||0|0
+-- origin main                     |origin|main||0|0
+origin -- main                     |origin|main||0|0
+origin $branch                     |origin|$branch||0|0
+origin refs/heads/*:refs/heads/*   |origin|refs/heads/*:refs/heads/*||0|0
+EOF
+# Words split as written: a glob in a refspec is not expanded against the
+# current directory, even where a file matches it.
+got="$(cd "$tmp/a" && : >mainx && push_read "origin main?")"
+[[ "$got" == 'origin|main?||0|0' ]] ||
+  fail "a refspec holding ? was expanded against the current directory: got '$got'"
+# Options are listed as written, a value in the next word not among them.
+llmctx_target_push_words "-u -o ci.skip --dry-run origin main"
+[[ "${LLMCTX_PUSH_OPTIONS[*]}" == "-u -o --dry-run" ]] ||
+  fail "push options: got '${LLMCTX_PUSH_OPTIONS[*]}', want '-u -o --dry-run'"
+
+# llmctx_target_refspec: one refspec as git reads it, measured with
+# `git push --dry-run --porcelain` (#484). Each line: the refspec, then kind,
+# source, destination and force. `feature/x:heads/main` pushes to main only
+# where the remote has main, and otherwise to a new branch heads/main; it is
+# read as main, which errs toward refusing.
+while IFS='|' read -r spec want_kind want_src want_dst want_force; do
+  [[ -n "$spec" ]] || continue
+  spec="${spec%"${spec##*[![:space:]]}"}"
+  llmctx_target_refspec "$spec"
+  got="$LLMCTX_REF_KIND|$LLMCTX_REF_SRC|$LLMCTX_REF_DST|$LLMCTX_REF_FORCE"
+  want="$want_kind|$want_src|$want_dst|$want_force"
+  [[ "$got" == "$want" ]] || fail "refspec '$spec': got '$got', want '$want'"
+done <<'EOF'
+main                                  |branch|main|main|0
++main                                 |branch|main|main|1
+refs/heads/main                       |branch|main|main|0
+heads/main                            |branch|main|main|0
+feature/x:main                        |branch|feature/x|main|0
+feature/x:refs/heads/main             |branch|feature/x|main|0
+feature/x:heads/main                  |branch|feature/x|main|0
++feature/x:main                       |branch|feature/x|main|1
+HEAD                                  |current|HEAD||0
+@                                     |current|HEAD||0
+HEAD:main                             |branch|HEAD|main|0
+@:main                                |branch|HEAD|main|0
+feature/x:HEAD                        |branch|feature/x|HEAD|0
+feature/x:@                           |invalid|feature/x||0
+main:                                 |invalid|main||0
+:                                     |matching|||0
++:                                    |matching|||1
+:main                                 |delete||main|0
+:refs/heads/main                      |delete||main|0
+refs/tags/v1                          |other|refs/tags/v1|refs/tags/v1|0
+v1:refs/tags/v1                       |other|v1|refs/tags/v1|0
+refs/heads/*:refs/heads/*             |glob|refs/heads/*|refs/heads/*|0
+*:*                                   |glob|*|*|0
+refs/heads/feature/*                  |glob|refs/heads/feature/*|refs/heads/feature/*|0
+feature/x:heads/*                     |invalid|feature/x||0
+refs/heads/*:main                     |invalid|refs/heads/*||0
+$b                                    |unread|$b||0
+feature/x:$(git branch --show-current)|unread|feature/x:$(git branch --show-current)||0
+EOF
+
 echo "target lib tests: passed"
