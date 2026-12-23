@@ -274,6 +274,25 @@ set -euo pipefail
 #     joined, a comment is dropped, and a command inside `$( )` or backticks
 #     is a statement of its own.
 #
+# The second reader stays this hook's own, on purpose (#484). The shared
+# splitter gives a statement's words and nothing more, and this gate decides
+# from five things only the second reader gives:
+#
+#   * quoted text kept as one word, so a `;`, a `(` or a number inside a
+#     `--body` is not read as a separator or an argument;
+#   * what ended each statement (`;`, `&&`, `||`, `|`, `&`), which decides
+#     whether a `cd` before a command reaches it;
+#   * the `( )`, brace group, function, loop, branch or case arm a statement
+#     sits in, which decides how far a `cd` or a branch change before it
+#     reaches;
+#   * a flag for an unquoted expansion and one for a `<<` whose body is kept,
+#     each of which makes a granted command ask;
+#   * redirections, comments and `$'…'` read the way the shell reads them.
+#
+# With the splitter in its place, tests/outward-gate-test.sh fails, most often
+# by allowing a command that must ask. Those tests pin this reader. The forms
+# table does not: both of its tables pass with either reader.
+#
 # A covered verb the first reading sees and the second does not means quoted
 # text reads as a command, or the second reader lost its place. Either way the
 # gate cannot tell, and that is "not covered". The cost is a false ask on text
