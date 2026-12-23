@@ -102,6 +102,8 @@ def main():
     if not args.repo:
         parser.error('name an existing disposable repository')
     try:
+        if not stat.S_ISDIR(os.stat(args.repo).st_mode):
+            parser.error('name an existing disposable repository')
         repo = Path(args.repo).resolve(strict=True)
         original_expected = [os.path.join(str(repo), path) for path in args.expect]
         if not all(stat.S_ISREG(os.stat(path).st_mode) for path in original_expected):

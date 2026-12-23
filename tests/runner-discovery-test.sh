@@ -160,12 +160,16 @@ print(json.dumps({
         "Path('invocation-marker').write_text('called')\nassert 'XAI_API_KEY'"))
     marker = repo / 'invocation-marker'
     for arguments in (['--repo', ''], ['--expect', 'private-sentinel-directory'],
-                      ['--expect', 'AGENTS.md/']):
+                      ['--expect', 'AGENTS.md/'], ['--repo', 'AGENTS.md/..'],
+                      ['--repo', 'AGENTS.md/./..']):
         invalid = subprocess.run(command + arguments, cwd=repo, capture_output=True, text=True)
         assert invalid.returncode == 2 and not invalid.stdout, arguments
         assert not marker.exists(), arguments
         assert 'Traceback' not in invalid.stderr and 'private-sentinel' not in invalid.stderr
-    explicit_current = subprocess.run(command + ['--repo', '.'], cwd=repo, capture_output=True, text=True)
-    assert explicit_current.returncode == 0 and marker.is_file()
+    (repo / 'valid-dir').mkdir()
+    for directory in ('.', 'valid-dir/..'):
+        explicit_current = subprocess.run(command + ['--repo', directory], cwd=repo, capture_output=True, text=True)
+        assert explicit_current.returncode == 0 and marker.is_file()
+        marker.unlink()
 print('runner discovery tests: passed')
 PY
