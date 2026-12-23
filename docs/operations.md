@@ -471,14 +471,25 @@ There is intentionally no repository-init command. `agent-harness repo diff` rep
 
 Owned skills live in `skills/`; third-party skills live in `vendor/`. The catalogue — what each skill focuses on, what it adds over asking the model cold, how to use one without installing the rest, and which ones lean on tools outside this repository — is [`skills/README.md`](../skills/README.md). Every installed copy contains `.llmctx-managed.json` with its source path, release or revision, and content hash. The installer updates or prunes marked copies and known development links. Selected unmanaged directories use the adoption comparison below.
 
-A selected unmanaged real directory can be adopted when its installer hash
-matches the source skill. The comparison covers regular-file paths and contents,
-excluding `.llmctx-managed.json` files; it does not include symlinks. A match
-allows replacement of the whole directory, so entries outside the comparison
-can be lost. Copy mode replaces it with a marked managed copy; `--dev` replaces
-it with a source link. It is then managed and can be updated or pruned later.
-A hash mismatch is a conflict and leaves that destination unchanged. Unmarked
-directories outside the selection are left alone.
+A selected unmanaged real directory can be adopted after a separate filesystem
+comparison with the source skill. Both trees must contain only real directories
+and regular files, with identical entry names, types and POSIX permission bits,
+and identical regular-file bytes. Hidden files and empty directories count.
+Any symlink (including a broken one), special entry or entry named
+`.llmctx-managed.json` anywhere in either tree prevents adoption, even when it
+matches the source. On case-insensitive filesystems, names that resolve to that
+marker pathname are also reserved. A difference or an incomplete comparison is
+a conflict that leaves that destination unchanged. The persistent content-hash
+format is unchanged; hash equality is not used for adoption. Copy mode does not
+support regular-file names containing newlines and can fail before this
+comparison. Development mode is not subject to that copy-hash limitation.
+
+Copy mode replaces a matching directory with a marked managed copy; `--dev`
+replaces it with a source link. Timestamps, ownership, ACLs, extended attributes
+and hard-link identity are not compared or guaranteed to be preserved by that
+replacement. An adopted skill is managed and can be updated or pruned later.
+Unmarked directories outside the selection are left alone. A conflict does not
+roll back changes to other selected skills.
 
 `vendor.lock.json` records the full upstream commit, selected skills, and deterministic content digest. Vendor updates require an explicit tag or commit:
 

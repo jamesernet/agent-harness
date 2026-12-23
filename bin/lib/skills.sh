@@ -105,6 +105,56 @@ llmctx_skill_hash() {
   ) | llmctx_skill_hash_stream
 }
 
+# Adoption replaces an owner's whole directory. Compare entry names/types,
+# file bytes and POSIX modes separately from the managed content-hash format.
+llmctx_skill_adoption_mode() {
+  local mode
+  mode="$(stat -f '%Lp' "$1" 2>/dev/null)" ||
+    mode="$(stat -c '%a' "$1" 2>/dev/null)" || return 1
+  printf '%s\n' "$mode"
+}
+
+llmctx_skill_adoption_matches() (
+  local source_dir="$1" destination="$2" i source_entry destination_entry
+  local source_mode destination_mode
+  local source_entries=() destination_entries=()
+  # Inventory and literal name equality must not inherit caller filtering,
+  # case matching or glob failure behavior. Refuse if normalization fails.
+  unset -v GLOBIGNORE || return 1
+  shopt -u nocasematch failglob nocaseglob || return 1
+  set +f || return 1
+  shopt -s dotglob nullglob || return 1
+  [[ -d "$source_dir" && ! -L "$source_dir" && -r "$source_dir" && -x "$source_dir" &&
+    -d "$destination" && ! -L "$destination" && -r "$destination" && -x "$destination" ]] || return 1
+  # Check the actual pathname too: on a case-insensitive filesystem another
+  # spelling can alias the marker that copy mode would write.
+  [[ ! -e "$source_dir/$LLMCTX_SKILL_MARKER_NAME" && ! -L "$source_dir/$LLMCTX_SKILL_MARKER_NAME" &&
+    ! -e "$destination/$LLMCTX_SKILL_MARKER_NAME" && ! -L "$destination/$LLMCTX_SKILL_MARKER_NAME" ]] || return 1
+  source_mode="$(llmctx_skill_adoption_mode "$source_dir")" || return 1
+  destination_mode="$(llmctx_skill_adoption_mode "$destination")" || return 1
+  [[ "$source_mode" == "$destination_mode" ]] || return 1
+  source_entries=("$source_dir"/*)
+  destination_entries=("$destination"/*)
+  [[ "${#source_entries[@]}" -eq "${#destination_entries[@]}" ]] || return 1
+  for i in "${!source_entries[@]}"; do
+    source_entry="${source_entries[$i]}"
+    destination_entry="${destination_entries[$i]}"
+    [[ "${source_entry##*/}" == "${destination_entry##*/}" &&
+      "${source_entry##*/}" != "$LLMCTX_SKILL_MARKER_NAME" &&
+      ! -L "$source_entry" && ! -L "$destination_entry" ]] || return 1
+    if [[ -d "$source_entry" ]]; then
+      llmctx_skill_adoption_matches "$source_entry" "$destination_entry" || return 1
+    elif [[ -f "$source_entry" && -f "$destination_entry" ]]; then
+      source_mode="$(llmctx_skill_adoption_mode "$source_entry")" || return 1
+      destination_mode="$(llmctx_skill_adoption_mode "$destination_entry")" || return 1
+      [[ "$source_mode" == "$destination_mode" ]] || return 1
+      cmp -s "$source_entry" "$destination_entry" || return 1
+    else
+      return 1
+    fi
+  done
+)
+
 llmctx_skill_is_managed_copy() {
   local destination="$1"
   [[ -f "$destination/$LLMCTX_SKILL_MARKER_NAME" ]] &&
