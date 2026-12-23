@@ -14,7 +14,7 @@ sources:
     title: "ADR-001, repository rename"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Provider accounts"
+    title: "Original README, Provider accounts, now in the operations reference"
   - id: handoff
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/rules/handoff-and-briefs.md
     title: "Handoff and briefs rule"
@@ -110,7 +110,7 @@ identifier stays and the prose uses the qualified form. See
 
 [^adr]: ADR-003, naming.
 [^adr1]: ADR-001, repository rename.
-[^readme]: README, Provider accounts, `README.md`.
+[^readme]: Original README, Provider accounts; now in `docs/operations.md`, Provider accounts.
 [^handoff]: Handoff and briefs rule, `rules/handoff-and-briefs.md`.
 [^rmq-brief]: Briefing a reviewer, `skills/review-merge-queue/BRIEF.md`.
 [^delegate]: delegate-to-other-agent, step 3, `skills/delegate-to-other-agent/SKILL.md`.
