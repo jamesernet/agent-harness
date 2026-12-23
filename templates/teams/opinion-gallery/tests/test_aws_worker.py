@@ -130,6 +130,10 @@ def test_veto_is_a_successful_quiet_cycle(store, private_contract, fake_replies)
     result = cloud_cycle(private_contract, store, request_id="veto", now=NOW,
                          fetch=file_fetch, llm_factory=lambda *args:fake)
     assert result["status"] == "ok" and result["drafts"] == []
+    assert result["flags"] > 0 and result["admitted"] == 0
+    report = json.loads(store.client.objects["runs/2026-11-03/veto.json"])
+    assert report["flags"] == result["flags"] and report["admitted"] == 0
+    assert any(t["outcome"] == "declined" and t["flagged"] for t in report["triages"])
     assert len(fake.calls) == 2
 
 
@@ -393,7 +397,7 @@ def test_normal_lambda_handler_holds_lease_around_the_whole_cycle(private_contra
     def cycle(*args, **kwargs):
         assert locks.item["owner"]["S"] == "invocation"
         assert kwargs.get("resume_day") == resume_day
-        return {"status":"ok","day":"2026-11-20","stories":0,"flags":0,"drafts":[],"model_responses":0}
+        return {"status":"ok","day":"2026-11-20","stories":0,"flags":0,"admitted":0,"drafts":[],"model_responses":0}
     monkeypatch.setattr(aws_worker, "cloud_cycle", cycle)
     result = aws_worker.handler(event, SimpleNamespace(aws_request_id="invocation", get_remaining_time_in_millis=lambda:900000))
     assert result["status"] == "ok" and locks.item is None

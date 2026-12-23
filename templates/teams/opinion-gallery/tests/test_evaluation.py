@@ -120,3 +120,47 @@ def test_score_four_stays_out_of_the_review_queue_at_threshold_five(contract, st
     report = run_cycle(contract, fake, env={}, now=NOW, fetch=file_fetch, gh_runner=no_issue)
     assert not report.results and not report.flagged and not report.failures
     assert len(fake.calls) == 1 and not (tmp_path / "drafts").exists()
+
+
+@pytest.mark.parametrize('contract_name,expected', [
+    ('starter', {
+        'operator': '720d1deb9883368dd37a4deaca1dcecc0ef287cc4dd413ef4f74db26448c28af',
+        'skeptic': 'fa8b012bc0f627c6664125747984ca419831e327cdc5e59b4f41e50736c3a7ab',
+        'builder': '093cbf489261ee94c1a09a985bc1e2ec3dd7052af407cb3ac643073a677b110b',
+        'advocate': 'b5388f60a0ab0627b50fa2786b4134f3a2161464600f20af6a1f1eeef001a740',
+        'strategist': 'ccf8e9dea7a9b56aeefe2bc498e51b2a6a69e7fbbae90e3688943884ceea875a',
+    }),
+    ('emergentlabs', {
+        'operator': 'fa33635b710a998f3b91ba50003261913e04fd09447248c9196815eb718d31b0',
+        'skeptic': '98f40d3ca01997dd9d885291b395ca701343644dab436f4d7fa3fe1f428579b9',
+        'builder': '4067af3cbc9563fb34efbf28418794ed8ace7069727db603dd27145e8451ddb4',
+        'strategist': '0c6f965d568d68a452030bea4e9dde391b5cb0cac48be33a3ed255d1ca41ac0c',
+    }),
+])
+def test_shipped_contract_prompt_fingerprints_survive_admission_extraction(contract_name, expected):
+    import hashlib
+    from conftest import FIXTURES, ROOT
+    from opinion_gallery import admission
+    from opinion_gallery.contract import load_contract
+    from opinion_gallery.feeds import from_dict
+
+    # Captured from evaluation's original prompt assembly before extraction.
+    contract = load_contract(ROOT / 'contracts' / contract_name)
+    stories = [from_dict(d) for d in json.loads((FIXTURES / 'stories.json').read_text())]
+    cases = [case(s, {name: False for name in expected}) for s in stories]
+    report = evaluation.evaluate(FakeLLM({}), contract, cases)
+    assert report['prompt_sha256'] == expected
+    assert {p.name: hashlib.sha256(admission.prompt_text(contract, p, stories).encode()).hexdigest()
+            for p in contract.enabled_personas()} == expected
+
+
+def test_evaluation_checks_every_threshold_flag_without_daily_cap(contract, stories):
+    contract.config.personas.editorial_gate = True
+    contract.config.personas.max_drafts_per_persona = 1
+    cases = [case(s, {'skeptic': True}) for s in stories[:3]]
+    check = {'in_lane': True, 'material': True, 'supported': True, 'adds_value': True, 'reason': 'Concrete fact.'}
+    fake = FakeLLM({'triage': [json.dumps({'stories': [reply(s, 5) for s in stories[:3]]})],
+                    'qualify': [json.dumps(check)]})
+    report = evaluation.evaluate(fake, contract, cases)
+    assert report['true_positive'] == 3 and report['passed']
+    assert len(fake.calls) == 4
