@@ -792,8 +792,8 @@ llmctx_target_push_long() { # <word>
 #   LLMCTX_PUSH_TAGS       1 for `--tags`, which pushes tags and no branch,
 #                          unless a later `--no-tags` cancels it
 #   LLMCTX_PUSH_DRY        1 for `--dry-run`, or `-n` in a cluster of short
-#                          options, letters only, before any `-o`, unless a later
-#                          `--no-dry-run` cancels it
+#                          options of letters and digits only, before any
+#                          `-o`, unless a later `--no-dry-run` cancels it
 #   LLMCTX_PUSH_LONGS      an array of the long options as git reads them,
 #                          from llmctx_target_push_long: `--del` is `--delete`.
 #                          A prefix git refuses as ambiguous is not in it.
