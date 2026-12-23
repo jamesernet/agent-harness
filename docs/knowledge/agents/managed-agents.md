@@ -12,9 +12,9 @@ sources:
   - id: agents
     resource: https://github.com/jamesernet/agent-harness/blob/47342a049f7d0665061fec69c4270bd0bea10df9/agents/README.md
     title: "Agents reference"
-  - id: readme
-    resource: https://github.com/jamesernet/agent-harness/blob/47342a049f7d0665061fec69c4270bd0bea10df9/README.md
-    title: "README, Skills and provenance"
+  - id: ops
+    resource: https://github.com/jamesernet/agent-harness/blob/488e9774a52e5c73a564a41d807ebf7b2437f47b/docs/operations.md
+    title: "Operations reference, Skills and provenance"
 ---
 
 # Managed agents
@@ -23,7 +23,7 @@ A managed agent is a subagent definition under `agents/`. An install copies the
 canonical Markdown into Claude accounts and renders `reviewer` and `scout` as
 native TOML in Codex accounts, reusing the same instruction bodies. A sidecar
 marker records ownership, so a file added by hand is preserved and a managed
-one is updated or pruned.[^readme]
+one is updated or pruned.[^ops]
 
 Claude definitions exist because a skill that spawns subagents otherwise spawns
 them on the session's model at the session's effort. The agent file is where that work gets
@@ -55,6 +55,6 @@ Not to be confused with an
 copied out and never installed.
 
 [^agents]: Agents reference, `agents/README.md`.
-[^readme]: README, Skills and provenance, `README.md`.
+[^ops]: Operations reference, Skills and provenance, `docs/operations.md`.
 
 [^codex-native]: Codex custom-agent configuration and precedence.

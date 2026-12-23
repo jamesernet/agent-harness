@@ -8,7 +8,7 @@ status: draft
 sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Environments and Work contexts"
+    title: "Original README, Environments and Work contexts, now in the operations reference"
   - id: lib
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lib/context-policy.sh
     title: "Work-context reader"
@@ -58,7 +58,7 @@ against the code is permitted at all.[^readme]
 The check at session start that uses this file is
 [Session preflight](session-preflight.md).
 
-[^readme]: README, Environments and Work contexts, `README.md`.
+[^readme]: Original README, Environments and Work contexts; now in `docs/operations.md`, Environments and Work contexts.
 [^lib]: Work-context reader, `bin/lib/context-policy.sh`.
 [^apply]: Model limits renderer, `bin/context-apply.sh`.
 [^template]: Work-context file template, `templates/work-context.example.toml`.

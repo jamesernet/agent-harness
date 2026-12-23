@@ -8,7 +8,7 @@ status: draft
 sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Environments"
+    title: "Original README, Environments, now in the operations reference"
   - id: policy
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/repository-policy.md
     title: "Repository policy reference, environment"
@@ -47,6 +47,6 @@ Cloud and MCP entries also need a
 [work-context file](work-context-file.md). What the check does not prove is under
 [What is not checked](../guardrails/not-checked.md).
 
-[^readme]: README, Environments, `README.md`.
+[^readme]: Original README, Environments; now in `docs/operations.md`, Environments.
 [^policy]: Repository policy reference, environment, `docs/repository-policy.md`.
 [^check]: Environment check, `bin/env-check.sh`.
