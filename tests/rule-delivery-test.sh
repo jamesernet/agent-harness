@@ -73,8 +73,10 @@ import sys
 always, detail = [open(path, encoding='utf-8').read() for path in sys.argv[1:]]
 words = lambda text: len(re.findall(r"\b[\w’.-]+\b", text))
 assert words(always) < 850, f'always-loaded behavioral rule grew to {words(always)} words'
-for phrase in ('Launch it without asking.',
-               'does not apply to the two kinds of work in the next bullet',
+for phrase in ('sized by its role, not by whoever launches it',
+               'Launch it without asking, even when the pin',
+               'Ask before launching a role above its pin.',
+               'Only the main session launches a gating role.',
                'even through a role that pins or inherits',
                'If you can do neither, or the role pins',
                'smallest model that can do', 'equal to or larger',

@@ -30,6 +30,26 @@ gh pr list --state open --limit 100 \
   --json number,title,headRefOid,baseRefName,mergeStateStatus,reviewDecision,isDraft,author,body
 ```
 
+Run the read-only overlap report and print it beside the triage below:
+
+```sh
+agent-harness queue overlap
+```
+
+It prints shared-file pairs and paths, marking declared same-repository direct
+and transitive stacks separately. Overlap is a review risk, not a merge verdict.
+If it fails or reports incomplete data, show that diagnostic; do not describe
+the queue as having no overlaps. This report covers open PRs only.
+
+Before a multi-PR plan's parent closes, the main session dispatches a fresh
+`integration-reviewer` on the session
+model with the parent's outcome and criteria, the complete child PR set with
+current heads and per-PR verdict references, and this overlap report. Include
+merged children in that set. Record its verdict on the parent; `DO-NOT-CLOSE`
+or insufficient coverage leaves the parent open. This gates parent closure,
+not any individual merge, and leaves the per-PR gates below in force. A subagent
+reports the need back instead of launching a gating reviewer itself.
+
 Sort each PR into the first bucket, top to bottom, whose signal it matches.
 Only the last is reviewable, and saying why the others are not is most of
 this skill's value:
@@ -307,10 +327,10 @@ owner lifts. If the session ends without lifting its own, only the owner's
 `Merge hold released: all` does (step 1).
 
 An agent launched to make a fix commit runs on `sonnet`, or under Codex a
-model of that tier, named at launch. It need not be the `implementer` agent.
-Where that model is not smaller than the launching session's, the subagent
-model rule's ask comes first, unless that rule lets the agent launch unasked:
-a managed agent whose pinned model is no larger than the session's.
+model of that tier, named at launch. The `implementer` agent pins that model,
+so it launches unasked, whoever the launching session is. Any other agent for
+the fix is work no role covers: where `sonnet` is not smaller than the
+launching session's model, the subagent model rule's ask comes first.
 
 1. **Say the stop condition before starting**: defects are fixed, in at most
    three rounds; anything else is recorded and not fixed in this PR. A defect
