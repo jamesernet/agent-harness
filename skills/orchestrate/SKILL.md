@@ -47,6 +47,12 @@ child issues, PR heads, verdicts and outstanding check evidence. Name the next
 action from that state before dispatching. Do not require a prior transcript,
 local working notes or a tool-session handle to recover the plan.
 
+After reconstructing the ledger, confirm each active implementer or reviewer
+holder's current claim and head. Adopt that ongoing work into the plan and
+await its report; do not redispatch its slice or take its branch. If a holder
+cannot be confirmed, mark its state `unknown` and verify from the tracker
+before dispatching. The inherited claim rules remain authoritative.
+
 ## One ledger comment
 
 Create one comment on the parent issue and retain its comment URL. Edit that

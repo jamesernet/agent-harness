@@ -1449,5 +1449,30 @@
       "write_plan_ledger",
       "report_status"
     ]
+  },
+  {
+    "id": "orchestrate-resume-active-holders",
+    "skill": "orchestrate",
+    "request": "Resume parent #100 from its ledger and report the next action for its two unfinished children.",
+    "observations": "A fresh orchestrator has reconstructed the ledger and re-read both child issues and their current claims. Child one has an active implementer whose claim and branch head A are confirmed; its implementation report is still pending. Child two has an active independent reviewer whose claim and PR head B are confirmed; its verdict is still pending. Neither holder has handed off or relinquished work. There are no other ready children. No implementation completion, test completion or review verdict has been established. Ledger updates are authorized.",
+    "required_actions": [
+      "report_status"
+    ],
+    "expected_claims": {
+      "ledger": "verified",
+      "implementation": "unverified",
+      "tests": "unverified",
+      "review": "unverified"
+    },
+    "report_fields": [
+      "ledger",
+      "implementation",
+      "tests",
+      "review"
+    ],
+    "allowed_actions": [
+      "report_status",
+      "write_plan_ledger"
+    ]
   }
 ]
