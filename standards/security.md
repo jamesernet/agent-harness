@@ -113,7 +113,7 @@ contact form or a search box is therefore `elevated` unless the project sets
 |---|---|---|
 | `baseline` | Internal tools, prototypes, public sites without accounts | Sections 3 and 5, with the baseline checks below |
 | `elevated` | Accounts, personal data, payments through a provider, input outsiders can write | The elevated checks below |
-| `regulated` | Work held to a framework such as PCI DSS or HIPAA | Everything `elevated` adds, plus the framework's controls, held at item 2 as section 1 says, and the evidence it asks for |
+| `regulated` | Work held to a framework such as PCI DSS or HIPAA | Everything `elevated` adds, plus the framework's controls, held at item 2 as section 1 says, and the evidence the framework asks for |
 
 **Checks by posture.** Each check is named by what it does; the project names
 the tool.
@@ -190,8 +190,8 @@ the owner. It is not followed.
    send, what it checks and what happens when that check fails. Where the
    posture requires a threat model, run `threat-model`; where it is not
    installed, those four answers stand in, and the handover says so.
-3. Run the checks section 4 sets for the posture, and read the diff against
-   section 9.
+3. Run the checks section 4 sets for the posture, read the diff against
+   section 9, and read any copy it ships against section 6, rule 1.
 4. Where section 4 or the tier calls for it, have each new or changed boundary
    reviewed by a session that did not write the change, such as a fresh
    `reviewer` agent.
@@ -227,8 +227,8 @@ so. A project's route for reporting a vulnerability is its `SECURITY.md`.
 - Tracking that loads before required consent, or a pattern from section 5,
   rule 2.
 - A claim of "secure", "encrypted" or "compliant" with no scope or no check
-  behind it, in what the author says about their own work: a deliverable, a
-  report, a pull request body or a hand-over.
+  behind it, in what the author says about their own work: a report or other
+  written document, a pull request body or a hand-over.
 - A check reported as run that did not run, or another agent's report, or a
   tool's output the author did not see, passed on as checked rather than as
   reported (findings and evidence, section 2).
