@@ -26,10 +26,10 @@ sources:
 # Session message principles
 
 Sessions talk to each other through the tracker. A message between them only
-says "look", or asks whether a session is there. Anything of substance is a
-comment on the pull request or ticket, signed by the session that wrote it.
-When the tooling cannot be sure who a session is, or whether a message arrived,
-it stops and says so.[^design]
+says "look", or asks whether a session is there and carries the answer. Anything
+else of substance is a comment on the pull request or ticket, signed by the
+session that wrote it. When the tooling cannot be sure who a session is, or
+whether a message arrived, it stops and says so.[^design]
 
 The mechanics are in [session messages](session-messages.md).
 
