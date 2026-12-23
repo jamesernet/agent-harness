@@ -8,7 +8,7 @@ status: draft
 sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Provider accounts"
+    title: "Original README, Provider accounts, now in the operations reference"
   - id: registry
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lib/accounts.sh
     title: "Account registry library"
@@ -39,6 +39,6 @@ and "config directory" are retired as names for it.[^adr] A sentence can still
 say config directory when it means the directory on disk, as the README does. What reaches an account is
 described in [Source to installed](../install/data-flow.md).
 
-[^readme]: README, Provider accounts, `README.md`.
+[^readme]: Original README, Provider accounts; now in `docs/operations.md`, Provider accounts.
 [^registry]: Account registry library, `bin/lib/accounts.sh`.
 [^adr]: ADR-003, naming.

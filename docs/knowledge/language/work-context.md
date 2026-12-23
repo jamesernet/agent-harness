@@ -8,7 +8,7 @@ status: draft
 sources:
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Work contexts and Environments"
+    title: "Original README, Work contexts and Environments, now in the operations reference"
   - id: template
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/templates/work-context.example.toml
     title: "Work-context file template"
@@ -32,5 +32,5 @@ file.[^readme]
 How the file is read and what is checked against it is in
 [Work-context file](../environments/work-context-file.md).
 
-[^readme]: README, Work contexts and Environments, `README.md`.
+[^readme]: Original README, Work contexts and Environments; now in `docs/operations.md`, Work contexts and Environments.
 [^template]: Work-context file template, `templates/work-context.example.toml`.
