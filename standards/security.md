@@ -1,6 +1,6 @@
 # Security standard
 
-**STATUS: proposed.** Version 1.0.
+**Version 1.0.**
 
 How an agent makes code, configuration, CI and dependency changes that cross a
 trust boundary: sign-in and sessions, secrets, untrusted input, personal data,
@@ -239,4 +239,4 @@ so. A project's route for reporting a vulnerability is its `SECURITY.md`.
 - **House choices:** the tiers, the postures and their checks, the default
   posture, the data classes, the default for approved services, and the rest
   of section 5.
-- **Not yet tried on real work.** The status stays proposed until it has been.
+- **Not yet tried on real work.**

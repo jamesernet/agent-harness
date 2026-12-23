@@ -26,7 +26,7 @@ A **deliverable standard** is a document under `standards/` that says how one
 kind of deliverable is made: what it must contain, how it is checked, and what
 counts as not ready. An agent reads one when it is about to make that kind of
 thing, not in every session. `standards/README.md` is the index and the
-authority for which standards exist and what each status asks.[^index] Each
+authority for which standards exist and what each asks of its user.[^index] Each
 [tool adapter](tool-adapter.md) links every standard by path and says when to
 read it.[^index]
 
