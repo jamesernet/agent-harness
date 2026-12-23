@@ -136,7 +136,7 @@ llmctx_bundle_is_known() {
   [[ -f "$bundles_file" ]] || return 1
   IFS=',' read -r -a list <<<"$spec"
   for b in "${list[@]}"; do
-    awk -F'|' 'NF > 1 && $0 !~ /^#/ {print $1}' "$bundles_file" | grep -qxF -- "$b" || return 1
+    awk -F'|' 'NF > 1 && $0 !~ /^#/ {print $1}' "$bundles_file" | grep -xF -- "$b" >/dev/null || return 1
   done
   return 0
 }
