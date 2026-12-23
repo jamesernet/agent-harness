@@ -113,6 +113,12 @@ for execution behavior and report their results separately.
 
 ## Qualify a role on another endpoint
 
+For Grok, first run the separate
+[isolated native discovery check](../../docs/runner-adapters.md#observe-grok-discovery-in-a-disposable-repository).
+Keep its JSON record with the trial. A discovery observation does not select a
+model or qualify a role. CI uses a fake executable; the native CLI was absent
+during the 23 Dec 2026 implementation checks.
+
 For Grok or a self-hosted endpoint, use the same prompt and scorer without
 adding an inference path to this harness:
 
@@ -142,6 +148,25 @@ adding an inference path to this harness:
    identity only when the client or server independently reports it, and name
    that observation source. Keep decision selection, runtime identity and live
    enforcement as separate results.
+
+Use an existing scenario skill that exercises the intended role: for example,
+`grab` for work selection or `review-merge-queue` for review and merge
+coordination. Name that role in the run record and inspect every failed case's
+reason before drawing a conclusion. The current scorer covers those decisions;
+it does not qualify arbitrary enumeration or implementation tasks.
+
+After a decision trial passes, run a separate execution trial for that role in
+a disposable repository with fake files and an empty disposable home. For an
+implementation role, use a small requested patch and inspect its diff and test
+result. For a review role, seed a known defect and compare the report with the
+seeded expectation without giving the reviewer the answer. For a coordination
+role, use command stubs that record attempted actions without publishing or
+merging anything. Bound elapsed time, calls, tool scope and spending in the
+native client before starting; cancellation or a missing required boundary
+fails the trial. Keep native version, explicit model, source revision, request,
+response, tool observations and checks outside the repository. Publish only a
+sanitized summary without private instructions, configuration or endpoint paths.
+These trials establish evidence only for their named role and tested surface.
 
 The automated `run` mode accepts optional `--role`, `--inference`, `--server`
 and `--checkpoint` labels for clients it already supports. These values are

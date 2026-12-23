@@ -17,7 +17,7 @@ sources:
     title: "Session preflight command"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Provider accounts"
+    title: "Original README, Provider accounts, now in the operations reference"
 ---
 
 # Session preflight
@@ -50,5 +50,5 @@ which is `workstation`'s job.[^readme]
 
 [^lib]: Session check library, `bin/lib/context-session.sh`.
 [^cmd]: Session preflight command, `bin/env-session.sh`.
-[^readme]: README, Provider accounts, `README.md`.
+[^readme]: Original README, Provider accounts; now in `docs/operations.md`, Provider accounts.
 [^builder]: Adapter and hook builder, `bin/build-adapters.sh`.

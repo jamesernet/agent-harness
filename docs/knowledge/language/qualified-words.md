@@ -19,8 +19,8 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/rules/handoff-and-briefs.md
     title: "Handoff and briefs rule"
   - id: subagent-rule
-    resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/rules/behavioral-guidelines.md
-    title: "Behavioral guidelines, subagent models"
+    resource: https://github.com/jamesernet/agent-harness/blob/6a8053c62fa916d92d022070c2f2c86d34f89a57/rules/subagent-models.md
+    title: "Subagent models rule"
   - id: triage-brief
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/skills/triage/AGENT-BRIEF.md
     title: "Writing agent briefs"
@@ -115,7 +115,7 @@ identifier stays and the prose uses the qualified form. See
 [^rmq-brief]: Briefing a reviewer, `skills/review-merge-queue/BRIEF.md`.
 [^delegate]: delegate-to-other-agent, step 3, `skills/delegate-to-other-agent/SKILL.md`.
 [^implementer]: Managed implementer agent, `agents/implementer.md`.
-[^subagent-rule]: Behavioral guidelines, subagent models, `rules/behavioral-guidelines.md`.
+[^subagent-rule]: Subagent models rule, `rules/subagent-models.md`.
 [^triage-brief]: Writing agent briefs, `skills/triage/AGENT-BRIEF.md`.
 [^policy]: Repository policy, the briefs key, `docs/repository-policy.md`.
 [^teams]: opinion-gallery, `templates/teams/opinion-gallery/README.md`.

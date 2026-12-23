@@ -66,6 +66,10 @@ if [[ "${1:-}" == agents ]]; then
       printf '\357\273\277 \n'
       exit 0
       ;;
+    listtwo)
+      cat "$STUB_DIR/claude-agents.json" "$STUB_DIR/claude-agents.json"
+      exit 0
+      ;;
     listnulonce)
       if [[ ! -f "$STUB_DIR/claude-listed-once" ]]; then
         : >"$STUB_DIR/claude-listed-once"
@@ -255,7 +259,9 @@ nothing_sent "an ambiguous name"
 
 # A Claude listing that fails, or is not a list, is an error, not "no such
 # session": falling through to Codex could reach a Codex thread of the same name.
-for mode in listfail listnull; do
+# So is one that holds no JSON value, which jq 1.6 counts as nothing and exits
+# 0 on (#550), or two lists, which count as two numbers.
+for mode in listfail listnull listempty listblank listtwo; do
   reset_stubs
   echo "$mode" >"$tmp/claude-mode"
   run "$stub" ah-12-author ping --from ah-7-queue
@@ -746,7 +752,7 @@ git -C "$repo" checkout -q feature/9-send-a-ping
 # name out with exit 0, so it is refused, and says why and what to sign with.
 # The send fails at the delivery's listing, with that step's words: the unread
 # listing is the print form's to refuse on, not a send's.
-for mode in listfail listnull listgarbage listsilent listempty listblank listbom listexit1; do
+for mode in listfail listnull listgarbage listsilent listempty listblank listbom listtwo listexit1; do
   reset_stubs
   listing_with_me ah-320-old-name
   echo "$mode" >"$tmp/claude-mode"

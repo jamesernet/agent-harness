@@ -7,9 +7,14 @@ usage() {
   echo 'usage: agent-harness runner <render|describe> <claude|codex|grok|gemini>' >&2
   echo '       agent-harness runner hooks gemini' >&2
   echo '       agent-harness runner local-config <ollama|lmstudio>' >&2
+  echo '       agent-harness runner discover grok --repo <disposable-repo> --expect <relative-path> [--executable <path>] [--timeout <seconds>]' >&2
   exit 2
 }
 
+if [[ "${1:-}" == discover && "${2:-}" == grok ]]; then
+  shift 2
+  exec python3 "$SCRIPT_DIR/runner-discover-grok.py" "$@"
+fi
 [[ "$#" -eq 2 ]] || usage
 operation="$1" runner="$2"
 if [[ "$operation" == local-config ]]; then
