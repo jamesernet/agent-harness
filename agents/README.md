@@ -13,9 +13,9 @@ A skill that spawns subagents otherwise spawns them on the session model at the
 session effort. Three reviewers for one essay on the largest model at the
 highest effort is the kind of spend nothing decides on purpose. An agent file
 is where the model, effort and turn budget get a default that travels with the
-work: hooks can observe a subagent start but cannot change its model. A caller
-can still override these per invocation, so this is a default, not a cap; a
-hard cap belongs in managed settings and is a follow-up.
+work. A caller can still override these per invocation, so this is a default,
+not a cap. A `PreToolUse` hook on the Agent tool can deny a launch or rewrite
+its model (measured on Claude Code 2.1.352, #534), but no such cap ships yet.
 
 | agent | Claude model | Codex model | Claude effort | turns | job |
 |---|---|---|---|---|---|
@@ -23,6 +23,21 @@ hard cap belongs in managed settings and is a follow-up.
 | `reviewer` | inherit | `gpt-6.1-sol` | high | 40 | unanchored read of code or a diff, evidence per finding |
 | `prose-reviewer` | sonnet | — | high | 10 | one lens of review-prose's three; fixed output contract |
 | `implementer` | sonnet | — | inherit | 150 | one slice from a brief in its own worktree, test-first |
+| `researcher` | sonnet | — | — | 40 | one question answered with sources and evidence labels; read-only |
+| no role | machine default | machine default | — | — | any subagent launched without one of the roles above; see below |
+
+What each role is given and whether it can start agents of its own. A subagent
+whose tools include the Agent tool can launch subagents (measured on Claude
+Code 2.1.352, #533); the ones whose `tools:` leave it out cannot.
+
+| agent | context given | may launch |
+|---|---|---|
+| `scout` | the pattern and where to search | nothing |
+| `reviewer` | a brief written per `skills/review-merge-queue/BRIEF.md`, never the authoring context | nothing |
+| `prose-reviewer` | one lens and the context pack | nothing |
+| `implementer` | the brief, in its own worktree | subagents, under the subagent model rule |
+| `researcher` | the question, where to look, and which sources count | nothing |
+| no role | whatever the caller writes; CLAUDE.md loads unless a definition sets `omitClaudeMd` | subagents, when its tools include the Agent tool |
 
 Only `reviewer` and `scout` are installed into Codex; a dash in the Codex model
 column means no Codex role. A Codex role that pins no `codex-effort:` runs at
@@ -39,6 +54,18 @@ them:
   two accounts differ.
 - **A ceiling**, where one applies, is written per account by
   `agent-harness context apply` (`availableModels`, `maxEffortLevel`).
+- **A subagent launched without a role**, such as the built-in
+  `general-purpose` agent, or one a skill or plugin starts, takes the
+  machine's default subagent model. For Claude Code that is
+  `CLAUDE_CODE_SUBAGENT_MODEL`; unset, the subagent inherits the session model.
+  For Codex it is `[agents] default_subagent_model` and
+  `default_subagent_reasoning_effort`. Both are the person's choice, so they
+  live in the workstation overlay, not here (#533). Measured on Claude Code
+  2.1.352 with the variable set to `haiku` in a `sonnet` session: a
+  `general-purpose` launch naming no model ran on `haiku`, while `reviewer`'s
+  `inherit` stayed on `sonnet` and a pinned role kept its pin. So the variable
+  does not move the merge-gating reviewer. `agent-harness doctor` reports both
+  defaults for each account.
 
 The shared rule (`rules/subagent-models.md`, #376) is
 the default for any subagent: the smallest capable model, named explicitly and
@@ -65,6 +92,8 @@ produces three similar designs instead of three different ones.
 ## How skills use them
 
 - `review-prose` names `prose-reviewer` for its three parallel passes.
+- `researcher` is for a session that needs a sourced answer, in place of the
+  built-in `general-purpose` agent, which names no model of its own.
 - `improve-codebase-architecture` names `scout` for the exploration walk.
 - Skills that are judgment end to end declare `effort:` in their frontmatter.
   It is an override, not a floor: the skill runs at that level whatever the

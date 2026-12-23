@@ -324,4 +324,18 @@ done
 [[ -n "$handoff_consumer" && "$messages_consumer" == "$handoff_consumer" ]] ||
   fail "the handoff rule is synced to ${handoff_consumer:-no consumer}, but the session messages rule it points to is synced to ${messages_consumer:-no consumer}"
 
+# 6. The synced behavioral rule sends a delegating reader to the subagent model
+# rule, which moved out of it in #524, so the consumer that carries the one
+# carries the other (#582).
+behavioral_consumer=""
+models_consumer=""
+for entry in "${SYNC_MAP[@]}"; do
+  case "${entry%%|*}" in
+    rules/behavioral-guidelines.md) behavioral_consumer="$(consumer_of "$entry")" ;;
+    rules/subagent-models.md) models_consumer="$(consumer_of "$entry")" ;;
+  esac
+done
+[[ -n "$behavioral_consumer" && "$models_consumer" == "$behavioral_consumer" ]] ||
+  fail "the behavioral rule is synced to ${behavioral_consumer:-no consumer}, but the subagent model rule it points to is synced to ${models_consumer:-no consumer}"
+
 echo "publish-sync tests: passed"
