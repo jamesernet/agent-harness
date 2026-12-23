@@ -8,14 +8,14 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-gemini-hooks.XXXXXX")"
 tmp="$(cd "$tmp" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
 fixture="$tmp/source with apostrophe's and spaces"
-mkdir -p "$fixture" "$tmp/home" "$tmp/repo with spaces" "$tmp/scratch"
+mkdir -p "$fixture" "$tmp/home" "$tmp/repo with apostrophe's and spaces" "$tmp/scratch"
 copy_source_tree "$SRC" "$fixture" bin
 HOOK="$fixture/bin/gemini-hooks/gemini-gate.sh"
 NOTICE="$fixture/bin/gemini-hooks/environment-notice.sh"
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_DIR GIT_WORK_TREE
 : >"$GIT_CONFIG_GLOBAL"
-repo="$tmp/repo with spaces"
+repo="$tmp/repo with apostrophe's and spaces"
 git -C "$repo" init --quiet -b feature/test
 git -C "$repo" config user.name Fixture
 git -C "$repo" config user.email fixture@example.invalid
@@ -39,6 +39,10 @@ want() {
 # Only command strings reach the gate. None is executed.
 G=git
 want allow "$G status"
+want allow "$G status
+$G status"
+want deny "$G status
+$G push origin main"
 want allow "printf '%s' 'a quote: '\'' and spaces'"
 want deny "$G reset --hard HEAD~1"
 want deny "$G push --force origin feature/test"
@@ -80,10 +84,43 @@ jq -e '.decision == "deny"' <<<"$(run "$out")" >/dev/null || fail 'absolute dir_
 out="$(payload "$G status" | jq '.tool_input.dir_path = "."')"
 jq -e '.decision == "deny"' <<<"$(GEMINI_PROJECT_DIR='' bash "$HOOK" <<<"$out")" >/dev/null || fail 'relative dir_path guessed without project root'
 
+# A trailing LF must never select a same-named sibling repository. Neither
+# raw paths nor a normal-named symlink to a physical LF path are supported.
+plain="$tmp/target"
+newline="$plain"$'\n'
+mkdir "$plain" "$newline"
+git -C "$plain" init --quiet -b feature/test
+git -C "$newline" init --quiet -b main
+git -C "$newline" config llmctx.protectedBranches 'main release'
+ln -s "$newline" "$tmp/alias"
+for path in "$plain" "$newline" "$newline/." "$tmp/alias"; do
+  expected=deny
+  [[ "$path" != "$plain" ]] || expected=allow
+  for command in "$G push" "$G push origin HEAD:release"; do
+    for field in cwd absolute relative project; do
+      input="$(payload "$command")"
+      project="$tmp"
+      case "$field" in
+        cwd) input="$(jq -c --arg p "$path" '.cwd = $p' <<<"$input")" ;;
+        absolute) input="$(jq -c --arg p "$path" '.tool_input.dir_path = $p' <<<"$input")" ;;
+        relative) input="$(jq -c --arg p "${path#"$tmp"/}" '.tool_input.dir_path = $p' <<<"$input")" ;;
+        project)
+          project="$path"
+          input="$(jq -c '.tool_input.dir_path = "."' <<<"$input")"
+          ;;
+      esac
+      out="$(GEMINI_PROJECT_DIR="$project" bash "$HOOK" <<<"$input")"
+      jq -e --arg expected "$expected" '.decision == $expected' <<<"$out" >/dev/null || fail "LF path changed repository: $field"
+    done
+  done
+done
+
 for input in 'not JSON' '{}' '[]' '{} {}' '{"hook_event_name":[],"tool_name":"run_shell_command"}' \
   '{"hook_event_name":"BeforeTool","tool_name":"run_shell_command","cwd":[]}' \
   "$(payload "$G status" | jq '.tool_input.command = ["git", "status"]')" \
   "$(payload "$G status" | jq '.tool_input.command = "git\u0000 status"')" \
+  "$(payload "$G status" | jq '.cwd += "\u0000"')" \
+  "$(payload "$G status" | jq '.tool_input.dir_path = "bad\u0000path"')" \
   "$(payload "$G status" | jq '.cwd = "/path/that/does/not/exist"')" \
   "$(payload "$G status" | jq '.tool_input.dir_path = 42')"; do
   jq -e '.decision == "deny" and (.reason | length > 0)' <<<"$(run "$input")" >/dev/null || fail 'malformed input allowed'
@@ -121,6 +158,14 @@ jq -e '.decision == "allow"' <<<"$(run "$(payload "$G reset --hard HEAD~1")")" >
 # SessionStart is advisory. Reuse canonical environment/policy notices, but
 # emit Gemini fields without Claude's hookEventName or flow-control claims.
 notice_payload="$(jq -nc --arg d "$repo" '{hook_event_name:"SessionStart",cwd:$d,source:"startup"}')"
+for path in "$newline" "$newline/." "$tmp/alias"; do
+  input="$(jq -c --arg p "$path" '.cwd = $p' <<<"$notice_payload")"
+  out="$(PROD_TOKEN=fixture-value-never-print bash "$NOTICE" <<<"$input")"
+  jq -e '.systemMessage | contains("unavailable")' <<<"$out" >/dev/null || fail 'LF notice path was accepted'
+done
+input="$(jq -c '.cwd += "\u0000"' <<<"$notice_payload")"
+out="$(bash "$NOTICE" <<<"$input")"
+jq -e '.systemMessage | contains("unavailable")' <<<"$out" >/dev/null || fail 'NUL notice path accepted'
 out="$(PROD_TOKEN=fixture-value-never-print bash "$NOTICE" <<<"$notice_payload")"
 jq -e '.systemMessage | contains("PROD_TOKEN")' <<<"$out" >/dev/null || fail 'production notice missing'
 jq -e '.hookSpecificOutput.additionalContext | contains("R10")' <<<"$out" >/dev/null || fail 'agent notice missing'

@@ -14,8 +14,15 @@ input="$(cat)"
 jq -es 'length == 1 and (.[0] | type == "object")' <<<"$input" >/dev/null 2>&1 || unavailable
 event="$(jq -er '.hook_event_name | select(type == "string")' <<<"$input")" || unavailable
 [[ "$event" == SessionStart ]] || exit 0
-cwd="$(jq -er '.cwd | select(type == "string" and startswith("/") and (contains("\u0000") | not))' <<<"$input")" || unavailable
+cwd="$(jq -er '.cwd | select(type == "string" and startswith("/") and
+  (explode | index(0) == null and index(10) == null))' <<<"$input")" || unavailable
 [[ -d "$cwd" ]] || unavailable
+# A symlink can hide LF in the physical path. Append a sentinel before command
+# substitution so that checking it cannot silently change the directory name.
+cwd="$(cd -P -- "$cwd" && printf '%s.' "$PWD")"
+cwd="${cwd%.}"
+[[ "$cwd" != *$'\n'* ]] || unavailable
+input="$(jq -c --arg cwd "$cwd" '.cwd = $cwd' <<<"$input")"
 # Reuse canonical notice composition and environment/policy helpers. The
 # canonical notice already emits the two Gemini-supported context fields.
 NOTICE="$SCRIPT_DIR/../claude-hooks/environment-notice.sh"

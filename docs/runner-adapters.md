@@ -71,6 +71,15 @@ refused regardless of that policy or a grant. Refusals retain the canonical
 policy source. File tools, connectors and other tools are outside this gate;
 outward writes and branch-before-build remain behavioral instructions.
 
+Directory paths containing a line feed (LF) are unsupported. The shell wrapper
+refuses them in `cwd`, `dir_path` and a workspace root used for a relative path,
+and also checks the physical directory so a symlink cannot conceal one. The
+session wrapper reports preflight as unavailable for such paths. These checks
+prevent shell path extraction from selecting a same-named sibling directory.
+Ordinary spaces and apostrophes in paths and multiline command strings remain
+supported. Encoded NUL is rejected with a code-point check compatible with
+older jq versions.
+
 Malformed shell payloads, missing checked dependencies and observable delegate failures
 are refused. If JSON serialization is unavailable or the wrapper encounters an
 unexpected error, it exits 2, the documented tool-block response. This does not
