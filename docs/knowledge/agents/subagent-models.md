@@ -7,10 +7,10 @@ generated: { by: "process:codex", at: 2026-12-22T09:43:36Z }
 status: draft
 sources:
   - id: rule
-    resource: https://github.com/jamesernet/agent-harness/blob/ea819c5bc3aa26c8ce4a83ba8689b2ca0bfb5970/rules/subagent-models.md
+    resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/rules/subagent-models.md
     title: "Subagent models rule"
   - id: agents
-    resource: https://github.com/jamesernet/agent-harness/blob/47e6454eae4720815880616da34351aa4ca1c7bb/agents/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/agents/README.md
     title: "Agents reference"
   - id: overlay
     resource: https://github.com/jamesernet/workstation/issues/77
@@ -42,15 +42,15 @@ agent asks the user before a launch goes above that pin. A subagent never
 inherits the session's model silently.[^rule][^agents]
 
 The gating roles are pinned to the session model: a fresh reviewer whose
-verdict gates a merge, and codebase-design's design-it-twice agents. Only the
-main session launches one, and the `reviewer` agent counts as one whatever
-the review is for; a subagent that needs a gating review reports back. They
+verdict gates a merge, the integration reviewer whose verdict gates closing a
+parent plan, and codebase-design's design-it-twice agents. Only the
+main session launches one, and the `reviewer` and `integration-reviewer` agents count as gating roles; a subagent that needs a gating review reports back. They
 launch with the session model named, passed at launch or pinned by their role,
 whether or not a default subagent model is configured. That needs no question;
 if neither way is possible, or the role pins a different model, the agent
 asks.[^rule] On Codex, a model passed at launch does not change a pinned
 role's model at all.[^codex-pin] `agents/README.md` records why each gating
-role keeps the session model.[^agents] A review of a pull request that has
+role keeps the session model.[^agents] A per-PR review of a pull request that has
 already merged gates no merge, so it is not sized as a gating launch: it is sized as
 work no role covers, even through a pinned role.[^rule]
 
@@ -61,7 +61,7 @@ user, giving the task, why a smaller model will not do, the model and the
 number of agents. An approval covers only that scope. A machine's default
 subagent model only supplies a model when a launch names none.[^rule]
 
-![Decision tree, as of #570 and #427: only the main session launches a gating role, the reviewer agent counts as one whatever the review is for, and a subagent that needs a gating review or a design reports back; a run of the other coding agent is covered by no role and goes straight to the size check; a review of a pull request that has already merged skips the role steps and goes straight to the size check; the reviewer agent or a design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours and comparing the other agent's models by tier, or asks the user when none can be named.](subagent-models-decision.svg)
+![Decision tree, as of #570, #532 and #427: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours and comparing the other agent's models by tier, or asks the user when none can be named.](subagent-models-decision.svg)
 
 A run of the other coding agent, through [delegation](delegation.md) or a second
 opinion, is work no role covers: `agent-harness delegate` requires `--model`,
