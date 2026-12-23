@@ -261,6 +261,27 @@ while IFS= read -r row; do
   done
 done <<<"$TABLE"
 
+# ------------------------------------------------- push option names (#545)
+# lib/target.sh reads a long option by its unique prefix, from a list of git
+# push's options. Every option this git lists must be in it, or a prefix git
+# reads as that option could go unread. The list may name options an older git
+# lacks, which can only make the reader read more.
+known=" $(
+  # shellcheck source=../bin/lib/target.sh
+  source "$SRC/bin/lib/target.sh"
+  printf '%s %s' "$LLMCTX_PUSH_LONG_OPTS" "$LLMCTX_PUSH_PLAIN_OPTS"
+) "
+listed="$(git push -h 2>&1 | grep -oE -- '--(\[no-\])?[a-z0-9][a-z0-9-]*' | sed -e 's/^--//' -e 's/^\[no-\]//' | sort -u)"
+if [[ -z "$listed" ]]; then
+  echo "FAIL: git push -h listed no long options"
+  fail=1
+fi
+while IFS= read -r o; do
+  [[ -z "$o" || "$known" == *" $o "* ]] && continue
+  echo "FAIL: git push has --$o, which lib/target.sh's push option list does not name"
+  fail=1
+done <<<"$listed"
+
 # ---------------------------------------------------------------- pushes
 # One table of push arguments, run against the three gates that read what a
 # push names (#484). The forms above vary how a command is written; these vary
@@ -333,6 +354,18 @@ ask  deny pass deny deny|origin {B}> log
 ask  deny pass deny deny|origin {B} 2>&1
 ask  deny pass deny deny|origin {B} # a note
 ask  pass pass pass pass|--dry-run origin {B}|codex: a dry run pushes nothing; the branch gate asks about one as about the push
+ask  deny ask  deny deny|--mir origin|#545: git reads a unique prefix as the option, here --mirror
+ask  deny ask  deny deny|--al origin|#545: --all
+ask  deny ask  deny deny|--bra origin|#545: --branches
+ask  deny ask  deny deny|--force-w origin {B}|#545: --force-with-lease
+ask  deny ask  deny deny|--del origin {B}|#545: --delete
+ask  deny ask  deny deny|--dry-run --no-dry-run origin {B}|#545: a later --no-dry-run cancels the dry run, so this pushes
+ask  deny ask  deny deny|-n --no-dry-run origin {B}|#545: as above, after -n
+ask  deny ask  deny deny|--dry-run --no-dr origin {B}|#545: as above, abbreviated
+ask  pass ask  deny pass|--tags --no-tags origin|#545: a later --no-tags cancels --tags, so this pushes the checked-out branch
+pass pass ask  pass pass|--ta origin|#545: --tags
+ask  deny ask  deny deny|origin feature/y \#x {B}|#545: \#x is the word #x, not a comment, so {B} is still pushed
+ask  deny ask  deny deny|origin feature/y "#x" {B}|#545: as above, quoted
 pass pass ask  pass pass|origin $b|branch, codex: a refspec held in a variable is not resolved, a known limit; outward asks about what it cannot read
 EOF
 

@@ -119,7 +119,8 @@ LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]
 # backslash outside quotes leaves one backslash, as the shell does, where `tr`
 # removed both. A quote that does not close in the statement -- the reader
 # splits on `;` even inside quotes -- is removed and its text kept as words, as
-# before.
+# before. A `#` that is escaped or quoted cannot start a comment, so it is
+# left as `\#` for llmctx_target_push_words to read as a character (#545).
 llmctx_target_strip_quotes() { # <statement>
   printf '%s' "$1" | LC_ALL=C awk -v sq="'" 'BEGIN { RS = "\001" } {
     s = $0; n = length(s); out = ""; i = 1
@@ -127,7 +128,8 @@ llmctx_target_strip_quotes() { # <statement>
       c = substr(s, i, 1)
       if (c == "\\") {
         d = substr(s, i + 1, 1)
-        if (d != "\"" && d != sq) out = out d
+        if (d == "#") out = out "\\#"
+        else if (d != "\"" && d != sq) out = out d
         i += 2
         continue
       }
@@ -144,6 +146,10 @@ llmctx_target_strip_quotes() { # <statement>
         gsub(/\\/, "", span)
         gsub("[\"" sq "]", "", span)
         gsub(/[ \t\n]/, "_", span)
+        # A loop, not gsub: awks read backslashes in a replacement differently.
+        t = ""
+        while ((k = index(span, "#")) > 0) { t = t substr(span, 1, k - 1) "\\#"; span = substr(span, k + 1) }
+        span = t span
         out = out span
         i = j + 1
         continue
@@ -722,6 +728,48 @@ llmctx_target_from_command() {
 # shellcheck disable=SC2034 # also read by outward-gate.sh
 LLMCTX_REDIRECT_RE='^(&>>?|[0-9]*(<<<|<<-|<<|>>|>&|<&|<>|>|<))(.*)$'
 
+# git push's long options, as `git push -h` lists them for git 2.98.0. All but
+# the last four can be negated with `--no-`; `--no-verify` is its own option,
+# and so is `--verify`. tests/gate-forms-test.sh checks this list against the
+# git it runs with.
+LLMCTX_PUSH_LONG_OPTS="all atomic branches delete dry-run exec follow-tags force force-if-includes force-with-lease mirror porcelain progress prune push-option quiet receive-pack recurse-submodules repo set-upstream signed tags thin verbose"
+LLMCTX_PUSH_PLAIN_OPTS="ipv4 ipv6 no-verify verify"
+
+# llmctx_target_push_long "<a word that starts with -->"
+#
+# Prints the option git reads the word as, `--<name>` or `--no-<name>`, with
+# any `=value` dropped. Git takes a unique prefix of a long option as that
+# option (#545): `--del` is `--delete`, `--no-dr` is `--no-dry-run`. An exact
+# name wins over a longer one it is a prefix of. A prefix that matches more
+# than one option, such as `--forc` or `--d`, prints nothing; git refuses it,
+# so nothing is pushed. A word that is no option prints nothing too.
+llmctx_target_push_long() { # <word>
+  local w="${1#--}" o hit="" n=0
+  w="${w%%=*}"
+  [[ -n "$w" ]] || return 0
+  for o in $LLMCTX_PUSH_LONG_OPTS $LLMCTX_PUSH_PLAIN_OPTS; do
+    if [[ "$w" == "$o" ]]; then
+      printf -- '--%s\n' "$o"
+      return 0
+    fi
+  done
+  for o in $LLMCTX_PUSH_LONG_OPTS; do
+    if [[ "$w" == "no-$o" ]]; then
+      printf -- '--no-%s\n' "$o"
+      return 0
+    fi
+  done
+  for o in $LLMCTX_PUSH_LONG_OPTS $LLMCTX_PUSH_PLAIN_OPTS; do
+    [[ "$o" == "$w"* ]] || continue
+    hit="--$o" n=$((n + 1))
+  done
+  for o in $LLMCTX_PUSH_LONG_OPTS; do
+    [[ "no-$o" == "$w"* ]] || continue
+    hit="--no-$o" n=$((n + 1))
+  done
+  [[ "$n" -ne 1 ]] || printf '%s\n' "$hit"
+}
+
 # llmctx_target_push_words "<the words after push, quotes removed>"
 #
 # Sets:
@@ -731,13 +779,23 @@ LLMCTX_REDIRECT_RE='^(&>>?|[0-9]*(<<<|<<-|<<|>>|>&|<&|<>|>|<))(.*)$'
 #                          given as the next word is not one of them
 #   LLMCTX_PUSH_EVERY      `--all`, `--branches` or `--mirror`, the last one
 #                          given, which push every branch; else empty
-#   LLMCTX_PUSH_TAGS       1 for `--tags`, which pushes tags and no branch
+#   LLMCTX_PUSH_TAGS       1 for `--tags`, which pushes tags and no branch,
+#                          unless a later `--no-tags` cancels it
 #   LLMCTX_PUSH_DRY        1 for `--dry-run`, or `-n` in a cluster of short
-#                          options before any `-o`
+#                          options before any `-o`, unless a later
+#                          `--no-dry-run` cancels it
+#   LLMCTX_PUSH_LONGS      an array of the long options as git reads them,
+#                          from llmctx_target_push_long: `--del` is `--delete`.
+#                          A prefix git refuses as ambiguous is not in it.
+#   LLMCTX_PUSH_SHORTS     the letters of every short-option cluster, up to
+#                          any `o`: `-fu` gives `fu`
 #
 # The words are split as written, never matched against files, so
 # `refs/heads/*` stays a refspec. A word that starts with `#` starts a comment
-# and ends the reading. A redirect is not an argument: one written apart takes
+# and ends the reading; `\#`, which llmctx_target_strip_quotes leaves for a
+# `#` the shell does not read as a comment, is the word `#...` (#545). A
+# long option is read by its unique prefix, as git reads it (#545). A redirect
+# is not an argument: one written apart takes
 # the next word as its target, and one attached to a word ends that word, as
 # `main>/dev/null` pushes `main`. `-o`, `--push-option`, `--repo`,
 # `--receive-pack` and `--exec` take the next word as their value, and so does
@@ -746,13 +804,15 @@ LLMCTX_REDIRECT_RE='^(&>>?|[0-9]*(<<<|<<-|<<|>>|>&|<&|<>|>|<))(.*)$'
 # is an argument.
 # shellcheck disable=SC2034 # the gates that call this read what it sets
 llmctx_target_push_words() { # <the words after push>
-  local words=() w skip=0 args=0 nargs=0 letters
+  local words=() w skip=0 args=0 nargs=0 letters long
   LLMCTX_PUSH_REMOTE=""
   LLMCTX_PUSH_REFSPECS=()
   LLMCTX_PUSH_OPTIONS=()
   LLMCTX_PUSH_EVERY=""
   LLMCTX_PUSH_TAGS=0
   LLMCTX_PUSH_DRY=0
+  LLMCTX_PUSH_LONGS=()
+  LLMCTX_PUSH_SHORTS=""
   read -r -d '' -a words <<<"$1" || true
   for w in ${words[@]+"${words[@]}"}; do
     if [[ "$skip" -eq 1 ]]; then
@@ -760,6 +820,7 @@ llmctx_target_push_words() { # <the words after push>
       continue
     fi
     [[ "$w" != '#'* ]] || break
+    w="${w//\\#/#}"
     if [[ "$w" =~ $LLMCTX_REDIRECT_RE ]]; then
       [[ -n "${BASH_REMATCH[3]}" ]] || skip=1
       continue
@@ -768,16 +829,26 @@ llmctx_target_push_words() { # <the words after push>
       LLMCTX_PUSH_OPTIONS+=("$w")
       case "$w" in
         --) args=1 ;;
-        --all | --branches | --mirror) LLMCTX_PUSH_EVERY="$w" ;;
-        --tags) LLMCTX_PUSH_TAGS=1 ;;
-        --dry-run) LLMCTX_PUSH_DRY=1 ;;
-        --repo | --push-option | --receive-pack | --exec) skip=1 ;;
-        --*) ;;
+        --*)
+          long="$(llmctx_target_push_long "$w")"
+          [[ -z "$long" ]] || LLMCTX_PUSH_LONGS+=("$long")
+          case "$long" in
+            --all | --branches | --mirror) LLMCTX_PUSH_EVERY="$long" ;;
+            --tags) LLMCTX_PUSH_TAGS=1 ;;
+            --no-tags) LLMCTX_PUSH_TAGS=0 ;;
+            --dry-run) LLMCTX_PUSH_DRY=1 ;;
+            --no-dry-run) LLMCTX_PUSH_DRY=0 ;;
+            --repo | --push-option | --receive-pack | --exec | --recurse-submodules)
+              [[ "$w" == *=* ]] || skip=1
+              ;;
+          esac
+          ;;
         *)
           # Short options up to an `o`, whose value is the rest of the word,
           # or the next word when the `o` ends it.
           letters="${w#-}"
           letters="${letters%%o*}"
+          LLMCTX_PUSH_SHORTS="$LLMCTX_PUSH_SHORTS$letters"
           [[ "$letters" != *n* ]] || LLMCTX_PUSH_DRY=1
           [[ "$w" != "-${letters}o" ]] || skip=1
           ;;

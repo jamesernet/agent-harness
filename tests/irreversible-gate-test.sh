@@ -247,6 +247,18 @@ want ask "quote before the slash" "$repo" 'rm -rf "$HOME"/'
 want ask "quoted root" "$repo" "rm -rf '/'"
 want ask "another user's home" "$repo" "rm -rf ~root" # a user that exists; ~someone is a literal directory
 want ask "push --prune" "$repo" "git"" push --prune origin"
+# Git takes any unique prefix of a long option as that option, and a later
+# --no-dry-run cancels a dry run (#545). Measured with git 2.98.0.
+want ask "abbreviated --delete" "$repo" "git"" push --del origin feature/x"
+want ask "abbreviated --force-with-lease" "$repo" "git"" push --force-w origin main"
+want ask "abbreviated --force-if-includes" "$repo" "git"" push --force-i origin main"
+want ask "abbreviated --mirror" "$repo" "git"" push --mir origin"
+want ask "abbreviated --prune" "$repo" "git"" push --pru origin"
+want ask "a dry run cancelled by --no-dry-run" "$repo" "git"" push --dry-run --no-dry-run --force origin main"
+want ask "-n cancelled by --no-dry-run" "$repo" "git"" push -n --no-dry-run --force origin main"
+want ask "a dry run cancelled by an abbreviated --no-dry-run" "$repo" "git"" push --dry-run --no-dr --force origin main"
+want allow "an abbreviated --dry-run" "$repo" "git"" push --dr --force origin main"
+want allow "a dry run after --no-dry-run" "$repo" "git"" push --no-dry-run --dry-run --force origin main"
 want allow "a keyword inside an argument" "$repo" "git"" commit -m 'then do it'"
 # ${HOME} is expanded like $HOME, and the braces are not statement separators:
 # $tmp/home/../repo is the test repository, so this resolves inside it.
