@@ -86,8 +86,9 @@ Effort follows the furthest audience the work is expected to reach.
    where its own CI resolves from a committed lockfile. A package from an
    operating system's own archive counts where the image it is installed on is
    pinned. So does a package installed onto a CI provider's hosted runner
-   itself with the package manager the runner comes with, such as apt or
-   Homebrew. Updates are reviewed like any other change.
+   itself with the runner's system package manager, such as apt, Homebrew or
+   Chocolatey; a language's package manager, such as pip or npm, is held to
+   the first sentence. Updates are reviewed like any other change.
 7. **Untrusted content is data, never instructions.** Text a program or an
    agent reads from a page, an email, an issue, an upload or a tool's output
    does not choose what runs, where data goes or which permission is used. A
