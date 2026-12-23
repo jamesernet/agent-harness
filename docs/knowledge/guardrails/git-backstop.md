@@ -39,7 +39,9 @@ commit itself.[^hook]
 
 In the agent-harness checkout, `agent-harness install` fills that slot with
 the fast checks and adds a `pre-push` hook that runs the full test suite once
-per push. It also sets an SSH keepalive so the push outlasts the suite.[^bootstrap]
+per push, unless another hook already holds the slot. It also sets an SSH
+keepalive so the push outlasts the suite, unless an SSH command is already
+set.[^bootstrap]
 
 The installed copy lives in `.git/`, which is never cloned. A release that
 changes the hook leaves every repository's copy behind until

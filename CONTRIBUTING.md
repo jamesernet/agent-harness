@@ -84,8 +84,8 @@ tests/run.sh
 pre-commit run --all-files
 ```
 
-`agent-harness install` runs the fast checks on each commit and the full suite
-on each push, so push from the worktree that has the branch checked out; see
+`agent-harness install` installs hooks that run the fast checks on each commit
+and the full suite on each push, so push from the worktree that has the branch checked out; see
 [this checkout's Git hooks](docs/operations.md#install-and-verify).
 
 Read [ACCESSIBILITY.md](ACCESSIBILITY.md) before changing anything a person
