@@ -12,6 +12,7 @@ set -euo pipefail
 # Adapters (from rules/):
 #   <account>/CLAUDE.md   Claude Code — supports @import, so it references the files.
 #   ~/.codex/AGENTS.md    Codex — no @import, so the files are concatenated inline.
+#   stdout GEMINI.md     Gemini CLI — render-only, no managed installation.
 #
 # Deliverable standards (from standards/) are linked by path from both
 # adapters and never imported or concatenated: an agent reads one when it is
@@ -69,10 +70,10 @@ while [[ "$#" -gt 0 ]]; do
       ;;
     --render)
       [[ "$#" -ge 2 ]] || {
-        echo 'error: --render needs claude, codex or grok' >&2
+        echo 'error: --render needs claude, codex, grok or gemini' >&2
         exit 2
       }
-      case "$2" in claude | codex | grok) ;; *)
+      case "$2" in claude | codex | grok | gemini) ;; *)
         echo 'error: unknown render target' >&2
         exit 2
         ;;
@@ -81,13 +82,13 @@ while [[ "$#" -gt 0 ]]; do
       shift 2
       ;;
     *)
-      echo "usage: build-adapters.sh [--check] [--account <name>] | --render <claude|codex|grok>" >&2
+      echo "usage: build-adapters.sh [--check] [--account <name>] | --render <claude|codex|grok|gemini>" >&2
       exit 2
       ;;
   esac
 done
 if [[ -n "$render_only" ]]; then
-  case "$render_only" in claude | codex | grok) ;; *)
+  case "$render_only" in claude | codex | grok | gemini) ;; *)
     echo 'error: unknown render target' >&2
     exit 2
     ;;
@@ -788,6 +789,36 @@ render_grok() {
   echo 'Grok session messaging is not supplied by this harness. Sign public writes with `Agent: grok <work-label>` and state in the body that the label is not a verified reply address.'
 }
 
+render_gemini() {
+  echo '# GEMINI.md — Global Defaults'
+  echo
+  echo "<!-- $GEN_NOTE -->"
+  echo
+  local f
+  for f in "${SHARED[@]}"; do
+    cat "$RULES_DIR/$f" || return 1
+    echo
+    echo '---'
+    echo
+  done
+  render_git_workflow
+  render_session_messages
+  render_command
+  render_subagent_models
+  render_skill_library
+  render_standards
+  render_materials_flow
+  echo '## Gemini CLI specifics'
+  echo
+  echo 'This is render-only integration: no Gemini account, instructions or settings are installed. Inspect `runner hooks gemini` with the named agent-harness command. Its BeforeTool shell gate and advisory SessionStart notice require manual wiring and native verification before relying on them. Keep explicit `env session` preflight in a bound context.'
+  echo
+  echo 'When wired, the shell gate translates run_shell_command into the existing command gate: covered destructive actions follow irreversiblePolicy, and pushes to protected branches are refused. It cannot request approval. Stop and explain a refusal; do not work around it. The wrapper refuses malformed inputs and detected dependency/protocol failures, but inherits silent fail-open cases and parser limits from the shared gates. Launch errors, timeouts, native permissions and hook activation still need live verification.'
+  echo
+  echo 'Outward-write authorization and branch-before-build remain behavioral instructions. File tools, connectors and non-shell tools are outside this gate. The SessionStart notice cannot block startup or establish credential isolation, and sees only the environment Gemini passes to it.'
+  echo
+  echo 'Gemini session messaging is not supplied by this harness. Sign public writes with `Agent: gemini <work-label>` and state in the body that the label is not a verified reply address.'
+}
+
 # Rendering is read-only and deliberately bypasses account registry resolution
 # and installation. It is useful even when accounts need repair.
 if [[ -n "$render_only" ]]; then
@@ -808,6 +839,9 @@ if [[ -n "$render_only" ]]; then
       [[ "$((${#grok_output} + 1))" -le 10000 ]] ||
         die 'Grok rules exceed the 10000-character limit; move the source checkout to a shorter path and render again'
       printf '%s\n' "$grok_output"
+      ;;
+    gemini)
+      render_gemini
       ;;
   esac
   exit 0

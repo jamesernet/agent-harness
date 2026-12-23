@@ -2,6 +2,14 @@
 # llmctx-hook: codex-gate.sh from jamesernet/agent-harness
 set -euo pipefail
 
+# Internal display seam for the Gemini protocol adapter. Decisions and the
+# default Codex wording stay unchanged; no arbitrary runner text is accepted.
+runner_name=Codex
+if [[ "$#" -gt 0 ]]; then
+  [[ "$#" -eq 2 && "$1" == --runner-name && "$2" == 'Gemini CLI' ]] || exit 2
+  runner_name='Gemini CLI'
+fi
+
 # Codex PreToolUse hook: what cannot be undone is refused, and so is a push to
 # a protected branch (#239).
 #
@@ -92,7 +100,7 @@ cmd="$(printf '%s' "$input" | jq -r '
 [[ -n "$cmd" ]] || exit 0
 cwd="$(printf '%s' "$input" | jq -r '.cwd // "."' 2>/dev/null)"
 
-REFUSED="This harness hook cannot request approval, so it refuses where Claude Code would ask. Native Codex sandbox rules still apply; native approval prompts are available only when the approval policy permits them. Do not work around it: stop, and tell the person what you meant to run and why. They can run it themselves."
+REFUSED="This harness hook cannot request approval, so it refuses where Claude Code would ask. Native $runner_name sandbox rules still apply; native approval prompts are available only when the approval policy permits them. Do not work around it: stop, and tell the person what you meant to run and why. They can run it themselves."
 
 deny() { # <reason>
   jq -nc --arg r "$1" \
@@ -226,6 +234,6 @@ set +f
 deny "push to a protected branch: $finding (protectedBranches = $protected, source: $LLMCTX_PROTECTED_BRANCHES_SOURCE).
 repository: $repo
 
-Work reaches a protected branch through a pull request. No policy or grant lets an agent push to one from Codex.
+Work reaches a protected branch through a pull request. No policy or grant lets an agent push to one from $runner_name.
 
 $REFUSED"
