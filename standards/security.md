@@ -64,7 +64,8 @@ Effort follows the furthest audience the work is expected to reach.
 2. **Fail closed.** An error, a timeout or a missing setting denies access; it
    never grants it. Defaults are the safe value.
 3. **Check who is calling, and what they may touch, on the server.** Every
-   request for non-public data establishes who is calling, by a session, a
+   request that reads non-public data or changes an existing record
+   establishes who is calling, by a session, a
    token issued for that action, or a sender's signature or credential, and
    checks that the caller may act on that record. Hiding a control in the
    interface is not access control.
@@ -75,8 +76,10 @@ Effort follows the furthest audience the work is expected to reach.
 5. **Secrets stay out.** A secret is a credential, private key or long-lived
    token that grants access; a key published by design, or a value that works
    only in tests, is not one. A secret is never committed in plaintext, logged
-   or shipped to a client. Code reads it from the environment or a secret
-   store. An exposed secret is reported to the owner for rotation.
+   or built into code or configuration sent to a browser or an app; a token
+   issued at run time to the caller it is for is not built in. Code reads a
+   secret from the environment or a secret store. An exposed secret is
+   reported to the owner for rotation.
 6. **Dependencies are deliberate.** A new dependency, CI actions included, is
    pinned by an exact version or a commit, or resolved to one in a committed
    lockfile. Its updates are reviewed like any other change.
@@ -99,7 +102,9 @@ organization's file when a contract or regulation requires it.
 
 **Posture.** How much checking the work gets. An unstated posture is
 `elevated` when the work touches accounts, personal data, payments or input
-that outsiders can write, and `baseline` otherwise.
+that outsiders can write, and `baseline` otherwise. A public site with a
+contact form or a search box is therefore `elevated` unless the project sets
+`baseline`.
 
 | Posture | Suits | What it adds |
 |---|---|---|
@@ -129,10 +134,9 @@ health, financial-account and government-ID data as restricted.
 | Confidential | Personal data, customer records | Encrypted in transit and at rest, sent only to services approved for it |
 | Restricted | Secrets, card and health data | As confidential, and kept only where the obligation allows |
 
-Restricted documents an agent reads, such as contracts and legal opinions, are
-also T2 material under RM5 in the
-[operating principles](../docs/agentic-operating-principles.md), which says how
-they are cited.
+Documents such as contracts and legal opinions are T2 material under RM5 in
+the [operating principles](../docs/agentic-operating-principles.md), which says
+how they are cited.
 
 **Approved services.** Which outside services, AI providers included, may
 receive each class from the system being built. By default nothing above
@@ -147,7 +151,7 @@ What is built affects people who never see the code.
    it, and refusing is as easy as accepting.
 2. **No deceptive design.** No fake urgency or scarcity, no pre-ticked consent,
    no opt-out harder to find than the opt-in, no cancellation harder than
-   sign-up, no mandatory fee revealed only at the last step, and no wording
+   sign-up, no fee that the price shown earlier left out, and no wording
    that shames a refusal.
 3. **No impersonation.** A page, email or message never presents itself as a
    real person, organization or record it is not.
@@ -157,7 +161,7 @@ What is built affects people who never see the code.
 5. **A person can reach a person.** A system that alone makes a decision with a
    legal or similarly significant effect on someone offers them a route to a
    human, and explains the decision where the law allows and doing so would
-   not reveal a fraud or abuse control.
+   not reveal a fraud, abuse or compliance control.
 6. **Test data is invented.** Real personal data is never used in a fixture,
    an example, a screenshot or a demo.
 
@@ -200,22 +204,23 @@ so. A project's route for reporting a vulnerability is its `SECURITY.md`.
 
 ## 9. Hard failures
 
-- A secret (section 3, rule 5) committed in plaintext, logged or shipped to a
-  client by the change.
-- A request for non-public data served without establishing who is calling and
-  whether they may act on that record.
+- A secret (section 3, rule 5) committed in plaintext, logged, or built into
+  code or configuration sent to a browser or an app, by the change.
+- A request that reads non-public data or changes an existing record, served
+  without establishing who is calling and whether they may act on that record.
 - Untrusted input joined as text into a query, a shell command, a file path or
   HTML.
-- A check that lets the request through when it fails.
+- An access check (who is calling, or what they may touch) that grants access
+  when it errors.
 - A new dependency that is not pinned.
 - Real personal data in a fixture, an example, a screenshot or a demo.
 - Tracking that loads before required consent, or a pattern from section 5,
   rule 2.
 - A claim of "secure", "encrypted" or "compliant" with no scope or no check
   behind it.
-- A check reported as run that did not run, or another agent's or a tool's
-  report passed on as checked rather than as reported (findings and evidence,
-  section 2).
+- A check reported as run that did not run, or another agent's report, or a
+  tool's output the author did not see, passed on as checked rather than as
+  reported (findings and evidence, section 2).
 
 ## 10. What is measured and what is not
 
