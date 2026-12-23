@@ -9,7 +9,7 @@ import os
 import tempfile
 import time
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
@@ -150,6 +150,48 @@ class S3State(State):
         )
 
 
+def cycle_day(value: str) -> str:
+    """Accept only an ISO calendar day, including its zero-padded spelling."""
+    try:
+        if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+            raise ValueError("expected YYYY-MM-DD")
+    except ValueError as e:
+        raise ValueError("cycle day must be an ISO date (YYYY-MM-DD)") from e
+    return value
+
+
+class CycleStatus:
+    """Track undelivered cycles independently of the existing paid-step ledger."""
+
+    def __init__(self, store: S3Store) -> None:
+        self.store, self.etag, self.unfinished = store, None, set()
+        existing = store.get_json("snapshots/cycle-status.json")
+        if existing is None:
+            return
+        data, self.etag = existing
+        try:
+            days = data["unfinished"]
+            if data.get("version") != 1 or not isinstance(days, list):
+                raise ValueError("unknown cycle status")
+            self.unfinished = {cycle_day(day) for day in days}
+        except (KeyError, TypeError, ValueError) as e:
+            raise StoreError("invalid snapshots/cycle-status.json; restore a known-good version") from e
+
+    def save(self) -> None:
+        self.etag = self.store.put_json(
+            "snapshots/cycle-status.json", {"version": 1, "unfinished": sorted(self.unfinished)},
+            create=self.etag is None, etag=self.etag,
+        )
+
+    def start(self, day: str) -> None:
+        self.unfinished.add(day)
+        self.save()
+
+    def complete(self, day: str) -> None:
+        self.unfinished.remove(day)
+        self.save()
+
+
 def contract_digest(contract: Contract) -> str:
     cfg = asdict(contract.config)
     cfg["output"].pop("drafts_dir")
@@ -196,26 +238,44 @@ class DeadlineLLM:
 
 def cloud_cycle(
     contract: Contract, store: S3Store, *, request_id: str,
-    now: datetime | None = None, artifact_sha: str = "local",
+    now: datetime | None = None, artifact_sha: str = "local", resume_day: str | None = None,
     llm_factory: Callable = build_llm, fetch: feeds.Fetcher | None = None, context: Any = None,
 ) -> dict:
     contract = copy.deepcopy(contract)
     validate_private_contract(contract)
     now = now or datetime.now(timezone.utc)
-    day = now.astimezone(ZoneInfo(contract.config.run.timezone)).date().isoformat()
+    day = cycle_day(resume_day) if resume_day is not None else now.astimezone(ZoneInfo(contract.config.run.timezone)).date().isoformat()
     state = S3State(store)
+    cycles = CycleStatus(store)
+    older = sorted(d for d in cycles.unfinished if d < day)
+    if older and resume_day is None:
+        raise StoreError(f"unfinished cycle {older[0]}; manually resume that saved day before starting {day}")
     digest = contract_digest(contract)
     snapshot_key = f"snapshots/{day}.json"
     existing = store.get_json(snapshot_key)
     if existing:
         snapshot, _ = existing
         if snapshot.get("version") != 1 or snapshot.get("contract_sha256") != digest or snapshot.get("artifact_sha256") != artifact_sha:
-            raise StoreError("today's snapshot belongs to a different contract or release; do not silently redo it")
+            raise StoreError(f"snapshot for {day} belongs to a different contract or release; do not silently redo it")
         try:
-            stories = [feeds.from_dict(s) for s in snapshot["stories"]]
+            if resume_day is not None:
+                now = datetime.fromisoformat(snapshot["captured_at"])
+                if now.tzinfo is None or now.astimezone(ZoneInfo(contract.config.run.timezone)).date().isoformat() != day:
+                    raise ValueError("snapshot capture does not match its cycle day")
+            rows = snapshot["stories"]
+            if not isinstance(rows, list) or any(
+                not isinstance(row, dict) or any(
+                    not isinstance(row.get(field), str)
+                    for field in ("id", "title", "link", "canonical_link", "summary", "source")
+                ) for row in rows
+            ):
+                raise ValueError("invalid saved stories")
+            stories = [feeds.from_dict(s) for s in rows]
         except (KeyError, TypeError, ValueError) as e:
             raise StoreError("invalid feed snapshot; restore a known-good version") from e
     else:
+        if resume_day is not None:
+            raise StoreError(f"missing snapshot for {day}; manual recovery cannot fetch new inputs")
         stories, errors = feeds.fetch_all(
             contract.config.feed.sources, fetch=fetch or feeds.http_fetch,
             summary_chars=contract.config.feed.summary_chars,
@@ -231,6 +291,9 @@ def cloud_cycle(
             "version": 1, "captured_at": now.isoformat(), "contract_sha256": digest,
             "artifact_sha256": artifact_sha, "stories": [feeds.to_dict(s) for s in stories],
         }, create=True)
+    if resume_day is not None and stories and state.etag is None:
+        raise StoreError(f"missing state.json for {day}; restore the saved ledger before recovery")
+    cycles.start(day)
     model = DeadlineLLM(llm_factory(contract.config.provider, ""), context, contract.config.provider.timeout_s)
     with tempfile.TemporaryDirectory(prefix="opinion-gallery-") as folder:
         drafts_dir = Path(folder) / "drafts"
@@ -258,14 +321,19 @@ def cloud_cycle(
         store.put_markdown(f"{stem}.md", format_report(report, contract))
     if result["status"] != "ok":
         raise RuntimeError("cycle failed; durable run report contains the step failures")
+    cycles.complete(day)
     return result
 
 
 def handler(event: dict, context: Any) -> dict:
     import boto3
 
-    if not isinstance(event, dict) or set(event) - {"kind", "scheduled_at"} or event.get("kind", "manual") not in {"daily", "manual", "probe"}:
+    if not isinstance(event, dict) or set(event) - {"kind", "scheduled_at", "resume_day"} or event.get("kind", "manual") not in {"daily", "manual", "probe"}:
         raise ValueError("unsupported event; input cannot override contract, feeds, model or delivery")
+    if "resume_day" in event:
+        if event.get("kind", "manual") != "manual":
+            raise ValueError("resume_day is supported only for manual recovery events")
+        cycle_day(event["resume_day"])
     now = datetime.now(timezone.utc)
     if event.get("scheduled_at"):
         scheduled = datetime.fromisoformat(event["scheduled_at"].replace("Z", "+00:00"))
@@ -286,7 +354,7 @@ def handler(event: dict, context: Any) -> dict:
                      context.aws_request_id, context.get_remaining_time_in_millis()):
         result = cloud_cycle(
             contract, store, request_id=context.aws_request_id, now=now, context=context,
-            artifact_sha=os.environ["ARTIFACT_SHA256"],
+            artifact_sha=os.environ["ARTIFACT_SHA256"], resume_day=event.get("resume_day"),
         )
     print(json.dumps({k: result[k] for k in ("status", "day", "stories", "flags", "drafts", "model_responses")}))
     return result
