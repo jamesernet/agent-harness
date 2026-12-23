@@ -290,6 +290,58 @@ for i in "${!targets[@]}"; do
   cp "$skill_names" "$selection_dir/$i"
 done
 
+# Resolve existing symlinks component by component without creating missing
+# directories. Unlike realpath, this works on stock macOS and for a target whose
+# parent or symlink destination has not been installed yet.
+physical_skill_target() {
+  local remaining="${1#/}" physical="" part link links=0
+  while [[ -n "$remaining" ]]; do
+    part="${remaining%%/*}"
+    if [[ "$remaining" == */* ]]; then
+      remaining="${remaining#*/}"
+    else
+      remaining=""
+    fi
+    case "$part" in
+      '' | .) continue ;;
+      ..) physical="${physical%/*}" ;;
+      *)
+        physical="$physical/$part"
+        if [[ -L "$physical" ]]; then
+          links=$((links + 1))
+          [[ "$links" -le 40 ]] || {
+            echo "error: cannot resolve skills target '$1': too many symlinks" >&2
+            return 1
+          }
+          link="$(readlink "$physical")" || return 1
+          case "$link" in
+            /*) physical="" ;;
+            *) physical="${physical%/*}" ;;
+          esac
+          remaining="${link#/}${remaining:+/$remaining}"
+        fi
+        ;;
+    esac
+  done
+  printf '%s\n' "${physical:-/}"
+}
+
+# Account selections may differ, but one shared directory cannot hold two
+# different skill sets. Check the saved resolutions before creating or pruning
+# any target, including targets earlier in install order.
+physical_targets=()
+for i in "${!targets[@]}"; do
+  physical_targets+=("$(physical_skill_target "${targets[$i]}")") || exit 1
+  for ((j = 0; j < i; j++)); do
+    [[ "${physical_targets[$i]}" == "${physical_targets[$j]}" ||
+      "${targets[$i]}" -ef "${targets[$j]}" ]] || continue
+    if ! cmp -s "$selection_dir/$i" "$selection_dir/$j"; then
+      echo "error: conflicting skill selections for ${target_providers[$j]}/${target_accounts[$j]} (${targets[$j]}) and ${target_providers[$i]}/${target_accounts[$i]} (${targets[$i]}) share one skills target" >&2
+      exit 1
+    fi
+  done
+done
+
 failures=0
 for i in "${!targets[@]}"; do
   target="${targets[$i]}"
