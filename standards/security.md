@@ -61,14 +61,15 @@ Effort follows the furthest audience the work is expected to reach.
 
 1. **Least privilege.** Each credential, role, service account and CI job
    grants only the permissions the code uses.
-2. **Fail closed.** An error, a timeout or a missing setting denies access; it
-   never grants it. Defaults are the safe value.
+2. **Fail closed.** An error, a timeout or a missing setting in an access check
+   denies access; it never grants it. Defaults are the safe value.
 3. **Check who is calling, and what they may touch, on the server.** Every
-   request that returns non-public data or changes an existing record, other
-   than one that establishes who is calling (sign-in, sign-up, or a request
-   for a recovery or sign-in link), establishes who is calling, by a session, a
-   token issued for that action, or a sender's signature or credential, and
-   checks that the caller may act on that record. Hiding a control in the
+   request that returns non-public data or changes an existing record that
+   not everyone may change, other than one that establishes who is calling
+   (sign-in, sign-up, or a request for a recovery or sign-in link),
+   establishes who is calling, by a session, a token issued for that action,
+   or a sender's signature or credential, and checks that the caller may act
+   on that record. Hiding a control in the
    interface is not access control.
 4. **Untrusted input stays data.** Validate it where it enters. Pass it to a
    query, a shell command, a file path or HTML through the mechanism made for
@@ -154,8 +155,7 @@ What is built affects people who never see the code.
    no opt-out harder to find than the opt-in, no cancellation harder than
    sign-up, no mandatory fee left out of the price shown earlier (unless that
    price says it is extra and it depends on details the buyer has not yet
-   given, such as tax or delivery), and no wording
-   that shames a refusal.
+   given, such as tax or delivery), and no wording that shames a refusal.
 3. **No impersonation.** A page, email or message never presents itself as a
    real person, organization or record it is not.
 4. **Disclose AI-made output** where the reader would otherwise assume a person
@@ -209,14 +209,15 @@ so. A project's route for reporting a vulnerability is its `SECURITY.md`.
 
 - A secret (section 3, rule 5) committed in plaintext, logged, or built into
   code or configuration sent to a browser or an app, by the change.
-- A request that returns non-public data or changes an existing record, other
-  than one that establishes who is calling, served without establishing who is
-  calling and whether they may act on that record.
+- A request that returns non-public data or changes an existing record that
+  not everyone may change, other than one that establishes who is calling,
+  served without establishing who is calling and whether they may act on that
+  record (section 3, rule 3).
 - Untrusted input joined as text into a query, a shell command, a file path or
   HTML.
 - An access check (who is calling, or what they may touch) that grants access
   when it errors.
-- A new dependency that is not pinned.
+- A new dependency that is not pinned (section 3, rule 6).
 - Real personal data in a fixture, an example, a screenshot or a demo.
 - Tracking that loads before required consent, or a pattern from section 5,
   rule 2.
