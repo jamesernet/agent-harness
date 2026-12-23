@@ -366,6 +366,9 @@ ask  pass ask  deny pass|--tags --no-tags origin|#545: a later --no-tags cancels
 pass pass ask  pass pass|--ta origin|#545: --tags
 ask  deny ask  deny deny|origin feature/y \#x {B}|#545: \#x is the word #x, not a comment, so {B} is still pushed
 ask  deny ask  deny deny|origin feature/y "#x" {B}|#545: as above, quoted
+ask  deny ask  deny deny|origin feature/x ""#x {B}|#587: an empty quote begins the word, so to the shell this is #x too; outward: #x is not this branch's own ref
+ask  deny ask  deny deny|origin feature/x ''#x {B}|#587: as above, after an empty single quote
+ask  deny ask  deny deny|origin feature/x $''#x {B}|#587: as above, after an empty $'' quote, which only the outward gate read as a comment
 pass pass ask  pass pass|origin $b|branch, codex: a refspec held in a variable is not resolved, a known limit; outward asks about what it cannot read
 EOF
 

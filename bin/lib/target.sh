@@ -120,16 +120,23 @@ LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]
 # removed both. A quote that does not close in the statement -- the reader
 # splits on `;` even inside quotes -- is removed and its text kept as words, as
 # before. A `#` that is escaped or quoted cannot start a comment, so it is
-# left as `\#` for llmctx_target_push_words to read as a character (#545).
+# left as `\#` for llmctx_target_push_words to read as a character (#545). So
+# is a bare `#` that begins what is written of a word a quote or an escape
+# began: `""#x` is the word `#x` to the shell, the empty quote having begun it
+# (#587).
 llmctx_target_strip_quotes() { # <statement>
   printf '%s' "$1" | LC_ALL=C awk -v sq="'" 'BEGIN { RS = "\001" } {
-    s = $0; n = length(s); out = ""; i = 1
+    # mid: a quote or an escape began the word the shell is in, even where
+    # that wrote nothing.
+    s = $0; n = length(s); out = ""; i = 1; mid = 0
     while (i <= n) {
       c = substr(s, i, 1)
       if (c == "\\") {
         d = substr(s, i + 1, 1)
         if (d == "#") out = out "\\#"
         else if (d != "\"" && d != sq) out = out d
+        # A backslash before a newline joins two lines and begins no word.
+        if (d != "\n") mid = 1
         i += 2
         continue
       }
@@ -141,6 +148,7 @@ llmctx_target_strip_quotes() { # <statement>
           if (c == "\"" && substr(s, j, 1) == "\\") j++
           j++
         }
+        mid = 1
         if (j > n) { i++; continue }
         span = substr(s, i + 1, j - i - 1)
         gsub(/\\/, "", span)
@@ -154,6 +162,8 @@ llmctx_target_strip_quotes() { # <statement>
         i = j + 1
         continue
       }
+      if (c == "#" && mid && (out == "" || substr(out, length(out)) ~ /[ \t\n]/)) out = out "\\"
+      if (c ~ /[ \t\n]/) mid = 0
       out = out c
       i++
     }
