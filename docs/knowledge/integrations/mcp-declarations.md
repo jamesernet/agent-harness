@@ -14,7 +14,7 @@ sources:
     title: "Repository policy reference, environment"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Environments"
+    title: "Original README, Environments, now in the operations reference"
 ---
 
 # MCP declarations
@@ -45,4 +45,4 @@ brings with it.
 
 [^check]: Environment check, `bin/env-check.sh`.
 [^policy]: Repository policy reference, environment, `docs/repository-policy.md`.
-[^readme]: README, Environments, `README.md`.
+[^readme]: Original README, Environments; now in `docs/operations.md`, Environments.
