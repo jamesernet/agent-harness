@@ -60,7 +60,11 @@ Ownership is checked through these mechanisms:
   selected provider/account paths that share one physical skills target but resolve to
   different skill-name sets, including symlink aliases. Such a rejection leaves
   every target unchanged, including previously absent directories. Equivalent
-  sets are accepted in copy and development modes.[^targets]
+  sets are accepted in copy and development modes. Comparing absent spellings
+  can require a disposable filesystem probe in an existing ancestor outside
+  every selected skills destination. Preflight never creates an absent account
+  home. If no safe writable probe location can establish equality, installation
+  fails before destination writes instead of assuming case behavior.[^targets]
 - **Hooks directory.** It is installed into and never pruned, so a hand-written
   hook survives. `agent-harness doctor` reports an unmanaged hook per account and
   deletes nothing.[^readme] The one file an install removes there is the marked

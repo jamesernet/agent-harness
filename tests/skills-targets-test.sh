@@ -39,6 +39,24 @@ snapshot() {
   done
 }
 
+# Accepted account paths containing .. remain usable through their original
+# spelling even when the preceding component does not exist before installation.
+for install_mode in copy dev; do
+  export HOME="$tmp/dotdot-$install_mode-home"
+  dotdot_home="$tmp/dotdot-$install_mode/missing/../actual"
+  git config --global llmctx.claudeAccount "team=$dotdot_home"
+  install_args=(--account team --bundle expanded)
+  [[ "$install_mode" != dev ]] || install_args+=(--dev)
+  "$fixture/bin/skills-install.sh" "${install_args[@]}" >"$tmp/dotdot.log" 2>&1 ||
+    fail "account path containing missing/.. failed in $install_mode mode"
+  [[ -d "$dotdot_home/skills" ]] || fail 'original account spelling is unusable'
+  if [[ "$install_mode" == dev ]]; then
+    [[ -L "$dotdot_home/skills/extra" ]] || fail 'dotdot path did not receive development links'
+  else
+    [[ -f "$dotdot_home/skills/extra/.llmctx-managed.json" ]] || fail 'dotdot path did not receive managed copies'
+  fi
+done
+
 # On a case-insensitive filesystem, existing account homes can alias while
 # their skills directories are still absent. No earlier account may be created.
 export HOME="$tmp/case-home"
@@ -61,7 +79,40 @@ if [[ "$shared" -ef "$case_alias" ]]; then
     cmp -s "$tmp/before" "$tmp/after" || fail 'rejected case aliases changed destinations'
   done
 else
-  echo 'skill targets: case-alias scenario requires a case-insensitive filesystem'
+  # Case-sensitive storage must retain two independent selections instead.
+  git config --global llmctx.claudeAccount "team=$shared"
+  git config --global llmctx.codexAccount "team=$case_alias"
+  git config --global llmctx.skillBundle.claude.team.value all
+  git config --global llmctx.skillBundle.codex.team.value default
+  for install_mode in copy dev; do
+    install_args=(--account=)
+    [[ "$install_mode" != dev ]] || install_args+=(--dev)
+    "$fixture/bin/skills-install.sh" "${install_args[@]}" >"$tmp/case-sensitive.log" 2>&1 ||
+      fail 'distinct spellings on case-sensitive storage were rejected'
+    [[ -e "$shared/skills/extra" && -e "$case_alias/skills/owned" &&
+      ! -e "$case_alias/skills/extra" ]] || fail 'case-sensitive selections were conflated'
+  done
+fi
+
+# Neither spelling of an account home needs to exist for them to alias on a
+# case-insensitive filesystem. Preflight must not create either spelling.
+if [[ "$shared" -ef "$case_alias" ]]; then
+  export HOME="$tmp/absent-case-home"
+  shared="$tmp/AbsentShared"
+  case_alias="$tmp/absentshared"
+  git config --global llmctx.claudeAccount "team=$shared"
+  git config --global llmctx.codexAccount "team=$case_alias"
+  for install_mode in copy dev; do
+    install_args=(--account=)
+    [[ "$install_mode" != dev ]] || install_args+=(--dev)
+    snapshot >"$tmp/before"
+    if "$fixture/bin/skills-install.sh" "${install_args[@]}" >"$tmp/conflict.log" 2>&1; then
+      fail "conflicting absent case aliases were accepted in $install_mode mode"
+    fi
+    snapshot >"$tmp/after"
+    cmp -s "$tmp/before" "$tmp/after" || fail 'rejected absent case aliases changed destinations'
+    [[ ! -e "$shared" && ! -e "$case_alias" ]] || fail 'preflight created an absent home'
+  done
 fi
 
 # Equivalent selections also work when the first home is a dangling symlink.
@@ -204,5 +255,24 @@ done
 "$fixture/bin/skills-install.sh" --account team >/dev/null
 [[ -f "$shared/skills/extra/.llmctx-managed.json" && ! -e "$HOME/.claude" && ! -e "$HOME/.codex" ]] ||
   fail 'narrow account selection changed its target scope'
+
+# Never place a case probe inside another selected destination. If equality
+# cannot be established safely, reject before changing that destination.
+export HOME="$tmp/unsafe-probe-home"
+shared="$HOME/.claude/skills"
+mkdir -p "$shared/local"
+printf '%s\n' 'keep me' >"$shared/local/owner.txt"
+git config --global llmctx.claudeAccount "team=$shared/Upper"
+git config --global llmctx.codexAccount "team=$shared/Lower"
+git config --global llmctx.skillBundle.claude.team.value all
+git config --global llmctx.skillBundle.codex.team.value default
+snapshot >"$tmp/before"
+if "$fixture/bin/skills-install.sh" >"$tmp/unsafe-probe.log" 2>&1; then
+  fail 'unsafe probe location was accepted'
+fi
+snapshot >"$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" || fail 'unsafe probe refusal changed destinations'
+grep -Fq 'cannot safely compare' "$tmp/unsafe-probe.log" || fail 'unsafe probe refusal lacked a diagnostic'
+[[ -z "$(find "$tmp" -name '.llmctx-target-probe.*' -print)" ]] || fail 'preflight left a probe behind'
 
 echo 'skill targets tests passed'
