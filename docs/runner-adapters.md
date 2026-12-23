@@ -1,6 +1,6 @@
 # Runner adapters keep inference and permission policy separate
 
-**Status:** for review, draft 4 · **As of:** 2026-12-23 · **Baseline:** Gemini integration at `8f4c46a`, `main` at `891badc`, upstream Grok source at `2bdd1d6` and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery and qualification recipes · **Author:** Codex
+**Status:** for review, draft 5 · **As of:** 2026-12-23 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6` and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery and qualification recipes · **Author:** Codex
 
 The harness supplies portable instructions and inspectable integration output.
 The runner executes tools, an inference provider serves a model, and a private
@@ -64,7 +64,9 @@ relying on the trial. No model or live native trial was run for this adapter.
 The tool wrapper translates Gemini input into the existing command gate. It
 reads `tool_input.command`, `cwd` and optional `tool_input.dir_path`; a relative
 `dir_path` requires `GEMINI_PROJECT_DIR` and resolves against that workspace
-root. It emits Gemini's top-level `decision` and `reason`, rather than Claude's
+root. Like the native shell tool, it normalizes directory paths lexically before
+following symlinks or checking whether the resulting directory exists.
+It emits Gemini's top-level `decision` and `reason`, rather than Claude's
 permission schema. Covered destructive actions follow `irreversiblePolicy`:
 `off` allows, while `remind`, `ask` and `deny` refuse. Protected pushes are
 refused regardless of that policy or a grant. Refusals retain the canonical

@@ -84,6 +84,39 @@ jq -e '.decision == "deny"' <<<"$(run "$out")" >/dev/null || fail 'absolute dir_
 out="$(payload "$G status" | jq '.tool_input.dir_path = "."')"
 jq -e '.decision == "deny"' <<<"$(GEMINI_PROJECT_DIR='' bash "$HOOK" <<<"$out")" >/dev/null || fail 'relative dir_path guessed without project root'
 
+# Gemini normalizes dir_path before following symlinks to the policy directory.
+workspace="$tmp/lexical workspace"
+mkdir -p "$workspace/lib/nested" "$workspace/target" "$workspace/lib/target"
+ln -s lib/nested "$workspace/alias"
+git -C "$workspace/target" init --quiet -b main
+git -C "$workspace/target" config llmctx.protectedBranches 'main release'
+git -C "$workspace/target" config llmctx.irreversiblePolicy deny
+git -C "$workspace/lib/target" init --quiet -b feature/test
+git -C "$workspace/lib/target" config llmctx.irreversiblePolicy off
+out="$(payload "$G push" | jq '.tool_input.dir_path = "alias/../target"')"
+jq -e '.decision == "deny"' <<<"$(GEMINI_PROJECT_DIR="$workspace" bash "$HOOK" <<<"$out")" >/dev/null || fail 'relative dir_path followed symlink before normalizing ..'
+for expected in deny allow; do
+  if [[ "$expected" == allow ]]; then
+    git -C "$workspace/target" config llmctx.protectedBranches release
+    git -C "$workspace/target" config llmctx.irreversiblePolicy off
+    git -C "$workspace/lib/target" config llmctx.protectedBranches 'feature/test release'
+    git -C "$workspace/lib/target" config llmctx.irreversiblePolicy deny
+  fi
+  for path in target './target//.' alias/../target "$workspace/alias/../target" "/../../$workspace/target"; do
+    input="$(payload "$G push" | jq --arg p "$path" '.tool_input.dir_path = $p')"
+    out="$(GEMINI_PROJECT_DIR="$workspace" bash "$HOOK" <<<"$input")"
+    jq -e --arg expected "$expected" '.decision == $expected' <<<"$out" >/dev/null || fail "dir_path selected wrong policy directory: $path ($expected)"
+  done
+done
+for path in missing/../target "$workspace/missing/../target"; do
+  input="$(payload "$G status" | jq --arg p "$path" '.tool_input.dir_path = $p')"
+  out="$(GEMINI_PROJECT_DIR="$workspace" bash "$HOOK" <<<"$input")"
+  jq -e '.decision == "allow"' <<<"$out" >/dev/null || fail 'canceled nonexistent dir_path component refused'
+done
+input="$(payload "$G push" | jq '.tool_input.dir_path = "target"')"
+out="$(GEMINI_PROJECT_DIR="$workspace/alias/.." bash "$HOOK" <<<"$input")"
+jq -e '.decision == "allow"' <<<"$out" >/dev/null || fail 'workspace root was not normalized with dir_path'
+
 # A trailing LF must never select a same-named sibling repository. Neither
 # raw paths nor a normal-named symlink to a physical LF path are supported.
 plain="$tmp/target"

@@ -42,12 +42,18 @@ case "$dir_path" in
   /*) cwd="$dir_path" ;;
   *)
     # Gemini resolves relative dir_path against the workspace root, not cwd.
-    [[ "${GEMINI_PROJECT_DIR:-}" == /* && -d "$GEMINI_PROJECT_DIR" ]] ||
+    [[ "${GEMINI_PROJECT_DIR:-}" == /* ]] ||
       deny 'Cannot resolve relative dir_path without an absolute GEMINI_PROJECT_DIR.'
     [[ "$GEMINI_PROJECT_DIR" != *$'\n'* ]] || deny 'Paths containing LF are unsupported.'
     cwd="$GEMINI_PROJECT_DIR/$dir_path"
     ;;
 esac
+# Match Gemini's path.resolve before the filesystem follows any symlinks.
+cwd="$(jq -nr --arg path "$cwd" '$path | split("/") |
+  reduce .[] as $part ([];
+    if $part == "" or $part == "." then .
+    elif $part == ".." then .[:-1]
+    else . + [$part] end) | "/" + join("/")')"
 [[ -d "$cwd" ]] || deny 'Gemini shell working directory is unavailable.'
 # Keep trailing LF intact until after validation: both command substitution and
 # the shared gates otherwise trim it and can select a different repository.
