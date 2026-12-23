@@ -90,7 +90,7 @@ argument boundaries, and activate project runtimes without relying on interactiv
 shell hooks. Shell syntax errors and approval-parser decisions need separate
 fixes; a shell wrapper does not replace required approvals.
 
-**Subagent models:** Whenever delegating work, read the subagent-model rule named by the adapter. It covers native subagents and runs of another coding agent, including model choice, approval and the two exceptions that keep the session model. If it cannot be read, do not delegate until the owner supplies the rule.
+**Subagent models:** Whenever delegating work, read the subagent-model rule named by the adapter. It covers native subagents and runs of another coding agent, including sizing by role, approval and the gating roles that keep the session model. If it cannot be read, do not delegate until the owner supplies the rule.
 
 **Secrets:** Never commit secrets or print credential/env values. If you spot a hardcoded secret or key, stop and flag it — don't "fix" it silently.
 
