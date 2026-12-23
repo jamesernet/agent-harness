@@ -2,7 +2,7 @@
 # Exercise the command seam with paginated GitHub responses, never live GitHub.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CHECK="$SCRIPT_DIR/../bin/queue-overlap.sh"
+CHECK="$SCRIPT_DIR/../bin/agent-harness"
 work="$(mktemp -d "${TMPDIR:-/tmp}/queue-overlap-test.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/home" "$work/files"
@@ -45,7 +45,7 @@ pr() {
 files() { jq -n --argjson names "$2" '[$names|map({filename:.,status:"modified"})]' >"$work/files/$1.json"; }
 run() {
   rc=0
-  bash "$CHECK" >"$work/out" 2>"$work/err" || rc=$?
+  bash "$CHECK" queue overlap >"$work/out" 2>"$work/err" || rc=$?
 }
 expect_output() {
   [[ "$rc" -eq 0 ]] || fail "unexpected exit $rc: $(cat "$work/err")"
@@ -259,7 +259,7 @@ pair_files() {
 [[ "$(wc -l <"$work/calls" | tr -d ' ')" == 9 ]] || fail 'historical replay exceeded gh call bound'
 
 rc=0
-bash "$CHECK" unexpected >"$work/out" 2>"$work/err" || rc=$?
+bash "$CHECK" queue overlap unexpected >"$work/out" 2>"$work/err" || rc=$?
 [[ "$rc" -eq 2 && ! -s "$work/out" ]] || fail 'unknown arguments were accepted'
 
 echo 'queue overlap: passed'

@@ -30,6 +30,26 @@ gh pr list --state open --limit 100 \
   --json number,title,headRefOid,baseRefName,mergeStateStatus,reviewDecision,isDraft,author,body
 ```
 
+Run the read-only overlap report and print it beside the triage below:
+
+```sh
+agent-harness queue overlap
+```
+
+It prints shared-file pairs and paths, marking declared same-repository direct
+and transitive stacks separately. Overlap is a review risk, not a merge verdict.
+If it fails or reports incomplete data, show that diagnostic; do not describe
+the queue as having no overlaps. This report covers open PRs only.
+
+Before a multi-PR plan's parent closes, the main session dispatches a fresh
+`integration-reviewer` on the session
+model with the parent's outcome and criteria, the complete child PR set with
+current heads and per-PR verdict references, and this overlap report. Include
+merged children in that set. Record its verdict on the parent; `DO-NOT-CLOSE`
+or insufficient coverage leaves the parent open. This gates parent closure,
+not any individual merge, and leaves the per-PR gates below in force. A subagent
+reports the need back instead of launching a gating reviewer itself.
+
 Sort each PR into the first bucket, top to bottom, whose signal it matches.
 Only the last is reviewable, and saying why the others are not is most of
 this skill's value:
