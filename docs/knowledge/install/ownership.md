@@ -3,7 +3,7 @@ type: Concept
 title: What install owns
 description: The files an install may rewrite, and the unmanaged settings, hooks and skills it is built to leave alone.
 tags: [install, ownership]
-generated: { by: process:codex, at: 2026-12-23T05:56:23Z }
+generated: { by: process:codex, at: 2026-12-23T08:56:42Z }
 status: draft
 sources:
   - id: ops
@@ -13,11 +13,11 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
     title: "Original README at fd55406, now in the operations reference"
   - id: skills
-    resource: https://github.com/jamesernet/agent-harness/blob/cf50146682997cee74dc6b93696a42aaf68bbc80/bin/skills-install.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/44335c1e8a273245eba9fb8ac7d00e58041507b8/bin/skills-install.sh
     title: "Skill installer, directory adoption"
   - id: comparison
-    resource: https://github.com/jamesernet/agent-harness/blob/cf50146682997cee74dc6b93696a42aaf68bbc80/bin/lib/skills.sh
-    title: "Skill installer hash comparison"
+    resource: https://github.com/jamesernet/agent-harness/blob/44335c1e8a273245eba9fb8ac7d00e58041507b8/bin/lib/skills.sh
+    title: "Skill installer adoption comparison"
   - id: adr
     resource: https://github.com/jamesernet/agent-harness/issues/159
     title: "ADR-003, naming"
@@ -38,14 +38,18 @@ Ownership is checked through these mechanisms:
 - **Skills.** Each installed copy carries `.llmctx-managed.json` with its source,
   release and content hash. Managed copies and known development links can be
   updated or pruned.[^readme] A selected unmanaged real directory can be adopted
-  when its installer hash matches the source. That comparison covers regular-file
-  paths and contents, excluding `.llmctx-managed.json` files and symlinks.[^comparison]
-  Adoption
-  replaces the whole directory and can discard excluded entries: copy mode
-  installs a marked copy, while development mode installs a source link. It is
-  then managed and can be updated or pruned later. A mismatched hash is a
-  conflict that leaves that destination unchanged. Unmarked directories outside
-  the selection are preserved.[^skills]
+  only after a separate filesystem comparison: entry names, types and POSIX
+  permission bits must match, as must regular-file bytes. Hidden files and empty
+  directories count. Either tree containing a symlink (including a broken one),
+  special entry or entry named `.llmctx-managed.json` anywhere is a conflict,
+  even when both trees match. A difference or failed comparison leaves that
+  destination unchanged. The persistent content-hash format is unchanged and
+  does not decide adoption.[^comparison] Adoption replaces the whole directory:
+  copy mode installs a marked copy, while development mode installs a source
+  link. Timestamps, ownership, ACLs, extended attributes and hard-link identity
+  are not compared or guaranteed to be preserved. It is then managed and can be
+  updated or pruned later. Other selected skills can still change when one
+  conflicts; unmarked directories outside the selection are preserved.[^skills]
 - **Hooks directory.** It is installed into and never pruned, so a hand-written
   hook survives. `agent-harness doctor` reports an unmanaged hook per account and
   deletes nothing.[^readme] The one file an install removes there is the marked
@@ -61,7 +65,7 @@ private values.[^readme]
 See [Source to installed](data-flow.md) for what is written, and
 [Releases and updates](release-and-update.md) for when.
 
-[^comparison]: Skill hash comparison, `bin/lib/skills.sh`.
+[^comparison]: Skill adoption comparison, `bin/lib/skills.sh`.
 [^skills]: Skill installer, `bin/skills-install.sh`.
 [^ops]: Operations reference, `docs/operations.md`.
 [^readme]: Original README at `fd55406`; now in `docs/operations.md`, Install and verify, Provider accounts and Skills and provenance, and in `README.md`, What this solves.
