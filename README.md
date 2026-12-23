@@ -29,7 +29,7 @@ flowchart LR
     W["Private workstation"] -->|"Bindings"| A
 ```
 
-*Ownership model, as designed; for review, 15 Dec 2026. Baseline: `66989d8`,
+*Ownership model, as designed; for review, 23 Dec 2026. Baseline: `8dbf316`,
 [project instructions](AGENTS.md) and [work contexts](docs/operations.md#work-contexts).
 Arrows describe inputs, not an authentication or isolation guarantee.*
 
