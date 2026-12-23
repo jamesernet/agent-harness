@@ -3,7 +3,7 @@ type: Concept
 title: What install owns
 description: The files an install may rewrite, and the unmanaged settings, hooks and skills it is built to leave alone.
 tags: [install, ownership]
-generated: { by: process:codex, at: 2026-12-23T08:56:42Z }
+generated: { by: process:codex, at: 2026-12-23T09:44:31Z }
 status: draft
 sources:
   - id: ops
@@ -13,10 +13,10 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
     title: "Original README at fd55406, now in the operations reference"
   - id: skills
-    resource: https://github.com/jamesernet/agent-harness/blob/44335c1e8a273245eba9fb8ac7d00e58041507b8/bin/skills-install.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/edc59d92c8aaf6ca48d03626241b6947de115e06/bin/skills-install.sh
     title: "Skill installer, directory adoption"
   - id: comparison
-    resource: https://github.com/jamesernet/agent-harness/blob/44335c1e8a273245eba9fb8ac7d00e58041507b8/bin/lib/skills.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/edc59d92c8aaf6ca48d03626241b6947de115e06/bin/lib/skills.sh
     title: "Skill installer adoption comparison"
   - id: adr
     resource: https://github.com/jamesernet/agent-harness/issues/159
@@ -42,9 +42,12 @@ Ownership is checked through these mechanisms:
   permission bits must match, as must regular-file bytes. Hidden files and empty
   directories count. Either tree containing a symlink (including a broken one),
   special entry or entry named `.llmctx-managed.json` anywhere is a conflict,
-  even when both trees match. A difference or failed comparison leaves that
-  destination unchanged. The persistent content-hash format is unchanged and
-  does not decide adoption.[^comparison] Adoption replaces the whole directory:
+  even when both trees match. Filesystem aliases of that marker pathname are
+  also reserved. A difference or failed comparison leaves that destination
+  unchanged. The persistent content-hash format is unchanged; hash equality is
+  not used for adoption. Copy mode does not support regular-file names containing
+  newlines and can fail before comparison; development mode does not have that
+  copy-hash limitation.[^comparison] Adoption replaces the whole directory:
   copy mode installs a marked copy, while development mode installs a source
   link. Timestamps, ownership, ACLs, extended attributes and hard-link identity
   are not compared or guaranteed to be preserved. It is then managed and can be
