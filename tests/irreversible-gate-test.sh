@@ -457,6 +457,8 @@ $PF origin main
 EOF"
 want allow "dry-run force push" "$repo" "git"" push --dry-run --force origin main"
 want allow "dry-run -n force push" "$repo" "git"" push -n -f origin main"
+want ask "a variable after a dash is not known to be -n" "$repo" "git"" push --force origin main -\$n"
+want ask "as above, braced" "$repo" "git"" push --force origin main -\${n}"
 
 # Flag spellings git accepts (finding 3).
 want ask "clustered -fu" "$repo" "git"" push -fu origin main"

@@ -271,7 +271,8 @@ known=" $(
   source "$SRC/bin/lib/target.sh"
   printf '%s %s' "$LLMCTX_PUSH_LONG_OPTS" "$LLMCTX_PUSH_PLAIN_OPTS"
 ) "
-listed="$(git push -h 2>&1 | grep -oE -- '--(\[no-\])?[a-z0-9][a-z0-9-]*' | sed -e 's/^--//' -e 's/^\[no-\]//' | sort -u)"
+# Some gits exit 129 after printing the help, so its status is not read.
+listed="$({ git push -h 2>&1 || true; } | grep -oE -- '--(\[no-\])?[a-z0-9][a-z0-9-]*' | sed -e 's/^--//' -e 's/^\[no-\]//' | sort -u)"
 if [[ -z "$listed" ]]; then
   echo "FAIL: git push -h listed no long options"
   fail=1
@@ -369,6 +370,9 @@ ask  deny ask  deny deny|origin feature/y "#x" {B}|#545: as above, quoted
 ask  deny ask  deny deny|origin feature/x ""#x {B}|#587: an empty quote begins the word, so to the shell this is #x too; outward: #x is not this branch's own ref
 ask  deny ask  deny deny|origin feature/x ''#x {B}|#587: as above, after an empty single quote
 ask  deny ask  deny deny|origin feature/x $''#x {B}|#587: as above, after an empty $'' quote, which only the outward gate read as a comment
+ask  deny ask  deny deny|origin feature/y \"#x {B}|#545: \" is a character, so the word is "#x
+ask  deny ask  deny deny|--force origin {B} -$n|#545: -$n may not expand to -n, so this is not known to be a dry run
+ask  deny ask  deny deny|origin {B} -$n|#545: as above, unforced
 pass pass ask  pass pass|origin $b|branch, codex: a refspec held in a variable is not resolved, a known limit; outward asks about what it cannot read
 EOF
 

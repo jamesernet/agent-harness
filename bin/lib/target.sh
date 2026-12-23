@@ -792,7 +792,7 @@ llmctx_target_push_long() { # <word>
 #   LLMCTX_PUSH_TAGS       1 for `--tags`, which pushes tags and no branch,
 #                          unless a later `--no-tags` cancels it
 #   LLMCTX_PUSH_DRY        1 for `--dry-run`, or `-n` in a cluster of short
-#                          options before any `-o`, unless a later
+#                          options, letters only, before any `-o`, unless a later
 #                          `--no-dry-run` cancels it
 #   LLMCTX_PUSH_LONGS      an array of the long options as git reads them,
 #                          from llmctx_target_push_long: `--del` is `--delete`.
@@ -859,7 +859,9 @@ llmctx_target_push_words() { # <the words after push>
           letters="${w#-}"
           letters="${letters%%o*}"
           LLMCTX_PUSH_SHORTS="$LLMCTX_PUSH_SHORTS$letters"
-          [[ "$letters" != *n* ]] || LLMCTX_PUSH_DRY=1
+          # Only a word of letters is known to be what git reads: `-$n` may
+          # expand to anything, so it is not read as a dry run.
+          [[ "$letters" == *[!a-zA-Z0-9]* || "$letters" != *n* ]] || LLMCTX_PUSH_DRY=1
           [[ "$w" != "-${letters}o" ]] || skip=1
           ;;
       esac

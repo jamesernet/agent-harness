@@ -243,7 +243,7 @@ is_git() { # <statement> <subcommand-alternation>
 push_is_dry_run() { # <statement>
   LLMCTX_PUSH_LONGS=()
   LLMCTX_PUSH_SHORTS=""
-  if [[ "$1" =~ ${git_re}push([[:space:]]|\$) ]]; then
+  if [[ "$1" =~ ${git_re}push([[:space:]]|$) ]]; then
     llmctx_target_push_words "${1:${#BASH_REMATCH[0]}}"
     [[ "$LLMCTX_PUSH_DRY" -eq 1 ]]
     return
