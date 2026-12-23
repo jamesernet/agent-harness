@@ -40,7 +40,7 @@ subagent that needs one reports back, and the session above it dispatches it
 | `prose-reviewer` | one lens and the context pack | nothing |
 | `implementer` | the brief, in its own worktree | roles other than a gating role, and work no role covers |
 | `researcher` | the question, where to look, and which sources count | nothing |
-| no role | whatever the caller writes; CLAUDE.md loads unless a definition sets `omitClaudeMd` | what its caller may, when its tools include the Agent tool |
+| no role | whatever the caller writes; CLAUDE.md loads unless a definition sets `omitClaudeMd` | roles other than a gating role, and work no role covers, when its tools include the Agent tool |
 
 Only `reviewer` and `scout` are installed into Codex; a dash in the Codex model
 column means no Codex role. A Codex role that pins no `codex-effort:` runs at

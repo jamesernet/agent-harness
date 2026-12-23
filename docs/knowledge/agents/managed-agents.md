@@ -37,9 +37,10 @@ read of code or a diff, `prose-reviewer` for one pass of a prose review,
 question answered with sources. The tables in `agents/README.md` are the
 routing record and the authority for each one's model, effort, turn budget,
 the context it is given and whether it can start agents of its own, in Claude
-Code. A subagent launched without one of these roles takes the machine's
-default subagent model, which the person sets in their workstation overlay and
-`agent-harness doctor` reports. A role may pin a Codex model or effort with
+Code. A subagent launched without one of these roles and without a named
+model takes the machine's default subagent model, which the person sets in
+their workstation overlay and `agent-harness doctor` reports. The subagent
+model rule still sizes such a launch below its caller's model. A role may pin a Codex model or effort with
 `codex-model:` and `codex-effort:` in its frontmatter. `scout` pins a small
 model. `reviewer` pins the owner's Codex session model and `high` effort, so
 that a configured default subagent model or effort does not replace those of

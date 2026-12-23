@@ -16,9 +16,10 @@ at launch, and never let one inherit your model silently.
   other than the session's, ask.
 - **Only the main session launches a gating role.** A subagent that needs a
   review or a design reports back, and the session above it dispatches one.
+  The `reviewer` agent counts as a gating role whatever the review is for.
 - **A review of a pull request that has already merged gates no merge**, so it
-  is not a gating launch. Size it as work no role covers: ask before running
-  it on a model equal to or larger than yours,
+  is not sized as a gating launch. Size it as work no role covers: ask before
+  running it on a model equal to or larger than yours,
   even through a role that pins or inherits that model.
 - **Work no role covers runs on the smallest model that can do it**, smaller
   than your own. Ask before launching it on a model equal to or larger than

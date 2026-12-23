@@ -43,14 +43,15 @@ inherits the session's model silently.[^rule][^agents]
 
 The gating roles are pinned to the session model: a fresh reviewer whose
 verdict gates a merge, and codebase-design's design-it-twice agents. Only the
-main session launches one; a subagent that needs a review reports back. They
+main session launches one, and the `reviewer` agent counts as one whatever
+the review is for; a subagent that needs a review reports back. They
 launch with the session model named, passed at launch or pinned by their role,
 whether or not a default subagent model is configured. That needs no question;
 if neither way is possible, or the role pins a different model, the agent
 asks.[^rule] On Codex, a model passed at launch does not change a pinned
 role's model at all.[^codex-pin] `agents/README.md` records why each gating
 role keeps the session model.[^agents] A review of a pull request that has
-already merged gates no merge, so it is not a gating launch: it is sized as
+already merged gates no merge, so it is not sized as a gating launch: it is sized as
 work no role covers, even through a pinned role.[^rule]
 
 Work no role covers runs on the smallest model that can do it, named
@@ -60,10 +61,10 @@ user, giving the task, why a smaller model will not do, the model and the
 number of agents. An approval covers only that scope. A machine's default
 subagent model only supplies a model when a launch names none.[^rule]
 
-![Decision tree, as of #570 and #427: a run of the other coding agent goes through the same tree; a gating role, the merge-gating reviewer or a design-it-twice agent, runs on the session model, launched only by the main session, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a review of a pull request that has already merged skips the role step and goes straight to the size check; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours and comparing the other agent's models by tier, or asks the user when none can be named.](subagent-models-decision.svg)
+![Decision tree, as of #570 and #427: a run of the other coding agent is covered by no role and goes straight to the size check; a gating role, the merge-gating reviewer or a design-it-twice agent, runs on the session model, launched only by the main session, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a review of a pull request that has already merged skips the role step and goes straight to the size check; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours and comparing the other agent's models by tier, or asks the user when none can be named.](subagent-models-decision.svg)
 
 A run of the other coding agent, through [delegation](delegation.md) or a second
-opinion, follows the same rule: `agent-harness delegate` requires `--model`,
+opinion, is work no role covers: `agent-harness delegate` requires `--model`,
 and the skills pass the model to the other CLI.[^cross] The rule compares the
 two tools' models by tier: `fable` with gpt-6.3, `opus` with gpt-6.2, `sonnet`
 with gpt-6.1, `haiku` with `gpt-6-luna` and older. The pairing is a working
