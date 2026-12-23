@@ -393,6 +393,13 @@ preflight_session_messages() {
   [[ -r "$reference" ]] || die "unreadable session messages rule: $reference"
 }
 
+preflight_subagent_models() {
+  local reference="$RULES_DIR/subagent-models.md"
+  [[ -f "$reference" ]] || die "missing subagent models rule: $reference"
+  [[ -s "$reference" ]] || die "empty subagent models rule: $reference"
+  [[ -r "$reference" ]] || die "unreadable subagent models rule: $reference"
+}
+
 preflight_materials_flow() {
   local reference="$RULES_DIR/materials-flow.md"
   [[ -f "$reference" ]] || die "missing materials flow rule: $reference"
@@ -423,6 +430,7 @@ preflight_sources() {
   local f lib
   preflight_git_workflow
   preflight_session_messages
+  preflight_subagent_models
   preflight_materials_flow
   preflight_command
   preflight_standards
@@ -525,6 +533,12 @@ render_command() {
   printf 'The agent-harness command on this machine is `%s`. Where a rule or skill says to run something with the agent-harness command, run it with this path, from any repository.\n\n' "$HARNESS_COMMAND"
 }
 
+render_subagent_models() {
+  echo "## Subagent models"
+  echo
+  printf 'Whenever delegating work, read the [subagent-model rule](<%s/subagent-models.md>). If it cannot be read, do not delegate until the owner supplies it.\n\n' "$RULES_DIR"
+}
+
 # "Say so" rather than the Git workflow's "stop": drawing a chart without the
 # standard is recoverable, and the work should not halt on a missing reference.
 render_standards() {
@@ -561,6 +575,7 @@ render_claude() {
   render_git_workflow
   render_session_messages
   render_command
+  render_subagent_models
   render_standards
   render_materials_flow
   # WHICH ACCOUNT THIS IS. Claude Code loads ~/.claude/CLAUDE.md in addition to the
@@ -614,6 +629,7 @@ render_codex() {
   render_git_workflow
   render_session_messages
   render_command
+  render_subagent_models
   render_standards
   render_materials_flow
   echo "## Codex specifics"
@@ -713,6 +729,7 @@ fi
 if [[ "$check_only" -eq 1 ]]; then
   preflight_git_workflow
   preflight_session_messages
+  preflight_subagent_models
   preflight_materials_flow
   preflight_command
   preflight_standards

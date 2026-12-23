@@ -16,6 +16,7 @@ class ProbedFilesTests(unittest.TestCase):
         self.assertIn(("grab", "skills/grab/SKILL.md"), pairs)
         self.assertIn(("review-merge-queue", "skills/review-merge-queue/BRIEF.md"), pairs)
         self.assertIn(("review-merge-queue", "rules/behavioral-guidelines.md"), pairs)
+        self.assertIn(("review-merge-queue", "rules/subagent-models.md"), pairs)
         self.assertIn(("start-a-session", "skills/review-merge-queue/SKILL.md"), pairs)
         self.assertEqual({skill for skill, _ in pairs}, {row["skill"] for row in evaluate.cases()})
 

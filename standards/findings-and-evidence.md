@@ -13,6 +13,11 @@ diligence write-up, a report, a ticket or a diagram label. The aim is that a
 reader of two reports, from two skills or two agents, reads the same words the
 same way.
 
+**Task entry:** For an ordinary review, read sections 1–8 and 10. Read section
+9 when a skill or method supplies a scale; read section 11 for the standard's
+research, calibration and limitations. A sketch still follows all applicable
+field mappings and hard failures in the sections above.
+
 [Written deliverables](written-deliverables.md) says how the document around the
 findings is made. The [visualization standard](visualization.md) uses the same
 words in diagram labels.

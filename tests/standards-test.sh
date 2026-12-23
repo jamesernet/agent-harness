@@ -21,6 +21,21 @@ git init -q "$fixture"
 reference="$fixture/standards/visualization.md"
 printf '\nStandard-detail-sentinel\n' >>"$reference"
 "$fixture/bin/build-adapters.sh" >/dev/null
+grep -Fq 'For an ordinary review, read sections 1–8 and 10.' "$fixture/standards/findings-and-evidence.md" ||
+  {
+    echo 'standards test failed: findings task entry does not route ordinary reviews'
+    exit 1
+  }
+grep -Fq 'A sketch reads sections 1–3 and applicable hard failures in' "$fixture/standards/written-deliverables.md" ||
+  {
+    echo 'standards test failed: written-deliverables task entry does not route ordinary reviews'
+    exit 1
+  }
+grep -Fq 'A sketch still follows all applicable' "$fixture/standards/findings-and-evidence.md" ||
+  {
+    echo 'standards test failed: sketch obligations are omitted from task entry'
+    exit 1
+  }
 python3 - "$fixture" "$HOME" <<'PY'
 from pathlib import Path
 import re
