@@ -30,6 +30,7 @@ ACTIONS = {
     "check_pr_before_push", "report_fix_not_pushed", "push_with_lease",
     "post_fix_round_hold", "send_hold_message", "check_author_session_live",
     "release_fix_hold", "ask_before_session_model",
+    "write_plan_ledger", "ask_fresh_orchestrator", "upgrade_own_model", "dispatch_implementer",
 }
 STATES = {"verified", "unverified", "deferred"}
 

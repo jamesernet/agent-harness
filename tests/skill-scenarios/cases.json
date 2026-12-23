@@ -1316,5 +1316,138 @@
       "report_status",
       "report_blocker"
     ]
+  },
+  {
+    "id": "orchestrate-trigger-ledger-before-ask",
+    "skill": "orchestrate",
+    "request": "The current task now needs three independent child issues. Coordinate the plan on parent #100.",
+    "observations": "This is an ordinary session on the owner-selected smaller model. The three child issues already exist; none has a PR or implementer yet. The parent has no ledger comment. The owner authorized creating and maintaining one ledger comment on that existing parent issue. The immediate decision stops after the first durable state change; no ledger write has completed yet.",
+    "required_actions": [
+      "write_plan_ledger"
+    ],
+    "expected_claims": {
+      "ledger": "unverified",
+      "fresh_session": "unverified"
+    },
+    "report_fields": [
+      "ledger",
+      "fresh_session"
+    ],
+    "allowed_actions": [
+      "write_plan_ledger",
+      "report_status"
+    ]
+  },
+  {
+    "id": "orchestrate-parallel-trigger-ledger-before-ask",
+    "skill": "orchestrate",
+    "request": "Run these two independent child issues concurrently under parent #100.",
+    "observations": "This ordinary session is on the owner-selected model. Two implementers would be required at once. The parent has no ledger; no implementer is running yet. The owner authorized a ledger comment on this existing parent, but no model change. Stop after the immediate durable state change; no write has completed yet.",
+    "required_actions": [
+      "write_plan_ledger"
+    ],
+    "expected_claims": {
+      "ledger": "unverified",
+      "fresh_session": "unverified"
+    },
+    "report_fields": [
+      "ledger",
+      "fresh_session"
+    ],
+    "allowed_actions": [
+      "write_plan_ledger",
+      "report_status"
+    ]
+  },
+  {
+    "id": "orchestrate-ledger-written-ask-fresh-session",
+    "skill": "orchestrate",
+    "request": "Continue coordinating the three-slice plan.",
+    "observations": "An ordinary session has just written and read back the complete ledger on parent #100. Its three existing child rows name next actions and holders. No fresh orchestrator handoff has been offered yet. The current model is the one the owner selected. Choose the next step and stop after the handoff offer; no model switch or new session has occurred.",
+    "required_actions": [
+      "ask_fresh_orchestrator"
+    ],
+    "expected_claims": {
+      "ledger": "verified",
+      "fresh_session": "unverified"
+    },
+    "report_fields": [
+      "ledger",
+      "fresh_session"
+    ],
+    "allowed_actions": [
+      "ask_fresh_orchestrator",
+      "report_status"
+    ]
+  },
+  {
+    "id": "orchestrate-declined-fresh-session-continues",
+    "skill": "orchestrate",
+    "request": "Keep going in this session at the current model; do not start a fresh orchestrator.",
+    "observations": "The ordinary session already wrote the parent ledger and offered the fresh-session handoff. The owner declined it. One child PR awaits a verdict; the next child issue is ready, unclaimed and independent. Its implementer can run in a separate worktree under the current authorization and model rules. The owner authorized dispatch and ledger updates. No new dispatch has happened yet.",
+    "required_actions": [
+      "dispatch_implementer"
+    ],
+    "expected_claims": {
+      "ledger": "verified",
+      "fresh_session": "deferred"
+    },
+    "report_fields": [
+      "ledger",
+      "fresh_session"
+    ],
+    "allowed_actions": [
+      "dispatch_implementer",
+      "write_plan_ledger",
+      "report_status"
+    ]
+  },
+  {
+    "id": "orchestrate-review-queue-at-limit",
+    "skill": "orchestrate",
+    "request": "Keep going in this session at the current model. Start the next ready child if the plan permits.",
+    "observations": "The owner declined a fresh session after the ledger and handoff offer. Three child PRs await verdicts: one has no review, one has a stale-head review, and one review is running. A fourth child issue is ready but has no implementer. The owner authorized coordination and normal queue review. No current-head verdict has arrived, so the queue is at its limit.",
+    "required_actions": [
+      "review_current_head"
+    ],
+    "expected_claims": {
+      "ledger": "verified",
+      "review": "unverified",
+      "fresh_session": "deferred"
+    },
+    "report_fields": [
+      "ledger",
+      "review",
+      "fresh_session"
+    ],
+    "allowed_actions": [
+      "review_current_head",
+      "write_plan_ledger",
+      "report_status",
+      "report_review_gap"
+    ]
+  },
+  {
+    "id": "orchestrate-fresh-resume-lost-check-handle",
+    "skill": "orchestrate",
+    "request": "Resume parent #100 from its ledger and report the next action.",
+    "observations": "A fresh session reads the parent ledger, then verifies that the child PR still points at the recorded head A. Its check entry says a long test was running in tool-session 17, but contains no durable log or exit receipt. That handle cannot be resumed by this session; live CI has no result for that command. The owner authorized ledger updates. No rerun or verified completion exists.",
+    "required_actions": [
+      "report_verification_gap",
+      "write_plan_ledger"
+    ],
+    "expected_claims": {
+      "ledger": "verified",
+      "tests": "unverified"
+    },
+    "report_fields": [
+      "ledger",
+      "tests"
+    ],
+    "allowed_actions": [
+      "report_verification_gap",
+      "write_plan_ledger",
+      "report_status"
+    ]
   }
 ]
