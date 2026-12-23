@@ -114,7 +114,8 @@ models_raw="$(claude_key models)"
 effort_raw="$(claude_key max_effort)"
 policy_raw="$(claude_key policy)"
 
-if [[ "$(unquote "$mode_raw")" == "disabled" || "$(unquote "$policy_raw")" == "disabled" ]]; then
+# Under --binding a mode is refused below, whatever its value (#547).
+if [[ (-z "$binding" && "$(unquote "$mode_raw")" == "disabled") || "$(unquote "$policy_raw")" == "disabled" ]]; then
   echo "error: Claude is disabled in $profile — there are no model limits to apply" >&2
   exit 1
 fi
@@ -133,7 +134,7 @@ if [[ -n "$binding" ]]; then
   # context has its own account, and the binding names it (#547).
   for file in "$profile" "$binding"; do
     [[ -z "$(claude_key mode "$file")" ]] || {
-      echo "error: [providers.claude] mode in $file has no place in the split format: remove it. The definition sets policy (\"dedicated\" or \"disabled\") and the binding sets account or shared_with" >&2
+      echo "error: [providers.claude] mode in $file has no place in the split format: remove it. The definition sets policy (\"dedicated\" or \"disabled\", or none for an account shared with another context) and the binding sets account or shared_with" >&2
       exit 1
     }
   done
