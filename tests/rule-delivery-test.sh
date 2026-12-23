@@ -29,6 +29,15 @@ git init -q "$fixture"
 reference="$fixture/rules/materials-flow.md"
 printf '\nMaterials-flow-detail-sentinel\n' >>"$reference"
 "$fixture/bin/build-adapters.sh" >/dev/null
+cp "$HOME/.claude/CLAUDE.md" "$tmp/claude.before-missing-rule"
+mv "$fixture/rules/subagent-models.md" "$tmp/subagent-models.md"
+if out="$("$fixture/bin/build-adapters.sh" 2>&1)"; then
+  fail "adapter build accepted a missing subagent-model rule"
+fi
+case "$out" in *"missing subagent models rule"*) ;; *) fail "missing-rule refusal was unclear: $out" ;; esac
+cmp -s "$tmp/claude.before-missing-rule" "$HOME/.claude/CLAUDE.md" ||
+  fail "adapter changed before refusing a missing subagent-model rule"
+mv "$tmp/subagent-models.md" "$fixture/rules/subagent-models.md"
 
 # Prints one line for each rule an adapter neither loads nor links, and fails
 # if there is one. Loaded means imported by absolute path (Claude Code) or
@@ -58,6 +67,21 @@ if unreached:
     sys.exit('\n'.join(unreached))
 PY
 python3 "$tmp/unreached.py" "$fixture" "$HOME" || fail "a rule under rules/ does not reach an agent"
+python3 - "$fixture/rules/behavioral-guidelines.md" "$fixture/rules/subagent-models.md" <<'PY'
+import re
+import sys
+always, detail = [open(path, encoding='utf-8').read() for path in sys.argv[1:]]
+words = lambda text: len(re.findall(r"\b[\w’.-]+\b", text))
+assert words(always) < 850, f'always-loaded behavioral rule grew to {words(always)} words'
+for phrase in ('Launch it without asking.',
+               'does not apply to the two kinds of work in the next bullet',
+               'even through a role that pins or inherits',
+               'If you can do neither, or the role pins',
+               'smallest model that can do', 'equal to or larger',
+               'fresh reviewer', 'gpt-6.3'):
+    assert phrase in detail, f'on-demand model rule omits required policy: {phrase}'
+assert words(detail) > 200, 'on-demand rule lost substantive policy detail'
+PY
 
 # The check has to notice the next rule, not only this one: a file dropped into
 # rules/ and wired to nothing is reported by name, for both adapters. So is an

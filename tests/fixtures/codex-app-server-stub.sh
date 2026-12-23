@@ -33,7 +33,23 @@ while IFS= read -r line; do
           ;;
         *)
           jq -nc --argjson id "$id" --arg c "$CODEX_HOME/hooks/codex-gate.sh" --arg t "$trust" --argjson e "$enabled" \
-            '{id: $id, result: {data: [{hooks: [{command: $c, eventName: "preToolUse", enabled: $e, trustStatus: $t}], warnings: [], errors: []}]}}'
+            --arg s "$CODEX_HOME/hooks/environment-notice.sh" --arg st "${STUB_CODEX_SESSION_TRUST:-$trust}" \
+            'def shell_path: if test("^[A-Za-z0-9_./:-]+$") then . else @sh end;
+            def metadata($event; $key; $matcher):
+              {eventName:$event, key:$key, matcher:$matcher, source:"user",
+               sourcePath:(env.CODEX_HOME + "/hooks.json"), handlerType:"command",
+               currentHash:"fixture-hash", displayOrder:0, isManaged:false, timeoutSec:10};
+            [({command:($c | shell_path), enabled:$e, trustStatus:$t} + metadata("preToolUse"; "fixture-gate"; "Bash")),
+             ({command:($s | shell_path), enabled:$e, trustStatus:$st} + metadata("sessionStart"; "fixture-notice"; null))]
+            | if env.STUB_CODEX_VARIANT == "other-event-first" then
+                [ (.[1] | .eventName="preToolUse" | .trustStatus="trusted"), .[] ]
+              elif env.STUB_CODEX_VARIANT == "other-event-only" then map(if .eventName=="sessionStart" then .eventName="preToolUse" | .trustStatus="trusted" else . end)
+              elif env.STUB_CODEX_VARIANT == "other-source" then map(.sourcePath="/other/hooks.json")
+              elif env.STUB_CODEX_VARIANT == "no-source" then map(del(.sourcePath))
+              elif env.STUB_CODEX_VARIANT == "duplicate" then . + [.[1]]
+              elif env.STUB_CODEX_VARIANT == "reversed" then reverse
+              else . end
+            | {id:$id,result:{data:[{cwd:env.CODEX_HOME,hooks:.,warnings:[],errors:[]}]}}'
           ;;
       esac
       ;;

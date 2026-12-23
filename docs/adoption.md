@@ -77,7 +77,7 @@ in to providers for you. Account registration and routing are explained in
 |---|---|
 | Global Claude/Codex adapters | generated from canonical source; some references remain paths into the checkout |
 | Claude settings and shipped hooks | declared portable keys and managed entries; personal settings survive |
-| Codex shipped hooks and managed `hooks.json` entry | account-specific scripts and one managed entry; owner hooks survive, and Codex requires trust |
+| Codex shipped hooks and managed `hooks.json` entries | account-specific command gate and startup notice; owner hooks survive, and Codex requires trust for each |
 | Selected skills and native Claude/Codex agent definitions | managed copies or explicit development links; unmarked directories are preserved |
 | This checkout's Git hooks | branch backstop and local checks; other projects need separate hook adoption |
 
@@ -97,8 +97,8 @@ keeps the session model. See
 ### Review Codex hook trust
 
 When using Codex, open each intended Codex account and use `/hooks` to review
-and trust its managed `hooks/codex-gate.sh`. Codex asks for trust again when
-that hook's `hooks.json` entry changes. Installation registers the hook;
+and trust its managed `hooks/codex-gate.sh` and `hooks/environment-notice.sh`.
+Codex asks for trust again when a hook's `hooks.json` entry changes. Installation registers the hooks;
 trust is the owner's separate decision.
 
 `doctor` reports per-account trust details. If the Codex CLI is unavailable or
@@ -126,16 +126,17 @@ before relying on it as a guardrail.
 
 ### Choose a skill bundle
 
-The default bundle is `all`. Pick a group that fits your work rather than
-assuming a project's local skill directory hides global skills. For example:
+The default bundle is a small set of foundational skills. Pick a group that
+fits your work rather than assuming a project's local skill directory hides
+global skills. For example:
 
 ```sh
 bin/agent-harness skills install --bundle core
 bin/agent-harness doctor
 ```
 
-The selection persists in machine-local Git configuration. Claude accounts
-can have individual overrides; Codex accounts follow the global selection.
+The selection persists in machine-local Git configuration. Claude and Codex
+accounts can have independent individual overrides.
 See [bundle selection](operations.md#daily-commands) and the
 [bundle catalogue](../skills/README.md#bundles).
 

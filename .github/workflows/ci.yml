@@ -84,6 +84,8 @@ jobs:
         uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+      - name: Install just (probe-wrapper regression tests)
+        uses: extractions/setup-just@v4
       - name: Install brand-token test dependencies
         run: |
           node skills/site-visual-baseline/scripts/runtime.mjs --install --with-deps

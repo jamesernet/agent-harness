@@ -11,5 +11,6 @@ check:
 
 # Example: just probe grab --agent claude --model sonnet
 # Run one skill's scenario probes on a named model, locally; starts a real agent (#483).
+[positional-arguments]
 probe skill *args:
-    python3 tests/skill-scenarios/evaluate.py run --skill {{skill}} {{args}}
+    python3 tests/skill-scenarios/evaluate.py run --skill "$@"

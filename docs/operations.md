@@ -6,7 +6,7 @@ For a first installation, start with the [adoption guide](adoption.md).
 
 ## Install and verify
 
-Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hook's entry in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unmarked skill directories are preserved.
+Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hooks' entries in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unmarked skill directories are preserved.
 
 `doctor --json` is the stable machine-readable health interface. `doctor --quiet` emits nothing and communicates health only through its exit code.
 
@@ -19,6 +19,29 @@ With multiple accounts in scope, `claude-logins` fails when readable recorded lo
 The `claude-imports` check, named per account the same way, reads the `@import` lines out of each account's generated `CLAUDE.md` and fails on a target that is not on disk. Claude Code reports nothing for an unresolved import — the session runs without those rules — so without this the loss is invisible. It checks **direct** imports only, which the PASS line says in as many words; a target that imports further files is not followed. `build-adapters.sh --check` runs the same scan and reports it separately from drift, because an unresolvable target is the case where the installed file matches what would be generated and is still wrong. References an adapter links without importing — the Git workflow, and the deliverable standards under `standards/` — are not imports and are outside this check; the build and `build-adapters.sh --check` refuse one that is missing, empty or unreadable.
 
 ## Daily commands
+
+### Benchmark hook overhead
+
+For an opt-in local measurement of managed hook process overhead, run:
+
+```sh
+python3 bin/benchmark-hooks.py --samples 25 --output /tmp/hook-benchmark.json
+```
+
+The benchmark feeds the same synthetic `Bash` / `git status --short` payload to
+each hook in a subprocess; the command is only parsed by the hooks and is never
+run. It invokes the resolved Bash executable explicitly and records its path
+and version. Results include per-invocation elapsed time, median and mean, the
+baseline revision, platform, sample count and whether the source tree was
+dirty (`null` when Git status is unavailable). It resolves relative PATH entries
+before changing directories and verifies jq before collecting samples. Each
+subprocess, including setup and metadata commands, has a ten-second timeout;
+a timeout fails the run. Any hook stderr also fails this quiet workload, even
+when the hook exits successfully; verify hook dependencies on PATH before retrying.
+This measures process and
+hook work only; it does not include model or token latency. Results are local
+measurements, not timing thresholds or a claim about end-to-end session speed.
+The benchmark is independent of the parser work in [#484](https://github.com/jamesernet/agent-harness/issues/484), which remains owned by its existing contributors.
 
 ```sh
 bin/agent-harness version [--json]
@@ -53,11 +76,11 @@ ownership checks and their enforcement limits.
 
 `skills install` uses managed copies by default. `--dev` is an explicit development mode that links directly to this checkout so skill edits take effect immediately.
 
-`--bundle` narrows what lands in `~/.claude/skills` to a named group from [`skills/bundles.conf`](../skills/bundles.conf) — `core`, `website`, `webapp`, `platform`, `fintech`, or several comma-separated. The default is `all`, so existing installs are unchanged.
+`--bundle` narrows what lands in `~/.claude/skills` to a named group from [`skills/bundles.conf`](../skills/bundles.conf) — `core`, `website`, `webapp`, `platform`, `fintech`, or several comma-separated. With no selection configured, installs use the small `default` bundle (`repo-knowledge`, `diagnose-bugs` and `tdd`). Choose `all` explicitly to install the full set.
 
-Narrowing here is the only thing that makes skill selection real. A project's own `.claude/skills/` is **additive** and cannot hide a globally installed skill, so until the global set is reduced every project sees everything. The choice persists in `git config --global llmctx.skillBundle`; without that, the next `agent-harness install` would silently widen it back to `all`. `agent-harness doctor` reports the active bundle, so "absent on purpose" stays distinguishable from "install went wrong".
+Narrowing here is the only thing that makes skill selection real. A project's own `.claude/skills/` is **additive** and cannot hide a globally installed skill, so until the global set is reduced every project sees everything. The global choice persists in `git config --global llmctx.skillBundle`; without that, installs use `default`. `agent-harness doctor` reports the active bundle, so "absent on purpose" stays distinguishable from "install went wrong".
 
-Selection is per Claude account. `llmctx.skillBundle.<account>` overrides the global key for that account, so a machine running a regulated backend under one account and marketing sites under another does not have to share one answer — and a plain `agent-harness install` no longer re-applies one account's choice to the others. Registered Codex accounts follow the global key; the older bundle-key namespace is not provider-qualified, so sharing Claude overrides would be ambiguous.
+Selection applies to Claude and Codex accounts. Precedence is `--bundle`, `llmctx.skillBundle.<provider>.<account>.value`, legacy `llmctx.skillBundle.<account>` (Claude only), global `llmctx.skillBundle`, then `default`. The fixed `.value` key lets numeric account names work with Git configuration. Provider-qualified keys use `claude` or `codex`, so the same account name can select different bundles for each runner. The legacy key remains a Claude alias; it never affects Codex. Registered Codex accounts use their own qualified key, the global selection, or `default`.
 
 An unknown bundle name is refused and changes nothing — resolving it to the empty set would prune every installed skill over one missing letter.
 
@@ -345,8 +368,8 @@ a command string without guessing which connection string points where.
 review. A guard that is wrong on ordinary work gets switched off, and then it
 protects nothing.
 
-Codex gets one hook, `<codex-account>/hooks/codex-gate.sh`, registered in that
-account's `hooks.json` beside any hooks of your own. This harness hook cannot
+Codex gets a command hook, `<codex-account>/hooks/codex-gate.sh`, registered in
+that account's `hooks.json` beside any hooks of your own. This harness hook cannot
 request approval: a hook's "ask" is not supported. Native Codex sandbox and
 approval prompts still apply; `approval_policy = "never"` refuses prompts.
 The hook therefore refuses where the Claude Code gate would ask. It runs the irreversible gate on the command, under
@@ -357,6 +380,12 @@ writes; that was decided in
 hook only once you have trusted it in `/hooks`, and asks again when its
 `hooks.json` entry changes. `bin/agent-harness doctor` reports whether it is
 trusted.
+
+Codex also receives the shared `environment-notice.sh` on `SessionStart`, with
+the same context and credential-name checks as Claude Code. It must be trusted
+separately, cannot enforce isolation and does not replace explicit `env session`
+when a startup hook is unavailable. Doctor queries both hooks in one native
+hook-list request per account and reports their trust independently.
 
 `outwardPolicy` is the third key a hook reads, with the same values, the same
 tiers and the same `ask` default. It governs what leaves the machine: `git

@@ -411,23 +411,20 @@ skill_link_is_managed() {
   esac
 }
 
-# Mirrors the installer's resolution order: an account's own key, then the
-# global one, then `all`.
-doctor_bundle_for_account() {
-  local acct="$1" value=""
-  if [[ -n "$acct" ]]; then
-    value="$(git config --global --includes --get "llmctx.skillBundle.$acct" 2>/dev/null || true)"
-  fi
-  [[ -n "$value" ]] ||
-    value="$(git config --global --includes --get llmctx.skillBundle 2>/dev/null || true)"
-  [[ -n "$value" ]] || value=all
-  printf '%s\n' "$value"
-}
-
 check_skill_target() {
   local target="$1" id="$2" bundle="${3:-all}" name source_dir source_path expected_hash destination
   local metadata_source metadata_hash metadata_mode actual_hash installed copies=0 links=0
   local issues="" expected_count=0 wanted
+
+  if [[ ! -f "$SRC/skills/bundles.conf" && "$bundle" != all ]]; then
+    add_check "$id" FAIL "bundle '$bundle' selected but no skills/bundles.conf in this release" \
+      "$SRC/bin/agent-harness skills install --bundle all"
+    return
+  fi
+  if ! llmctx_bundle_is_known "$SRC/skills/bundles.conf" "$bundle"; then
+    add_check "$id" FAIL "unknown bundle '$bundle'" "$SRC/bin/agent-harness skills install --bundle <name>"
+    return
+  fi
 
   # Expect only what this target's bundle installs. Counting the whole
   # catalogue made a correctly narrowed install report every deliberately
@@ -463,7 +460,7 @@ check_skill_target() {
     for installed in "$target"/*; do
       [[ -e "$installed" || -L "$installed" ]] || continue
       name="$(basename "$installed")"
-      cut -f1 "$skill_catalog" | grep -Fx "$name" >/dev/null && continue
+      grep -Fxq "$name" "$wanted" && continue
       if llmctx_skill_is_managed_copy "$installed" || skill_link_is_managed "$installed"; then
         issues="${issues}${issues:+, }$name"
       fi
@@ -485,63 +482,49 @@ check_skill_target() {
   fi
 }
 
+# Retain scoped results for the summary; never resolve an unrelated default.
+bundle_summary=""
+bundle_failures=""
+doctor_check_skill_account() {
+  local provider="$1" name="$2" dir="$3" id="$1-skills" error_file error bundle source
+  [[ "$name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]] || id="${id}[$name]"
+  error_file="$(mktemp "${TMPDIR:-/tmp}/llmctx-doctor-bundle.XXXXXX")"
+  if llmctx_bundle_resolve "$provider" "$name" "" "$SRC/skills/bundles.conf" 2>"$error_file"; then
+    bundle="$LLMCTX_BUNDLE_SELECTION"
+    source="$LLMCTX_BUNDLE_SOURCE"
+    if llmctx_bundle_is_known "$SRC/skills/bundles.conf" "$bundle"; then
+      bundle_summary="${bundle_summary}${bundle_summary:+, }$provider/$name='$bundle' ($source)"
+      check_skill_target "$dir/skills" "$id" "$bundle"
+    else
+      error="unknown bundle '$bundle' from $source"
+      [[ -f "$SRC/skills/bundles.conf" || "$bundle" == all ]] ||
+        error="bundle '$bundle' from $source but no skills/bundles.conf in this release"
+      add_check "$id" FAIL "$error" "inspect $source and reinstall managed skills"
+      bundle_failures="${bundle_failures}${bundle_failures:+, }$provider/$name: $error"
+    fi
+  else
+    error="$(cat "$error_file")"
+    add_check "$id" FAIL "$error" "inspect $LLMCTX_BUNDLE_SOURCE and reinstall managed skills"
+    bundle_failures="${bundle_failures}${bundle_failures:+, }$provider/$name: $error"
+  fi
+  rm -f "$error_file"
+}
+
 if [[ "$hash_available" -eq 1 ]] && [[ -n "$accounts" ]] && build_skill_catalog; then
-  # The default account keeps the bare `claude-skills` id so existing consumers
-  # of --json are unaffected; additional accounts are suffixed with their name.
   while IFS=$'\t' read -r account_name account_dir; do
     [[ -n "$account_name" ]] || continue
-    account_bundle="$(doctor_bundle_for_account "$account_name")"
-    if [[ "$account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]]; then
-      check_skill_target "$account_dir/skills" claude-skills "$account_bundle"
-    else
-      check_skill_target "$account_dir/skills" "claude-skills[$account_name]" "$account_bundle"
-    fi
+    doctor_check_skill_account claude "$account_name" "$account_dir"
   done <<<"$accounts"
   if [[ -z "$account" && -z "$codex_accounts_error" ]]; then
     while IFS=$'\t' read -r codex_account_name codex_account_dir; do
       [[ -n "$codex_account_name" ]] || continue
-      if [[ "$codex_account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]]; then
-        check_skill_target "$codex_account_dir/skills" codex-skills "$(doctor_bundle_for_account "")"
-      else
-        check_skill_target "$codex_account_dir/skills" "codex-skills[$codex_account_name]" \
-          "$(doctor_bundle_for_account "")"
-      fi
+      doctor_check_skill_account codex "$codex_account_name" "$codex_account_dir"
     done <<<"$codex_accounts"
   fi
-
-  # Report the active bundle. `all` is the default and needs no comment; a
-  # narrowed one does, because the whole point of narrowing is that some skills
-  # are deliberately absent — and "absent on purpose" must be distinguishable
-  # from "install went wrong" without reading two files to find out.
-  active_bundle="$(git config --global --includes --get llmctx.skillBundle 2>/dev/null || true)"
-  [[ -n "$active_bundle" ]] || active_bundle=all
-  # Per-account overrides belong in this line too, or an account narrowed on
-  # purpose looks like the global one and its absences look like a bad install.
-  overrides=""
-  unknown=""
-  while IFS=$'\t' read -r account_name _; do
-    [[ -n "$account_name" ]] || continue
-    account_bundle="$(git config --global --includes --get "llmctx.skillBundle.$account_name" 2>/dev/null || true)"
-    [[ -n "$account_bundle" ]] || continue
-    overrides="$overrides, $account_name='$account_bundle'"
-    llmctx_bundle_is_known "$SRC/skills/bundles.conf" "$account_bundle" ||
-      unknown="$unknown llmctx.skillBundle.$account_name=$account_bundle"
-  done <<<"$accounts"
-
-  if [[ ! -f "$SRC/skills/bundles.conf" && "$active_bundle" != all ]]; then
-    add_check skill-bundle FAIL "llmctx.skillBundle=$active_bundle but no skills/bundles.conf in this release" \
-      "git config --global --unset llmctx.skillBundle"
+  if [[ -n "$bundle_failures" ]]; then
+    add_check skill-bundle FAIL "$bundle_failures" "correct the reported bundle configuration"
   else
-    llmctx_bundle_is_known "$SRC/skills/bundles.conf" "$active_bundle" ||
-      unknown="$unknown llmctx.skillBundle=$active_bundle"
-    if [[ -n "$unknown" ]]; then
-      add_check skill-bundle FAIL "unknown bundle(s):$unknown" \
-        "git config --global llmctx.skillBundle <name>"
-    elif [[ "$active_bundle" == all && -z "$overrides" ]]; then
-      add_check skill-bundle PASS "all skills install globally" ""
-    else
-      add_check skill-bundle PASS "bundle '$active_bundle'${overrides} — some skills are absent on purpose" ""
-    fi
+    add_check skill-bundle PASS "$bundle_summary" ""
   fi
 else
   add_check claude-skills FAIL "managed skills could not be inventoried" "$SRC/bin/agent-harness skills install"
@@ -803,14 +786,17 @@ fi
 # exit when its input closes must not hang doctor, and macOS ships no
 # `timeout`.
 check_codex_hook_trust() { # <codex home> <check id>
-  local dir="$1" id="$2" hook="$1/hooks/codex-gate.sh" work resp answer status enabled warnings detail i pid
-  if [[ ! -f "$hook" ]]; then
-    # The adapters check already fails for this, with the remedy.
-    add_check "$id" PASS "Codex hook trust not checked: the hook is not installed (see the adapters check)" ""
-    return 0
-  fi
-  if ! command -v codex >/dev/null 2>&1; then
-    add_check "$id" PASS "Codex hook trust not checked: codex is not on PATH" ""
+  local dir="$1" id="$2" hook work resp answer status enabled warnings detail i pid
+  local hook_id event registration matches count command
+  if ! command -v codex >/dev/null 2>&1 ||
+    [[ ! -f "$dir/hooks/codex-gate.sh" && ! -f "$dir/hooks/environment-notice.sh" ]]; then
+    for hook in "$dir/hooks/codex-gate.sh" "$dir/hooks/environment-notice.sh"; do
+      hook_id="$id"
+      [[ "$hook" != */environment-notice.sh ]] || hook_id="$id:session-start"
+      detail='codex is not on PATH'
+      [[ -f "$hook" ]] || detail='the hook is not installed (see the adapters check)'
+      add_check "$hook_id" PASS "Codex hook trust not checked: $detail" ""
+    done
     return 0
   fi
   work="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-codex-hooks.XXXXXX")"
@@ -855,27 +841,57 @@ check_codex_hook_trust() { # <codex home> <check id>
   } 2>/dev/null
   answer="$(jq -cs 'map(select(type == "object" and .id == 2)) | .[0].result.data[0] // empty' "$resp" 2>/dev/null || true)"
   rm -rf "$work"
-  if [[ -z "$answer" ]]; then
-    add_check "$id" PASS "Codex hook trust not checked: codex app-server did not answer hooks/list" ""
-    return 0
-  fi
-  status="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .trustStatus] | first // ""' <<<"$answer")"
-  enabled="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .enabled] | first | if . == false then "false" else "true" end' <<<"$answer")"
-  warnings="$(jq -r '[.warnings[]?, .errors[]?] | map(tostring) | join("; ")' <<<"$answer")"
-  if [[ -z "$status" ]]; then
-    detail="Codex does not list the managed hook $hook"
-    [[ -z "$warnings" ]] || detail="$detail; Codex reports: $warnings"
-    add_check "$id" FAIL "$detail" "$SRC/install.sh"
-  elif [[ "$status" != "trusted" ]]; then
-    add_check "$id" FAIL "the managed Codex hook is $status, and Codex skips it until it is trusted: $hook" \
-      "open Codex, run /hooks, and trust $hook"
-  elif [[ "$enabled" == "false" ]]; then
-    # Disabling it in /hooks is how the owner switches it off, so this is said
-    # rather than failed.
-    add_check "$id" PASS "the managed Codex hook is trusted but disabled in /hooks, so it refuses nothing: $hook" ""
-  else
-    add_check "$id" PASS "the managed Codex hook is trusted: $hook" ""
-  fi
+  warnings=""
+  [[ -z "$answer" ]] || warnings="$(jq -r '[.warnings[]?, .errors[]?] | map(tostring) | join("; ")' <<<"$answer")"
+  for hook in "$dir/hooks/codex-gate.sh" "$dir/hooks/environment-notice.sh"; do
+    hook_id="$id"
+    event=preToolUse
+    if [[ "$hook" == */environment-notice.sh ]]; then
+      hook_id="$id:session-start"
+      event=sessionStart
+    fi
+    if [[ ! -f "$hook" || -z "$answer" ]]; then
+      detail='codex app-server did not answer hooks/list'
+      [[ -f "$hook" ]] || detail='the hook is not installed (see the adapters check)'
+      add_check "$hook_id" PASS "Codex hook trust not checked: $detail" ""
+      continue
+    fi
+    command="$(jq -nr --arg h "$hook" '$h | if test("^[A-Za-z0-9_./:-]+$") then . else @sh end')"
+    registration="$(jq -c --arg h "$hook" --arg c "$command" --arg e "$event" '
+      [.hooks[if $e == "preToolUse" then "PreToolUse" else "SessionStart" end][]?
+       | . as $g | .hooks[]?
+       | select(.type == "command" and (.command == $c or .command == $h))
+       | {command:.command, matcher:($g.matcher // null)}]' "$dir/hooks.json" 2>/dev/null || echo '[]')"
+    if ! jq -e --arg e "$event" 'length == 1 and
+      .[0].matcher == (if $e == "preToolUse" then "Bash" else null end)' <<<"$registration" >/dev/null; then
+      add_check "$hook_id" FAIL "Codex hook trust not verified: missing or ambiguous managed registration: $hook" "$SRC/install.sh"
+      continue
+    fi
+    matches="$(jq -c --arg c "$(jq -r '.[0].command' <<<"$registration")" \
+      --arg e "$event" --arg p "$dir/hooks.json" --argjson r "$registration" '
+      [.hooks[]? | select(.command == $c and .eventName == $e and
+        .source == "user" and .sourcePath == $p and .handlerType == "command" and
+        (.matcher // null) == $r[0].matcher)]' <<<"$answer")"
+    count="$(jq length <<<"$matches")"
+    if [[ "$count" -gt 1 ]]; then
+      add_check "$hook_id" FAIL "Codex hook trust not verified: ambiguous hooks/list registrations: $hook" "open Codex and inspect /hooks"
+      continue
+    fi
+    status="$(jq -r '.[0].trustStatus // ""' <<<"$matches")"
+    enabled="$(jq -r '.[0].enabled | if . == false then "false" else "true" end' <<<"$matches")"
+    if [[ -z "$status" ]]; then
+      detail="Codex hook trust not verified: Codex does not list the intended managed event and source registration for $hook"
+      [[ -z "$warnings" ]] || detail="$detail; Codex reports: $warnings"
+      add_check "$hook_id" FAIL "$detail" "$SRC/install.sh"
+    elif [[ "$status" != "trusted" ]]; then
+      add_check "$hook_id" FAIL "the managed Codex hook is $status, and Codex skips it until it is trusted: $hook" \
+        "open Codex, run /hooks, and trust $hook"
+    elif [[ "$enabled" == "false" ]]; then
+      add_check "$hook_id" PASS "the managed Codex hook is trusted but disabled in /hooks, so it does nothing: $hook" ""
+    else
+      add_check "$hook_id" PASS "the managed Codex hook is trusted: $hook" ""
+    fi
+  done
 }
 
 if [[ -z "$account" && -z "$codex_accounts_error" ]]; then

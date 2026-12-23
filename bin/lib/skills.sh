@@ -9,6 +9,74 @@ LLMCTX_SKILL_MARKER_NAME=".llmctx-managed.json"
 # https://github.com/jamesernet/agent-harness/issues/21.
 LLMCTX_SKILL_MANAGED_BY="jamesernet/llm-context"
 
+# Resolve one runner/account selection. CLI override wins, then provider-qualified
+# account config, then the legacy unqualified account key (Claude only), then
+# the global key, then the deliberately small default.
+# Resolve into globals so callers can retain the value AND its responsible source.
+# The fifth argument records whether CLI input was present, including empty input.
+# shellcheck disable=SC2034  # LLMCTX_BUNDLE_SOURCE is read by resolver callers.
+llmctx_bundle_resolve() {
+  local provider="$1" acct="$2" override="${3:-}" bundle_file="${4:-}"
+  local override_set="${5:-}" key value status value_file
+  local keys=()
+  LLMCTX_BUNDLE_SELECTION=""
+  LLMCTX_BUNDLE_SOURCE="--bundle"
+  if [[ "$override_set" == 1 || -n "$override" ]]; then
+    [[ -n "$override" ]] || {
+      echo "error: empty bundle in --bundle" >&2
+      return 1
+    }
+    LLMCTX_BUNDLE_SELECTION="$override"
+    return 0
+  fi
+  if [[ -n "$acct" ]]; then
+    keys+=("llmctx.skillBundle.$provider.$acct.value")
+    # Git's final variable component requires a letter first, then letters,
+    # digits or hyphens. Qualified account names are subsection components.
+    if [[ "$provider" == claude && "$acct" =~ ^[a-zA-Z][a-zA-Z0-9-]*$ ]]; then
+      keys+=("llmctx.skillBundle.$acct")
+    fi
+  fi
+  keys+=(llmctx.skillBundle)
+  value_file="$(mktemp "${TMPDIR:-/tmp}/llmctx-bundle-value.XXXXXX")" || return 1
+  for key in "${keys[@]}"; do
+    LLMCTX_BUNDLE_SOURCE="$key"
+    if git config --global --includes --null --get "$key" >"$value_file" 2>/dev/null; then
+      # Read the exact value, including trailing newlines. Verify its single
+      # NUL terminator too, so embedded NULs cannot silently truncate a value.
+      if ! IFS= read -r -d '' value <"$value_file" ||
+        ! printf '%s\0' "$value" | cmp -s - "$value_file"; then
+        rm -f "$value_file"
+        echo "error: invalid bundle value in $key" >&2
+        return 1
+      fi
+      rm -f "$value_file"
+      [[ -n "$value" ]] || {
+        echo "error: empty bundle in $key" >&2
+        return 1
+      }
+      LLMCTX_BUNDLE_SELECTION="$value"
+      return 0
+    else
+      status=$?
+      [[ "$status" -eq 1 ]] || {
+        rm -f "$value_file"
+        echo "error: cannot read $key (git config exit $status)" >&2
+        return 1
+      }
+    fi
+  done
+  rm -f "$value_file"
+  LLMCTX_BUNDLE_SOURCE="implicit fallback"
+  LLMCTX_BUNDLE_SELECTION=default
+  [[ -z "$bundle_file" || -f "$bundle_file" ]] || LLMCTX_BUNDLE_SELECTION=all
+}
+
+llmctx_bundle_selection() {
+  llmctx_bundle_resolve "$@" || return 1
+  printf '%s\n' "$LLMCTX_BUNDLE_SELECTION"
+}
+
 llmctx_skill_hash_file() {
   if command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$1" | awk '{print $1}'
@@ -64,10 +132,11 @@ llmctx_bundle_expand() {
 llmctx_bundle_is_known() {
   local bundles_file="$1" spec="$2" b list
   [[ "$spec" == all ]] && return 0
+  case "$spec" in '' | ,* | *, | *,,* | *$'\n'*) return 1 ;; esac
   [[ -f "$bundles_file" ]] || return 1
   IFS=',' read -r -a list <<<"$spec"
   for b in "${list[@]}"; do
-    grep -qE "^${b}\|" "$bundles_file" || return 1
+    awk -F'|' 'NF > 1 && $0 !~ /^#/ {print $1}' "$bundles_file" | grep -xF -- "$b" >/dev/null || return 1
   done
   return 0
 }

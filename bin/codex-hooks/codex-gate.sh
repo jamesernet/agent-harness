@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# llmctx-hook: codex-gate.sh from jamesernet/agent-harness
 set -euo pipefail
 
 # Codex PreToolUse hook: what cannot be undone is refused, and so is a push to

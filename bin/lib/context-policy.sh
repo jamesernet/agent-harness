@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# llmctx-hook: context-policy.sh from jamesernet/agent-harness
 # shellcheck disable=SC2034 # results are consumed by callers that source this library
 # Machine-local binding, also usable from a path-scoped Git include. This
 # library reads only an explicit file; it never scans workstation or sources it.

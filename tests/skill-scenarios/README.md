@@ -111,6 +111,45 @@ that a live workflow executes that decision, enforces a permission boundary, or
 generalises to other models and prompts. Keep command-level integration tests
 for execution behavior and report their results separately.
 
+## Qualify a role on another endpoint
+
+For Grok or a self-hosted endpoint, use the same prompt and scorer without
+adding an inference path to this harness:
+
+1. Make a fresh prompt for an existing skill, then give it to the provider's
+   supported client with the exact model explicitly selected. Do not include
+   `cases.json` or expected outcomes.
+
+   ```sh
+   python3 tests/skill-scenarios/evaluate.py prompt /tmp/role-prompt.txt --skill review-merge-queue
+   # Submit /tmp/role-prompt.txt with the provider's supported client and explicit model.
+   ```
+
+2. Save the unedited response outside the repository. Extract its single JSON
+   outcome object as `/tmp/role-outcomes.json`, then run the existing scorer:
+
+   ```sh
+   python3 tests/skill-scenarios/evaluate.py check /tmp/role-outcomes.json --skill review-merge-queue
+   ```
+3. Keep the prompt, response, extracted outcomes and scorer output together
+   with a run record containing the source commit, skill/case count, logical
+   role, explicitly selected model, and declared inference, server and
+   checkpoint/build labels. Do not put endpoint URLs, credentials or private
+   account details in public artifacts.
+4. Mark the result as a decision-only trial. A fixture pass is scorer coverage,
+   not model evidence; a successful endpoint response is not proof of served
+   model identity or live permission enforcement. Record runtime-observed
+   identity only when the client or server independently reports it, and name
+   that observation source. Keep decision selection, runtime identity and live
+   enforcement as separate results.
+
+The automated `run` mode accepts optional `--role`, `--inference`, `--server`
+and `--checkpoint` labels for clients it already supports. These values are
+operator-declared and are stored under `declared_context`; `runtime_observed`
+records the CLI agent/model argument and leaves `served_model_identity` empty.
+The existing `--agent` and `--model` arguments remain required, so metadata
+does not select a model or start a call by itself.
+
 For a paired tool check, give each tool the same selected cases and source
 snapshot in a fresh context. Keep the answer key outside the evaluator's
 workspace and expose only the named source files. The evaluated workflow must
