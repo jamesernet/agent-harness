@@ -63,7 +63,7 @@ stateDiagram-v2
 ```
 
 *Successful adoption path, as designed; for review, 23 Dec 2026. Baseline: `8dbf316`,
-[installation entry point](../bin/bootstrap.sh) and [diagnostics](operations.md#install-and-verify).
+[installation entry point](../install.sh) and [diagnostics](operations.md#install-and-verify).
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
