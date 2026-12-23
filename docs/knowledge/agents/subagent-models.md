@@ -3,15 +3,21 @@ type: Concept
 title: Subagent models
 description: How an agent chooses the model a subagent runs on, by its role or, for work no role covers, against its caller, and where each model setting is defined and installed for Claude Code and Codex.
 tags: [agents, install]
-generated: { by: "process:codex", at: 2026-12-22T09:43:36Z }
+generated: { by: "process:codex", at: 2026-12-23T15:31:19Z }
 status: draft
 sources:
   - id: rule
     resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/rules/subagent-models.md
     title: "Subagent models rule"
   - id: agents
-    resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/agents/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/fbc4d0a7ff08967cef6a5a1fdf0024fcf18d913c/agents/README.md
     title: "Agents reference"
+  - id: placement-adapters
+    resource: https://github.com/jamesernet/agent-harness/blob/fbc4d0a7ff08967cef6a5a1fdf0024fcf18d913c/bin/build-adapters.sh
+    title: "Model-rule links in the Claude and Codex adapters"
+  - id: placement-installer
+    resource: https://github.com/jamesernet/agent-harness/blob/fbc4d0a7ff08967cef6a5a1fdf0024fcf18d913c/bin/lib/agents.sh
+    title: "Canonical Claude definitions and supported native Codex roles"
   - id: overlay
     resource: https://github.com/jamesernet/workstation/issues/77
     title: "Codex subagent defaults"
@@ -72,18 +78,27 @@ judgment, not a measurement.[^rule]
 
 ## Where each setting lives
 
-The rule reaches both tools through their [tool adapters](../language/tool-adapter.md).
-The managed agents carry the per-role models for both tools. A Codex role pins
-its model with `codex-model:`, written into the rendered TOML.[^agents] Codex
-also applies a default to any subagent that names no model. That default is a
-person's choice, so it lives in their workstation overlay, not here.[^overlay][^config]
+The canonical rule lives in `rules/subagent-models.md`. Both [tool adapters](../language/tool-adapter.md)
+link to it with an on-demand reading trigger; neither inlines that rule.[^placement-adapters]
+`agents install` copies managed Markdown definitions to Claude. Its native
+Codex renderer supports only `reviewer` and `scout`, writing each role's
+`codex-model:` and `codex-effort:` fields into TOML when set.[^placement-installer]
+The orchestrator definition is for a Claude main session; it has no native
+Codex role.[^agents] Roleless native defaults remain the owner's external
+configuration.[^agents]
 
-![Where each setting is defined and installed, as of 2026-12-17 with agent-harness #377 and #381 merged and released in v0.28.0, and workstation #78 and workstation-config #166 merged: the rule in behavioral-guidelines.md is imported into Claude's CLAUDE.md and inlined into Codex's AGENTS.md; agents/*.md is copied to Claude and rendered as TOML for Codex, where scout gets gpt-6-luna and reviewer gets gpt-6.1-sol; the overlay's codex/model-defaults.toml sets Codex's [agents] default subagent model to gpt-6-luna. The agent-harness pieces arrive only after a release is pinned and installed.](subagent-models-placement.svg)
+![Placement as designed at fbc4d0a7ff08: rules/subagent-models.md reaches both Claude and Codex through an on-demand adapter link; agents install copies managed definitions to Claude and renders only reviewer and scout to native Codex TOML. Orchestrator is a Claude main-session definition. External native defaults and live installation are not verified by this source check.](subagent-models-placement.svg)
+
+Placement baseline: `fbc4d0a7ff08`, 23 Dec 2026; for review. Checked against
+the adapter and agent installer source, with the rendered diagram inspected at
+720 px and twice that content width. Shows the source design; external default
+values, their application and live installation were not checked.[^placement-adapters][^placement-installer]
 
 `scout` pins `gpt-6-luna`. `reviewer` pins the owner's Codex session model and
 `high` effort, so a configured default cannot replace the review that gates a merge; that pin has
-to follow the session model when it changes.[^agents] The overlay's `[agents]`
-default is applied by workstation's `codex-settings.py`.[^overlay] Codex model
+to follow the session model when it changes.[^agents] The cited overlay change records workstation's `codex-settings.py` applying
+the `[agents]` default; this diagram review did not recheck that external
+installation or its current values.[^overlay][^config] Codex model
 names carry a version, and the rule ranks them by version, not by a published
 size.[^rule]
 
@@ -99,3 +114,6 @@ size.[^rule]
     wins over a model passed at launch, in both directions.
 [^config]: workstation-config #166, the owner's value: `gpt-6-luna` at medium
     effort.
+
+[^placement-adapters]: Adapter rule links, `bin/build-adapters.sh`, `render_subagent_models`.
+[^placement-installer]: Managed role enumeration and rendering, `bin/lib/agents.sh`.
