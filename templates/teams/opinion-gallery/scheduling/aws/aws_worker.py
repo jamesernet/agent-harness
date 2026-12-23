@@ -299,12 +299,13 @@ def cloud_cycle(
         }, create=True)
     if resume_day is not None and stories and state.etag is None:
         raise StoreError(f"missing state.json for {day}; restore the saved ledger before recovery")
-    if day in cycles.unfinished and any(
+    if any(
         feeds.seen_on_an_earlier_day(story, state.seen, date.fromisoformat(day), contract.config.feed.skip_seen_days)
         for story in stories
     ):
+        kind = "unfinished" if day in cycles.unfinished else "saved"
         raise StoreError(
-            f"unfinished cycle {day} has saved stories excluded by changed seen dates; "
+            f"{kind} cycle {day} has saved stories excluded by changed seen dates; "
             "inspect the ledger and restore consistent state before recovery"
         )
     cycles.start(day)

@@ -676,8 +676,9 @@ def test_a_reversed_cycle_cannot_hide_an_unfinished_paid_draft(
 
 @pytest.mark.parametrize("zone", ["UTC", "America/Los_Angeles"])
 @pytest.mark.parametrize("manual", [False, True])
-def test_prior_seen_changes_cannot_silently_complete_a_marked_paid_cycle(
-    store, private_contract, fake_replies, monkeypatch, zone, manual,
+@pytest.mark.parametrize("marked", [False, True])
+def test_prior_seen_changes_cannot_silently_complete_a_saved_paid_cycle(
+    store, private_contract, fake_replies, monkeypatch, zone, manual, marked,
 ):
     private_contract.config.run.timezone = zone
     now = datetime(2026, 11, 4, 0, 10, tzinfo=ZoneInfo(zone))
@@ -701,17 +702,28 @@ def test_prior_seen_changes_cannot_silently_complete_a_marked_paid_cycle(
     snapshot, _ = store.get_json("snapshots/2026-11-04.json")
     state.seen.update({row["id"]: "2026-11-03" for row in snapshot["stories"]})
     state.save()
+    if not marked:
+        # Legacy checkpoints have the paid ledger and snapshot, but no status object.
+        del store.client.objects["snapshots/cycle-status.json"]
+    before_recovery = dict(store.client.objects)
 
     def no_model(*args):
         pytest.fail("filtered unfinished inputs must stop before model construction")
 
     for _ in range(2):
-        with pytest.raises(StoreError, match="unfinished.*2026-11-04"):
+        with pytest.raises(StoreError, match="cycle.*2026-11-04"):
             cloud_cycle(private_contract, store, request_id="recovery", now=now,
                         resume_day="2026-11-04" if manual else None, llm_factory=no_model)
-        status, _ = store.get_json("snapshots/cycle-status.json")
-        assert status["unfinished"] == ["2026-11-04"]
+        assert store.client.objects == before_recovery
     assert not any(key.startswith("runs/2026-11-04/") for key in store.client.objects)
+    state = S3State(store)
+    state.seen = {}
+    state.save()
+    cached = FakeLLM({})
+    for _ in range(2):
+        result = cloud_cycle(private_contract, store, request_id="restored", now=now,
+                             resume_day="2026-11-04", llm_factory=lambda *args:cached)
+        assert result["status"] == "ok" and len(result["drafts"]) == 1 and not cached.calls
 
 
 @pytest.mark.parametrize("published", [False, 0, [], {}, "", "2026-11-03T00:00:00"])

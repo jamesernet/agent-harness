@@ -128,10 +128,11 @@ stop before model work. Saved publication dates must be null or ISO timestamps
 with a timezone. Daily and probe events cannot set `resume_day`.
 
 Complete any newer unfinished day before replaying an earlier saved day. If
-changed seen dates would exclude stories from an unfinished cycle, the worker
-stops and keeps that cycle unfinished. Inspect the saved ledger, snapshot and
-state versions to restore consistent seen dates before recovery; do not clear
-the status marker to make the cycle appear successful.
+changed seen dates would exclude stories from a saved snapshot, the worker
+stops before model work and leaves durable data unchanged. This check also
+applies to legacy checkpoints with no status marker. Inspect the saved ledger,
+snapshot and state versions to restore consistent seen dates before recovery;
+do not clear a status marker to make the cycle appear successful.
 
 Existing `state.json` files keep their schema and remain loadable. The new
 status object cannot identify unfinished work that began before this status
