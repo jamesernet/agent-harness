@@ -504,8 +504,9 @@ and `scout`, rendered from the same instruction bodies. The ownership contract
 uses a sidecar `.llmctx-managed.json` because an agent is one file rather than a
 directory. Claude frontmatter supplies model, effort and turn defaults. A role
 may pin a Codex model and effort with `codex-model:` and `codex-effort:`; one
-that pins neither takes Codex's configured subagent default, otherwise the
-parent's settings. `reviewer` and `scout` pin a model. Permissions come from
+that leaves either out takes Codex's configured subagent default for it, not
+the parent's setting. `reviewer` and `scout` pin a model, and `reviewer` also
+pins `high` effort (#386). Permissions come from
 the parent; a read-only prompt does not create a separate sandbox. See [`agents/README.md`](../agents/README.md)
 for the role set and provider differences.
 

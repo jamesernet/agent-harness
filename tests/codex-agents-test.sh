@@ -42,6 +42,11 @@ for name in ('reviewer', 'scout'):
     data = tomllib.loads((target / (name + '.toml')).read_text())
     keys = {'name', 'description', 'developer_instructions', 'model'}
     assert data['model'] == {'scout': 'gpt-6-luna', 'reviewer': 'gpt-6.1-sol'}[name], data
+    # The merge-gating reviewer pins its effort, or Codex gives it the
+    # configured default subagent effort (#386); scout pins none.
+    if name == 'reviewer':
+        keys.add('model_reasoning_effort')
+        assert data['model_reasoning_effort'] == 'high', data
     assert set(data) == keys, data
     assert data['name'] == name
     assert data['description']
@@ -51,9 +56,10 @@ PY
 }
 check_content
 # scout names a small Codex model. reviewer names the owner's Codex session
-# model, so a configured default subagent model cannot replace it (#153).
+# model, so a configured default subagent model cannot replace it (#153), and
+# high effort, since a role that pins none runs at the default effort (#386).
 grep -q '^model = "gpt-6.1-sol"$' "$target/reviewer.toml" || fail "reviewer does not pin the session model"
-! grep -q '^model_reasoning_effort' "$target/reviewer.toml" || fail "reviewer pins an effort"
+grep -q '^model_reasoning_effort = "high"$' "$target/reviewer.toml" || fail "reviewer does not pin high effort"
 grep -q '^model = "gpt-6-luna"$' "$target/scout.toml" || fail "scout does not pin gpt-6-luna"
 ! grep -q '^model_reasoning_effort' "$target/scout.toml" || fail "scout pins an effort"
 cp "$target/.llmctx-managed.json" "$tmp/manifest.before"
@@ -80,6 +86,11 @@ printf '%s\n' '---' 'name: pinned' 'description: Pinned role.' 'model: haiku' 'c
 printf 'name = "pinned"\ndescription = "Pinned role."\nmodel = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ndeveloper_instructions = "Body."\n' >"$roles/pinned.expected"
 llmctx_agent_render codex "$roles/pinned.md" >"$roles/pinned.out"
 cmp -s "$roles/pinned.out" "$roles/pinned.expected" || fail "a pinned role did not render model and effort before the instructions"
+# Trailing spaces and tabs after a pin are not part of the value.
+printf '%s\n' '---' 'name: spaced' 'description: Spaced role.' 'codex-model: gpt-6-luna   ' "codex-effort: high$(printf '\t') " '---' '' 'Body.' >"$roles/spaced.md"
+printf 'name = "spaced"\ndescription = "Spaced role."\nmodel = "gpt-6-luna"\nmodel_reasoning_effort = "high"\ndeveloper_instructions = "Body."\n' >"$roles/spaced.expected"
+llmctx_agent_render codex "$roles/spaced.md" >"$roles/spaced.out"
+cmp -s "$roles/spaced.out" "$roles/spaced.expected" || fail "trailing whitespace after a pin was copied into the rendered role"
 llmctx_agent_render claude "$roles/pinned.md" | cmp -s - "$roles/pinned.md" || fail "Claude did not receive the canonical Markdown"
 # A value that needs quoting stays one TOML string.
 printf '%s\n' '---' 'name: quoted' 'description: Quoted role.' 'codex-model: a"b\c' '---' '' 'Body.' >"$roles/quoted.md"

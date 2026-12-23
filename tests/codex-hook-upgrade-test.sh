@@ -49,11 +49,11 @@ if [[ "${1:-all}" != collisions ]]; then
     copy="$scratch/codex $generation"
     cp -R "$primary" "$copy"
     if [[ "$generation" != head ]]; then
-      # Snapshot the pre-startup layout. The seven canonical file bodies are
-      # unchanged from 83a680a apart from the newly introduced ownership line.
-      for file in "$copy"/hooks/*; do
-        sed '/^# llmctx-hook: .* from jamesernet\/agent-harness$/d' "$file" >"$scratch/legacy"
-        cat "$scratch/legacy" >"$file"
+      # Snapshot the pre-startup layout. Its four files hold the unmarked bytes
+      # build-adapters.sh records a hash for, kept as fixtures: today's sources
+      # without the ownership line stop matching those hashes once one changes.
+      for name in codex-gate irreversible-gate llmctx-policy llmctx-target; do
+        cat "$SRC/tests/fixtures/codex-hooks-unmarked/$name" >"$copy/hooks/$name.sh"
       done
       if [[ "$generation" == original ]]; then
         patch -s -p1 -d "$copy/hooks" <"$SRC/tests/fixtures/codex-pre-startup-c60be1c.patch"

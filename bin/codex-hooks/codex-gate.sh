@@ -28,8 +28,10 @@ set -euo pipefail
 #   * A `git push` whose destination is a protected branch
 #     (llmctx.protectedBranches, default `main master`): a refspec whose
 #     destination is one, `HEAD` or `@` or no refspec at all while one is checked
-#     out, and `--all`, `--branches` or a wildcard refspec, which push every
-#     branch. No policy turns this off and no grant counts, as no grant counts
+#     out, a wildcard refspec that reaches one, a bare `:`, which pushes every
+#     branch the remote also has, and `--all`, `--branches` or `--mirror`, which
+#     push every branch. lib/target.sh reads the push as the branch and outward
+#     gates read it (#484). No policy turns this off and no grant counts, as no grant counts
 #     on a protected branch for outward-gate.sh (#211). The whole hook is
 #     switched off by disabling it in Codex's /hooks.
 #
@@ -144,82 +146,66 @@ push_re="${LLMCTX_CMD_LEAD_RE}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}push(
 finding=""
 while IFS= read -r raw; do
   [[ -n "${raw//[[:space:]]/}" ]] || continue
-  # The words below are split unquoted, and `refs/heads/*` must stay a refspec
-  # rather than become the files it matches. Set here, inside the loop: the
-  # statements are already being read by then, so the library is unaffected.
-  set -f
   # Quotes and backslashes are spelling, as in the Claude Code gate.
   st="$(llmctx_target_strip_quotes "$raw")"
   [[ "$st" =~ $push_re ]] || continue
-  rest="${st:${#BASH_REMATCH[0]}}"
+  # lib/target.sh reads the words after `push`, and each refspec, as git does
+  # (#484); this decides.
+  llmctx_target_push_words "${st:${#BASH_REMATCH[0]}}"
+  [[ "$LLMCTX_PUSH_DRY" -eq 0 ]] || continue # a dry run pushes nothing
 
-  every=0 dry=0 tags=0 skip=0 nwords=0 refspecs=""
-  for w in $rest; do
-    if [[ "$skip" -eq 1 ]]; then
-      skip=0
-      continue
-    fi
-    case "$w" in
-      \#*) break ;;              # a comment: the rest is not the command
-      *'>'* | *'<'*) continue ;; # a redirection, not an argument
-      --all | --branches) every=1 ;;
-      --dry-run) dry=1 ;;
-      # Tags only, whatever is checked out. --follow-tags is not this: it pushes
-      # the branch as well, and is judged like any other push.
-      --tags) tags=1 ;;
-      --repo | --receive-pack | --exec | --push-option | -o) skip=1 ;;
-      --*) ;;
-      # `-n` in a cluster of letters, as irreversible-gate.sh reads a dry run;
-      # not an `n` inside an option's attached value (`-oci.skip=no`).
-      -*) [[ ! "$w" =~ ^-[a-zA-Z]*n[a-zA-Z]*$ ]] || dry=1 ;;
-      *)
-        nwords=$((nwords + 1))
-        # The first word is the remote; every later one is a refspec.
-        [[ "$nwords" -eq 1 ]] || refspecs="$refspecs $w"
-        ;;
-    esac
-  done
-  [[ "$dry" -eq 0 ]] || continue
-
-  if [[ "$every" -eq 1 ]]; then
+  if [[ -n "$LLMCTX_PUSH_EVERY" ]]; then
     finding="it pushes every local branch, and $protected are protected"
     break
   fi
-  if [[ -z "${refspecs// /}" ]]; then
-    if [[ "$tags" -eq 0 && -n "$current" ]] && llmctx_policy_is_protected "$current"; then
+  if [[ "${#LLMCTX_PUSH_REFSPECS[@]}" -eq 0 ]]; then
+    # Tags only, whatever is checked out. --follow-tags is not this: it pushes
+    # the branch as well, and is judged like any other push.
+    if [[ "$LLMCTX_PUSH_TAGS" -eq 0 && -n "$current" ]] && llmctx_policy_is_protected "$current"; then
       finding="with no refspec it pushes the checked-out branch, $current, which is protected"
       break
     fi
     continue
   fi
-  for r in $refspecs; do
-    r="${r#+}"
-    case "$r" in
-      *'$'* | *'`'*) continue ;; # cannot tell, so not judged
+  # A delete of a protected branch is refused here as well as by the
+  # irreversible check above, so `irreversiblePolicy off` does not let it
+  # through. Git refuses an invalid refspec, so it pushes nothing. `other` is a
+  # ref outside refs/heads/, and an `unread` one is held in a variable or a
+  # substitution, which is not resolved.
+  for r in "${LLMCTX_PUSH_REFSPECS[@]}"; do
+    llmctx_target_refspec "$r"
+    case "$LLMCTX_REF_KIND" in
+      matching)
+        finding="the refspec $r pushes every branch the remote also has, and $protected are protected"
+        break 2
+        ;;
+      glob)
+        if llmctx_policy_glob_protected "$LLMCTX_REF_DST"; then
+          finding="the wildcard refspec $r pushes every branch it matches, and $protected are protected"
+          break 2
+        fi
+        ;;
+      current)
+        if [[ -n "$current" ]] && llmctx_policy_is_protected "$current"; then
+          finding="it pushes to $current, which is protected"
+          break 2
+        fi
+        ;;
+      branch)
+        if llmctx_policy_is_protected "$LLMCTX_REF_DST"; then
+          finding="it pushes to $LLMCTX_REF_DST, which is protected"
+          break 2
+        fi
+        ;;
+      delete)
+        if llmctx_policy_is_protected "$LLMCTX_REF_DST"; then
+          finding="it deletes $LLMCTX_REF_DST, which is protected"
+          break 2
+        fi
+        ;;
     esac
-    dst="${r#*:}"
-    [[ -n "$dst" ]] || continue # `:ref` deletes, which the gate above judged
-    if [[ "$dst" == *'*'* ]]; then
-      # A wildcard under another namespace, such as refs/tags/*, pushes no
-      # branch; one under refs/heads/, or with no refs/ at all, may push any.
-      case "$dst" in
-        refs/heads/*) ;;
-        refs/*) continue ;;
-      esac
-      finding="the wildcard refspec $r pushes every branch it matches, and $protected are protected"
-      break 2
-    fi
-    case "$dst" in
-      HEAD | @) dst="$current" ;;
-    esac
-    dst="${dst#refs/heads/}"
-    if [[ -n "$dst" ]] && llmctx_policy_is_protected "$dst"; then
-      finding="it pushes to $dst, which is protected"
-      break 2
-    fi
   done
 done < <(llmctx_target_action_statements "$cmd")
-set +f
 
 [[ -n "$finding" ]] || exit 0
 
