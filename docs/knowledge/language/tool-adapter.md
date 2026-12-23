@@ -14,7 +14,7 @@ sources:
     title: "Adapter builder"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Data flow"
+    title: "Original README, Data flow, now in the operations reference"
   - id: standards
     resource: https://github.com/jamesernet/agent-harness/blob/45e1ddec4349afefd5a518b27bdfc44d4712e15f/standards/README.md
     title: "Deliverable standards index"
@@ -57,7 +57,7 @@ long rule file. Inspect native discovery separately.[^runners] Why the by-path f
 needs care is in [Source to installed](../install/data-flow.md).
 
 [^builder]: Adapter builder, `bin/build-adapters.sh`.
-[^readme]: README, Data flow, `README.md`.
+[^readme]: Original README, Data flow; now in `docs/operations.md`, Data flow.
 [^standards]: Deliverable standards index, `standards/README.md`.
 
 [^routing]: Shared work ownership, issue 336.

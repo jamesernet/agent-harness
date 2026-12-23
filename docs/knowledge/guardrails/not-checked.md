@@ -28,8 +28,8 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/d2ecd30d1bf1afc291833012adbf369de6c48569/claude/settings.json
     title: "Managed Claude Code settings, hooks"
   - id: models
-    resource: https://github.com/jamesernet/agent-harness/blob/d2ecd30d1bf1afc291833012adbf369de6c48569/rules/behavioral-guidelines.md
-    title: "Behavioral guidelines, subagent models"
+    resource: https://github.com/jamesernet/agent-harness/blob/6a8053c62fa916d92d022070c2f2c86d34f89a57/rules/subagent-models.md
+    title: "Subagent models rule"
   - id: codex
     resource: https://github.com/jamesernet/agent-harness/blob/d2ecd30d1bf1afc291833012adbf369de6c48569/bin/codex-hooks/codex-gate.sh
     title: "Codex gate, attached to the shell tool"
@@ -107,7 +107,7 @@ do check are in [Gates](gates.md).
 [^rules]: Behavioral guidelines, Operating safety, `rules/behavioral-guidelines.md`.
 [^forms]: Gate forms table, `tests/gate-forms-test.sh`, issue 413.
 [^settings]: Managed Claude Code settings, hooks, `claude/settings.json`.
-[^models]: Behavioral guidelines, subagent models, `rules/behavioral-guidelines.md`.
+[^models]: Subagent models rule, `rules/subagent-models.md`.
 [^codex]: Codex gate, `bin/codex-hooks/codex-gate.sh`.
 [^delegate]: agent-harness delegate, `bin/agent-delegate.sh`.
 [^lint]: Skills lint, `bin/lint-skills.sh`.
