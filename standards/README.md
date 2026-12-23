@@ -39,7 +39,8 @@ organization's differences rank above it. A standard carries no status
 
 - **Follow it.** Where it cannot be followed, or following it gives a worse
   result, say so when you hand the work over, so the standard can be corrected.
-- **Its numbers are starting values.**
+- **Its house numbers are starting values.** A number it cites from an outside
+  source, such as WCAG, is that source's.
 - **Its last section says what real use it has had** and what that use did not
   reach. Read that as how far the standard has been tried.
 
