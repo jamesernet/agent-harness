@@ -174,6 +174,31 @@ def test_a_later_retry_reads_the_saved_stories_and_delivers_the_paid_draft(store
     assert (result["status"], result["day"], result["stories"], len(result["drafts"])) == ("ok", "2026-11-04", 6, 1)
 
 
+def test_a_saved_story_judged_on_an_earlier_day_is_not_drafted_again(store, private_contract, fake_replies):
+    # A day's snapshot is saved by a run that fails; a cycle for the day before then completes.
+    midnight = NOW + timedelta(hours=18)  # 00:00 on 2026-11-04
+    down = FakeLLM({})
+    down.usage = []
+    with pytest.raises(RuntimeError, match="cycle failed"):
+        cloud_cycle(private_contract, store, request_id="down", now=midnight + timedelta(minutes=10),
+                    fetch=file_fetch, llm_factory=lambda *args:down)
+    cloud_cycle(private_contract, store, request_id="late", now=midnight - timedelta(minutes=1),
+                fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    retried = model(fake_replies)
+    result = cloud_cycle(private_contract, store, request_id="retry", now=midnight + timedelta(minutes=30),
+                         llm_factory=lambda *args:retried)
+    assert (result["status"], result["day"], result["stories"]) == ("ok", "2026-11-04", 0) and not retried.calls
+    assert len([k for k in store.client.objects if k.startswith("drafts/") and not k.endswith("README.md")]) == 1
+
+
+def test_the_snapshot_and_the_cycle_keep_to_the_story_cap(store, private_contract, fake_replies):
+    private_contract.config.feed.max_stories = 2
+    result = cloud_cycle(private_contract, store, request_id="capped", now=NOW,
+                         fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    saved = json.loads(store.client.objects["snapshots/2026-11-03.json"])["stories"]
+    assert (result["status"], result["stories"], len(saved)) == ("ok", 2, 2)
+
+
 def test_next_day_remembers_stories_seen_yesterday(store, private_contract, fake_replies):
     cloud_cycle(private_contract, store, request_id="first-day", now=NOW,
                 fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))

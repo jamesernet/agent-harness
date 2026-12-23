@@ -140,11 +140,19 @@ def run_cycle(
 
 
 def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: RunReport, input_stories: list[Story] | None = None) -> list[Story]:
-    """Every story worth reading today: recent, not recently seen, newest first."""
+    """Every story worth reading today: recent, not recently seen, newest first.
+
+    Stories a scheduler hands in were selected when it saved them. They keep
+    their order and are not held to the lookback or the cap again: a retry's
+    later clock would drop the ones that have since aged past the lookback.
+    Only the seen rule is applied again, because the state may since have
+    recorded a story as judged on an earlier day.
+    """
     if input_stories is not None:
-        # The scheduler selected these when it saved them. Selecting again by a
-        # retry's later clock would drop the ones that have since aged past the lookback.
-        report.stories = list(input_stories)
+        report.stories = [
+            s for s in input_stories
+            if not feeds.seen_on_an_earlier_day(s, st.seen, report.day, cfg.feed.skip_seen_days)
+        ]
         return report.stories
     stories, report.feed_errors = feeds.fetch_all(cfg.feed.sources, fetch=fetch, summary_chars=cfg.feed.summary_chars)
     report.stories = feeds.select(

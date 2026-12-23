@@ -309,7 +309,9 @@ can guarantee:
   durable state. The default is the local `run.state_file`, replaced atomically.
 - `input_stories`: the morning's stories, fetched and selected once and kept,
   so a retry judges the same inputs rather than whatever the feeds say an hour
-  later. The run cycle reads them as given and does not select again.
+  later. The run cycle keeps their order and does not apply the lookback or
+  the cap again, so the scheduler owes those. It drops only a story the state
+  records as judged on an earlier day.
 - one writer at a time. Atomic replacement of a local state file is not a
   process lock, so a scheduler that can overlap runs brings its own lease.
 
