@@ -33,8 +33,8 @@ the standard.
 
 A standard on `main` is one this repository recommends: the default wherever
 nothing above it in the order below says otherwise. It is recommended, not
-enforced. No hook reads a standard, and a project's or organization's
-differences rank above it. A standard carries no status
+enforced. No hook checks work against a standard, and a project's or
+organization's differences rank above it. A standard carries no status
 ([#536](https://github.com/jamesernet/agent-harness/issues/536)).
 
 - **Follow it.** Where it cannot be followed, or following it gives a worse
@@ -150,5 +150,5 @@ automated checks, examples, diagram patterns for payment flows) is in
 
 Add the file here, a row to the table above, and a line to `STANDARDS` in
 `bin/build-adapters.sh`; `tests/standards-test.sh` fails when a standard here
-is not linked. No version in the filename; the document states its version and
-status at the top. Define nothing here that a skill already owns.
+is not linked. No version in the filename; the document states its version at
+the top. Define nothing here that a skill already owns.

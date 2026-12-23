@@ -152,9 +152,8 @@ A document's status is one of:
   other than the author has run the checklist, then approved. The approver is
   whoever owns the engagement, unless the project's differences name someone
   else; ask if it is unclear. Send the reader the approved revision.
-- A finding's state, a knowledge-library concept, an architecture decision and a
-  deliverable standard each have their own status words, owned elsewhere. Do not
-  mix them with these.
+- A finding's state, a knowledge-library concept and an architecture decision
+  each have their own status words, owned elsewhere. Do not mix them with these.
 
 ## 6. Structure
 
