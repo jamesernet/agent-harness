@@ -111,7 +111,7 @@ and every comment an agent writes carries an `Agent:` line naming the agent
 and the session. That line is how `review-merge-queue` tells a PR's author from
 the queue and knows where to ring.[^issue]
 
-The ideas behind it are in
+The ideas behind session messages are in
 [session message principles](session-message-principles.md).
 
 Not to be confused with a [managed agent](managed-agents.md), which is a
