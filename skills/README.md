@@ -215,7 +215,10 @@ Everything else is self-contained.
 ## Bundles
 
 A project should not see every skill. `bundles.conf` names the sets; the
-harness installs one per Claude account and prunes the rest.
+harness resolves a selection for each Claude and Codex account and prunes only
+owned skills outside that selection. Unmarked directories are preserved.
+[Configuration and overrides](../docs/operations.md#skill-bundles) explain how
+to persist a choice or use `--bundle` for one invocation.
 
 | bundle | a project that is | adds |
 |---|---|---|

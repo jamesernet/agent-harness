@@ -131,13 +131,15 @@ fits your work rather than assuming a project's local skill directory hides
 global skills. For example:
 
 ```sh
-bin/agent-harness skills install --bundle core
+git config --global llmctx.skillBundle core
+bin/agent-harness skills install
 bin/agent-harness doctor
 ```
 
-The selection persists in machine-local Git configuration. Claude and Codex
-accounts can have independent individual overrides.
-See [bundle selection](operations.md#daily-commands) and the
+The Git setting persists across installation and diagnostics. `--bundle core`
+is a one-shot override and does not save that choice. Claude and Codex accounts
+can have independent individual overrides.
+See [bundle selection](operations.md#skill-bundles) and the
 [bundle catalogue](../skills/README.md#bundles).
 
 ## Adopt one repository

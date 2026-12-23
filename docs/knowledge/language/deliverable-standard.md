@@ -3,7 +3,7 @@ type: Concept
 title: Deliverable standard
 description: A document under standards that says how one kind of deliverable is made, read on demand; the only thing the word standard names here.
 tags: [language, standards]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-11T08:00:00Z }
+generated: { by: process:codex, at: 2026-12-23T05:06:55Z }
 status: draft
 sources:
   - id: adr
@@ -12,6 +12,9 @@ sources:
   - id: index
     resource: https://github.com/jamesernet/agent-harness/blob/45e1ddec4349afefd5a518b27bdfc44d4712e15f/standards/README.md
     title: "Deliverable standards index"
+  - id: delivery
+    resource: https://github.com/jamesernet/agent-harness/blob/cf50146682997cee74dc6b93696a42aaf68bbc80/bin/build-adapters.sh
+    title: "Adapter builder, shared core and triggered references"
   - id: candidates
     resource: https://github.com/jamesernet/agent-harness/issues/200
     title: "Candidate deliverable standards"
@@ -40,10 +43,11 @@ differs from; each standard and each tool adapter tells the agent to look
 there.[^differences]
 
 It differs from its neighbours by what it governs. A rule under `rules/` shapes
-behavior: three load in every session, and the Git workflow, the session
-messages rule and the materials flow are read at a trigger the [tool adapter](tool-adapter.md) names. A skill
-is a procedure for a task, and a skill that names a format keeps it: the
-standard governs what that format leaves open. An
+behavior: three load in every session. The Git workflow, subagent model policy,
+session messages and materials flow are read at the triggers the
+[tool adapter](tool-adapter.md) names.[^delivery] A skill is a procedure for a
+task, and a skill that names a format keeps it: the standard governs what that
+format leaves open. An
 [agent template](agent-template-and-team.md) is a persona copied into a project.
 
 "Standard" was already in loose use for two other things, and one meaning per
@@ -52,6 +56,7 @@ its resolved [repository policy](repository-policy.md) and conventions, not "the
 standard". `standard` as a `level` value in a work-context file is a setting and
 stays as written. See [Words that are always qualified](qualified-words.md).
 
+[^delivery]: Adapter builder, `bin/build-adapters.sh`.
 [^adr]: ADR-003, naming.
 [^index]: Deliverable standards index, `standards/README.md`.
 [^candidates]: Candidate deliverable standards, issue 200.

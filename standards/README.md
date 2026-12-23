@@ -7,8 +7,8 @@ one when it is about to make that kind of thing, not in every session.
 It is not a rule, a skill or a template:
 
 - A rule (`rules/`) shapes how an agent behaves. Three load in every session;
-  the Git workflow and the materials flow are read at a trigger each tool
-  adapter names.
+  the Git workflow, subagent model policy, session messages and materials flow
+  are read at the triggers each tool adapter names.
 - A skill (`skills/`) is a procedure for a task.
 - A template (`templates/`) is a starter copied into a project.
 

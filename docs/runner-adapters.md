@@ -1,6 +1,6 @@
 # Runner adapters keep inference and permission policy separate
 
-**Status:** for review, draft 1 · **As of:** 2026-12-22 · **Baseline:** implementation in this change, based on `c468018` · **Scope:** local runner integration outputs and control coverage · **Author:** Codex
+**Status:** for review, draft 2 · **As of:** 2026-12-22 · **Baseline:** `main` at `cf50146682997cee74dc6b93696a42aaf68bbc80` · **Scope:** local runner integration outputs and control coverage · **Author:** Codex
 
 The harness supplies portable instructions and inspectable integration output.
 The runner executes tools, an inference provider serves a model, and a private
@@ -115,9 +115,10 @@ or API-compatible endpoint establishes none of these qualifications.
 ## Coverage and remaining live checks
 
 Automated fixtures check rendering, JSON/TOML output, invalid arguments,
-unmanaged-account isolation and reference delivery. These checks do not start a
-model or establish native enforcement. This change does not install Grok or a
-model server and records neither as qualified.
+unmanaged-account isolation, hook-file ownership, copied-account upgrades,
+event-specific trust and reference delivery. These checks do not start a model
+or establish native enforcement. The integration commands do not install Grok
+or a model server, and the fixture results qualify neither.
 
 Before adopting either new path, run instruction discovery in the exact client,
 then the decision scenarios and execution checks above. In particular, the
