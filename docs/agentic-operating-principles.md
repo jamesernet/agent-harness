@@ -1,6 +1,6 @@
 # Agentic Operating Principles
 
-Version 1.1 · last revised 2026-12-14
+Version 1.1 · last revised 2026-12-22
 
 Telling an agent to be careful is better aim. A check that stops the action is a
 lane. This page is the thesis behind agent-harness: seven principles, eleven

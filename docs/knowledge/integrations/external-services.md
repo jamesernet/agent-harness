@@ -20,7 +20,7 @@ sources:
     title: "Git pre-commit backstop"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Provider accounts"
+    title: "Original README, Provider accounts, now in the operations reference"
   - id: ux
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/skills/review-product-ux/SKILL.md
     title: "review-product-ux skill"
@@ -60,5 +60,5 @@ matter; see [Account connectors](account-connectors.md).
 [^motion]: create-motion setup, `skills/create-motion/references/setup.md`.
 [^perf]: Vendored web-perf skill, `vendor/web-perf/SKILL.md`.
 [^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.
-[^readme]: README, Provider accounts, `README.md`.
+[^readme]: Original README, Provider accounts; now in `docs/operations.md`, Provider accounts.
 [^ux]: review-product-ux skill, `skills/review-product-ux/SKILL.md`.
