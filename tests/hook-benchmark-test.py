@@ -4,6 +4,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr
@@ -160,6 +161,44 @@ class HookBenchmarkTests(unittest.TestCase):
                 benchmark.run_hook(
                     hook, {"safe": True}, {"PATH": "/usr/bin:/bin"}, Path(tmp), "/bin/bash"
                 )
+
+    def test_zero_exit_hook_stderr_fails_without_exposing_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hook = Path(tmp) / "noisy-hook"
+            hook.write_text("printf 'private-diagnostic-value' >&2\nexit 0\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "hook noisy-hook.*stderr.*PATH") as raised:
+                benchmark.run_hook(
+                    hook, {"safe": True}, {"PATH": "/usr/bin:/bin"}, Path(tmp), "/bin/bash"
+                )
+            self.assertNotIn("private-diagnostic-value", str(raised.exception))
+
+    def test_real_hooks_reject_missing_utilities(self):
+        for missing in (None, "cat", "dirname"):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp:
+                tools = Path(tmp) / "tools"
+                tools.mkdir()
+                for name in ("bash", "git", "jq", "cat", "dirname", "sed", "awk", "head", "tail", "tr", "grep", "cut"):
+                    if name == missing:
+                        continue
+                    executable = shutil.which(name)
+                    self.assertIsNotNone(executable, f"{name} is required for hook benchmark tests")
+                    (tools / name).symlink_to(executable)
+                result = subprocess.run(
+                    [sys.executable, str(SCRIPT), "--samples", "1"],
+                    env={"PATH": str(tools)}, text=True, capture_output=True, timeout=30,
+                )
+                if missing is None:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stderr, "")
+                    self.assertEqual(set(json.loads(result.stdout)["hooks"]), set(benchmark.HOOKS))
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("hook branch-gate.sh", result.stderr)
+                    self.assertIn("stderr", result.stderr)
+                    self.assertIn("PATH", result.stderr)
+                    self.assertNotIn("command not found", result.stderr)
+                    self.assertNotIn(str(tools), result.stderr)
 
     def test_timeout_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:

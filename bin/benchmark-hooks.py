@@ -46,12 +46,17 @@ def run_process(label, argv, *, timeout=TIMEOUT_SECONDS, allow_failure=False, **
 
 def run_hook(path, payload, env, cwd, bash_path, timeout=TIMEOUT_SECONDS):
     start = time.perf_counter_ns()
-    run_process(
+    result = run_process(
         f"hook {path.name}", [str(bash_path), str(path)],
         input=json.dumps(payload), stdout=subprocess.DEVNULL,
         env=env, cwd=cwd, timeout=timeout,
     )
-    return time.perf_counter_ns() - start
+    elapsed = time.perf_counter_ns() - start
+    if result.stderr:
+        raise RuntimeError(
+            f"hook {path.name} wrote to stderr; verify hook dependencies on PATH before retrying"
+        )
+    return elapsed
 
 
 def measure(root, samples, home):
