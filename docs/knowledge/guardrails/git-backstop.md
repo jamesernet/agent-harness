@@ -15,6 +15,9 @@ sources:
   - id: policy
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/repository-policy.md
     title: "Repository policy reference"
+  - id: bootstrap
+    resource: https://github.com/jamesernet/agent-harness/blob/6a8053c62fa916d92d022070c2f2c86d34f89a57/bin/bootstrap.sh
+    title: "Installer, this checkout's Git hooks"
 ---
 
 # Git backstop
@@ -34,6 +37,10 @@ commit under any policy: the hook scans staged changes for secrets when
 `pre-commit.local`, where a repository's own hook is kept and may fail the
 commit itself.[^hook]
 
+In the agent-harness checkout, `agent-harness install` fills that slot with
+the fast checks and adds a `pre-push` hook that runs the full test suite once
+per push. It also sets an SSH keepalive so the push outlasts the suite.[^bootstrap]
+
 The installed copy lives in `.git/`, which is never cloned. A release that
 changes the hook leaves every repository's copy behind until
 `bin/install-git-hooks.sh` is run again.[^ops] A repository that sets
@@ -43,3 +50,4 @@ reports whether the branch policy is enforced there at all.[^policy]
 [^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.
 [^ops]: Operations reference, Release, `docs/operations.md`.
 [^policy]: Repository policy reference, `docs/repository-policy.md`.
+[^bootstrap]: Installer, this checkout's Git hooks, `bin/bootstrap.sh`.
