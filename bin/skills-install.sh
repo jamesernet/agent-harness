@@ -330,11 +330,24 @@ physical_skill_target() {
 # different skill sets. Check the saved resolutions before creating or pruning
 # any target, including targets earlier in install order.
 physical_targets=()
+target_ancestors=()
+target_suffixes=()
 for i in "${!targets[@]}"; do
   physical_targets+=("$(physical_skill_target "${targets[$i]}")") || exit 1
+  # The target may not exist yet. Compare its existing ancestor by filesystem
+  # identity so case aliases on macOS are recognized before skills/ is created.
+  ancestor="${physical_targets[$i]}"
+  suffix=""
+  while [[ ! -d "$ancestor" && "$ancestor" != / ]]; do
+    suffix="/${ancestor##*/}$suffix"
+    ancestor="$(dirname "$ancestor")"
+  done
+  target_ancestors+=("$ancestor")
+  target_suffixes+=("$suffix")
   for ((j = 0; j < i; j++)); do
     [[ "${physical_targets[$i]}" == "${physical_targets[$j]}" ||
-      "${targets[$i]}" -ef "${targets[$j]}" ]] || continue
+      ("${target_suffixes[$i]}" == "${target_suffixes[$j]}" &&
+      "${target_ancestors[$i]}" -ef "${target_ancestors[$j]}") ]] || continue
     if ! cmp -s "$selection_dir/$i" "$selection_dir/$j"; then
       echo "error: conflicting skill selections for ${target_providers[$j]}/${target_accounts[$j]} (${targets[$j]}) and ${target_providers[$i]}/${target_accounts[$i]} (${targets[$i]}) share one skills target" >&2
       exit 1
@@ -350,7 +363,9 @@ for i in "${!targets[@]}"; do
   if [[ "$target_bundle" != all ]]; then
     echo "bundle: $target_bundle ($(wc -l <"$skill_names" | tr -d ' ') of $(wc -l <"$available" | tr -d ' ') skills)${target_accounts[$i]:+ [${target_accounts[$i]}]}"
   fi
-  mkdir -p "$target"
+  # A selected home can be a symlink to an absent directory. Create its
+  # resolved destination first; mkdir -p through the dangling alias would fail.
+  mkdir -p "${physical_targets[$i]}"
 
   for installed in "$target"/*; do
     [[ -e "$installed" || -L "$installed" ]] || continue

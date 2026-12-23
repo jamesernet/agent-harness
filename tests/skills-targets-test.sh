@@ -39,6 +39,65 @@ snapshot() {
   done
 }
 
+# On a case-insensitive filesystem, existing account homes can alias while
+# their skills directories are still absent. No earlier account may be created.
+export HOME="$tmp/case-home"
+shared="$tmp/StockShared"
+case_alias="$tmp/stockshared"
+mkdir -p "$shared"
+if [[ "$shared" -ef "$case_alias" ]]; then
+  git config --global llmctx.claudeAccount "team=$shared"
+  git config --global llmctx.codexAccount "team=$case_alias"
+  git config --global llmctx.skillBundle.claude.team.value all
+  git config --global llmctx.skillBundle.codex.team.value default
+  for install_mode in copy dev; do
+    install_args=(--account=)
+    [[ "$install_mode" != dev ]] || install_args+=(--dev)
+    snapshot >"$tmp/before"
+    if "$fixture/bin/skills-install.sh" "${install_args[@]}" >"$tmp/conflict.log" 2>&1; then
+      fail "conflicting case aliases with absent skills were accepted in $install_mode mode"
+    fi
+    snapshot >"$tmp/after"
+    cmp -s "$tmp/before" "$tmp/after" || fail 'rejected case aliases changed destinations'
+  done
+else
+  echo 'skill targets: case-alias scenario requires a case-insensitive filesystem'
+fi
+
+# Equivalent selections also work when the first home is a dangling symlink.
+# Exercise both account orders from absent targets in each installation mode.
+for install_mode in copy dev; do
+  for account_order in alias-first actual-first; do
+    export HOME="$tmp/equivalent-$install_mode-$account_order-home"
+    shared="$tmp/equivalent-$install_mode-$account_order-actual"
+    alias_home="$tmp/equivalent-$install_mode-$account_order-alias"
+    ln -s "${shared##*/}" "$alias_home"
+    if [[ "$account_order" == alias-first ]]; then
+      git config --global llmctx.claudeAccount "team=$alias_home"
+      git config --global llmctx.codexAccount "team=$shared"
+    else
+      git config --global llmctx.claudeAccount "team=$shared"
+      git config --global llmctx.codexAccount "team=$alias_home"
+    fi
+    git config --global llmctx.skillBundle.claude.team.value all
+    git config --global llmctx.skillBundle.codex.team.value expanded
+    install_args=(--account=)
+    [[ "$install_mode" != dev ]] || install_args+=(--dev)
+    "$fixture/bin/skills-install.sh" "${install_args[@]}" >"$tmp/equivalent.log" 2>&1 ||
+      fail "equivalent absent targets failed in $install_mode mode with $account_order"
+    [[ -L "$alias_home" && "$(readlink "$alias_home")" == "${shared##*/}" &&
+    "$alias_home/skills" -ef "$shared/skills" ]] || fail 'equivalent install changed the home alias'
+    for skill in owned extra; do
+      if [[ "$install_mode" == dev ]]; then
+        [[ -L "$shared/skills/$skill" ]] || fail 'absent target did not receive development links'
+      else
+        [[ -f "$shared/skills/$skill/.llmctx-managed.json" && ! -L "$shared/skills/$skill" ]] ||
+          fail 'absent target did not receive managed copies'
+      fi
+    done
+  done
+done
+
 # Conflicting cross-provider selections must fail before even an earlier,
 # previously absent default account is created or an existing target changes.
 export HOME="$tmp/exact-home"
