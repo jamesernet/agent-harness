@@ -38,4 +38,74 @@ fi
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "warning: the working tree has uncommitted changes; the suite tests them, not only what is pushed" >&2
 fi
+
+# Git opened the connection to the remote before running this hook. Over SSH,
+# GitHub closes it while the suite runs unless something keeps it alive, and
+# the push then fails after the suite passed (#517). Ask the SSH command git
+# will use for its effective settings (-G connects to nothing) and warn when
+# the keepalive is off. A remote that is not SSH, GIT_SSH, or an ssh that cannot
+# answer gets no warning.
+ssh_host=""
+case "${2:-}" in
+  ssh://* | git+ssh://* | ssh+git://*)
+    ssh_host="${2#*://}"
+    ssh_host="${ssh_host%%/*}"
+    ;;
+  *://*) ;;
+  *:*)
+    # As git reads it: a path if a slash comes before the first colon, else
+    # [user@]host:path, where the host part may be in brackets.
+    if [[ "${2%%:*}" != */* ]]; then
+      case "$2" in
+        \[*\]:* | *@\[*\]:*) ssh_host="${2%%\]:*}]" ;;
+        *) ssh_host="${2%%:*}" ;;
+      esac
+    fi
+    ;;
+esac
+# [user@]host[:port], with [host], [user@host] or [ipv6] in brackets. Inside
+# brackets git takes a colon as a port only when digits alone follow it.
+case "$ssh_host" in
+  *\[*\]*)
+    ssh_host="${ssh_host#*\[}"
+    ssh_host="${ssh_host%%\]*}"
+    ssh_host="${ssh_host##*@}"
+    case "$ssh_host" in
+      *:*[!0-9]* | *:) ;;
+      *:*) ssh_host="${ssh_host%%:*}" ;;
+    esac
+    ;;
+  *)
+    ssh_host="${ssh_host##*@}"
+    ssh_host="${ssh_host%%:*}"
+    ;;
+esac
+if [[ -n "$ssh_host" ]]; then
+  ssh_cmd="${GIT_SSH_COMMAND:-}"
+  ssh_from=GIT_SSH_COMMAND
+  if [[ -z "$ssh_cmd" ]]; then
+    ssh_cmd="$(git config --get core.sshCommand || true)"
+    ssh_from=core.sshCommand
+  fi
+  if [[ -z "$ssh_cmd" && -z "${GIT_SSH:-}" ]]; then
+    ssh_cmd=ssh
+    ssh_from=""
+  fi
+  interval=""
+  if [[ -n "$ssh_cmd" ]]; then
+    interval="$(sh -c "$ssh_cmd -G \"\$1\"" sh "$ssh_host" 2>/dev/null |
+      awk '$1 == "serveraliveinterval" { print $2; exit }' || true)"
+  fi
+  if [[ "$interval" == 0 ]]; then
+    echo "warning: this push goes over SSH with no keepalive. The remote can close the connection while" >&2
+    echo "the suite runs, and the push then fails after the suite passes (exit 141, #517)." >&2
+    if [[ -n "$ssh_from" ]]; then
+      echo "your SSH command, in $ssh_from, has none: set ServerAliveInterval=30 in it." >&2
+    else
+      echo "set core.sshCommand to 'ssh -o ServerAliveInterval=30' in this repository; bin/bootstrap.sh" >&2
+      echo "does that when no SSH command and no onbranch: includeIf is set." >&2
+    fi
+  fi
+fi
+
 tests/run.sh

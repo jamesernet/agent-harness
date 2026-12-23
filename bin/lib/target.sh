@@ -16,6 +16,7 @@
 #   llmctx_target_strip_quotes "<statement>"   (quotes and escapes removed, a quoted span kept one word)
 #   $LLMCTX_GIT_GLOBAL_OPTS_RE   (an ERE fragment, see below)
 #   $LLMCTX_CMD_PREFIX_RE        (an ERE fragment, see below)
+#   $LLMCTX_CMD_LEAD_RE          (an anchored ERE: a statement's start up to its verb)
 #
 # Prints the directory the command names, or nothing when it cannot tell.
 # "Cannot tell" is a first-class answer and the caller must handle it.
@@ -74,6 +75,19 @@ llmctx_target_tilde="~"
 # answers the other half of the question.
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
 LLMCTX_CMD_PREFIX_RE='((sudo|doas|command|exec|nohup|nice|ionice|time)[[:space:]]+(-[^[:space:]]+[[:space:]]+([^-[:space:]][^[:space:]]*[[:space:]]+)?)*|timeout[[:space:]]+(-[^[:space:]]+[[:space:]]+)*[^-[:space:]][^[:space:]]*[[:space:]]+|env[[:space:]]+(-[^[:space:]]+[[:space:]]+|[^[:space:]]+=[^[:space:]]*[[:space:]]+)*|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
+
+# A statement's start up to its verb, as the action matchers anchor on it: the
+# prefixes above, then optionally `op run --` and the prefixes again, then any
+# directory in front of the verb (`/usr/bin/git`). `op run --` passes the
+# following command through; the explicit separator is recognised without
+# evaluating op. Append the verb: "${LLMCTX_CMD_LEAD_RE}git[[:space:]]+".
+#
+# The branch, irreversible and Codex gates each wrote this line as their own
+# `prefix_re`, the same text three times (#484). The outward gate does not use
+# it: a wrapper it does not know, `op run --` included, is "cannot tell" there,
+# so its `verb_re` skips the prefixes alone.
+# shellcheck disable=SC2034  # consumed by the hooks that source this file
+LLMCTX_CMD_LEAD_RE="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
 
 # Global options git accepts between `git` and the subcommand: `-C <dir>`,
 # `-c <k=v>`, the lone flags `-p` and `-P`, `--<long>`, `--<long>=<v>`, and a
