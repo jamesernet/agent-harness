@@ -10,6 +10,7 @@ source "$SCRIPT_DIR/lib/accounts.sh"
 
 mode=copy
 bundle_opt=""
+bundle_opt_set=0
 account=""
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
@@ -26,10 +27,12 @@ while [[ "$#" -gt 0 ]]; do
       shift
       ;;
     --bundle)
+      bundle_opt_set=1
       bundle_opt="${2:-}"
       shift 2
       ;;
     --bundle=*)
+      bundle_opt_set=1
       bundle_opt="${1#--bundle=}"
       shift
       ;;
@@ -43,28 +46,13 @@ done
 # The chosen bundle is machine state, not repository state, so it lives in
 # global git config alongside the other llmctx.* keys rather than in a file this
 # repository would then have to gitignore. Without it, `agent-harness install` would
-# silently widen the set back to `all` on the next run — which is exactly the
+# return to the configured selection or `default` on the next run — which is the
 # failure that makes people stop trusting a narrowing tool.
 #
 # Resolution is per account, because one machine runs accounts with genuinely
 # different needs — a fintech backend and a marketing site share almost nothing.
 # A single global key would let a plain `agent-harness install` re-apply one account's
 # choice to every other account, which is the same silent widening one level up.
-bundle_for_account() {
-  local acct="$1" value=""
-  if [[ -n "$bundle_opt" ]]; then
-    printf '%s\n' "$bundle_opt"
-    return
-  fi
-  if [[ -n "$acct" ]]; then
-    value="$(git config --global --includes --get "llmctx.skillBundle.$acct" 2>/dev/null || true)"
-  fi
-  [[ -n "$value" ]] ||
-    value="$(git config --global --includes --get llmctx.skillBundle 2>/dev/null || true)"
-  [[ -n "$value" ]] || value=all
-  printf '%s\n' "$value"
-}
-
 command -v jq >/dev/null 2>&1 || {
   echo "error: jq is required to install managed skills" >&2
   exit 1
@@ -197,7 +185,8 @@ install_dev_link() {
 skill_names="$(mktemp "${TMPDIR:-/tmp}/llmctx-skill-names.XXXXXX")"
 available="$(mktemp "${TMPDIR:-/tmp}/llmctx-skill-avail.XXXXXX")"
 seen_bundles="$(mktemp "${TMPDIR:-/tmp}/llmctx-skill-seen.XXXXXX")"
-trap 'rm -f "$skill_names" "$available" "$seen_bundles"' EXIT
+selection_dir="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-skill-selection.XXXXXX")"
+trap 'rm -f "$skill_names" "$available" "$seen_bundles"; rm -rf "$selection_dir"' EXIT
 for source_dir in "$SRC"/skills/*/ "$SRC"/vendor/*/; do
   [[ -f "$source_dir/SKILL.md" ]] || continue
   basename "$source_dir" >>"$available"
@@ -271,35 +260,46 @@ duplicate_names="$(LC_ALL=C sort "$available" | uniq -d)"
 accounts="$(llmctx_accounts_selected "$account")" || exit 1
 targets=()
 target_accounts=()
+target_providers=()
 while IFS=$'\t' read -r account_name account_dir; do
   [[ -n "$account_name" ]] || continue
   targets+=("$account_dir/skills")
   target_accounts+=("$account_name")
+  target_providers+=(claude)
 done <<<"$accounts"
 # A run narrowed to one Claude account remains Claude-only for compatibility.
-# A normal run covers every registered Codex home. Codex homes follow the
-# global bundle: account-specific bundle keys predate provider-qualified names
-# and silently sharing that namespace would let a Claude choice narrow Codex.
+# A normal run covers every registered Codex home. Provider-qualified account
+# keys let Claude and Codex keep independent selections.
 if [[ -z "$account" ]]; then
   codex_accounts="$(llmctx_accounts codex)" || exit 1
   while IFS=$'\t' read -r account_name account_dir; do
     [[ -n "$account_name" ]] || continue
     targets+=("$account_dir/skills")
-    target_accounts+=("")
+    target_accounts+=("$account_name")
+    target_providers+=(codex)
   done <<<"$codex_accounts"
 fi
 
 # Validate every target's bundle up front: a typo on the second account must
 # not leave the first one already pruned.
+target_bundles=()
 for i in "${!targets[@]}"; do
-  validate_bundle "$(bundle_for_account "${target_accounts[$i]}")"
+  # Use the resolver's raw result: command substitution strips trailing newlines
+  # from both CLI and configured input before validation could reject them.
+  llmctx_bundle_resolve "${target_providers[$i]}" "${target_accounts[$i]}" \
+    "$bundle_opt" "$bundles_file" "$bundle_opt_set" || exit 1
+  target_bundle="$LLMCTX_BUNDLE_SELECTION"
+  validate_bundle "$target_bundle"
+  target_bundles+=("$target_bundle")
+  resolve_skills "$target_bundle"
+  cp "$skill_names" "$selection_dir/$i"
 done
 
 failures=0
 for i in "${!targets[@]}"; do
   target="${targets[$i]}"
-  target_bundle="$(bundle_for_account "${target_accounts[$i]}")"
-  resolve_skills "$target_bundle"
+  target_bundle="${target_bundles[$i]}"
+  cp "$selection_dir/$i" "$skill_names"
   if [[ "$target_bundle" != all ]]; then
     echo "bundle: $target_bundle ($(wc -l <"$skill_names" | tr -d ' ') of $(wc -l <"$available" | tr -d ' ') skills)${target_accounts[$i]:+ [${target_accounts[$i]}]}"
   fi

@@ -12,8 +12,10 @@ cp "$SRC/bin/agent-harness" "$SRC/bin/account.sh" "$SRC/bin/skills-install.sh" "
 cp "$SRC/bin/lib/skills.sh" "$SRC/bin/lib/accounts.sh" "$fixture/bin/lib/"
 printf '%s\n' '# Owned skill' >"$fixture/skills/owned/SKILL.md"
 printf '%s\n' '# Vendored skill' >"$fixture/vendor/vendored/SKILL.md"
+printf '%s\n' 'default|owned' 'default|vendored' >"$fixture/skills/bundles.conf"
 git -C "$fixture" init -q
-export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
+export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
+unset XDG_CONFIG_HOME
 
 fail() {
   echo "skill install test failed: $*" >&2
@@ -28,6 +30,103 @@ for target in "$copy_home/.claude/skills" "$copy_home/.codex/skills"; do
   jq -e '.schemaVersion == 1 and .managedBy == "jamesernet/llm-context" and .mode == "copy" and (.contentHash | length) == 64' \
     "$target/owned/.llmctx-managed.json" >/dev/null || fail "copy metadata is invalid"
 done
+
+# Invalid specs and empty/error config reads must leave every existing target intact.
+printf '%s\n' 'core|owned' >>"$fixture/skills/bundles.conf"
+for invalid in 'c.re' '' ',core' 'core,' 'core,,default'; do
+  if HOME="$copy_home" "$fixture/bin/skills-install.sh" --bundle "$invalid" >"$tmp/invalid.log" 2>&1; then
+    fail "invalid bundle '$invalid' was accepted"
+  fi
+  for provider in claude codex; do
+    [[ -f "$copy_home/.$provider/skills/vendored/.llmctx-managed.json" ]] || fail "invalid bundle pruned $provider"
+  done
+done
+for invalid in 'c.re' ''; do
+  git config --global llmctx.skillBundle.codex.default.value "$invalid"
+  if HOME="$copy_home" "$fixture/bin/skills-install.sh" >"$tmp/invalid.log" 2>&1; then
+    fail "invalid qualified bundle '$invalid' was accepted"
+  fi
+  [[ -d "$copy_home/.claude/skills/vendored" && -d "$copy_home/.codex/skills/vendored" ]] || fail "late invalid target pruned skills"
+done
+git config --global --unset llmctx.skillBundle.codex.default.value
+printf '%s\n' '[broken' >"$tmp/broken.gitconfig"
+if GIT_CONFIG_GLOBAL="$tmp/broken.gitconfig" HOME="$copy_home" "$fixture/bin/skills-install.sh" >"$tmp/invalid.log" 2>&1; then
+  fail "failed config read was accepted"
+fi
+[[ -d "$copy_home/.claude/skills/vendored" ]] || fail "failed read pruned skills"
+
+# Trailing newlines must survive resolution until validation. Snapshot every
+# target's paths, inodes, contents and link destinations before each attempt.
+source "$SRC/bin/lib/skills.sh"
+snapshot_newline_targets() {
+  local entry
+  find "$copy_home/.claude/skills" "$copy_home/.claude-one/skills" "$copy_home/.codex/skills" -print |
+    LC_ALL=C sort | while IFS= read -r entry; do
+    ls -id "$entry"
+    if [[ -L "$entry" ]]; then
+      readlink "$entry"
+    elif [[ -f "$entry" ]]; then
+      llmctx_skill_hash_file "$entry"
+    fi
+  done
+}
+cp "$fixture/skills/bundles.conf" "$tmp/original-bundles"
+printf '%s\n' 'default|owned' 'core|vendored' >"$fixture/skills/bundles.conf"
+git config --global --add llmctx.claudeAccount "1=$copy_home/.claude-one"
+git config --global llmctx.skillBundle default
+git config --global llmctx.skillBundle.claude.1.value core
+for newline_mode in copy dev; do
+  newline_args=(--bundle all)
+  newline_install_args=(--account=)
+  if [[ "$newline_mode" == dev ]]; then
+    newline_args+=(--dev)
+    newline_install_args+=(--dev)
+  fi
+  HOME="$copy_home" "$fixture/bin/skills-install.sh" "${newline_args[@]}" >/dev/null
+  for newline_value in $'default\n' $'default\n\n'; do
+    for newline_source in config cli; do
+      snapshot_newline_targets >"$tmp/newline-before"
+      newline_status=0
+      if [[ "$newline_source" == config ]]; then
+        git config --global llmctx.skillBundle.codex.default.value "$newline_value"
+        HOME="$copy_home" "$fixture/bin/skills-install.sh" "${newline_install_args[@]}" >"$tmp/newline-invalid.log" 2>&1 || newline_status=$?
+        git config --global --unset llmctx.skillBundle.codex.default.value
+      else
+        HOME="$copy_home" "$fixture/bin/skills-install.sh" "${newline_args[@]}" --bundle "$newline_value" >"$tmp/newline-invalid.log" 2>&1 || newline_status=$?
+      fi
+      snapshot_newline_targets >"$tmp/newline-after"
+      cmp "$tmp/newline-before" "$tmp/newline-after" >/dev/null || fail "trailing newline in $newline_source changed $newline_mode targets"
+      [[ "$newline_status" -ne 0 ]] || fail "trailing newline in $newline_source accepted"
+    done
+  done
+done
+git config --global --unset-all llmctx.claudeAccount
+git config --global --unset llmctx.skillBundle.claude.1.value
+git config --global --unset llmctx.skillBundle
+cp "$tmp/original-bundles" "$fixture/skills/bundles.conf"
+HOME="$copy_home" "$fixture/bin/skills-install.sh" >/dev/null
+
+# Config must be read once per target; a later read may yield another selection.
+mkdir -p "$tmp/git-shim"
+real_git="$(command -v git)"
+cat >"$tmp/git-shim/git" <<'SH'
+#!/usr/bin/env bash
+if [[ "$*" == 'config --global --includes --null --get llmctx.skillBundle.claude.default.value' ]]; then
+  if [[ -f "$BUNDLE_READ_MARKER" ]]; then
+    printf '%s\0' default
+  else
+    touch "$BUNDLE_READ_MARKER"
+    printf '%s\0' core
+  fi
+else
+  exec "$BUNDLE_REAL_GIT" "$@"
+fi
+SH
+chmod +x "$tmp/git-shim/git"
+PATH="$tmp/git-shim:$PATH" BUNDLE_REAL_GIT="$real_git" BUNDLE_READ_MARKER="$tmp/read-marker" \
+  HOME="$copy_home" "$fixture/bin/skills-install.sh" >/dev/null
+[[ ! -e "$copy_home/.claude/skills/vendored" ]] || fail "write re-read the validated bundle"
+HOME="$copy_home" "$fixture/bin/skills-install.sh" >/dev/null
 
 # Every registered Codex home receives the same managed skill contract as the
 # default home. Credentials and unmanaged files remain outside this installer.
@@ -58,7 +157,7 @@ HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null
 mkdir -p "$fixture/skills/local" "$copy_home/.claude/skills/local"
 printf '%s\n' '# Local source' >"$fixture/skills/local/SKILL.md"
 printf '%s\n' 'keep me' >"$copy_home/.claude/skills/local/local.txt"
-if HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null 2>&1; then
+if HOME="$copy_home" "$fixture/bin/agent-harness" skills install --bundle all >/dev/null 2>&1; then
   fail "unmanaged directory conflict was accepted"
 fi
 [[ "$(cat "$copy_home/.claude/skills/local/local.txt")" == "keep me" ]] || fail "unmanaged directory was changed"
@@ -72,7 +171,7 @@ cp -R "$fixture/skills/owned" "$copy_home/.claude/skills/owned"
 [[ ! -f "$copy_home/.claude/skills/owned/.llmctx-managed.json" ]] || fail "test setup: the copy is already marked"
 # (The `local` conflict above is left in place on purpose, so every install
 # from here on exits non-zero; the assertions read the output and the marker.)
-out="$(HOME="$copy_home" "$fixture/bin/agent-harness" skills install 2>&1 || true)"
+out="$(HOME="$copy_home" "$fixture/bin/agent-harness" skills install --bundle all 2>&1 || true)"
 grep -q "adopted: $copy_home/.claude/skills/owned" <<<"$out" || fail "an identical unmanaged directory was not adopted: $out"
 grep -q "conflict: .*skills/owned" <<<"$out" && fail "an identical unmanaged directory was reported as a conflict"
 jq -e '.managedBy == "jamesernet/llm-context"' "$copy_home/.claude/skills/owned/.llmctx-managed.json" >/dev/null ||
@@ -85,7 +184,7 @@ grep -q "conflict: $copy_home/.claude/skills/owned is not managed" <<<"$out" ||
   fail "an unmanaged directory that DIFFERS was not reported as a conflict: $out"
 grep -q 'one byte more' "$copy_home/.claude/skills/owned/SKILL.md" || fail "a differing unmanaged directory was overwritten"
 rm -rf "$copy_home/.claude/skills/owned"
-HOME="$copy_home" "$fixture/bin/agent-harness" skills install >/dev/null 2>&1 || true
+HOME="$copy_home" "$fixture/bin/agent-harness" skills install --bundle all >/dev/null 2>&1 || true
 [[ -f "$copy_home/.claude/skills/owned/.llmctx-managed.json" ]] || fail "reinstall after the conflict did not restore the managed copy"
 
 dev_home="$tmp/dev-home"
@@ -107,10 +206,18 @@ fi
 bhome="$tmp/bundle-home"
 rm -rf "$bhome" && mkdir -p "$bhome"
 
-HOME="$bhome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 || fail "default install failed"
+HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle all >/dev/null 2>&1 || fail "all-bundle install failed"
 all_n="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
 [ "$all_n" -gt 0 ] || fail "default install produced no skills"
 
+HOME="$bhome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 || fail "default install failed"
+default_n="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
+[ "$default_n" -lt "$all_n" ] || fail "default bundle did not narrow the installed set"
+[ -d "$bhome/.claude/skills/repo-knowledge" ] || fail "default bundle is missing repo-knowledge"
+[ -d "$bhome/.claude/skills/diagnose-bugs" ] || fail "default bundle is missing diagnose-bugs"
+[ -d "$bhome/.claude/skills/tdd" ] || fail "default bundle is missing tdd"
+
+HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle all >/dev/null 2>&1 || fail "reset all bundle failed"
 HOME="$bhome" "$SRC/bin/skills-install.sh" --bundle core >/dev/null 2>&1 || fail "--bundle core failed"
 core_n="$(find "$bhome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
 [ "$core_n" -lt "$all_n" ] || fail "core bundle did not narrow the installed set ($core_n vs $all_n)"
@@ -161,11 +268,9 @@ done < <(find "$SRC/skills" -mindepth 2 -maxdepth 2 -name SKILL.md -print |
 
 # --- metered: the default must not acquire a skill that bills money -----------
 #
-# `all` is what a fresh account resolves to with no llmctx.skillBundle set, and
-# it does not read bundles.conf at all -- so "opt-in, never bundled by default"
-# was true of a bundle nobody had selected and false of the only one everybody
-# gets. Every metered member must be absent under the default and present when
-# the bundle is named.
+# `default` is what a fresh account resolves to with no llmctx.skillBundle set.
+# Every metered member must be absent under the default and present when the
+# bundle is named.
 metered_members() {
   grep '^metered|' "$SRC/skills/bundles.conf" | cut -d'|' -f2 | grep -v '^+' || true
 }
@@ -208,6 +313,51 @@ while IFS= read -r skill; do
 done < <(metered_members)
 
 # --- per-account bundles ------------------------------------------------------
+# Selection precedence is shared by installer and doctor through this resolver.
+resolver_config="$tmp/resolver.gitconfig"
+test_config="$GIT_CONFIG_GLOBAL"
+GIT_CONFIG_GLOBAL="$resolver_config"
+export GIT_CONFIG_GLOBAL
+source "$SRC/bin/lib/skills.sh"
+git config --global llmctx.skillBundle global-choice
+git config --global llmctx.skillBundle.shared legacy-choice
+git config --global llmctx.skillBundle.claude.shared.value claude-choice
+git config --global llmctx.skillBundle.codex.shared.value codex-choice
+[[ "$(llmctx_bundle_selection claude shared)" == claude-choice ]] || fail "qualified Claude key lost precedence"
+[[ "$(llmctx_bundle_selection codex shared)" == codex-choice ]] || fail "qualified Codex key lost precedence"
+[[ "$(llmctx_bundle_selection claude shared legacy-cli)" == legacy-cli ]] || fail "CLI bundle did not win"
+git config --global --unset llmctx.skillBundle.claude.shared.value
+[[ "$(llmctx_bundle_selection claude shared)" == legacy-choice ]] || fail "legacy Claude selection was not preserved"
+[[ "$(llmctx_bundle_selection codex other)" == global-choice ]] || fail "global selection was not the fallback"
+git config --global --unset llmctx.skillBundle.shared
+[[ "$(llmctx_bundle_selection claude shared)" == global-choice ]] || fail "legacy key affected default resolution unexpectedly"
+git config --global --unset llmctx.skillBundle
+[[ "$(llmctx_bundle_selection claude shared)" == default ]] || fail "default selection did not apply"
+git config --global llmctx.skillBundle core
+[[ "$(llmctx_bundle_selection claude shared "" "$tmp/missing-bundles.conf")" == core ]] ||
+  fail "an explicit global selection was changed when the catalogue was missing"
+git config --global llmctx.skillBundle.codex.1.value fintech
+[[ "$(llmctx_bundle_selection codex 1)" == fintech ]] || fail "numeric Codex account key did not resolve"
+git config --global --unset llmctx.skillBundle.codex.1.value
+# Numeric/underscore account subsections cannot be queried as legacy variables.
+git config --global --unset llmctx.skillBundle
+for resolver_account in 1 team_one; do
+  [[ "$(llmctx_bundle_selection claude "$resolver_account")" == default ]] || fail "invalid legacy key blocked fallback"
+  git config --global "llmctx.skillBundle.claude.$resolver_account.value" core
+  [[ "$(llmctx_bundle_selection claude "$resolver_account")" == core ]] || fail "qualified subsection did not resolve"
+  git config --global --unset "llmctx.skillBundle.claude.$resolver_account.value"
+done
+[[ "$(llmctx_bundle_selection claude 1 "" "$tmp/missing-catalogue")" == all ]] || fail "implicit missing-catalogue fallback changed"
+for resolver_key in llmctx.skillBundle llmctx.skillBundle.shared llmctx.skillBundle.claude.shared.value; do
+  git config --global "$resolver_key" ''
+  if llmctx_bundle_selection claude shared >/dev/null 2>&1; then
+    fail "empty $resolver_key fell back"
+  fi
+  git config --global --unset "$resolver_key"
+done
+GIT_CONFIG_GLOBAL="$test_config"
+export GIT_CONFIG_GLOBAL
+
 # One machine runs accounts with different needs. A single global key would let
 # a plain install re-apply one account's choice to every other account.
 pahome="$tmp/per-account-home"
@@ -215,7 +365,7 @@ mkdir -p "$pahome"
 acme_dir="$pahome/.claude-acme"
 git config --global --add llmctx.claudeAccount "acme=$acme_dir"
 git config --global llmctx.skillBundle core
-git config --global llmctx.skillBundle.acme fintech
+git config --global llmctx.skillBundle.claude.acme.value fintech
 
 HOME="$pahome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1 ||
   fail "per-account install failed"
@@ -235,7 +385,7 @@ HOME="$pahome" "$SRC/bin/skills-install.sh" --bundle website >/dev/null 2>&1 ||
   fail "--bundle did not override the per-account key"
 
 # A typo in one account's key must change nothing anywhere.
-git config --global llmctx.skillBundle.acme nope
+git config --global llmctx.skillBundle.claude.acme.value nope
 before="$(find "$pahome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')"
 if HOME="$pahome" "$SRC/bin/skills-install.sh" >/dev/null 2>&1; then
   fail "an unknown per-account bundle was accepted"
@@ -243,7 +393,7 @@ fi
 [ "$before" = "$(find "$pahome/.claude/skills" -maxdepth 1 -mindepth 1 -type d | wc -l | tr -d ' ')" ] ||
   fail "an unknown per-account bundle pruned another account"
 
-git config --global --unset llmctx.skillBundle.acme
+git config --global --unset llmctx.skillBundle.claude.acme.value
 git config --global --unset llmctx.skillBundle
 git config --global --unset-all llmctx.claudeAccount
 

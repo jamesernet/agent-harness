@@ -107,11 +107,11 @@ grep -q 'echo mentioning hook ran' "$copy/.git/hooks/pre-commit.local" ||
 #    the skills step, on the day the git hook genuinely needed refreshing.
 copy="$(fresh_copy conflict)"
 home="$tmp/home-conflict"
-mkdir -p "$home/.claude/skills/codebase-design"
-printf '%s\n' '# somebody else wrote this' >"$home/.claude/skills/codebase-design/SKILL.md"
+mkdir -p "$home/.claude/skills/diagnose-bugs"
+printf '%s\n' '# somebody else wrote this' >"$home/.claude/skills/diagnose-bugs/SKILL.md"
 status=0
 HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/conflict.out" 2>&1 || status=$?
-grep -q '^conflict: .*codebase-design is not managed' "$tmp/conflict.out" ||
+grep -q '^conflict: .*diagnose-bugs is not managed' "$tmp/conflict.out" ||
   fail "test setup: the skills installer did not report the unmanaged directory: $(grep -i conflict "$tmp/conflict.out" | head -2)"
 [[ "$status" -ne 0 ]] || fail "bootstrap exited 0 with a skill conflict"
 grep -q 'llmctx-hook' "$copy/.git/hooks/pre-commit" ||
@@ -121,7 +121,7 @@ cmp -s "$SRC/bin/git-hooks/pre-commit-local.agent-harness" "$copy/.git/hooks/pre
 [[ -f "$home/.claude/CLAUDE.md" ]] || fail "a skill conflict stopped bootstrap before the adapters"
 grep -q 'skills-install.sh exited' "$tmp/conflict.out" || fail "the summary did not name the skills step"
 grep -q 'step(s) failed' "$tmp/conflict.out" || fail "the summary did not say what did not happen"
-grep -q '^# somebody else wrote this' "$home/.claude/skills/codebase-design/SKILL.md" ||
+grep -q '^# somebody else wrote this' "$home/.claude/skills/diagnose-bugs/SKILL.md" ||
   fail "the unmanaged skill directory was overwritten"
 
 # 6. A checkout that already has a FOREIGN pre-push. Nothing else in the
