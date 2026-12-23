@@ -475,9 +475,12 @@ and regular files, with identical entry names, types and POSIX permission bits,
 and identical regular-file bytes. Hidden files and empty directories count.
 Any symlink (including a broken one), special entry or entry named
 `.llmctx-managed.json` anywhere in either tree prevents adoption, even when it
-matches the source. A difference or an incomplete comparison is a conflict that
-leaves that destination unchanged. The persistent content-hash format is
-unchanged and does not decide adoption.
+matches the source. On case-insensitive filesystems, names that resolve to that
+marker pathname are also reserved. A difference or an incomplete comparison is
+a conflict that leaves that destination unchanged. The persistent content-hash
+format is unchanged; hash equality is not used for adoption. Copy mode does not
+support regular-file names containing newlines and can fail before this
+comparison. Development mode is not subject to that copy-hash limitation.
 
 Copy mode replaces a matching directory with a marked managed copy; `--dev`
 replaces it with a source link. Timestamps, ownership, ACLs, extended attributes

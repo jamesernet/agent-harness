@@ -53,8 +53,9 @@ snapshot_targets() {
 
 assert_conflict() {
   local label="$1" status=0
+  shift
   snapshot_targets >"$tmp/before"
-  HOME="$test_home" "$fixture/bin/skills-install.sh" "${mode_args[@]}" >"$tmp/$mode-$label.log" 2>&1 || status=$?
+  HOME="$test_home" "$@" "$fixture/bin/skills-install.sh" "${mode_args[@]}" >"$tmp/$mode-$label.log" 2>&1 || status=$?
   snapshot_targets >"$tmp/after"
   [[ "$status" -ne 0 ]] || fail "$label was adopted"
   grep -Fq "conflict: $destination is not managed" "$tmp/$mode-$label.log" || fail "$label did not report its conflict"
@@ -64,6 +65,32 @@ assert_conflict() {
 for mode in copy dev; do
   mode_args=(--bundle default)
   [[ "$mode" != dev ]] || mode_args+=(--dev)
+
+  prepare_unmanaged ignored-backup
+  printf '%s\n' 'owner backup' >"$destination/references/local.bak"
+  printf '%s\n' "GLOBIGNORE='*.bak'" >"$tmp/ignore-startup"
+  assert_conflict ignored-backup env BASH_ENV="$tmp/ignore-startup"
+
+  prepare_unmanaged nocasematch
+  mv "$destination/.hidden" "$destination/rename-intermediate"
+  mv "$destination/rename-intermediate" "$destination/.HIDDEN"
+  printf '%s\n' 'shopt -s nocasematch' >"$tmp/nocase-startup"
+  assert_conflict nocasematch env BASHOPTS=nocasematch BASH_ENV="$tmp/nocase-startup"
+
+  # A case variant is reserved only when the filesystem aliases the actual
+  # marker pathname. Case-sensitive filesystems cannot exercise that alias.
+  printf '%s\n' 'owner metadata' >"$fixture/skills/owned/.LLMCTX-MANAGED.JSON"
+  if [[ -e "$fixture/skills/owned/.llmctx-managed.json" ]]; then
+    prepare_unmanaged marker-alias
+    assert_conflict marker-alias
+  else
+    echo "skill adoption tests: skipped $mode marker alias (case-sensitive filesystem)"
+  fi
+  rm "$fixture/skills/owned/.LLMCTX-MANAGED.JSON"
+
+  prepare_unmanaged readonly-globignore
+  printf '%s\n' "readonly GLOBIGNORE='*.bak'" >"$tmp/readonly-startup"
+  assert_conflict readonly-globignore env BASH_ENV="$tmp/readonly-startup"
 
   # The hash excludes symlinks, but adoption must preserve every owner entry.
   prepare_unmanaged broken-link
@@ -131,7 +158,8 @@ for mode in copy dev; do
   assert_conflict type-change
 
   prepare_unmanaged name-change
-  mv "$destination/.hidden" "$destination/.HIDDEN"
+  mv "$destination/.hidden" "$destination/rename-intermediate"
+  mv "$destination/rename-intermediate" "$destination/.HIDDEN"
   assert_conflict name-change
 
   prepare_unmanaged newline-name
@@ -163,6 +191,20 @@ for mode in copy dev; do
   [[ -f "$destination/.llmctx-managed.json" && ! -e "$destination/old-note" ]] || fail "managed upgrade was not applied"
   [[ "$(cat "$test_home/.claude/skills/unselected/note")" == 'unselected owner content' &&
   -L "$test_home/.claude/skills/local/owner-link" ]] || fail "successful adoption changed unselected owner entries"
+done
+
+# These inherited flags break the installer's catalogue globs before adoption.
+# Exercise the library interface directly so matching empty directories reach
+# the comparator under each flag, without changing catalogue startup semantics.
+cp -R "$fixture/skills/owned" "$tmp/module-owned"
+for inherited_flag in failglob noglob; do
+  bash -c '
+    set -euo pipefail
+    source "$1"
+    if [[ "$4" == failglob ]]; then shopt -s failglob; else set -f; fi
+    llmctx_skill_adoption_matches "$2" "$3"
+  ' adoption-flags "$fixture/bin/lib/skills.sh" "$fixture/skills/owned" "$tmp/module-owned" "$inherited_flag" \
+    >"$tmp/$inherited_flag.log" 2>&1 || fail "$inherited_flag refused matching empty directories"
 done
 
 echo "skill adoption tests passed"

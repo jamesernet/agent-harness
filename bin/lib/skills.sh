@@ -118,12 +118,21 @@ llmctx_skill_adoption_matches() (
   local source_dir="$1" destination="$2" i source_entry destination_entry
   local source_mode destination_mode
   local source_entries=() destination_entries=()
+  # Inventory and literal name equality must not inherit caller filtering,
+  # case matching or glob failure behavior. Refuse if normalization fails.
+  unset -v GLOBIGNORE || return 1
+  shopt -u nocasematch failglob nocaseglob || return 1
+  set +f || return 1
+  shopt -s dotglob nullglob || return 1
   [[ -d "$source_dir" && ! -L "$source_dir" && -r "$source_dir" && -x "$source_dir" &&
     -d "$destination" && ! -L "$destination" && -r "$destination" && -x "$destination" ]] || return 1
+  # Check the actual pathname too: on a case-insensitive filesystem another
+  # spelling can alias the marker that copy mode would write.
+  [[ ! -e "$source_dir/$LLMCTX_SKILL_MARKER_NAME" && ! -L "$source_dir/$LLMCTX_SKILL_MARKER_NAME" &&
+    ! -e "$destination/$LLMCTX_SKILL_MARKER_NAME" && ! -L "$destination/$LLMCTX_SKILL_MARKER_NAME" ]] || return 1
   source_mode="$(llmctx_skill_adoption_mode "$source_dir")" || return 1
   destination_mode="$(llmctx_skill_adoption_mode "$destination")" || return 1
   [[ "$source_mode" == "$destination_mode" ]] || return 1
-  shopt -s dotglob nullglob
   source_entries=("$source_dir"/*)
   destination_entries=("$destination"/*)
   [[ "${#source_entries[@]}" -eq "${#destination_entries[@]}" ]] || return 1
