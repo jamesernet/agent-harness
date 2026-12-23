@@ -15,7 +15,8 @@ at launch, and never let one inherit your model silently.
   use a role that pins it. If you can do neither, or the role pins a model
   other than the session's, ask.
 - **Only the main session launches a gating role.** A subagent that needs a
-  review or a design reports back, and the session above it dispatches one.
+  gating review or a design reports back, and the session above it dispatches
+  one.
   The `reviewer` agent counts as a gating role whatever the review is for.
 - **A review of a pull request that has already merged gates no merge**, so it
   is not sized as a gating launch. Size it as work no role covers: ask before
