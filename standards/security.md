@@ -63,13 +63,12 @@ Effort follows the furthest audience the work is expected to reach.
    grants only the permissions the code uses.
 2. **Fail closed.** An error, a timeout or a missing setting in an access check
    denies access; it never grants it. Defaults are the safe value.
-3. **Check who is calling, and what they may touch, on the server.** Every
-   request that returns non-public data, or creates or changes a record that
-   not everyone may create or change, other than one that establishes who is
-   calling (sign-in, sign-up, or a request for a recovery or sign-in link),
-   establishes who is calling, by a session, a token issued for that action,
-   or a sender's signature or credential, and checks that the caller may act
-   on that record. Hiding a control in the interface is not access control.
+3. **The server decides what each caller may do.** For every request, the
+   server checks that this caller may do this to this record, from what it has
+   verified about the caller, such as a session, a token issued for that
+   action, or a sender's signature. An action open to anyone, such as signing
+   in or a public counter, needs nothing verified. Hiding a control in the
+   interface is not access control.
 4. **Untrusted input stays data.** Validate it where it enters. Pass it to a
    query, a shell command, a file path or HTML through the mechanism made for
    that, such as parameters, an argument list, a resolved and checked path or
@@ -91,7 +90,8 @@ Effort follows the furthest audience the work is expected to reach.
    language model fed such text gets only the tools and data it would be safe
    for that text to misuse.
 8. **Least data, shortest time.** Collect only what the feature uses, state how
-   long it is kept, and have a way to delete it.
+   long it is kept, and have a way to delete or anonymise it once that time
+   ends.
 9. **Proven mechanisms.** Cryptography, password hashing and sessions come from
    the platform or a maintained library, never written from scratch.
 10. **Security events are logged** without secrets or contact details.
@@ -165,9 +165,9 @@ What is built affects people who never see the code.
    legal or similarly significant effect on someone offers them a route to a
    human, and explains the decision where the law allows and doing so would
    not reveal a fraud, abuse or compliance control.
-6. **Test data is invented.** Personal data copied from production, or from
-   people who did not publish it, is never used in a fixture, an example, a
-   screenshot or a demo.
+6. **Unpublished personal data stays out of examples.** Personal data that is
+   not already published is never copied, from production or anywhere else,
+   into a fixture, an example, a screenshot or a demo.
 
 ## 6. Claims
 
@@ -210,18 +210,15 @@ so. A project's route for reporting a vulnerability is its `SECURITY.md`.
 
 - A secret (section 3, rule 5) committed in plaintext, logged, or built into
   code or configuration sent to a browser or an app, by the change.
-- A request that returns non-public data, or creates or changes a record that
-  not everyone may create or change, other than one that establishes who is
-  calling,
-  served without establishing who is calling and whether they may act on that
-  record (section 3, rule 3).
+- A request the server carries out without checking that this caller may do
+  this to this record (section 3, rule 3).
 - Untrusted input joined as text into a query, a shell command, a file path or
   HTML (section 3, rule 4).
 - An access check (who is calling, or what they may touch) that grants access
   when it errors.
 - A new dependency that is not pinned (section 3, rule 6).
-- Personal data copied from production, or from people who did not publish
-  it, in a fixture, an example, a screenshot or a demo (section 5, rule 6).
+- Personal data that is not already published, copied into a fixture, an
+  example, a screenshot or a demo (section 5, rule 6).
 - Tracking that loads before required consent, or a pattern from section 5,
   rule 2.
 - A claim of "secure", "encrypted" or "compliant" with no scope or no check
