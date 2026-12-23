@@ -36,7 +36,9 @@ baseline revision, platform, sample count and whether the source tree was
 dirty (`null` when Git status is unavailable). It resolves relative PATH entries
 before changing directories and verifies jq before collecting samples. Each
 subprocess, including setup and metadata commands, has a ten-second timeout;
-a timeout fails the run. This measures process and
+a timeout fails the run. Any hook stderr also fails this quiet workload, even
+when the hook exits successfully; verify hook dependencies on PATH before retrying.
+This measures process and
 hook work only; it does not include model or token latency. Results are local
 measurements, not timing thresholds or a claim about end-to-end session speed.
 The benchmark is independent of the parser work in [#484](https://github.com/jamesernet/agent-harness/issues/484), which remains owned by its existing contributors.
