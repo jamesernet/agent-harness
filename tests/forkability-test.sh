@@ -63,7 +63,6 @@ allow=(
   "targets/cloudflare-pages.conf"                                 # "modelled on" note: a fork may leave it
   "templates/prompts/worked-examples.md"                          # historical public harness cases: a fork keeps their source citations or substitutes its own examples
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
-  "tests/codex-hook-upgrade-test.sh"                              # legacy fixture marker removal uses the ownership protocol: keep aligned with the builder and hook/library markers
   "tests/forkability-test.sh"                                     # this file
   "tests/git-hook-test.sh"                                        # asserts the default REPOS entry is skipped when absent: changes with bin/install-git-hooks.sh
   "tests/agents-install-test.sh"                                  # asserts the frozen marker value: must NOT change

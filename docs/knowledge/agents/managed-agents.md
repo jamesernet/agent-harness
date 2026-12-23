@@ -37,9 +37,9 @@ read of code or a diff, `prose-reviewer` for one pass of a prose review, and
 is the routing record and the authority for each one's model, effort and turn
 budget in Claude Code. A role may pin a Codex model or effort with
 `codex-model:` and `codex-effort:` in its frontmatter. `scout` pins a small
-model. `reviewer` pins the owner's Codex session model, so that a configured
-default subagent model does not replace the model of the review that gates a
-merge.
+model. `reviewer` pins the owner's Codex session model and `high` effort, so
+that a configured default subagent model or effort does not replace those of
+the review that gates a merge.
 Permissions come from the parent; read-only instructions do not create another
 sandbox.[^agents][^codex-native]
 

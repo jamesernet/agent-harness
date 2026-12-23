@@ -410,15 +410,30 @@ write_agent() { printf '%s\n' '---' 'name: pin' 'description: A pinned agent.' '
 write_agent 'codex-model: gpt-6-luna' 'codex-effort: xhigh'
 lint
 [ "$rc" -eq 0 ] || fail "a valid codex pin did not pass lint: $out"
-for effort in minimal low medium high xhigh; do
+for effort in low medium high xhigh max; do
   write_agent "codex-effort: $effort"
   lint
   [ "$rc" -eq 0 ] || fail "codex-effort $effort did not pass lint: $out"
 done
-write_agent 'codex-effort: max'
+for effort in minimal none ultra; do
+  write_agent "codex-effort: $effort"
+  lint
+  [ "$rc" -ne 0 ] || fail "codex-effort $effort passed lint"
+  grep -q "lint: agents/pin: codex-effort \"$effort\" is not low|medium|high|xhigh|max" <<<"$out" ||
+    fail "bad codex-effort $effort not reported: $out"
+done
+# A codex-model with a quote, whitespace or a comment would be copied into
+# the role's TOML as part of the name.
+for value in '"gpt-6-luna"' "'gpt-6-luna'" 'gpt-6-luna # small' 'gpt-6-luna#x'; do
+  write_agent "codex-model: $value"
+  lint
+  [ "$rc" -ne 0 ] || fail "codex-model $value passed lint"
+  grep -qF "lint: agents/pin: codex-model \"$value\" contains whitespace, a quote or #" <<<"$out" ||
+    fail "bad codex-model $value not reported by agent and key: $out"
+done
+write_agent 'codex-model: gpt-6-luna   '
 lint
-[ "$rc" -ne 0 ] || fail "codex-effort max passed lint"
-grep -q 'codex-effort "max" is not minimal|low|medium|high|xhigh' <<<"$out" || fail "bad codex-effort not reported: $out"
+[ "$rc" -eq 0 ] || fail "trailing whitespace after codex-model failed lint: $out"
 write_agent 'codex-model:'
 lint
 [ "$rc" -ne 0 ] || fail "an empty codex-model passed lint"

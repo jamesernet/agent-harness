@@ -20,6 +20,7 @@ It is not a rule, a skill or a template:
 | [Findings and evidence](findings-and-evidence.md) | 1.3 | recording a finding or a severity, or labelling the evidence for a claim, in a review, an audit or a report |
 | [Written deliverables](written-deliverables.md) | 1.2 | writing a report, an audit, a review, a proposal or another document someone else will read |
 | [Accessibility](accessibility.md) | 1.0 | building a user interface, a web page or other output a person uses or reads |
+| [Security](security.md) | 1.0 | changing code, configuration, CI or dependencies that cross a trust boundary or handle secrets or personal data, or making a page or message that asks a person to consent, pay or cancel, or that speaks for an organization |
 
 ## How an agent reaches a standard
 
