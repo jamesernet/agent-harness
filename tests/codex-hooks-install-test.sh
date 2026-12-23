@@ -29,7 +29,7 @@ export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOS
 git init -q "$fixture"
 
 codex="$HOME/.codex"
-second="$tmp/codex-acme"
+second="$tmp/codex acme"
 git config --global --add llmctx.codexAccount "acme=$second"
 
 # An owner's own hooks.json, already in place: a description, a hook of their
@@ -52,9 +52,11 @@ JSON
 "$fixture/bin/build-adapters.sh" >"$tmp/install.out"
 
 for home in "$codex" "$second"; do
+  gate_command="$(jq -nr --arg h "$home/hooks/codex-gate.sh" '$h | if test("^[A-Za-z0-9_./:-]+$") then . else @sh end')"
+  notice_command="$(jq -nr --arg h "$home/hooks/environment-notice.sh" '$h | if test("^[A-Za-z0-9_./:-]+$") then . else @sh end')"
   hooks_json="$home/hooks.json"
   [[ -f "$hooks_json" ]] || fail "no hooks.json in $home"
-  entry="$(jq -c --arg c "$home/hooks/codex-gate.sh" \
+  entry="$(jq -c --arg c "$gate_command" \
     '[.hooks.PreToolUse[] | select(any(.hooks[]; .command == $c))]' "$hooks_json")"
   [[ "$(jq 'length' <<<"$entry")" -eq 1 ]] || fail "$hooks_json does not hold one managed entry: $entry"
   [[ "$(jq -r '.[0].matcher' <<<"$entry")" == Bash ]] || fail "the managed entry in $hooks_json does not match Bash"
@@ -66,7 +68,7 @@ for home in "$codex" "$second"; do
     fail "irreversible-gate.sh differs in $home"
   cmp -s "$fixture/bin/lib/policy.sh" "$home/hooks/llmctx-policy.sh" || fail "llmctx-policy.sh differs in $home"
   cmp -s "$fixture/bin/lib/target.sh" "$home/hooks/llmctx-target.sh" || fail "llmctx-target.sh differs in $home"
-  jq -e --arg c "$home/hooks/environment-notice.sh" \
+  jq -e --arg c "$notice_command" \
     'any(.hooks.SessionStart[]; any(.hooks[]; .command == $c))' "$hooks_json" >/dev/null ||
     fail "Codex startup environment notice was not registered in $home"
   cmp -s "$fixture/bin/claude-hooks/environment-notice.sh" "$home/hooks/environment-notice.sh" ||
@@ -95,10 +97,18 @@ aws_write_profile = "fixture-write"
 TOML
 git -C "$session_repo" config llmctx.contextProfile "$tmp/context.toml"
 session_payload="$(jq -nc --arg d "$session_repo" '{cwd:$d,source:"startup",hook_event_name:"SessionStart"}')"
-notice="$(printf '%s' "$session_payload" | AWS_PROFILE=fixture-write bash "$codex/hooks/environment-notice.sh")"
+emitted="$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$second/hooks.json")"
+notice="$(printf '%s' "$session_payload" | AWS_PROFILE=fixture-write /bin/sh -c "$emitted")"
 jq -e '.hookSpecificOutput.hookEventName == "SessionStart" and
   (.hookSpecificOutput.additionalContext | contains("Stop work"))' <<<"$notice" >/dev/null ||
   fail 'installed Codex startup notice lost the context mismatch'
+
+# Upgrade the prior raw command spelling in a spaced home in place.
+jq --arg c "$second/hooks/environment-notice.sh" '.hooks.SessionStart[0].hooks[0].command=$c' "$second/hooks.json" >"$tmp/raw.json"
+cp "$tmp/raw.json" "$second/hooks.json"
+"$fixture/bin/build-adapters.sh" --check >/dev/null 2>&1 && fail 'unsafe raw command passed check'
+"$fixture/bin/build-adapters.sh" >/dev/null
+[[ "$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$second/hooks.json")" == "$emitted" ]] || fail 'raw command upgrade did not quote in place'
 
 # The owner's hooks survive, beside the managed one.
 jq -e '.description == "the owner'"'"'s hooks"' "$codex/hooks.json" >/dev/null || fail "the description was lost"
@@ -154,6 +164,37 @@ grep -qF "drift: $codex/hooks/codex-gate.sh" <<<"$out" || fail "an edited hook w
 "$fixture/bin/build-adapters.sh" >/dev/null
 cmp -s "$fixture/bin/codex-hooks/codex-gate.sh" "$codex/hooks/codex-gate.sh" || fail "an install did not repair the edited hook"
 
+# Basename collisions are owner hooks, including mixed groups. Managed
+# handlers are repaired in place without changing the group's matcher or peers.
+jq --arg c "$codex/hooks/environment-notice.sh" '
+  .hooks.SessionStart = [
+    {matcher:"owner-match", hooks:[{type:"command",command:"/opt/team/environment-notice.sh"},{type:"command",command:"/opt/team/audit.sh"}]},
+    {hooks:[{type:"command",command:"/opt/team/before.sh"},{type:"command",command:$c,timeout:3},{type:"command",command:"/opt/team/after.sh"}]}]' \
+  "$codex/hooks.json" >"$tmp/mixed.json"
+cp "$tmp/mixed.json" "$codex/hooks.json"
+"$fixture/bin/build-adapters.sh" --check >/dev/null 2>&1 && fail 'mixed managed timeout drift was missed'
+"$fixture/bin/build-adapters.sh" >/dev/null
+jq '.hooks.SessionStart[1].hooks[1].timeout=10' "$tmp/mixed.json" >"$tmp/expected.json"
+cmp -s <(jq -S . "$tmp/expected.json") <(jq -S . "$codex/hooks.json") || fail 'mixed hook group or handler positions changed'
+"$fixture/bin/build-adapters.sh" --check >/dev/null || fail 'mixed groups fail check after repair'
+cp "$codex/hooks.json" "$tmp/mixed.before"
+"$fixture/bin/build-adapters.sh" >/dev/null
+cmp -s "$tmp/mixed.before" "$codex/hooks.json" || fail 'mixed group reinstall changed trust identity'
+jq '.hooks.SessionStart += [.hooks.SessionStart[1]]' "$codex/hooks.json" >"$tmp/duplicate.json"
+cp "$tmp/duplicate.json" "$codex/hooks.json"
+"$fixture/bin/build-adapters.sh" >/dev/null 2>&1 && fail 'ambiguous managed duplicates accepted'
+cmp -s "$tmp/duplicate.json" "$codex/hooks.json" || fail 'ambiguous registrations changed'
+"$fixture/bin/build-adapters.sh" --check >/dev/null 2>&1 && fail 'ambiguous registrations passed check'
+cp "$tmp/hooks.before" "$codex/hooks.json"
+
+# The required Bash gate cannot be certified under a different matcher.
+jq '.hooks.PreToolUse[1].matcher="Write"' "$codex/hooks.json" >"$tmp/wrong-matcher.json"
+cp "$tmp/wrong-matcher.json" "$codex/hooks.json"
+"$fixture/bin/build-adapters.sh" --check >/dev/null 2>&1 && fail 'wrong gate matcher passed check'
+"$fixture/bin/build-adapters.sh" >/dev/null 2>&1 && fail 'wrong gate matcher was silently accepted'
+cmp -s "$tmp/wrong-matcher.json" "$codex/hooks.json" || fail 'wrong matcher registration was rewritten'
+cp "$tmp/hooks.before" "$codex/hooks.json"
+
 # A hooks.json that does not parse is left as it is, and the install says why.
 # Codex drops every hook in a file it cannot parse (openai/codex#64486), so
 # rewriting it from nothing would silently remove the owner's hooks as well.
@@ -164,6 +205,29 @@ grep -qF "$codex/hooks.json" <<<"$out" || fail "the failure does not name the un
 cmp -s "$codex/hooks.json" "$tmp/broken.before" || fail "an unparseable hooks.json was rewritten"
 out="$("$fixture/bin/build-adapters.sh" --check 2>&1)" && fail "an unparseable hooks.json passed --check"
 grep -qF "$codex/hooks.json" <<<"$out" || fail "--check does not name the unparseable file: $out"
+cp "$tmp/hooks.before" "$codex/hooks.json"
+
+# An existing file must contain exactly one configuration object. jq accepts
+# empty streams and multiple documents unless the caller checks cardinality.
+for invalid in whitespace empty multiple-documents array null string number boolean; do
+  case "$invalid" in
+    whitespace) printf ' \n \n' >"$codex/hooks.json" ;;
+    empty) : >"$codex/hooks.json" ;;
+    multiple-documents) printf '{}\n{}\n' >"$codex/hooks.json" ;;
+    array) printf '[]\n' >"$codex/hooks.json" ;;
+    null) printf 'null\n' >"$codex/hooks.json" ;;
+    string) printf '"owner configuration"\n' >"$codex/hooks.json" ;;
+    number) printf '1\n' >"$codex/hooks.json" ;;
+    boolean) printf 'true\n' >"$codex/hooks.json" ;;
+  esac
+  cp "$codex/hooks.json" "$tmp/invalid.before"
+  out="$("$fixture/bin/build-adapters.sh" --check 2>&1)" && fail "$invalid hooks.json passed --check"
+  grep -qF "$codex/hooks.json" <<<"$out" || fail "$invalid check did not identify the file"
+  cmp -s "$codex/hooks.json" "$tmp/invalid.before" || fail "$invalid check modified the configuration"
+  out="$("$fixture/bin/build-adapters.sh" 2>&1)" && fail "$invalid hooks.json accepted by installation"
+  grep -qF "$codex/hooks.json" <<<"$out" || fail "$invalid installation did not identify the file"
+  cmp -s "$codex/hooks.json" "$tmp/invalid.before" || fail "$invalid installation modified the configuration"
+done
 cp "$tmp/hooks.before" "$codex/hooks.json"
 
 # The installed hook works from where it was installed.

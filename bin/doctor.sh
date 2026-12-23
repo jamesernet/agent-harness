@@ -157,22 +157,51 @@ if [[ -z "$account" && -z "$codex_accounts_error" ]]; then
     [[ "$codex_account_name" == "$LLMCTX_ACCOUNT_DEFAULT_NAME" ]] || guidance_suffix="[$codex_account_name]"
     codex_override="$codex_home/AGENTS.override.md"
     codex_base="$codex_home/AGENTS.md"
-    if [[ -f "$codex_override" && -s "$codex_override" ]]; then
-      if [[ -s "$codex_base" ]]; then
-        add_check "codex-global-guidance$guidance_suffix" REVIEW \
-          "$codex_override is nonempty and takes precedence over $codex_base; inspected files, effective client guidance not verified" \
-          "review $codex_override and remove or empty it to use $codex_base"
+    # A failed file predicate does not prove absence: the home may be
+    # unsearchable, or the path may be a directory or dangling symlink.
+    # Search permission suffices here; listing the directory is unnecessary.
+    if [[ ! -d "$codex_home" || ! -x "$codex_home" ]]; then
+      add_check "codex-global-guidance$guidance_suffix" NOT_VERIFIED \
+        "$codex_home is not a searchable directory; override presence and effective client guidance not verified" \
+        "review the account directory and its search permissions"
+    elif [[ -f "$codex_override" && -r "$codex_override" ]]; then
+      if [[ -s "$codex_override" ]]; then
+        if [[ -f "$codex_base" && -r "$codex_base" && -s "$codex_base" ]]; then
+          add_check "codex-global-guidance$guidance_suffix" REVIEW \
+            "$codex_override is nonempty; if loaded by Codex, it would take precedence over $codex_base, a readable nonempty regular fallback; inspected files, effective client guidance not verified" \
+            "review $codex_override and establish an independent readable fallback at $codex_base before moving the override path aside; preserve the guidance contents"
+        else
+          add_check "codex-global-guidance$guidance_suffix" REVIEW \
+            "$codex_override is nonempty; inspected readable regular file, effective client guidance not verified; usable fallback not established at $codex_base" \
+            "review $codex_override and establish an independent readable fallback at $codex_base before moving the override path aside; preserve the guidance contents"
+        fi
       else
-        add_check "codex-global-guidance$guidance_suffix" REVIEW \
-          "$codex_override is nonempty; inspected file, effective client guidance not verified" \
-          "review $codex_override"
+        add_check "codex-global-guidance$guidance_suffix" PASS \
+          "$codex_override is empty and skipped if loaded by Codex; inspected readable regular file, effective client guidance not verified" ""
       fi
-    elif [[ -f "$codex_override" ]]; then
+    elif [[ -e "$codex_override" || -L "$codex_override" ]]; then
+      add_check "codex-global-guidance$guidance_suffix" NOT_VERIFIED \
+        "$codex_override is not a readable regular file (possibly a dangling link); effective client guidance not verified" \
+        "review the override path, file type and read permissions"
+    # Shell predicates also return false for metadata access errors. Python
+    # is optional: only an actual ENOENT from lstat can confirm absence, and
+    # no directory listing is needed (search-only homes remain inspectable).
+    elif command -v python3 >/dev/null 2>&1 && python3 - "$codex_override" 2>/dev/null <<'PYTHON'; then
+import errno
+import os
+import sys
+try:
+    os.lstat(sys.argv[1])
+except OSError as exc:
+    sys.exit(0 if exc.errno == errno.ENOENT else 1)
+sys.exit(1)
+PYTHON
       add_check "codex-global-guidance$guidance_suffix" PASS \
-        "$codex_override is empty and skipped; inspected files, effective client guidance not verified" ""
+        "$codex_override is absent in a searchable account directory; inspected path, effective client guidance not verified" ""
     else
-      add_check "codex-global-guidance$guidance_suffix" PASS \
-        "$codex_override is absent; inspected files, effective client guidance not verified" ""
+      add_check "codex-global-guidance$guidance_suffix" NOT_VERIFIED \
+        "$codex_override presence could not be established; metadata access or the optional Python probe may be unavailable; effective client guidance not verified" \
+        "review the override path and metadata permissions; Python 3 is needed to confirm an absent path"
     fi
 
     legacy_skill_dir="$codex_home/skills"
@@ -757,14 +786,17 @@ fi
 # exit when its input closes must not hang doctor, and macOS ships no
 # `timeout`.
 check_codex_hook_trust() { # <codex home> <check id>
-  local dir="$1" id="$2" hook="$1/hooks/codex-gate.sh" work resp answer status enabled warnings detail i pid
-  if [[ ! -f "$hook" ]]; then
-    # The adapters check already fails for this, with the remedy.
-    add_check "$id" PASS "Codex hook trust not checked: the hook is not installed (see the adapters check)" ""
-    return 0
-  fi
-  if ! command -v codex >/dev/null 2>&1; then
-    add_check "$id" PASS "Codex hook trust not checked: codex is not on PATH" ""
+  local dir="$1" id="$2" hook work resp answer status enabled warnings detail i pid
+  local hook_id event registration matches count command
+  if ! command -v codex >/dev/null 2>&1 ||
+    [[ ! -f "$dir/hooks/codex-gate.sh" && ! -f "$dir/hooks/environment-notice.sh" ]]; then
+    for hook in "$dir/hooks/codex-gate.sh" "$dir/hooks/environment-notice.sh"; do
+      hook_id="$id"
+      [[ "$hook" != */environment-notice.sh ]] || hook_id="$id:session-start"
+      detail='codex is not on PATH'
+      [[ -f "$hook" ]] || detail='the hook is not installed (see the adapters check)'
+      add_check "$hook_id" PASS "Codex hook trust not checked: $detail" ""
+    done
     return 0
   fi
   work="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-codex-hooks.XXXXXX")"
@@ -809,23 +841,46 @@ check_codex_hook_trust() { # <codex home> <check id>
   } 2>/dev/null
   answer="$(jq -cs 'map(select(type == "object" and .id == 2)) | .[0].result.data[0] // empty' "$resp" 2>/dev/null || true)"
   rm -rf "$work"
-  if [[ -z "$answer" ]]; then
-    add_check "$id" PASS "Codex hook trust not checked: codex app-server did not answer hooks/list" ""
-    return 0
-  fi
-  warnings="$(jq -r '[.warnings[]?, .errors[]?] | map(tostring) | join("; ")' <<<"$answer")"
-  local hook_id
+  warnings=""
+  [[ -z "$answer" ]] || warnings="$(jq -r '[.warnings[]?, .errors[]?] | map(tostring) | join("; ")' <<<"$answer")"
   for hook in "$dir/hooks/codex-gate.sh" "$dir/hooks/environment-notice.sh"; do
     hook_id="$id"
-    [[ "$hook" != */environment-notice.sh ]] || hook_id="$id:session-start"
-    if [[ ! -f "$hook" ]]; then
-      add_check "$hook_id" PASS "Codex hook trust not checked: the hook is not installed (see the adapters check)" ""
+    event=preToolUse
+    if [[ "$hook" == */environment-notice.sh ]]; then
+      hook_id="$id:session-start"
+      event=sessionStart
+    fi
+    if [[ ! -f "$hook" || -z "$answer" ]]; then
+      detail='codex app-server did not answer hooks/list'
+      [[ -f "$hook" ]] || detail='the hook is not installed (see the adapters check)'
+      add_check "$hook_id" PASS "Codex hook trust not checked: $detail" ""
       continue
     fi
-    status="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .trustStatus] | first // ""' <<<"$answer")"
-    enabled="$(jq -r --arg h "$hook" '[.hooks[]? | select(.command == $h) | .enabled] | first | if . == false then "false" else "true" end' <<<"$answer")"
+    command="$(jq -nr --arg h "$hook" '$h | if test("^[A-Za-z0-9_./:-]+$") then . else @sh end')"
+    registration="$(jq -c --arg h "$hook" --arg c "$command" --arg e "$event" '
+      [.hooks[if $e == "preToolUse" then "PreToolUse" else "SessionStart" end][]?
+       | . as $g | .hooks[]?
+       | select(.type == "command" and (.command == $c or .command == $h))
+       | {command:.command, matcher:($g.matcher // null)}]' "$dir/hooks.json" 2>/dev/null || echo '[]')"
+    if ! jq -e --arg e "$event" 'length == 1 and
+      .[0].matcher == (if $e == "preToolUse" then "Bash" else null end)' <<<"$registration" >/dev/null; then
+      add_check "$hook_id" FAIL "Codex hook trust not verified: missing or ambiguous managed registration: $hook" "$SRC/install.sh"
+      continue
+    fi
+    matches="$(jq -c --arg c "$(jq -r '.[0].command' <<<"$registration")" \
+      --arg e "$event" --arg p "$dir/hooks.json" --argjson r "$registration" '
+      [.hooks[]? | select(.command == $c and .eventName == $e and
+        .source == "user" and .sourcePath == $p and .handlerType == "command" and
+        (.matcher // null) == $r[0].matcher)]' <<<"$answer")"
+    count="$(jq length <<<"$matches")"
+    if [[ "$count" -gt 1 ]]; then
+      add_check "$hook_id" FAIL "Codex hook trust not verified: ambiguous hooks/list registrations: $hook" "open Codex and inspect /hooks"
+      continue
+    fi
+    status="$(jq -r '.[0].trustStatus // ""' <<<"$matches")"
+    enabled="$(jq -r '.[0].enabled | if . == false then "false" else "true" end' <<<"$matches")"
     if [[ -z "$status" ]]; then
-      detail="Codex does not list the managed hook $hook"
+      detail="Codex hook trust not verified: Codex does not list the intended managed event and source registration for $hook"
       [[ -z "$warnings" ]] || detail="$detail; Codex reports: $warnings"
       add_check "$hook_id" FAIL "$detail" "$SRC/install.sh"
     elif [[ "$status" != "trusted" ]]; then

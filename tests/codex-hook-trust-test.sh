@@ -26,7 +26,7 @@ copy_source_tree "$SRC" "$fixture"
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"
 git init -q "$fixture"
-second="$tmp/codex-acme"
+second="$tmp/codex acme"
 git config --global --add llmctx.codexAccount "acme=$second"
 "$fixture/bin/build-adapters.sh" >/dev/null
 
@@ -52,6 +52,19 @@ STUB_CODEX_SESSION_TRUST=untrusted STUB_CODEX_TRUST=trusted PATH="$stub:$PATH" \
 jq -e 'any(.checks[]; .id == "codex-hook-trust:session-start" and .status == "FAIL") and
   any(.checks[]; .id == "codex-hook-trust" and .status == "PASS")' "$tmp/doctor.json" >/dev/null ||
   fail 'startup-hook trust was not independent of command-hook trust'
+
+# Event/source identity and ambiguity are fixture probes, not live native
+# ordering verification. A trusted command on another event proves nothing.
+for variant in other-event-first other-event-only other-source no-source duplicate; do
+  STUB_CODEX_VARIANT="$variant" STUB_CODEX_SESSION_TRUST=untrusted STUB_CODEX_TRUST=trusted PATH="$stub:$PATH" \
+    "$fixture/bin/doctor.sh" --json >"$tmp/doctor.json" || true
+  jq -e 'any(.checks[]; .id == "codex-hook-trust:session-start" and .status == "FAIL")' "$tmp/doctor.json" >/dev/null ||
+    fail "startup trust certified the wrong or ambiguous registration: $variant"
+done
+STUB_CODEX_VARIANT=reversed STUB_CODEX_TRUST=trusted PATH="$stub:$PATH" \
+  "$fixture/bin/doctor.sh" --json >"$tmp/doctor.json" || true
+jq -e 'any(.checks[]; .id == "codex-hook-trust:session-start" and .status == "PASS" and (.detail | contains("is trusted")))' "$tmp/doctor.json" >/dev/null ||
+  fail 'reversed fixture ordering changed trust result'
 
 for status in untrusted modified; do
   check="$(trust_check "$status" codex-hook-trust)"
@@ -104,5 +117,14 @@ rm "$second/hooks/codex-gate.sh"
 check="$(trust_check trusted 'codex-hook-trust[acme]')"
 [[ "$(jq -r .status <<<"$check")" == PASS ]] || fail "a missing hook failed the trust check too: $check"
 jq -e '.detail | contains("not installed")' <<<"$check" >/dev/null || fail "a missing hook's detail: $check"
+
+check="$(trust_check untrusted 'codex-hook-trust[acme]:session-start')"
+[[ "$(jq -r .status <<<"$check")" == FAIL ]] || fail 'a missing gate hid startup trust'
+cp "$HOME/.codex/hooks/codex-gate.sh" "$second/hooks/codex-gate.sh"
+rm "$second/hooks/environment-notice.sh"
+check="$(trust_check untrusted 'codex-hook-trust[acme]')"
+[[ "$(jq -r .status <<<"$check")" == FAIL ]] || fail 'a missing notice hid gate trust'
+check="$(trust_check trusted 'codex-hook-trust[acme]:session-start')"
+jq -e '.detail | contains("not installed")' <<<"$check" >/dev/null || fail 'missing startup hook was not independently reported'
 
 echo "codex hook trust test passed"

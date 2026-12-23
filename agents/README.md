@@ -40,7 +40,7 @@ them:
 - **A ceiling**, where one applies, is written per account by
   `agent-harness context apply` (`availableModels`, `maxEffortLevel`).
 
-The shared rule (`rules/behavioral-guidelines.md`, Subagent models, #376) is
+The shared rule (`rules/subagent-models.md`, #376) is
 the default for any subagent: the smallest capable model, named explicitly and
 smaller than the session's, with the user asked before an equal or larger one.
 `implementer` runs on `sonnet` because execution is where most delegated
