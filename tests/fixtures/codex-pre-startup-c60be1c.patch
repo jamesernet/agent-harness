@@ -1,0 +1,44 @@
+diff --git a/irreversible-gate.sh b/irreversible-gate.sh
+index 204b643..a784d12 100755
+--- a/irreversible-gate.sh
++++ b/irreversible-gate.sh
+@@ -212,2 +212,2 @@ has_short() { # <statement> <letter>
+-# through as well. The regex is lib/target.sh's LLMCTX_CMD_LEAD_RE, shared with
+-# the branch and Codex gates (#484).
++# through as well; recognize that explicit separator without evaluating op.
++prefix_re="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
+@@ -217,2 +217,2 @@ has_short() { # <statement> <letter>
+-git_re="${LLMCTX_CMD_LEAD_RE}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}"
+-rm_re="${LLMCTX_CMD_LEAD_RE}rm([[:space:]]|\$)"
++git_re="${prefix_re}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}"
++rm_re="${prefix_re}rm([[:space:]]|\$)"
+diff --git a/codex-gate.sh b/codex-gate.sh
+index 56c3ad0..79debb2 100755
+--- a/codex-gate.sh
++++ b/codex-gate.sh
+@@ -140,2 +140,3 @@ current="$(git -C "$scope_dir" symbolic-ref --short -q HEAD 2>/dev/null || true)
+-# The verb behind the prefixes a shell allows, lib/target.sh's LLMCTX_CMD_LEAD_RE.
+-push_re="${LLMCTX_CMD_LEAD_RE}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}push([[:space:]]|\$)"
++# The verb behind the prefixes a shell allows, as irreversible-gate.sh spells it.
++prefix_re="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
++push_re="${prefix_re}git[[:space:]]+${LLMCTX_GIT_GLOBAL_OPTS_RE:-}push([[:space:]]|\$)"
+diff --git a/llmctx-target.sh b/llmctx-target.sh
+index e81e543..702d50a 100644
+--- a/llmctx-target.sh
++++ b/llmctx-target.sh
+@@ -19 +18,0 @@
+-#   $LLMCTX_CMD_LEAD_RE          (an anchored ERE: a statement's start up to its verb)
+@@ -79,13 +77,0 @@ LLMCTX_CMD_PREFIX_RE='((sudo|doas|command|exec|nohup|nice|ionice|time)[[:space:]
+-# A statement's start up to its verb, as the action matchers anchor on it: the
+-# prefixes above, then optionally `op run --` and the prefixes again, then any
+-# directory in front of the verb (`/usr/bin/git`). `op run --` passes the
+-# following command through; the explicit separator is recognised without
+-# evaluating op. Append the verb: "${LLMCTX_CMD_LEAD_RE}git[[:space:]]+".
+-#
+-# The branch, irreversible and Codex gates each wrote this line as their own
+-# `prefix_re`, the same text three times (#484). The outward gate does not use
+-# it: a wrapper it does not know, `op run --` included, is "cannot tell" there,
+-# so its `verb_re` skips the prefixes alone.
+-# shellcheck disable=SC2034  # consumed by the hooks that source this file
+-LLMCTX_CMD_LEAD_RE="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
+-

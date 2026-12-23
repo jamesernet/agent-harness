@@ -46,11 +46,14 @@ on_disk = {p.resolve() for p in standards.glob('*.md') if p.name != 'README.md'}
 assert on_disk, 'fixture has no standards'
 index = (standards / 'README.md').read_text()
 for standard in on_disk:
-    status = re.search(r'^\*\*STATUS: (\w+)\.\*\* Version (\d+\.\d+)\.$', standard.read_text(), re.M)
-    assert status, f'{standard.name}: no status line'
+    text = standard.read_text()
+    # A standard on main is the recommended default; none carries a status (#536).
+    assert not re.search(r'^\*\*STATUS:', text, re.M), f'{standard.name}: carries a status line'
+    version = re.search(r'^\*\*Version (\d+\.\d+)\.\*\*$', text, re.M)
+    assert version, f'{standard.name}: no version line'
     rows = [line for line in index.splitlines() if line.startswith('|') and f']({standard.name})' in line]
     assert len(rows) == 1, f'{standard.name}: not exactly one index row'
-    assert f'| {status[1]}, {status[2]} |' in rows[0], f'{standard.name}: index row does not match its status line'
+    assert f'| {version[1]} |' in rows[0], f'{standard.name}: index row does not match its version line'
 # Compare shared policy after collapsing line wrapping. Item 3's opening
 # sentence and item 7 use subject-specific nouns; examples and tier obligations
 # belong to each standard and are deliberately outside this comparison.

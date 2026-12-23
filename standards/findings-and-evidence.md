@@ -1,6 +1,6 @@
 # Findings and evidence standard
 
-**STATUS: proposed.** Version 1.3.
+**Version 1.3.**
 
 How an agent records a finding and says how it knows. A claim carries two
 fields: its **basis**, what it rests on, and its **certainty**, how settled it

@@ -172,6 +172,77 @@ CODEX_HOOK_SCRIPTS=("$CODEX_HOOKS_SRC/codex-gate.sh" "$CLAUDE_HOOKS_SRC/irrevers
 CODEX_HOOK_LIBS=(policy target context-policy context-session)
 codex_hook_lib_dest() { printf '%s\n' "$CODEX_HOOKS_DEST/llmctx-$1.sh"; }
 
+# Explicit markers permit future content updates; exact hashes recognize the
+# unmarked canonical files shipped at c60be1c and 83a680a/08e101b. A name or
+# registration alone never authorizes replacing a file. Symlinks are unowned.
+codex_hook_owned() { # <destination> <canonical source>
+  local dest="$1" source="$2" legacy hash
+  [[ -f "$dest" && ! -L "$dest" ]] || return 1
+  grep -qxF "# llmctx-hook: $(basename "$source") from jamesernet/agent-harness" "$dest" && return 0
+  cmp -s "$dest" "$source" && return 0
+  case "$(basename "$source")" in
+    codex-gate.sh) legacy="16b0cb8ac95ac766c993ae3614e9b041cd85529eb3a8399f236341a33fe3698c 98ca36751eec4dbd132ad588a5d8bb7e10eaa187a66a9aa658b53473f6702bd3" ;;
+    irreversible-gate.sh) legacy="5c5047bd9ac252bc9d3910ddd1abdbfc195fcc51acbe6b082ef607b2d206550a 7f00ff4486ad0b3cf68d36cbf1219cd85dc8fe8c66f255ca927d92af7213dbe8" ;;
+    environment-notice.sh) legacy="6081f08f144a9f562e6776477e35239634bd4502b5725c91766e4f09b13c035e" ;;
+    policy.sh) legacy="d8becb701dbfad3da0abd378972216e1eba314dbaaaa24fa6607da2013d6c826" ;;
+    target.sh) legacy="07fb16ee88f8f832e7ad3ab549fab5bbc55dd4c6340d433da3979bf733f472a3 557e95bd0008ca53ad7af92ceabc1e4c4fe0cad6dd0879f0c98e1f87a2c492f9" ;;
+    context-policy.sh) legacy="a0189f4f1e043a3b24495ab30e6a1c113f15721d4b0ebcc0e36a629f80e9264b" ;;
+    context-session.sh) legacy="5ceffb99fd24bf1f6c39659295a3167f41f0d1fc5c118b8f913d78b7c3533d7e" ;;
+    *) return 1 ;;
+  esac
+  if command -v shasum >/dev/null 2>&1; then
+    hash="$(shasum -a 256 "$dest")"
+  else
+    hash="$(sha256sum "$dest")"
+  fi
+  hash="${hash%% *}"
+  [[ " $legacy " == *" $hash "* ]]
+}
+
+# Only a configured source home plus a proven local managed copy authorizes
+# repointing an old registration. The source home need not still exist.
+codex_hook_aliases() {
+  local event name source dest account_name account_dir
+  for event in PreToolUse SessionStart; do
+    name=codex-gate.sh
+    source="$CODEX_HOOKS_SRC/$name"
+    if [[ "$event" == SessionStart ]]; then
+      name=environment-notice.sh
+      source="$CLAUDE_HOOKS_SRC/$name"
+    fi
+    dest="$CODEX_HOOKS_DEST/$name"
+    jq -nc --arg e "$event" --arg p "$dest" '{event:$e, path:$p}'
+    if codex_hook_owned "$dest" "$source"; then
+      while IFS=$'\t' read -r account_name account_dir; do
+        [[ -n "$account_name" ]] || continue
+        jq -nc --arg e "$event" --arg p "$account_dir/hooks/$name" '{event:$e,path:$p}'
+      done <<<"$codex_accounts"
+    fi
+  done | jq -sc 'group_by(.event) | map({key:.[0].event,value:([.[].path | ., @sh] | unique)}) | from_entries'
+}
+
+codex_hook_files_safe() {
+  local source dest
+  for source in "${CODEX_HOOK_SCRIPTS[@]}"; do
+    dest="$CODEX_HOOKS_DEST/$(basename "$source")"
+    if [[ -e "$dest" || -L "$dest" ]]; then
+      codex_hook_owned "$dest" "$source" || {
+        echo "unowned Codex hook destination: $dest" >&2
+        return 1
+      }
+    fi
+  done
+  for source in "${CODEX_HOOK_LIBS[@]}"; do
+    dest="$(codex_hook_lib_dest "$source")"
+    if [[ -e "$dest" || -L "$dest" ]]; then
+      codex_hook_owned "$dest" "$(hook_lib_src "$source")" || {
+        echo "unowned Codex hook library destination: $dest" >&2
+        return 1
+      }
+    fi
+  done
+}
+
 # Hook file names this repository used to ship; the file says why they are
 # listed. RETIRED_HOOKS holds the `old|new` lines that apply to the account
 # use_account() last pointed at.
@@ -361,11 +432,17 @@ render_codex_hooks_src() {
 CODEX_HOOK_MERGE_JQ='
 def owned($e; $h):
   ($h.type == "command") and
-  (($h.command == $repo.hooks[$e][0].hooks[0].command) or
-   ($h.command == ($paths[$e])));
+  ($h.command | IN($paths[$e][]));
+def suspicious($e; $h):
+  ($repo.hooks[$e][0].hooks[0].command | split("/") | last | rtrimstr(([39]|implode))) as $name
+  | ($h.command // "") as $c
+  | ($c | type == "string") and
+    any(["", ([39]|implode), ([34]|implode)][]; . as $q | $c | endswith("/hooks/" + $name + $q));
 reduce ($repo.hooks | keys_unsorted[]) as $e (. ;
   ([.hooks[$e][]? | .hooks[]? | select(owned($e; .))] | length) as $n
-  | if any(.hooks[$e][]?; any(.hooks[]?; owned($e; .)) and
+  | if any(.hooks[$e][]?.hooks[]?; suspicious($e; .) and (owned($e; .) | not))
+      then error("unproven copied hook registration for " + $e)
+    elif any(.hooks[$e][]?; any(.hooks[]?; owned($e; .)) and
         ((.matcher // null) != ($repo.hooks[$e][0].matcher // null)))
       then error("managed hook has an unexpected matcher for " + $e)
     elif $n > 1 then error("ambiguous managed hook registrations for " + $e)
@@ -382,7 +459,7 @@ render_codex_hooks() {
   local current="{}"
   [[ -s "$CODEX_HOOKS_JSON" ]] && current="$(cat "$CODEX_HOOKS_JSON")"
   printf '%s' "$current" | jq --argjson repo "$(render_codex_hooks_src)" \
-    --argjson paths "$(jq -nc --arg c "$CODEX_HOOKS_DEST/codex-gate.sh" --arg e "$CODEX_HOOKS_DEST/environment-notice.sh" '{PreToolUse:$c,SessionStart:$e}')" \
+    --argjson paths "$(codex_hook_aliases)" \
     "$CODEX_HOOK_MERGE_JQ"
 }
 
@@ -489,6 +566,7 @@ preflight_codex_hooks() {
   while IFS=$'\t' read -r account_name account_dir; do
     [[ -n "$account_name" ]] || continue
     use_codex_account "$account_dir"
+    codex_hook_files_safe || die "Codex hook ownership is unproven; nothing was written"
     codex_hooks_parse ||
       die "$CODEX_HOOKS_JSON must contain exactly one JSON configuration object; Codex drops every hook in an invalid file. Nothing was written: fix or move it, then rerun."
     render_codex_hooks >/dev/null || die "$CODEX_HOOKS_JSON has ambiguous managed hooks; nothing was written"
@@ -921,7 +999,10 @@ if [[ "$check_only" -eq 1 ]]; then
           drift=1
         }
       done
-      if ! codex_hooks_parse; then
+      if ! codex_hook_files_safe; then
+        echo "drift: $CODEX_HOOKS_JSON (hook file ownership is unproven)"
+        drift=1
+      elif ! codex_hooks_parse; then
         echo "drift: $CODEX_HOOKS_JSON (must contain exactly one JSON configuration object; Codex drops every hook in an invalid file)"
         drift=1
       elif ! codex_hooks_in_sync; then

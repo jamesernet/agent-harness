@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# llmctx-hook: policy.sh from jamesernet/agent-harness
 # shellcheck disable=SC2034 # resolved values are consumed by scripts that source this library
 
 # Shared agent-harness repository policy resolution. Source this file; it does not
