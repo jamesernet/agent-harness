@@ -247,9 +247,9 @@ def cloud_cycle(
     day = cycle_day(resume_day) if resume_day is not None else now.astimezone(ZoneInfo(contract.config.run.timezone)).date().isoformat()
     state = S3State(store)
     cycles = CycleStatus(store)
-    older = sorted(d for d in cycles.unfinished if d < day)
-    if older and resume_day is None:
-        raise StoreError(f"unfinished cycle {older[0]}; manually resume that saved day before starting {day}")
+    blocked = sorted(d for d in cycles.unfinished if d != day and (resume_day is None or d > day))
+    if blocked:
+        raise StoreError(f"unfinished cycle {blocked[0]}; manually resume that saved day before starting {day}")
     digest = contract_digest(contract)
     snapshot_key = f"snapshots/{day}.json"
     existing = store.get_json(snapshot_key)
@@ -270,7 +270,13 @@ def cloud_cycle(
                 ) for row in rows
             ):
                 raise ValueError("invalid saved stories")
+            for row in rows:
+                published = row["published"]
+                if published is not None and (not isinstance(published, str) or not published):
+                    raise ValueError("invalid saved publication date")
             stories = [feeds.from_dict(s) for s in rows]
+            if any(story.published is not None and story.published.tzinfo is None for story in stories):
+                raise ValueError("saved publication dates must include a timezone")
         except (KeyError, TypeError, ValueError) as e:
             raise StoreError("invalid feed snapshot; restore a known-good version") from e
     else:
@@ -293,6 +299,14 @@ def cloud_cycle(
         }, create=True)
     if resume_day is not None and stories and state.etag is None:
         raise StoreError(f"missing state.json for {day}; restore the saved ledger before recovery")
+    if day in cycles.unfinished and any(
+        feeds.seen_on_an_earlier_day(story, state.seen, date.fromisoformat(day), contract.config.feed.skip_seen_days)
+        for story in stories
+    ):
+        raise StoreError(
+            f"unfinished cycle {day} has saved stories excluded by changed seen dates; "
+            "inspect the ledger and restore consistent state before recovery"
+        )
     cycles.start(day)
     model = DeadlineLLM(llm_factory(contract.config.provider, ""), context, contract.config.provider.timeout_s)
     with tempfile.TemporaryDirectory(prefix="opinion-gallery-") as folder:

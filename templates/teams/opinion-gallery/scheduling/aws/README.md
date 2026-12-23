@@ -105,10 +105,11 @@ Replay that event after the lease expires. Never remove an unexpired lease to
 start a second worker. This works on accounts whose low Lambda concurrency
 quota cannot support reserved concurrency.
 
-If a normal cycle finds an unfinished earlier day, it fails visibly and names
-that day before fetching new inputs or starting model work. It does not drain
-older work automatically. Same-day retries still use the saved inputs and
-paid-step checkpoints.
+If a normal cycle finds any other unfinished day, it fails visibly and names
+that day before fetching new inputs or starting model work. This also blocks
+a delayed invocation whose clock falls before an unfinished cycle. It does
+not drain older work automatically. Same-day retries still use the saved
+inputs and paid-step checkpoints.
 
 To recover a named day, invoke the worker manually with this event, replacing
 the date with the saved cycle day in the contract's timezone:
@@ -123,7 +124,14 @@ ledger, reuses saved paid results, and stores drafts and reports under the
 original day. Repeating recovery is safe: draft keys remain stable, and each
 attempt gets its own run report. Missing or malformed snapshots, a missing
 ledger for a nonempty snapshot, and incompatible contract or release hashes
-stop before model work. Daily and probe events cannot set `resume_day`.
+stop before model work. Saved publication dates must be null or ISO timestamps
+with a timezone. Daily and probe events cannot set `resume_day`.
+
+Complete any newer unfinished day before replaying an earlier saved day. If
+changed seen dates would exclude stories from an unfinished cycle, the worker
+stops and keeps that cycle unfinished. Inspect the saved ledger, snapshot and
+state versions to restore consistent seen dates before recovery; do not clear
+the status marker to make the cycle appear successful.
 
 Existing `state.json` files keep their schema and remain loadable. The new
 status object cannot identify unfinished work that began before this status
