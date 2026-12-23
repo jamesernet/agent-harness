@@ -216,7 +216,7 @@ def default_evidence_dir():
     return Path(os.environ.get("PROBE_EVIDENCE_DIR") or Path(state) / "agent-harness" / "probes")
 
 
-def run_probe(skill, agent, model, evidence_root, timeout):
+def run_probe(skill, agent, model, evidence_root, timeout, role=None, inference=None, server=None, checkpoint=None):
     """Send one skill's cases to a fresh agent and score its answer; returns the exit status."""
     rows = cases(skill)
     root = Path(evidence_root).resolve()
@@ -227,7 +227,14 @@ def run_probe(skill, agent, model, evidence_root, timeout):
     text = prompt(rows)
     if agent == "codex":
         text = with_sources(text, skill)
-    record = {"commit": source_commit(), "agent": agent, "model": model, "skill": skill, "cases": len(rows), "prompt": text}
+    record = {
+        "commit": source_commit(), "agent": agent, "model": model, "skill": skill,
+        "cases": len(rows), "prompt": text,
+        "declared_context": {key: value for key, value in {
+            "role": role, "inference": inference, "server": server, "checkpoint": checkpoint,
+        }.items() if value is not None},
+        "runtime_observed": {"cli_agent": agent, "model_argument": model, "served_model_identity": None},
+    }
     (run / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     print(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}", flush=True)
     output = run / "last-message.txt"
@@ -267,6 +274,10 @@ def main():
     parser.add_argument("--skill")
     parser.add_argument("--agent", help="run: claude or codex; required")
     parser.add_argument("--model", help="run: the agent's model, as its CLI names it; required, no default")
+    parser.add_argument("--role", help="run: logical role under qualification (operator-supplied)")
+    parser.add_argument("--inference", help="run: declared inference/runtime context (operator-supplied)")
+    parser.add_argument("--server", help="run: declared server or endpoint label (operator-supplied; no URL or secret)")
+    parser.add_argument("--checkpoint", help="run: declared checkpoint/build label (operator-supplied)")
     parser.add_argument("--evidence-dir", type=Path, help="run: where to keep run evidence, outside the repository")
     parser.add_argument("--timeout", type=int, default=1800, help="run: seconds the agent may take")
     args = parser.parse_args()
@@ -277,7 +288,8 @@ def main():
                     raise ValueError(f"{flag} is required: a probe names its skill, agent and model, with no default")
             if args.agent not in ("claude", "codex"):
                 raise ValueError("--agent is claude or codex")
-            return run_probe(args.skill, args.agent, args.model, args.evidence_dir or default_evidence_dir(), args.timeout)
+            return run_probe(args.skill, args.agent, args.model, args.evidence_dir or default_evidence_dir(), args.timeout,
+                             args.role, args.inference, args.server, args.checkpoint)
         if args.mode == "files":
             print("\n".join(probed_files()))
             return 0
