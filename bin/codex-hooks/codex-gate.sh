@@ -166,9 +166,11 @@ while IFS= read -r raw; do
     fi
     continue
   fi
-  # A delete is judged by the gate above. Git refuses an invalid refspec, so
-  # it pushes nothing. `other` is a ref outside refs/heads/, and an `unread` one
-  # is held in a variable or a substitution, which is not resolved.
+  # A delete of a protected branch is refused here as well as by the
+  # irreversible check above, so `irreversiblePolicy off` does not let it
+  # through. Git refuses an invalid refspec, so it pushes nothing. `other` is a
+  # ref outside refs/heads/, and an `unread` one is held in a variable or a
+  # substitution, which is not resolved.
   for r in "${LLMCTX_PUSH_REFSPECS[@]}"; do
     llmctx_target_refspec "$r"
     case "$LLMCTX_REF_KIND" in
@@ -191,6 +193,12 @@ while IFS= read -r raw; do
       branch)
         if llmctx_policy_is_protected "$LLMCTX_REF_DST"; then
           finding="it pushes to $LLMCTX_REF_DST, which is protected"
+          break 2
+        fi
+        ;;
+      delete)
+        if llmctx_policy_is_protected "$LLMCTX_REF_DST"; then
+          finding="it deletes $LLMCTX_REF_DST, which is protected"
           break 2
         fi
         ;;

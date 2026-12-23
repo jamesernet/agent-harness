@@ -806,7 +806,12 @@ llmctx_target_push_words() { # <the words after push>
 #
 #   branch    a branch, named in DST: `main`, `heads/main`, `refs/heads/main`,
 #             and in `src:dst` the destination, spelled any of those ways.
-#             After a colon `HEAD` is a branch named HEAD, as git creates it.
+#             After a colon, git resolves `heads/main` to `refs/heads/main`
+#             only when the remote already has main, and otherwise creates
+#             `refs/heads/heads/main`; DST is `main` either way, which errs
+#             toward refusing a push to a protected branch. A caller that
+#             covers a push must read the destination as written. After a
+#             colon `HEAD` is a branch named HEAD, as git creates it.
 #   current   `HEAD` or `@` alone: the branch checked out, under its own name
 #   glob      a wildcard, in DST as written; git matches it against full ref
 #             names, so `*` and `refs/heads/*` reach every branch and

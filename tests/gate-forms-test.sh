@@ -268,52 +268,70 @@ done <<<"$TABLE"
 # llmctx_target_push_words and llmctx_target_refspec. {B} is the branch the
 # column is about: main for the branch and Codex gates, which judge a push that
 # reaches a protected branch, and feature/x for the outward gate, whose grant
-# `push` covers only the checked-out branch's own ref. `pass` is no decision:
-# the gate lets the push through. A reason follows a second `|` where the
-# answer is not what the same words would give at the other gates.
+# `push` covers only the checked-out branch's own ref. The Codex gate runs
+# three ways: on feature/x, on main, and on feature/x with irreversiblePolicy
+# off, where only its own push check decides. `pass` is no decision: the gate
+# lets the push through. A reason follows a second `|` where the answer is not
+# what the same words would give at the other gates.
 granted="$tmp/granted-repo"
 git init -q -b main "$granted"
 git -C "$granted" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
 git -C "$granted" checkout -q -b feature/x
 git -C "$granted" config --local branch.feature/x.llmctxGrant push
+irrev_off="$tmp/irreversible-off-repo"
+git init -q -b main "$irrev_off"
+git -C "$irrev_off" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m root
+git -C "$irrev_off" checkout -q -b feature/x
+git -C "$irrev_off" config --local llmctx.irreversiblePolicy off
 PUSH_COLUMNS="$(
   cat <<EOF
 branch gate on main|$BRANCH|$onmain|main
 codex gate on feature/x|$CODEX|$feature|main
 outward gate with push on feature/x|$OUTWARD|$granted|feature/x
+codex gate on main|$CODEX|$onmain|main
+codex gate on feature/x, irreversiblePolicy off|$CODEX|$irrev_off|main
 EOF
 )"
 IFS= read -r -d '' PUSHES <<'EOF' || true
-ask deny pass|origin {B}
-ask deny pass|origin heads/{B}
-ask deny pass|origin refs/heads/{B}
-ask deny pass|origin HEAD:{B}
-ask deny pass|origin @:{B}
-ask deny ask |origin +{B}|outward: a forced push is never covered by a grant
-ask deny ask |origin feature/y:{B}|outward: another branch's commits pushed to this one
-ask deny ask |origin feature/y {B}|outward: feature/y is not this branch's own ref
-ask pass pass|origin HEAD|codex: the checked-out branch, feature/x, is not protected
-ask pass pass|origin @|codex: the checked-out branch, feature/x, is not protected
-ask pass pass|origin|codex: the checked-out branch, feature/x, is not protected
-ask pass ask |origin {B}:|codex: git refuses `src:`, so nothing is pushed; the branch gate reads it as its source, erring toward asking
-ask deny ask |origin :{B}|codex: a delete, refused by the irreversible check the Codex gate runs first
-ask deny ask |origin :|a bare `:` pushes every branch the remote also has
-ask deny ask |origin *:*
-ask deny ask |origin refs/heads/*:refs/heads/*
-pass pass ask|origin refs/heads/feature/*:refs/heads/feature/*|branch, codex: the wildcard reaches no protected branch
-pass pass ask|origin refs/tags/*:refs/tags/*|branch, codex: tags, not branches
-pass pass ask|origin feature/x:HEAD|branch, codex: after a colon HEAD is a new branch named HEAD, not the checked-out one
-ask deny ask |--all origin
-ask deny ask |--branches origin
-ask deny ask |--mirror origin
-pass pass ask|--tags origin|outward: the grant `push` does not cover --tags
-ask pass ask |--repo origin {B}|codex: git reads {B} as the remote after --repo's value, so the checked-out feature/x is pushed
-ask deny ask |-uo ci.skip origin {B}|outward: the grant `push` does not cover -o
-ask deny pass|origin {B}>/dev/null
-ask deny pass|origin {B} 2>&1
-ask deny pass|origin {B} # a note
-ask pass pass|--dry-run origin {B}|codex: a dry run pushes nothing; the branch gate asks about one as about the push
-pass pass ask|origin $b|branch, codex: a refspec held in a variable is not resolved, a known limit; outward asks about what it cannot read
+ask  deny pass deny deny|origin {B}
+ask  deny pass deny deny|origin heads/{B}
+ask  deny pass deny deny|origin refs/heads/{B}
+ask  deny pass deny deny|origin HEAD:{B}
+ask  deny pass deny deny|origin @:{B}
+ask  deny ask  deny deny|origin +{B}|outward: a forced push is never covered by a grant
+ask  deny ask  deny deny|origin feature/y:{B}|outward: another branch's commits pushed to this one
+ask  deny ask  deny deny|origin feature/y {B}|outward: feature/y is not this branch's own ref
+ask  deny ask  deny deny|origin {B}:heads/{B}|outward: after a colon git creates heads/{B} where the remote has no {B}; the others read it as {B}, erring toward refusing
+ask  pass pass deny pass|origin HEAD|codex on feature/x: the checked-out branch is not protected
+ask  pass pass deny pass|origin @|codex on feature/x: the checked-out branch is not protected
+ask  pass pass deny pass|origin|codex on feature/x: the checked-out branch is not protected
+ask  pass ask  pass pass|origin {B}:|codex: git refuses `src:`, so nothing is pushed; the branch gate reads it as its source, erring toward asking
+ask  pass ask  pass pass|origin {B}:@|codex: git refuses `src:@`; the branch gate reads it as its source
+ask  pass ask  pass pass|origin *:{B}|codex: git refuses a wildcard on one side only; the branch gate reads its source, `*`, which reaches {B}
+ask  deny ask  deny deny|origin :{B}|a delete of a protected branch; with irreversiblePolicy off the Codex gate's own check still refuses it
+ask  deny ask  deny deny|origin :|a bare `:` pushes every branch the remote also has
+ask  deny ask  deny deny|origin *:*
+ask  deny ask  deny deny|origin refs/heads/*:refs/heads/*
+ask  deny ask  deny deny|origin refs/*:refs/*
+pass pass ask  pass pass|origin refs/heads/feature/*:refs/heads/feature/*|branch, codex: the wildcard reaches no protected branch
+pass pass ask  pass pass|origin feature/*:feature/*|branch, codex: git matches full ref names, so this pushes nothing
+pass pass ask  pass pass|origin refs/tags/*:refs/tags/*|branch, codex: tags, not branches
+pass pass ask  pass pass|origin feature/x:HEAD|branch, codex: after a colon HEAD is a new branch named HEAD, not the checked-out one
+pass pass ask  pass pass|origin {B}:HEAD|branch, codex: a new branch named HEAD
+pass pass ask  pass pass|origin HEAD:HEAD|branch, codex: a new branch named HEAD
+ask  deny ask  deny deny|--all origin
+ask  deny ask  deny deny|--branches origin
+ask  deny ask  deny deny|--mirror origin
+pass pass ask  pass pass|--tags origin|outward: the grant `push` does not cover --tags
+ask  pass ask  deny pass|--repo origin {B}|codex on feature/x: git reads {B} as the remote after --repo's value, so the checked-out branch is pushed
+ask  deny ask  deny deny|-uo ci.skip origin {B}|outward: the grant `push` does not cover -o
+ask  deny ask  deny deny|-on origin {B}|git reads -on as -o n, not a dry run; outward: the grant does not cover -o
+ask  deny pass deny deny|origin {B}>/dev/null
+ask  deny pass deny deny|origin {B}> log
+ask  deny pass deny deny|origin {B} 2>&1
+ask  deny pass deny deny|origin {B} # a note
+ask  pass pass pass pass|--dry-run origin {B}|codex: a dry run pushes nothing; the branch gate asks about one as about the push
+pass pass ask  pass pass|origin $b|branch, codex: a refspec held in a variable is not resolved, a known limit; outward asks about what it cannot read
 EOF
 
 pcol=0
@@ -338,12 +356,12 @@ while IFS='|' read -r expect args reason; do
   [[ -n "$expect" ]] || continue
   n=$((n + 1))
   read -r -a want <<<"$expect"
-  if [[ ${#want[@]} -ne 3 ]]; then
-    echo "FAIL: push row $n has ${#want[@]} decisions, want 3: $expect|$args"
+  if [[ ${#want[@]} -ne 5 ]]; then
+    echo "FAIL: push row $n has ${#want[@]} decisions, want 5: $expect|$args"
     fail=1
     continue
   fi
-  for c in 1 2 3; do
+  for c in 1 2 3 4 5; do
     got="$(awk -F'\t' -v r="$n" '$1 == r { print $2 }' "$tmp/push.$c")"
     if [[ "$got" != "${want[$((c - 1))]}" ]]; then
       b="$(sed -n "${c}p" <<<"$PUSH_COLUMNS" | cut -d'|' -f4)"

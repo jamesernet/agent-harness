@@ -1264,13 +1264,22 @@ protected_branch() { # <root, empty inside a git directory> <branch>
 # as git does (#484): the source is this branch, or `HEAD` or `@`, under any
 # spelling git resolves (`heads/x`, `refs/heads/x`), and the destination is this
 # branch or is not given, which pushes the source under its own name. A forced
-# update is never covered.
+# update is never covered. A destination after a colon must be written as the
+# branch or `refs/heads/<branch>`: there git resolves `heads/x` to
+# `refs/heads/x` only when the remote already has x, and otherwise creates
+# `refs/heads/heads/x`, another branch.
 own_ref() { # <refspec>
   llmctx_target_refspec "$1"
   [[ "$LLMCTX_REF_FORCE" -eq 0 ]] || return 1
   case "$LLMCTX_REF_KIND" in
     current) return 0 ;;
-    branch) [[ "$LLMCTX_REF_DST" == "$BRANCH" ]] && [[ "$LLMCTX_REF_SRC" == "$BRANCH" || "$LLMCTX_REF_SRC" == HEAD ]] ;;
+    branch)
+      [[ "$LLMCTX_REF_DST" == "$BRANCH" ]] || return 1
+      [[ "$LLMCTX_REF_SRC" == "$BRANCH" || "$LLMCTX_REF_SRC" == HEAD ]] || return 1
+      case "$1" in
+        *:*) [[ "${1#*:}" == "$BRANCH" || "${1#*:}" == "refs/heads/$BRANCH" ]] ;;
+      esac
+      ;;
     *) return 1 ;;
   esac
 }

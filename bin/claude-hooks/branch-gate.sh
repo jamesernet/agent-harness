@@ -203,7 +203,8 @@ if [[ "$tool" == "Bash" ]]; then
   # `commit-tree` are plumbing, not commits, and `\b` let `commit` match the
   # front of both (`-` is a word boundary). A bare `K=V` assignment is a
   # prefix the shell allows exactly as `env K=V` is, so it is one too.
-  # The prefix group is lib/target.sh's, shared with irreversible-gate.sh.
+  # The lead is lib/target.sh's LLMCTX_CMD_LEAD_RE, shared with the irreversible
+  # and Codex gates (#484).
   # The local copy accepted `sudo ` but not `sudo -u root `, so a wrapper flag
   # with its own value walked a commit on a protected branch straight past the
   # gate -- found by the review of #103, after the same gap had been fixed in

@@ -540,7 +540,9 @@ llmctx_target_push_words "-u -o ci.skip --dry-run origin main"
 
 # llmctx_target_refspec: one refspec as git reads it, measured with
 # `git push --dry-run --porcelain` (#484). Each line: the refspec, then kind,
-# source, destination and force.
+# source, destination and force. `feature/x:heads/main` pushes to main only
+# where the remote has main, and otherwise to a new branch heads/main; it is
+# read as main, which errs toward refusing.
 while IFS='|' read -r spec want_kind want_src want_dst want_force; do
   [[ -n "$spec" ]] || continue
   spec="${spec%"${spec##*[![:space:]]}"}"
