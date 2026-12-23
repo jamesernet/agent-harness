@@ -88,7 +88,7 @@ STANDARDS=(
   "findings-and-evidence.md|findings and evidence standard|recording a finding or a severity, or labelling the evidence for a claim, in a review, an audit or a report"
   "written-deliverables.md|written deliverables standard|writing a report, an audit, a review, a proposal or another document someone else will read"
   "accessibility.md|accessibility standard|building a user interface, a web page or other output a person uses or reads"
-  "security.md|security standard|changing code, configuration, CI or dependencies that cross a trust boundary or handle secrets or personal data, or making a page or message that asks a person to consent, pay or cancel, or that speaks for an organization, or for a person to people outside the work"
+  "security.md|security standard|changing code, configuration, CI or dependencies that cross a trust boundary or handle secrets or personal data, or making a page or message that asks a person to consent, pay or cancel, or that speaks for an organization"
 )
 
 # Per-account destinations. Empty until use_account() points them at one config
