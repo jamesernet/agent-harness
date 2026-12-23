@@ -148,7 +148,9 @@ listed_name() {
   # The outer redirect keeps the shell's own warning about a NUL byte in the
   # output off a send's stderr, where the pipe this replaced wrote none.
   { listing="$(claude agents --json 2>/dev/null)" || failed=1; } 2>/dev/null
-  [[ -n "$listing" ]] || return 2
+  # Nothing but whitespace is no list either: jq reads no input from it and
+  # exits 0.
+  [[ "$listing" == *[![:space:]]* ]] || return 2
   jq -r --arg id "$CLAUDE_CODE_SESSION_ID" '
     if type == "array" then [.[] | select(.sessionId? == $id) | .name? | strings] else error("not a list") end
     | if length == 1 then .[0] else empty end' <<<"$listing" 2>/dev/null || return 2
