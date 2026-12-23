@@ -57,6 +57,34 @@ if [[ "${1:-}" == agents ]]; then
       ;;
     listwarn) echo "warning: a newer version is available" >&2 ;;
     listsilent) exit 1 ;;
+    listempty) exit 0 ;;
+    listblank)
+      printf '   \n'
+      exit 0
+      ;;
+    listbom)
+      printf '\357\273\277 \n'
+      exit 0
+      ;;
+    listnulonce)
+      if [[ ! -f "$STUB_DIR/claude-listed-once" ]]; then
+        : >"$STUB_DIR/claude-listed-once"
+        cat "$STUB_DIR/claude-agents.json"
+        printf '\0'
+        exit 0
+      fi
+      ;;
+    listexit1)
+      cat "$STUB_DIR/claude-agents.json"
+      exit 1
+      ;;
+    listexit1once)
+      if [[ ! -f "$STUB_DIR/claude-listed-once" ]]; then
+        : >"$STUB_DIR/claude-listed-once"
+        cat "$STUB_DIR/claude-agents.json"
+        exit 1
+      fi
+      ;;
     listgarbage)
       echo "warning: cache is stale" >&2
       echo "<html>gateway error</html>"
@@ -134,7 +162,7 @@ mkdir -p "$CODEX_HOME"
 : >"$CODEX_HOME/state_10.sqlite"
 
 reset_stubs() {
-  rm -f "$tmp/claude-args" "$tmp/codex-args" "$tmp/codex-ok-id" "$tmp/codex-err" \
+  rm -f "$tmp/claude-args" "$tmp/codex-args" "$tmp/codex-ok-id" "$tmp/codex-err" "$tmp/claude-listed-once" \
     "$tmp/sqlite-out" "$tmp/sqlite-args" "$tmp/sqlite-self-out" "$tmp/sqlite-self-args"
   echo '[{"name":"ah-12-author","kind":"interactive","status":"idle","pid":1}]' >"$tmp/claude-agents.json"
   echo ok >"$tmp/claude-mode"
@@ -605,7 +633,9 @@ else
     insert into threads values ('g1', 'ah-7-queue', 0, 'guardian_review', null);
     insert into threads values ('x1', 'ah-7-queue', 1, 'user', null);
     insert into threads values ('a1', 'ah-8-attached', 0, 'user', 'u1');
-    insert into threads values ('n1', 'ah-9-legacy', 0, null, null);"
+    insert into threads values ('n1', 'ah-9-legacy', 0, null, null);
+    insert into threads values ('d1', 'ah-4-twin', 0, 'user', null);
+    insert into threads values ('d2', 'ah-4-twin', 0, 'user', null);"
   realsql="$tmp/realsql-bin"
   mkdir -p "$realsql"
   for f in claude codex jq; do ln -s "$stub/$f" "$realsql/$f"; done
@@ -641,6 +671,248 @@ else
   real_send none s1 ah-12-author ping
   [[ "$rc" == 0 ]] || fail "a subagent sender exited $rc: $err"
   contains "$tmp/claude-args" "from=s1"
+fi
+
+# --- the print form: the name a send would sign with, and nothing sent (#416) ----
+# An agent writes its Agent: line from this, so it has to be the name a real
+# send signs with in the same environment, from every source of that name.
+# printed <claude session id or ""> <codex thread id or ""> [args...]: msg
+# --print-from from inside $repo; sets out, err and rc
+printed() {
+  local sid="$1" tid="$2"
+  shift 2
+  rc=0
+  out="$(cd "$repo" && CLAUDE_CODE_SESSION_ID="$sid" CODEX_THREAD_ID="$tid" PATH="$print_path:/usr/bin:/bin" "$MSG" msg --print-from "$@" 2>"$tmp/err")" || rc=$?
+  err="$(cat "$tmp/err")"
+}
+# prints_and_signs <what> <name> <claude session id or ""> <codex thread id or "">:
+# the print form prints <name> and nothing else, sends nothing, and a send from
+# the same environment signs with what it printed.
+prints_and_signs() {
+  local what="$1" want="$2" sid="$3" tid="$4"
+  printed "$sid" "$tid"
+  [[ "$rc" == 0 ]] || fail "--print-from for $what exited $rc: $err"
+  [[ "$out" == "$want" ]] || fail "--print-from for $what printed '$out', not '$want'"
+  nothing_sent "--print-from for $what"
+  rc=0
+  (cd "$repo" && CLAUDE_CODE_SESSION_ID="$sid" CODEX_THREAD_ID="$tid" PATH="$print_path:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
+  [[ "$rc" == 0 ]] || fail "a send for $what exited $rc: $(cat "$tmp/err")"
+  contains "$tmp/claude-args" "type=ping from=$out ::"
+}
+print_path="$stub"
+
+# A branch with no session to look up: the branch's name.
+reset_stubs
+prints_and_signs "a branch with no session" ah-9-send-a-ping "" ""
+# A Claude Code session with a valid listed name: that name, not the branch's.
+reset_stubs
+listing_with_me ah-320-old-name
+prints_and_signs "a listed Claude session" ah-320-old-name sid-me ""
+# A listed name msg could not address: the branch's, as a send falls back.
+reset_stubs
+listing_with_me "Repo structure review"
+prints_and_signs "a Claude session whose listed name is not a session name" ah-9-send-a-ping sid-me ""
+# A Codex thread with a stored name of its own: the name.
+reset_stubs
+echo ah-7-queue >"$tmp/sqlite-self-out"
+prints_and_signs "a named Codex thread" ah-7-queue "" "$tid"
+# A Codex thread the store gives no name for: its id.
+reset_stubs
+prints_and_signs "a Codex thread with no name of its own" "$tid" "" "$tid"
+# The id is unique, so it is printed on a protected branch too.
+git -C "$repo" checkout -q main
+reset_stubs
+prints_and_signs "a Codex thread on a protected branch" "$tid" "" "$tid"
+
+# Where a send would be refused for want of a name, the print form is refused
+# for the same reason, prints nothing and sends nothing. What to do about it
+# differs: a send is told to pass --from, which the print form does not take,
+# so it says what to sign with, as the session messages rule does.
+reset_stubs
+printed "" ""
+[[ "$rc" == 2 ]] || fail "--print-from on main with no lookup exited $rc, wanted 2"
+[[ -z "$out" ]] || fail "--print-from on main with no lookup printed '$out'"
+[[ "$err" == *"protected branch, or none"* ]] || fail "--print-from on main did not give the reason: $err"
+[[ "$err" != *"--from"* && "$err" == *"unnamed"* ]] || fail "--print-from on main did not say what to sign with: $err"
+nothing_sent "--print-from on main with no lookup"
+print_err="$err"
+send_from "" ah-12-author ping
+[[ "${err%%;*}" == "${print_err%%;*}" ]] || fail "--print-from and a send were refused for different reasons on main: '$print_err' and '$err'"
+git -C "$repo" checkout -q feature/9-send-a-ping
+
+# A Claude Code session whose listing cannot be read does not know the name it
+# is listed under. A send goes on with what it has and then fails at the same
+# listing, so nothing is ever signed with it; the print form would hand that
+# name out with exit 0, so it is refused, and says why and what to sign with.
+# The send fails at the delivery's listing, with that step's words: the unread
+# listing is the print form's to refuse on, not a send's.
+for mode in listfail listnull listgarbage listsilent listempty listblank listbom listexit1; do
+  reset_stubs
+  listing_with_me ah-320-old-name
+  echo "$mode" >"$tmp/claude-mode"
+  printed sid-me ""
+  [[ "$rc" == 1 && -z "$out" ]] || fail "--print-from with a '$mode' listing exited $rc and printed '$out', wanted 1 and nothing"
+  [[ "$err" == *"could not list Claude sessions, so the name"* ]] || fail "--print-from with a '$mode' listing did not say why: $err"
+  [[ "$err" != *"--from"* && "$err" == *"unnamed"* ]] || fail "--print-from with a '$mode' listing did not say what to sign with: $err"
+  nothing_sent "--print-from with a '$mode' listing"
+  send_from sid-me ah-12-author ping
+  [[ "$rc" == 1 ]] || fail "a send with a '$mode' listing exited $rc, wanted 1"
+  [[ "$err" == *"could not list Claude sessions: "* ]] || fail "a send with a '$mode' listing did not fail at the delivery's listing: $err"
+  nothing_sent "a send with a '$mode' listing"
+done
+# On a protected branch a send with an unread listing is refused for want of a
+# name, as it was before the print form, and the print form for the listing.
+git -C "$repo" checkout -q main
+reset_stubs
+listing_with_me ah-320-old-name
+echo listfail >"$tmp/claude-mode"
+send_from sid-me ah-12-author ping
+[[ "$rc" == 2 && "$err" == *"pass --from <this session's name>"* ]] || fail "a send on main with a failed listing exited $rc, wanted the refusal for want of a name: $err"
+printed sid-me ""
+[[ "$rc" == 1 && -z "$out" ]] || fail "--print-from on main with a failed listing exited $rc and printed '$out', wanted 1 and nothing"
+# A listing that prints its list and then exits non-zero still carries the
+# name. A send signs with it, as it did before the print form, on a feature
+# branch and on a protected one, when the delivery's own listing then works;
+# the print form does not vouch for a name from a listing that failed.
+for branch in main feature/9-send-a-ping; do
+  git -C "$repo" checkout -q "$branch"
+  reset_stubs
+  listing_with_me ah-320-old-name
+  echo listexit1once >"$tmp/claude-mode"
+  send_from sid-me ah-12-author ping
+  [[ "$rc" == 0 ]] || fail "a send on $branch whose first listing exits 1 with its list exited $rc: $err"
+  contains "$tmp/claude-args" "type=ping from=ah-320-old-name ::"
+  reset_stubs
+  listing_with_me ah-320-old-name
+  echo listexit1once >"$tmp/claude-mode"
+  printed sid-me ""
+  [[ "$rc" == 1 && -z "$out" ]] || fail "--print-from on $branch whose listing exits 1 with its list exited $rc and printed '$out', wanted 1 and nothing"
+  nothing_sent "--print-from on $branch whose listing exits 1 with its list"
+done
+# Where every listing exits 1 with its list, a send on a protected branch has
+# the listed name and fails at the delivery's listing, not for want of a name.
+git -C "$repo" checkout -q main
+reset_stubs
+listing_with_me ah-320-old-name
+echo listexit1 >"$tmp/claude-mode"
+send_from sid-me ah-12-author ping
+[[ "$rc" == 1 && "$err" == *"could not list Claude sessions: "* ]] || fail "a send on main whose listings exit 1 with their list exited $rc, wanted the delivery's failure: $err"
+nothing_sent "a send on main whose listings exit 1 with their list"
+git -C "$repo" checkout -q feature/9-send-a-ping
+# A warning beside a good listing is not a failed listing.
+reset_stubs
+listing_with_me ah-320-old-name
+echo listwarn >"$tmp/claude-mode"
+prints_and_signs "a listed Claude session whose listing warns" ah-320-old-name sid-me ""
+# A session id the listing does not carry is not a failed listing either: the
+# branch names it, as it does for a send.
+reset_stubs
+prints_and_signs "a Claude session the listing does not carry" ah-9-send-a-ping sid-gone ""
+# A NUL byte after the list is not a failed listing, and where the shell warns
+# of one (bash 4.4 and later), the warning stays off stderr: the sender's-name
+# lookup wrote none before the print form. Only the first listing carries the
+# byte here, so the delivery's own listing has nothing to warn of.
+reset_stubs
+listing_with_me ah-320-old-name
+echo listnulonce >"$tmp/claude-mode"
+printed sid-me ""
+[[ "$rc" == 0 && "$out" == ah-320-old-name && -z "$err" ]] || fail "--print-from whose listing ends in a NUL byte exited $rc, printed '$out' and wrote: $err"
+reset_stubs
+listing_with_me ah-320-old-name
+echo listnulonce >"$tmp/claude-mode"
+send_from sid-me ah-12-author ping
+[[ "$rc" == 0 && -z "$err" ]] || fail "a send whose first listing ends in a NUL byte exited $rc and wrote: $err"
+contains "$tmp/claude-args" "type=ping from=ah-320-old-name ::"
+# The listing refusal is Claude Code's alone, and only where a listing ran.
+# With a Claude session id and no claude on PATH none runs, so none fails: the
+# branch's name, as a send signs with it through Codex.
+noclaude="$tmp/noclaude-bin"
+mkdir -p "$noclaude"
+for f in codex jq sqlite3; do ln -s "$stub/$f" "$noclaude/$f"; done
+print_path="$noclaude"
+reset_stubs
+printed sid-me ""
+[[ "$rc" == 0 && "$out" == ah-9-send-a-ping ]] || fail "--print-from with a session id and no claude exited $rc and printed '$out': $err"
+nothing_sent "--print-from with a session id and no claude"
+rc=0
+(cd "$repo" && CLAUDE_CODE_SESSION_ID=sid-me PATH="$noclaude:/usr/bin:/bin" "$MSG" msg ah-12-author ping >/dev/null) 2>"$tmp/err" || rc=$?
+[[ "$rc" == 0 ]] || fail "a send with a session id and no claude exited $rc: $(cat "$tmp/err")"
+contains "$tmp/codex-args" "type=ping from=$out ::"
+print_path="$stub"
+# With no Claude session id the listing is not asked for a name, so a failing
+# one does not stop the print form.
+reset_stubs
+echo listfail >"$tmp/claude-mode"
+printed "" ""
+[[ "$rc" == 0 && "$out" == ah-9-send-a-ping ]] || fail "--print-from with no session id and a failed listing exited $rc and printed '$out': $err"
+reset_stubs
+echo listfail >"$tmp/claude-mode"
+printed "" "$tid"
+[[ "$rc" == 0 && "$out" == "$tid" ]] || fail "--print-from in a Codex thread with a failed Claude listing exited $rc and printed '$out': $err"
+
+# It takes nothing else: with a session and type, or with --from, even an
+# empty one, it is refused before anything is printed or sent.
+# refused_print <what> [args...]: msg --print-from <args> is refused, naming
+# --print-from, with nothing printed and nothing sent.
+refused_print() {
+  local what="$1"
+  shift
+  reset_stubs
+  printed "" "" "$@"
+  [[ "$rc" == 2 && -z "$out" ]] || fail "--print-from with $what exited $rc and printed '$out', wanted a refusal"
+  [[ "$err" == *"--print-from"* ]] || fail "--print-from with $what was refused without naming --print-from: $err"
+  nothing_sent "--print-from with $what"
+}
+refused_print "a session and type" ah-12-author ping
+refused_print "a session alone" ah-12-author
+refused_print "--from" --from ah-5-chosen
+refused_print "an empty --from" --from ""
+# --from before it is refused the same way.
+reset_stubs
+rc=0
+out="$(cd "$repo" && PATH="$stub:/usr/bin:/bin" "$MSG" msg --from ah-5-chosen --print-from 2>/dev/null)" || rc=$?
+[[ "$rc" == 2 && -z "$out" ]] || fail "--from before --print-from exited $rc and printed '$out', wanted a refusal"
+nothing_sent "--from before --print-from"
+# It is the print form only as the first word. After a session it is an
+# argument like any other: one too many for ping, and the text of a status,
+# which is sent as written, as it was before the print form existed.
+reset_stubs
+rc=0
+out="$(cd "$repo" && PATH="$stub:/usr/bin:/bin" "$MSG" msg ah-12-author ping --print-from 2>/dev/null)" || rc=$?
+[[ "$rc" == 2 && -z "$out" ]] || fail "a ping with --print-from after it exited $rc and printed '$out', wanted a refusal"
+nothing_sent "a ping with --print-from after it"
+reset_stubs
+send_from "" ah-12-author status --print-from
+[[ "$rc" == 0 ]] || fail "a status whose text is --print-from exited $rc: $err"
+contains "$tmp/claude-args" "type=status from=ah-9-send-a-ping :: --print-from"
+
+# The usage text names it, and so do the two rules that say how to sign.
+grep -qF -- '--print-from' <<<"$(PATH="$stub:/usr/bin:/bin" "$MSG" msg --help)" || fail "the usage text does not name --print-from"
+for rule in handoff-and-briefs session-messages; do
+  grep -qF -- 'msg --print-from' "$SRC/rules/$rule.md" || fail "rules/$rule.md does not name msg --print-from"
+done
+
+# A send's refusal on a branch the helper cannot name keeps its words; the
+# print form says what to sign with there too.
+git -C "$repo" checkout -q -b feature/---
+reset_stubs
+send_from "" ah-12-author ping
+[[ "$rc" == 2 && "$err" == *"cannot name this session from its branch; pass --from <name>" ]] || fail "a send from a branch that cannot be named exited $rc: $err"
+printed "" ""
+[[ "$rc" == 2 && -z "$out" && "$err" == *"cannot name this session from its branch; sign with"*"unnamed" ]] || fail "--print-from on a branch that cannot be named exited $rc and printed '$out': $err"
+nothing_sent "a branch that cannot be named"
+git -C "$repo" checkout -q feature/9-send-a-ping
+
+# On a thread store shaped like Codex's: a name two of a user's threads share
+# is neither's address, so each prints its id; a name of its own is printed.
+if [[ -n "$real_sqlite" ]]; then
+  print_path="$realsql"
+  export CODEX_HOME="$store"
+  reset_stubs
+  prints_and_signs "a Codex thread whose name another thread shares" d1 "" d1
+  reset_stubs
+  prints_and_signs "a Codex thread whose name is its own, in a real store" ah-7-queue "" u1
+  export CODEX_HOME="$tmp/codex-home"
 fi
 
 echo "agent-msg: ok"
