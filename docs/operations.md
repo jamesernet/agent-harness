@@ -6,7 +6,7 @@ For a first installation, start with the [adoption guide](adoption.md).
 
 ## Install and verify
 
-Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hooks' entries in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unselected unmarked skill directories are preserved. Selected content-identical skills can be adopted; see [skill ownership](#skills-and-provenance).
+Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hooks' entries in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unselected unmarked skill directories are preserved. Selected skill directories can be adopted after the installer's content check; see [skill ownership](#skills-and-provenance).
 
 `doctor --json` is the stable machine-readable health interface. `doctor --quiet` emits nothing and communicates health only through its exit code.
 
@@ -466,14 +466,16 @@ There is intentionally no repository-init command. `agent-harness repo diff` rep
 
 ## Skills and provenance
 
-Owned skills live in `skills/`; third-party skills live in `vendor/`. The catalogue — what each skill focuses on, what it adds over asking the model cold, how to use one without installing the rest, and which ones lean on tools outside this repository — is [`skills/README.md`](../skills/README.md). Every installed copy contains `.llmctx-managed.json` with its source path, release or revision, and content hash. The installer updates or prunes only marked copies and known development links. An unrelated real directory is preserved as a conflict.
+Owned skills live in `skills/`; third-party skills live in `vendor/`. The catalogue — what each skill focuses on, what it adds over asking the model cold, how to use one without installing the rest, and which ones lean on tools outside this repository — is [`skills/README.md`](../skills/README.md). Every installed copy contains `.llmctx-managed.json` with its source path, release or revision, and content hash. The installer updates or prunes marked copies and known development links. Selected unmanaged directories use the adoption comparison below.
 
-There is one adoption case: if a selected unmanaged skill directory has the same
-content as the source skill, copy mode replaces it with a managed copy carrying
-the ownership marker; `--dev` replaces it with a source link. It is then owned
-and can be updated or pruned on later installations. Different unmanaged
-content is refused unchanged, and unmarked directories outside the selection
-are left alone.
+A selected unmanaged real directory can be adopted when its installer hash
+matches the source skill. The comparison covers regular-file paths and contents,
+excluding `.llmctx-managed.json` files; it does not include symlinks. A match
+allows replacement of the whole directory, so entries outside the comparison
+can be lost. Copy mode replaces it with a marked managed copy; `--dev` replaces
+it with a source link. It is then managed and can be updated or pruned later.
+A hash mismatch is a conflict and leaves that destination unchanged. Unmarked
+directories outside the selection are left alone.
 
 `vendor.lock.json` records the full upstream commit, selected skills, and deterministic content digest. Vendor updates require an explicit tag or commit:
 
@@ -712,7 +714,7 @@ Fetch tags, deliberately check out the desired release, run `install.sh`, then r
 
 ## Develop skills
 
-Run `bin/agent-harness skills install --dev` to replace managed copies with links into the current checkout. Return to release-like behavior with `bin/agent-harness skills install`. Both modes preserve unrelated real directories and fail on name conflicts. `bin/agent-harness agents install --dev` links single canonical files for Claude accounts. Codex roles remain rendered TOML copies in either mode. An agent file the installer did not write is preserved, and a source name colliding with one is a conflict.
+Run `bin/agent-harness skills install --dev` to replace managed copies with links into the current checkout. Return to release-like behavior with `bin/agent-harness skills install`. Both modes use the [adoption and conflict checks](#skills-and-provenance). `bin/agent-harness agents install --dev` links single canonical files for Claude accounts. Codex roles remain rendered TOML copies in either mode. An agent file the installer did not write is preserved, and a source name colliding with one is a conflict.
 
 ## Publish
 

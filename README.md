@@ -67,8 +67,9 @@ git checkout --detach "refs/tags/$HARNESS_RELEASE" &&
 Installation changes managed agent configuration, including the Codex hooks,
 and this checkout's Git hooks.
 It preserves unmanaged settings and unselected unmarked skill directories;
-selected content-identical skills can be adopted. Review the
-[adoption guide](docs/adoption.md) for scope, account selection, conflicts and
+selected skill directories can be adopted after the installer's content check.
+Review the [adoption guide](docs/adoption.md) for scope, account selection,
+conflicts and
 what to check before using it in another repository. Codex users review and
 trust the managed hook in `/hooks`; `doctor` reports its state.
 
@@ -193,7 +194,7 @@ explains the compatibility boundary and links the decisions.
 A fresh install starts with `repo-knowledge`, `diagnose-bugs` and `tdd`.
 Choose broader bundles independently for each Claude or Codex account; see
 [persistent selection and one-shot overrides](docs/operations.md#skill-bundles).
-Installers update managed copies and preserve unrelated directories.
+Installers update managed copies; unselected unmanaged directories are preserved.
 [The catalogue](skills/README.md) describes bundles and upstream attribution;
 [the operating reference](docs/operations.md#skills-and-provenance) covers
 ownership markers and vendor updates.

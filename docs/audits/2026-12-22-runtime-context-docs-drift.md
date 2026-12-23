@@ -1,6 +1,6 @@
 # Runtime documentation matches the shipped interfaces
 
-**Status:** for review, draft 2 · **As of:** 2026-12-22 · **Baseline:** `cf50146682997cee74dc6b93696a42aaf68bbc80` · **Scope:** runtime context, bundle and runner documentation · **Author:** Codex
+**Status:** for review, draft 3 · **As of:** 2026-12-22 · **Baseline:** `cf50146682997cee74dc6b93696a42aaf68bbc80` · **Scope:** runtime context, bundle and runner documentation · **Author:** Codex
 
 ## Verdict
 
@@ -78,9 +78,13 @@ messages trigger was also correct; removing it was not warranted.
 Independent review caught ambiguous wording about combining `all` with
 `metered`, an overbroad new preservation assurance and inaccurate evidence
 coordinates. The corrected text states that `all` stands alone, gives a valid
-named-bundle combination, explains identical-content adoption across current
+named-bundle combination, explains installer-hash adoption across current
 entry points and points to the exact baseline statements. These are
-documentation corrections; installer behavior is unchanged.
+documentation corrections; installer behavior is unchanged. The narrow re-review
+established that the comparison excludes symlinks and marker files, so
+the text now names matching installer hashes and whole-directory replacement
+instead of promising identical contents. Adoption hardening is a separate
+implementation follow-up on #510.
 
 ## Patch set and verification
 

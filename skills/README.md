@@ -217,8 +217,8 @@ Everything else is self-contained.
 A project should not see every skill. `bundles.conf` names the sets; the
 harness resolves a selection for each Claude and Codex account and prunes only
 owned skills outside that selection. Unmarked directories outside the selection
-are preserved. Selected content-identical directories can be adopted as managed
-copies or development links; see [ownership behavior](../docs/operations.md#skills-and-provenance).
+are preserved. Selected directories with matching installer hashes can be
+adopted as managed copies or development links; see [comparison scope and ownership](../docs/operations.md#skills-and-provenance).
 [Configuration and overrides](../docs/operations.md#skill-bundles) explain how
 to persist a choice or use `--bundle` for one invocation.
 
