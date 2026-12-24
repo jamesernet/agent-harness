@@ -808,7 +808,8 @@ llmctx_target_push_long() { # <word>
 #
 # The words are split as written, never matched against files, so
 # `refs/heads/*` stays a refspec. A word that starts with `#` starts a comment
-# and ends the reading; `\#`, which llmctx_target_strip_quotes leaves for a
+# and ends the reading, even when an option or redirect awaits its value;
+# `\#`, which llmctx_target_strip_quotes leaves for a
 # `#` the shell does not read as a comment, is the word `#...` (#545). A
 # long option is read by its unique prefix, as git reads it (#545). A redirect
 # is not an argument: one written apart takes
@@ -831,11 +832,11 @@ llmctx_target_push_words() { # <the words after push>
   LLMCTX_PUSH_SHORTS=""
   read -r -d '' -a words <<<"$1" || true
   for w in ${words[@]+"${words[@]}"}; do
+    [[ "$w" != '#'* ]] || break
     if [[ "$skip" -eq 1 ]]; then
       skip=0
       continue
     fi
-    [[ "$w" != '#'* ]] || break
     w="${w//\\#/#}"
     if [[ "$w" =~ $LLMCTX_REDIRECT_RE ]]; then
       [[ -n "${BASH_REMATCH[3]}" ]] || skip=1
