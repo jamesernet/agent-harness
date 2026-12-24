@@ -110,7 +110,7 @@ LLMCTX_CMD_LEAD_RE="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:s
 LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--[a-z][a-z-]*(=[^[:space:]]*)?[[:space:]]+([^-[:space:]][^[:space:]]*[[:space:]]+)?)*'
 
 # A statement with its quotes and backslashes removed, for the ACTION matchers:
-# `"git" push`, `\git push` and `git\ push` all run git. Whitespace inside a
+# `"git" push` and `\git push` both run git. Whitespace inside a
 # quoted span that closes becomes `_`, so the span stays one word: in
 # `git -c "user.name=a b" commit` the fragment above takes `user.name=a_b` for
 # -c's value, where removing the quotes alone left `b` to read as the
@@ -123,17 +123,22 @@ LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]
 # left as `\#` for llmctx_target_push_words to read as a character (#545). So
 # is a bare `#` that begins what is written of a word a quote or an escape
 # began: `""#x` is the word `#x` to the shell, the empty quote having begun it
-# (#587).
-llmctx_target_strip_quotes() { # <statement>
-  printf '%s' "$1" | LC_ALL=C awk -v sq="'" 'BEGIN { RS = "\001" } {
+# (#587). Escaped spaces and tabs stay in their word too (#595). With
+# --require-closed, an unfinished quote returns nonzero after printing the
+# same text: action matchers retain it, but it cannot prove a dry run. Quotes
+# after a real comment boundary do not affect that status.
+llmctx_target_strip_quotes() { # <statement> [--require-closed]
+  printf '%s' "$1" | LC_ALL=C awk -v sq="'" -v require_closed="${2:-}" 'BEGIN { RS = "\001" } {
     # mid: a quote or an escape began the word the shell is in, even where
     # that wrote nothing.
     s = $0; n = length(s); out = ""; i = 1; mid = 0
     while (i <= n) {
       c = substr(s, i, 1)
+      if (c == "#" && !mid && (out == "" || substr(out, length(out)) ~ /[ \t\n]/)) comment = 1
       if (c == "\\") {
         d = substr(s, i + 1, 1)
         if (d == "#") out = out "\\#"
+        else if (d ~ /^[ \t]$/) out = out "_"
         else if (d != "\"" && d != sq) out = out d
         # A backslash before a newline joins two lines and begins no word.
         if (d != "\n") mid = 1
@@ -149,7 +154,7 @@ llmctx_target_strip_quotes() { # <statement>
           j++
         }
         mid = 1
-        if (j > n) { i++; continue }
+        if (j > n) { if (!comment) unclosed = 1; i++; continue }
         span = substr(s, i + 1, j - i - 1)
         gsub(/\\/, "", span)
         gsub("[\"" sq "]", "", span)
@@ -168,6 +173,7 @@ llmctx_target_strip_quotes() { # <statement>
       i++
     }
     printf "%s", out
+    if (unclosed && require_closed == "--require-closed") exit 1
   }'
 }
 
@@ -802,7 +808,8 @@ llmctx_target_push_long() { # <word>
 #
 # The words are split as written, never matched against files, so
 # `refs/heads/*` stays a refspec. A word that starts with `#` starts a comment
-# and ends the reading; `\#`, which llmctx_target_strip_quotes leaves for a
+# and ends the reading, even when an option or redirect awaits its value;
+# `\#`, which llmctx_target_strip_quotes leaves for a
 # `#` the shell does not read as a comment, is the word `#...` (#545). A
 # long option is read by its unique prefix, as git reads it (#545). A redirect
 # is not an argument: one written apart takes
@@ -825,11 +832,11 @@ llmctx_target_push_words() { # <the words after push>
   LLMCTX_PUSH_SHORTS=""
   read -r -d '' -a words <<<"$1" || true
   for w in ${words[@]+"${words[@]}"}; do
+    [[ "$w" != '#'* ]] || break
     if [[ "$skip" -eq 1 ]]; then
       skip=0
       continue
     fi
-    [[ "$w" != '#'* ]] || break
     w="${w//\\#/#}"
     if [[ "$w" =~ $LLMCTX_REDIRECT_RE ]]; then
       [[ -n "${BASH_REMATCH[3]}" ]] || skip=1

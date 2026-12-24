@@ -523,6 +523,13 @@ origin main> /dev/null             |origin|main||0|0
 origin main 2>&1                   |origin|main||0|0
 origin main &>/dev/null            |origin|main||0|0
 origin main # then main2           |origin|main||0|0
+origin main -o # --dry-run         |origin|main||0|0
+origin main -uo # --dry-run        |origin|main||0|0
+origin main --push-option # --dry-run|origin|main||0|0
+origin main --receive-pack # --dry-run|origin|main||0|0
+origin main > # --dry-run          |origin|main||0|0
+origin main -o \#x --dry-run       |origin|main||0|1
+origin main --dry-run -o # --no-dry-run|origin|main||0|1
 -- origin main                     |origin|main||0|0
 origin -- main                     |origin|main||0|0
 origin $branch                     |origin|$branch||0|0
@@ -554,10 +561,55 @@ push origin x "#x" main     |push origin x \#x main
 push origin x ""#x main     |push origin x \#x main
 push origin x ''#x main     |push origin x \#x main
 push origin x "#x main      |push origin x \#x main
-push origin x\ #y main      |push origin x \#y main
+push origin x\ #y main      |push origin x_#y main
+push origin x\ --dry-run   |push origin x_--dry-run
+push origin "x --dry-run" |push origin x_--dry-run
+push origin x" --dry-run" |push origin x_--dry-run
 push origin x "" #x main    |push origin x  #x main
 push origin "x"#y main      |push origin x#y main
 push origin x#y main        |push origin x#y main
+EOF
+got="$(llmctx_target_strip_quotes $'push origin x\\\t--dry-run')"
+[[ "$got" == 'push origin x_--dry-run' ]] || fail "strip quotes escaped tab: got '$got'"
+# Requiring closed quotes reports uncertainty while retaining the text that
+# action matchers use. Default callers retain the previous successful status.
+for stmt in 'push -o "x --dry-run' "push -o 'x --dry-run" 'push -o x" --dry-run'; do
+  if got="$(llmctx_target_strip_quotes "$stmt" --require-closed)"; then
+    fail "strip quotes accepted an unfinished quote: $stmt"
+  fi
+  [[ "$got" == 'push -o x --dry-run' ]] || fail "strip quotes lost unfinished action text: $got"
+  llmctx_target_strip_quotes "$stmt" >/dev/null || fail "default quote stripping changed status"
+done
+for stmt in 'push -o "x --dry-run; y"' "push -o 'x --dry-run; y'" 'push -o x" --dry-run"'; do
+  llmctx_target_strip_quotes "$stmt" --require-closed >/dev/null || fail "strip quotes rejected closed quotes: $stmt"
+done
+# Quotes in an actual shell comment do not make a span unfinished. Literal
+# hashes, including those after an empty quote, do not begin comments.
+while IFS='|' read -r want_status stmt; do
+  status=0
+  got="$(llmctx_target_strip_quotes "$stmt" --require-closed)" || status=$?
+  [[ "$status" -eq "$want_status" ]] || fail "quote closure '$stmt': got status $status, want $want_status"
+done <<'EOF'
+0|push -n # don't publish
+0|push -n # do not publish
+0|push -n # do "not publish
+1|push -o \#x" --dry-run
+1|push -o "#x"" --dry-run
+1|push -o x#x" --dry-run
+1|push -o ""#x" --dry-run
+1|push -o "x # don't publish
+EOF
+# A value that disappears during quote stripping cannot turn a shell comment
+# into that option's next value. The comment ends push reading immediately.
+while IFS='|' read -r want_dry stmt; do
+  words="$(llmctx_target_strip_quotes "$stmt" --require-closed)"
+  llmctx_target_push_words "$words"
+  [[ "$LLMCTX_PUSH_DRY" -eq "$want_dry" ]] || fail "decoded push '$stmt': got dry $LLMCTX_PUSH_DRY, want $want_dry"
+done <<'EOF'
+0|origin main -o "'" # don't --dry-run
+0|origin main -o "" # --dry-run don't publish
+0|origin main > "'" # don't --dry-run
+1|origin main --dry-run -o "" # --no-dry-run don't publish
 EOF
 # A backslash before a newline joins two lines and begins no word, so the `#`
 # after it still starts a comment.
