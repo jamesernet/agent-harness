@@ -274,7 +274,11 @@ want ask "time prefix" "$repo" "time rm -rf /"
 want ask "timeout prefix" "$repo" "timeout 30 rm -rf /"
 want ask "doas prefix" "$repo" "doas $PF origin main"
 want ask "escaped verb" "$repo" "\\$PF origin main"
-want ask "escaped space in verb" "$repo" "git\\ push --force origin main"
+# An escaped space joins one command word; it does not separate git and push.
+# Only printf sees these arguments; the action below is data sent to the gate.
+verb_words="$(printf '<%s>' git\ push)"
+[[ "$verb_words" == '<git push>' ]] || fail "escaped command-word space: $verb_words"
+want allow "escaped space keeps one command word" "$repo" "git\\ push --force origin main"
 want ask "quoted verb" "$repo" "\"git\" push --force origin main"
 want ask "single-quoted verb" "$repo" "'git' push --force origin main"
 want ask "push --mirror" "$repo" "git"" push --mirror origin"

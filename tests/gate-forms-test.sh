@@ -193,6 +193,66 @@ decide() {
   printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // "other"' 2>/dev/null || echo other
 }
 
+fail=0
+# Git globals must stop at the first subcommand, even when a remote or ref is
+# also named push (#592). --git-globals runs just this table for a quick loop.
+# Decisions: branch on main, irreversible on feature/x, Codex on feature/x,
+# outward without a grant. Commands are data sent to hook stdin, never run.
+IFS= read -r -d '' GLOBALS <<'EOF' || true
+none ask  deny ask|git push --del push feature/x
+none ask  deny ask|git --no-pager push --del push feature/x
+ask  ask  deny ask|git --no-pager push --force-w push main
+none ask  deny ask|git --paginate push --del origin push
+none ask  deny ask|git --bare push --del push feature/x
+none ask  deny ask|git -C . --no-pager --namespace push -c user.name=push push --del push feature/x
+none ask  deny ask|git --namespace=push --no-pager push --del push feature/x
+none ask  deny ask|git -c 'user.name=a b' --no-pager push --del push feature/x
+none ask  deny ask|git --namespace p\ush --no-pager push --del push feature/x
+none none none ask|git --no-pager push push feature/x
+ask  none deny ask|git --no-pager push origin main
+ask  none none ask|git --no-pager push --dry-run --force-w push main
+none none none none|git --no-pager status push --force-w origin main
+none none none none|git --exec-path push --force-w origin main
+none none none none|git --unknown push --force-w origin main
+EOF
+gcol=0
+while IFS='|' read -r label hook cwd; do
+  gcol=$((gcol + 1))
+  (
+    n=0
+    while IFS='|' read -r expect cmd; do
+      [[ -n "$expect" ]] || continue
+      n=$((n + 1))
+      printf '%s\t%s\n' "$n" "$(decide "$hook" "$cwd" "$cmd")"
+    done <<<"$GLOBALS"
+  ) >"$tmp/global.$gcol" &
+  printf '%s\n' "$label" >"$tmp/global-label.$gcol"
+done <<EOF
+branch on main|$BRANCH|$onmain
+irreversible on feature/x|$IRREV|$feature
+codex on feature/x|$CODEX|$feature
+outward on feature/x|$OUTWARD|$feature
+EOF
+wait
+n=0
+while IFS='|' read -r expect cmd; do
+  [[ -n "$expect" ]] || continue
+  n=$((n + 1))
+  read -r -a want <<<"$expect"
+  for c in 1 2 3 4; do
+    got="$(awk -F'\t' -v r="$n" '$1 == r { print $2 }' "$tmp/global.$c")"
+    if [[ "$got" != "${want[$((c - 1))]}" ]]; then
+      echo "FAIL: $cmd, $(cat "$tmp/global-label.$c"): got $got, want ${want[$((c - 1))]}"
+      fail=1
+    fi
+  done
+done <<<"$GLOBALS"
+if [[ "${1:-}" == --git-globals ]]; then
+  [[ $fail -eq 0 ]] || exit 1
+  echo "gate Git global option tests: passed"
+  exit 0
+fi
+
 # covered <column> <reason>: does the reason name this column?
 covered() {
   local col="$1" seg spec lo hi
@@ -209,7 +269,6 @@ covered() {
   return 1
 }
 
-fail=0
 forms=""
 while IFS= read -r row; do
   [[ -n "$row" ]] || continue
@@ -412,6 +471,88 @@ while IFS='|' read -r expect args reason; do
     fi
   done
 done <<<"$PUSHES"
+
+# A push-option value remains one shell word (#595). Columns are the
+# irreversible gate on feature/x, Codex on feature/x, branch gate on main,
+# and outward with no grant. Quoted semicolons deliberately remain statement
+# boundaries in this reader; their unfinished spans cannot prove a dry run.
+VALUE_COLUMNS="$(
+  cat <<EOF
+irreversible|$IRREV|$feature
+codex|$CODEX|$feature
+branch|$BRANCH|$onmain
+outward|$OUTWARD|$feature
+EOF
+)"
+IFS= read -r -d '' VALUE_PUSHES <<'EOF' || true
+ask  deny ask ask|--force origin main -o x
+ask  deny ask ask|--force origin main -o "x --dry-run"
+ask  deny ask ask|--force origin main -o x\ --dry-run
+ask  deny ask ask|--force origin main --push-option=x\ --dry-run
+ask  deny ask ask|--force origin main -o "x --dry-run; y"
+ask  deny ask ask|--force origin main -o 'x --dry-run; y'
+ask  deny ask ask|--force origin main -o "x; --dry-run"
+ask  deny pass ask|--force origin feature/x -o x\ --dry-run
+pass deny ask ask|origin main -o x
+pass deny ask ask|origin main -o x\ --dry-run
+pass deny ask ask|origin main -o "x --dry-run; y"
+ask  deny ask ask|--force origin main -o x" --dry-run; y"
+ask  deny ask ask|--force origin main --push-option="x --dry-run; y"
+ask  deny ask ask|--force origin main --receive-pack=x\ --dry-run
+ask  deny ask ask|--force origin main -ox\ --dry-run
+ask  deny ask ask|--force origin main -o x\{TAB}--dry-run
+ask  deny ask ask|--force origin main -o x\{NL}--dry-run
+pass pass ask ask|--force origin main -o x\ --dry-run --dry-run
+pass pass ask ask|--force origin main -o "x --dry-run" -n
+pass pass ask ask|--force origin main -o x\{NL} --dry-run
+pass pass ask ask|--force origin main -o x\ --no-dry-run -n
+ask  deny ask ask|--force origin main -o x\ --dry-run -n --no-dry-run
+EOF
+vcol=0
+while IFS='|' read -r label hook cwd; do
+  vcol=$((vcol + 1))
+  (
+    while IFS='|' read -r expect args; do
+      [[ -n "$expect" ]] || continue
+      read -r -a want <<<"$expect"
+      args="${args//\{TAB\}/$'\t'}"
+      args="${args//\{NL\}/$'\n'}"
+      got="$(decide "$hook" "$cwd" "git push $args")"
+      [[ "$got" != none ]] || got=pass
+      if [[ "$got" != "${want[$((vcol - 1))]}" ]]; then
+        echo "FAIL: push option value, $label: git push $args: got $got, want ${want[$((vcol - 1))]}"
+      fi
+    done <<<"$VALUE_PUSHES"
+  ) >"$tmp/value.$vcol" &
+done <<<"$VALUE_COLUMNS"
+wait
+for c in 1 2 3 4; do
+  [[ ! -s "$tmp/value.$c" ]] || {
+    cat "$tmp/value.$c"
+    fail=1
+  }
+done
+
+# The value cannot disable deny, while off and genuine dry runs still work.
+for policy in off deny; do
+  git -C "$feature" config --local llmctx.irreversiblePolicy "$policy"
+  for hook in "$IRREV" "$CODEX"; do
+    while IFS='|' read -r expect args; do
+      [[ "$policy" != off || "$expect" != deny ]] || expect=pass
+      got="$(decide "$hook" "$feature" "git push $args")"
+      [[ "$got" != none ]] || got=pass
+      if [[ "$got" != "$expect" ]]; then
+        echo "FAIL: push option value under $policy, $hook: git push $args: got $got, want $expect"
+        fail=1
+      fi
+    done <<'EOF'
+deny|--force origin feature/x -o x\ --dry-run
+deny|--force origin feature/x -o "x --dry-run; y"
+pass|--force origin main -o x\ --dry-run --dry-run
+EOF
+  done
+done
+git -C "$feature" config --local --unset llmctx.irreversiblePolicy
 
 [[ $fail -eq 0 ]] || exit 1
 echo "gate forms tests: passed"

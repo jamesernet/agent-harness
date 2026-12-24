@@ -96,21 +96,27 @@ LLMCTX_CMD_PREFIX_RE='((sudo|doas|command|exec|nohup|nice|ionice|time)[[:space:]
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
 LLMCTX_CMD_LEAD_RE="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
 
-# Global options git accepts between `git` and the subcommand: `-C <dir>`,
-# `-c <k=v>`, the lone flags `-p` and `-P`, `--<long>`, `--<long>=<v>`, and a
-# long option's separate value. An ERE fragment for the ACTION matchers in
-# both hooks, kept beside the target resolver on purpose: `git -C <dir>` is the
-# spelling this library resolves most carefully, and for months it was the one
+# Global options git accepts between `git` and the subcommand, with their
+# actual arity (#592): a flag must never eat the subcommand as a value and
+# restart at a later remote or ref named `push`. --exec-path only continues
+# with =<path>; its bare form prints a path and exits. --shallow-file only
+# takes a separate value, as do -C and -c. Keep --super-prefix for older Git.
+# Query options (help, version and the *-path/list-cmds queries), unknown
+# options, and a global -- do not lead to a subcommand, so are not skipped.
+# Checked with Git 2.98.0 and git.c's handle_options (also Git 2.39.5).
+# An ERE fragment for the ACTION matchers, kept beside the target resolver
+# on purpose: `git -C <dir>` is the spelling this library resolves most
+# carefully, and for months it was the one
 # spelling the branch guard's matcher could not see (#79). Zero or more
 # options, each ending in whitespace, so it slots between `git[[:space:]]+`
 # and the subcommand. What follows it must be the whole subcommand word:
 # anchor on whitespace or end, never `\b`, because `-` is a word boundary and
 # `commit\b` matches `commit-graph` and `commit-tree`.
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
-LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--[a-z][a-z-]*(=[^[:space:]]*)?[[:space:]]+([^-[:space:]][^[:space:]]*[[:space:]]+)?)*'
+LLMCTX_GIT_GLOBAL_OPTS_RE='(-[Cc][[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--(paginate|no-pager|bare|no-replace-objects|no-lazy-fetch|no-optional-locks|no-advice|literal-pathspecs|no-literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs)[[:space:]]+|--(git-dir|work-tree|namespace|config-env|attr-source|super-prefix)(=[^[:space:]]*|[[:space:]]+[^[:space:]]+)[[:space:]]+|--shallow-file[[:space:]]+[^[:space:]]+[[:space:]]+|--exec-path=[^[:space:]]*[[:space:]]+)*'
 
 # A statement with its quotes and backslashes removed, for the ACTION matchers:
-# `"git" push`, `\git push` and `git\ push` all run git. Whitespace inside a
+# `"git" push` and `\git push` both run git. Whitespace inside a
 # quoted span that closes becomes `_`, so the span stays one word: in
 # `git -c "user.name=a b" commit` the fragment above takes `user.name=a_b` for
 # -c's value, where removing the quotes alone left `b` to read as the
@@ -123,9 +129,11 @@ LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]
 # left as `\#` for llmctx_target_push_words to read as a character (#545). So
 # is a bare `#` that begins what is written of a word a quote or an escape
 # began: `""#x` is the word `#x` to the shell, the empty quote having begun it
-# (#587).
-llmctx_target_strip_quotes() { # <statement>
-  printf '%s' "$1" | LC_ALL=C awk -v sq="'" 'BEGIN { RS = "\001" } {
+# (#587). Escaped spaces and tabs stay in their word too (#595). With
+# --require-closed, an unfinished quote returns nonzero after printing the
+# same text: action matchers retain it, but it cannot prove a dry run.
+llmctx_target_strip_quotes() { # <statement> [--require-closed]
+  printf '%s' "$1" | LC_ALL=C awk -v sq="'" -v require_closed="${2:-}" 'BEGIN { RS = "\001" } {
     # mid: a quote or an escape began the word the shell is in, even where
     # that wrote nothing.
     s = $0; n = length(s); out = ""; i = 1; mid = 0
@@ -134,6 +142,7 @@ llmctx_target_strip_quotes() { # <statement>
       if (c == "\\") {
         d = substr(s, i + 1, 1)
         if (d == "#") out = out "\\#"
+        else if (d ~ /^[ \t]$/) out = out "_"
         else if (d != "\"" && d != sq) out = out d
         # A backslash before a newline joins two lines and begins no word.
         if (d != "\n") mid = 1
@@ -149,7 +158,7 @@ llmctx_target_strip_quotes() { # <statement>
           j++
         }
         mid = 1
-        if (j > n) { i++; continue }
+        if (j > n) { unclosed = 1; i++; continue }
         span = substr(s, i + 1, j - i - 1)
         gsub(/\\/, "", span)
         gsub("[\"" sq "]", "", span)
@@ -168,6 +177,7 @@ llmctx_target_strip_quotes() { # <statement>
       i++
     }
     printf "%s", out
+    if (unclosed && require_closed == "--require-closed") exit 1
   }'
 }
 

@@ -486,6 +486,48 @@ for stmt in "echo git push" "grep -r git push ." "op run git push" "xargs git pu
   fi
 done
 
+# The shared Git prefix must end at the FIRST subcommand (#592). Test the
+# matched tail too: merely finding a word push misses a greedy skip to a
+# remote or ref with that name. All of these commands are strings, never run.
+global_push_re="${lead_git}${LLMCTX_GIT_GLOBAL_OPTS_RE}push([[:space:]]|\$)"
+global_tail() {
+  local stmt
+  stmt="$(llmctx_target_strip_quotes "$1")"
+  if [[ "$stmt" =~ $global_push_re ]]; then
+    printf '%s' "${stmt:${#BASH_REMATCH[0]}}"
+  else
+    printf '%s' no-push
+  fi
+}
+for flag in -p -P --paginate --no-pager --bare --no-replace-objects \
+  --no-lazy-fetch --no-optional-locks --no-advice --literal-pathspecs \
+  --no-literal-pathspecs --glob-pathspecs --noglob-pathspecs --icase-pathspecs; do
+  got="$(global_tail "git $flag push --del push main")"
+  [[ "$got" == '--del push main' ]] || fail "global flag $flag: wrong push tail '$got'"
+  got="$(global_tail "git $flag status push --force origin main")"
+  [[ "$got" == no-push ]] || fail "global flag $flag: status read as push"
+done
+for option in --git-dir --work-tree --namespace --config-env --attr-source --super-prefix; do
+  for globals in "$option push" "$option=push"; do
+    got="$(global_tail "git $globals --no-pager push --force-w push main")"
+    [[ "$got" == '--force-w push main' ]] || fail "global value $globals: wrong push tail '$got'"
+  done
+done
+for globals in '-C push' '-c user.name=push' '--shallow-file push' '--exec-path=push' \
+  "-c 'user.name=a b' --no-pager" '--namespace p\ush --no-pager' \
+  '-C . --namespace push -c user.name=push --no-pager'; do
+  got="$(global_tail "git $globals push --del push main")"
+  [[ "$got" == '--del push main' ]] || fail "global options $globals: wrong push tail '$got'"
+done
+# Queries exit before a command; unknown globals, abbreviations, attached
+# -C/-c values and a global -- are rejected by Git rather than skipped.
+for globals in --exec-path '--exec-path push' --html-path --man-path --info-path \
+  --list-cmds=builtins --help -h --version -v --unknown '--unknown push' \
+  --no-page --no-pager=x -Cpush -cuser.name=push --shallow-file=push --; do
+  got="$(global_tail "git $globals push --force origin main")"
+  [[ "$got" == no-push ]] || fail "non-command globals $globals: read as push '$got'"
+done
+
 # llmctx_target_push_words: what a push names, read once for the branch, Codex
 # and outward gates (#484). Each line: the words after `push`, then the remote,
 # the refspecs joined by `,`, every, tags and dry, separated by `|`.
@@ -562,11 +604,28 @@ push origin x "#x" main     |push origin x \#x main
 push origin x ""#x main     |push origin x \#x main
 push origin x ''#x main     |push origin x \#x main
 push origin x "#x main      |push origin x \#x main
-push origin x\ #y main      |push origin x \#y main
+push origin x\ #y main      |push origin x_#y main
+push origin x\ --dry-run   |push origin x_--dry-run
+push origin "x --dry-run" |push origin x_--dry-run
+push origin x" --dry-run" |push origin x_--dry-run
 push origin x "" #x main    |push origin x  #x main
 push origin "x"#y main      |push origin x#y main
 push origin x#y main        |push origin x#y main
 EOF
+got="$(llmctx_target_strip_quotes $'push origin x\\\t--dry-run')"
+[[ "$got" == 'push origin x_--dry-run' ]] || fail "strip quotes escaped tab: got '$got'"
+# Requiring closed quotes reports uncertainty while retaining the text that
+# action matchers use. Default callers retain the previous successful status.
+for stmt in 'push -o "x --dry-run' "push -o 'x --dry-run" 'push -o x" --dry-run'; do
+  if got="$(llmctx_target_strip_quotes "$stmt" --require-closed)"; then
+    fail "strip quotes accepted an unfinished quote: $stmt"
+  fi
+  [[ "$got" == 'push -o x --dry-run' ]] || fail "strip quotes lost unfinished action text: $got"
+  llmctx_target_strip_quotes "$stmt" >/dev/null || fail "default quote stripping changed status"
+done
+for stmt in 'push -o "x --dry-run; y"' "push -o 'x --dry-run; y'" 'push -o x" --dry-run"'; do
+  llmctx_target_strip_quotes "$stmt" --require-closed >/dev/null || fail "strip quotes rejected closed quotes: $stmt"
+done
 # A backslash before a newline joins two lines and begins no word, so the `#`
 # after it still starts a comment.
 got="$(llmctx_target_strip_quotes $'push origin x \\\n#y main')"

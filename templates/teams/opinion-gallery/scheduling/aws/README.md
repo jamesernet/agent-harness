@@ -17,6 +17,9 @@ first genuinely observed morning invocation is a separate verification.
 - `snapshots/YYYY-MM-DD.json`: the selected stories on the first complete
   fetch that morning. Retries reuse those inputs. Failed or unreadable feeds
   stop the run before model work.
+- `snapshots/cycle-status.json`: unfinished cycle days, saved with conditional
+  writes before model work. A day is cleared only after its drafts and both run
+  reports are stored successfully. An unreadable status file stops the worker.
 - `drafts/YYYY-MM-DD/*.md`: qualifying private drafts. Stable keys keep a
   replay from creating a second queue item.
 - `runs/YYYY-MM-DD/<request-id>.json` and `.md`: decisions, counts, failures
@@ -102,6 +105,41 @@ Replay that event after the lease expires. Never remove an unexpired lease to
 start a second worker. This works on accounts whose low Lambda concurrency
 quota cannot support reserved concurrency.
 
+If a normal cycle finds any other unfinished day, it fails visibly and names
+that day before fetching new inputs or starting model work. This also blocks
+a delayed invocation whose clock falls before an unfinished cycle. It does
+not drain older work automatically. Same-day retries still use the saved
+inputs and paid-step checkpoints.
+
+To recover a named day, invoke the worker manually with this event, replacing
+the date with the saved cycle day in the contract's timezone:
+
+```json
+{"kind": "manual", "resume_day": "2026-11-03"}
+```
+
+Recovery holds the same lease and requires that day's existing snapshot to
+match the deployed contract and release. It uses the original capture time and
+ledger, reuses saved paid results, and stores drafts and reports under the
+original day. Repeating recovery is safe: draft keys remain stable, and each
+attempt gets its own run report. Missing or malformed snapshots, a missing
+ledger for a nonempty snapshot, and incompatible contract or release hashes
+stop before model work. Saved publication dates must be null or ISO timestamps
+with a timezone. Daily and probe events cannot set `resume_day`.
+
+Complete any newer unfinished day before replaying an earlier saved day. If
+changed seen dates would exclude stories from a saved snapshot, the worker
+stops before model work and leaves durable data unchanged. This check also
+applies to legacy checkpoints with no status marker. Inspect the saved ledger,
+snapshot and state versions to restore consistent seen dates before recovery;
+do not clear a status marker to make the cycle appear successful.
+
+Existing `state.json` files keep their schema and remain loadable. The new
+status object cannot identify unfinished work that began before this status
+bookkeeping was installed. For that work, inspect the saved snapshots, ledger,
+run reports and draft queue; absence of a new status marker does not prove
+completion. A known saved day can still be recovered explicitly.
+
 Restore a known-good version of `state.json` only after pausing the schedule
 and inspecting the failed run. Retain the current version as recovery
 evidence, validate the restored JSON, and use its current ETag when replacing
@@ -110,10 +148,11 @@ it. Re-run staging before reactivation.
 A day's snapshot is tied to its contract and release hashes. Changing a
 persona, threshold, model or release after it ran that day stops the worker
 instead of silently reusing stale decisions or repeating paid work. Deploy a
-new version before the next morning, or test a new version in a separate
-staging stack. The standard Lambda invocation limit is 15 minutes; completed
-steps persist, and the worker declines to start a model request when its
-remaining time is insufficient for the configured request/retry budget.
+new version after completing unfinished days and before the next morning, or
+test it in a separate staging stack. The standard Lambda invocation limit is
+15 minutes; completed steps persist, and the worker declines to start a model
+request when its remaining time is insufficient for the configured
+request/retry budget.
 
 There is no exactly-once billing guarantee: a provider may complete a request
 just before a process or network failure prevents its checkpoint. Previously
