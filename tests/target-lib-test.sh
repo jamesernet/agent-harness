@@ -573,6 +573,13 @@ origin main> /dev/null             |origin|main||0|0
 origin main 2>&1                   |origin|main||0|0
 origin main &>/dev/null            |origin|main||0|0
 origin main # then main2           |origin|main||0|0
+origin main -o # --dry-run         |origin|main||0|0
+origin main -uo # --dry-run        |origin|main||0|0
+origin main --push-option # --dry-run|origin|main||0|0
+origin main --receive-pack # --dry-run|origin|main||0|0
+origin main > # --dry-run          |origin|main||0|0
+origin main -o \#x --dry-run       |origin|main||0|1
+origin main --dry-run -o # --no-dry-run|origin|main||0|1
 -- origin main                     |origin|main||0|0
 origin -- main                     |origin|main||0|0
 origin $branch                     |origin|$branch||0|0
@@ -641,6 +648,18 @@ done <<'EOF'
 1|push -o x#x" --dry-run
 1|push -o ""#x" --dry-run
 1|push -o "x # don't publish
+EOF
+# A value that disappears during quote stripping cannot turn a shell comment
+# into that option's next value. The comment ends push reading immediately.
+while IFS='|' read -r want_dry stmt; do
+  words="$(llmctx_target_strip_quotes "$stmt" --require-closed)"
+  llmctx_target_push_words "$words"
+  [[ "$LLMCTX_PUSH_DRY" -eq "$want_dry" ]] || fail "decoded push '$stmt': got dry $LLMCTX_PUSH_DRY, want $want_dry"
+done <<'EOF'
+0|origin main -o "'" # don't --dry-run
+0|origin main -o "" # --dry-run don't publish
+0|origin main > "'" # don't --dry-run
+1|origin main --dry-run -o "" # --no-dry-run don't publish
 EOF
 # A backslash before a newline joins two lines and begins no word, so the `#`
 # after it still starts a comment.
