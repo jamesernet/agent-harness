@@ -242,9 +242,39 @@ all_kept() { # all_kept <reason-fragment> <what>
   [[ "$(printf '%s\n' "$out" | grep -cE '^KEEP ')" -eq 17 ]] || fail "$2 but not every branch is KEEP: $out"
 }
 cp "$prs" "$tmp/prs-good.json"
+# Multiple valid JSON values are not one complete GitHub listing. A populated
+# first array must not make the sweep suggest deletions after another value.
+printf '[]\n' >>"$prs"
+run_sweep
+[[ "$sweep_rc" -eq 0 ]] || fail "an unread gh listing should still report, exit $sweep_rc: $out"
+all_kept "did not return a JSON array" "gh returned a populated array followed by another array"
+for invalid in empty whitespace two-empty-arrays populated-then-object malformed trailing-garbage; do
+  case "$invalid" in
+    empty) : >"$prs" ;;
+    whitespace) printf ' \n\t' >"$prs" ;;
+    two-empty-arrays) printf '[]\n[]\n' >"$prs" ;;
+    populated-then-object)
+      cp "$tmp/prs-good.json" "$prs"
+      printf '{}\n' >>"$prs"
+      ;;
+    malformed) printf '[{' >"$prs" ;;
+    trailing-garbage)
+      cp "$tmp/prs-good.json" "$prs"
+      printf 'garbage\n' >>"$prs"
+      ;;
+  esac
+  run_sweep
+  [[ "$sweep_rc" -eq 0 ]] || fail "an unread gh listing should still report ($invalid), exit $sweep_rc: $out"
+  all_kept "did not return a JSON array" "gh returned $invalid"
+done
 printf '{}\n' >"$prs"
 run_sweep
 all_kept "did not return a JSON array" "gh returned an object"
+# A single empty array is a complete listing, with the normal no-PR reason.
+printf '[]\n' >"$prs"
+run_sweep
+[[ "$sweep_rc" -eq 0 ]] || fail "an empty gh array should report, exit $sweep_rc: $out"
+all_kept "no pull request has this head" "gh returned one empty array"
 cp "$tmp/prs-good.json" "$prs"
 
 # A policy that does not resolve could be hiding a protected branch.
