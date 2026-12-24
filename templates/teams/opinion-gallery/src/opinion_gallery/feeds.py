@@ -120,6 +120,12 @@ def fetch_all(sources, *, fetch: Fetcher = http_fetch, summary_chars: int = 600)
     return list(seen.values()), errors
 
 
+def seen_on_an_earlier_day(story: Story, seen: Mapping[str, str], today: date, skip_seen_days: int) -> bool:
+    """A story first seen today is not seen in this sense, so a same-day rerun repeats itself."""
+    first = seen.get(story.id)
+    return bool(first) and 0 < (today - date.fromisoformat(first)).days < skip_seen_days
+
+
 def select(
     stories: list[Story],
     *,
@@ -137,9 +143,8 @@ def select(
     for s in stories:
         if s.published is not None and s.published < cutoff:
             continue
-        first = seen.get(s.id)
-        if first and 0 < (today - date.fromisoformat(first)).days < skip_seen_days:
-            continue  # seen on an earlier day; a story first seen today stays, so a same-day rerun repeats itself
+        if seen_on_an_earlier_day(s, seen, today, skip_seen_days):
+            continue
         out.append(s)
     out.sort(key=lambda s: (s.published or datetime.min.replace(tzinfo=timezone.utc)), reverse=True)
     return out[:max_stories]
