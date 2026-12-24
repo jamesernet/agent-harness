@@ -817,7 +817,7 @@ or from a ref the remote already has. Once the release commit is on `main`,
 that is the new release tag, whatever the pushed branch is based on. Every
 worktree of a repository shares its tags, so the push need not be the
 releaser's: another session's push of a source branch publishes the tag before
-step 5, and the owner's answer there changes nothing. That is how v0.37.0 was
+step 5's tag push, and the owner's answer to that push changes nothing. That is how v0.37.0 was
 published (#625). The outward gate does not read this configuration; its limits
 list configuration that makes a push carry more than the branch.
 
