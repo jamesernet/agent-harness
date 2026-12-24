@@ -351,7 +351,7 @@ if [[ $have_claude == 1 ]]; then
       'if type == "array" then [.[] | select(.name? == $n)] | length else error("not a list") end' \
       <<<"$listing" 2>/dev/null)"; then
     why="$(head -c 200 "$cli_err")"
-    out="$(printf '%s' "$listing" | head -c 200)"
+    out="$(head -c 200 <<<"$listing")"
     [[ -z "$out" ]] || why="${why:+$why; }output: $out"
     echo "agent-harness msg: could not list Claude sessions: ${why:-no answer}" >&2
     exit 1
