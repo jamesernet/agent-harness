@@ -164,3 +164,20 @@ def test_evaluation_checks_every_threshold_flag_without_daily_cap(contract, stor
     report = evaluation.evaluate(fake, contract, cases)
     assert report['true_positive'] == 3 and report['passed']
     assert len(fake.calls) == 4
+
+
+def test_evaluation_replays_qualification_answers_in_original_case_order(contract, stories):
+    contract.config.personas.editorial_gate = True
+    contract.config.personas.draft_threshold = 4
+    cases = [case(stories[0], {"skeptic": True}), case(stories[1], {"skeptic": False})]
+    accepted = {"in_lane": True, "material": True, "supported": True, "adds_value": True, "reason": "Accepted."}
+    declined = {**accepted, "in_lane": False, "reason": "Declined."}
+    fake = FakeLLM({
+        "triage": [json.dumps({"stories": [reply(stories[0], 4), reply(stories[1], 5)]})],
+        "qualify": [json.dumps(accepted), json.dumps(declined)],
+    })
+
+    report = evaluation.evaluate(fake, contract, cases)
+
+    assert [row["actual"] for row in report["rows"]] == [True, False]
+    assert report["passed"]

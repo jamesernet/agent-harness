@@ -52,7 +52,7 @@ def admit(
     """Threshold, cap, then check; declines never backfill the cap.
 
     Candidates are stable strongest-first (stance, then section weight), including
-    across personas. No cap checks every flag. The optional ledger-shaped hook
+    across personas. No cap checks every flag in story order. The optional ledger-shaped hook
     owns persistence and triage failures; without it triage errors propagate.
     """
     call = once or (lambda kind, *parts, produce, **kwargs: produce())
@@ -72,7 +72,7 @@ def admit(
         triages = [replace(t, outcome=None, admission_reason=None, error=None) for t in triages]
         result.triages.extend(triages)
         flags = sorted((t for t in triages if t.flagged), key=lambda t: (t.stance, t.weight), reverse=True)
-        kept = flags if cap is None else flags[:cap]
+        kept = [t for t in triages if t.flagged] if cap is None else flags[:cap]
         for flag in flags:
             flag.outcome = "drafts" if flag in kept else "over_cap"
         for flag in kept:
