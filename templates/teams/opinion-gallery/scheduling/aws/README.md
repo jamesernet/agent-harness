@@ -111,6 +111,17 @@ a delayed invocation whose clock falls before an unfinished cycle. It does
 not drain older work automatically. Same-day retries still use the saved
 inputs and paid-step checkpoints.
 
+The worker records its latest started cycle day in
+`snapshots/cycle-status.json`. Ordinary runs for an older day are refused
+before reading that day's snapshot or doing feed/model work. A manual
+`resume_day` can still recover an older saved snapshot after newer unfinished
+work is resolved, and does not move the recorded day backwards. Existing
+status files without `latest_day` remain readable: unfinished days provide a
+lower bound, while an empty legacy status has unknown completed-day history.
+The worker does not reconstruct that history from story seen dates or saved
+snapshots, so an old completed day cannot be ordered until new bookkeeping
+records a day.
+
 To recover a named day, invoke the worker manually with this event, replacing
 the date with the saved cycle day in the contract's timezone:
 
