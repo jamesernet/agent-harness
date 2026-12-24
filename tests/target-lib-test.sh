@@ -301,6 +301,14 @@ want "a heredoc note quoting a statement-initial cd" \
 Run this:
 cd $tmp/a
 EOF"
+want "noclobber setup preserves a literal heredoc note" \
+  "" "set -C; cat > $tmp/note.md <<'EOF'
+cd $tmp/a
+EOF"
+want "noclobber mentioned in header text is not setup" \
+  "" "echo \"note set -C; end\"; cat <<EOF
+cd $tmp/a
+EOF"
 want "a heredoc note quoting git -C mid-line" \
   "" "cat > $tmp/note.md <<'EOF'
 Then run git -C $tmp/a status to check.

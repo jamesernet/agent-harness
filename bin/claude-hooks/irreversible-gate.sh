@@ -90,7 +90,7 @@ set -euo pipefail
 #     read as statements. A body a shell reads is not data, so bodies are
 #     skipped only when the whole command has one of the shapes that only
 #     write text (`cat`/`tee`, a commit or PR message, beside `cd`, `mkdir`,
-#     `echo`, `git add`); anything else and every body is judged, and
+#     `echo`, `set -C`, `git add`); anything else and every body is judged, and
 #     lib/target.sh lists the shapes. Two edges are known: a substitution inside an
 #     unquoted body runs, and bash 3.2 can end a body inside `$( )` early at an
 #     unbalanced `)`, such as a `1)` list item, and run what follows.
