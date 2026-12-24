@@ -96,18 +96,24 @@ LLMCTX_CMD_PREFIX_RE='((sudo|doas|command|exec|nohup|nice|ionice|time)[[:space:]
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
 LLMCTX_CMD_LEAD_RE="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
 
-# Global options git accepts between `git` and the subcommand: `-C <dir>`,
-# `-c <k=v>`, the lone flags `-p` and `-P`, `--<long>`, `--<long>=<v>`, and a
-# long option's separate value. An ERE fragment for the ACTION matchers in
-# both hooks, kept beside the target resolver on purpose: `git -C <dir>` is the
-# spelling this library resolves most carefully, and for months it was the one
+# Global options git accepts between `git` and the subcommand, with their
+# actual arity (#592): a flag must never eat the subcommand as a value and
+# restart at a later remote or ref named `push`. --exec-path only continues
+# with =<path>; its bare form prints a path and exits. --shallow-file only
+# takes a separate value, as do -C and -c. Keep --super-prefix for older Git.
+# Query options (help, version and the *-path/list-cmds queries), unknown
+# options, and a global -- do not lead to a subcommand, so are not skipped.
+# Checked with Git 2.98.0 and git.c's handle_options (also Git 2.39.5).
+# An ERE fragment for the ACTION matchers, kept beside the target resolver
+# on purpose: `git -C <dir>` is the spelling this library resolves most
+# carefully, and for months it was the one
 # spelling the branch guard's matcher could not see (#79). Zero or more
 # options, each ending in whitespace, so it slots between `git[[:space:]]+`
 # and the subcommand. What follows it must be the whole subcommand word:
 # anchor on whitespace or end, never `\b`, because `-` is a word boundary and
 # `commit\b` matches `commit-graph` and `commit-tree`.
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
-LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--[a-z][a-z-]*(=[^[:space:]]*)?[[:space:]]+([^-[:space:]][^[:space:]]*[[:space:]]+)?)*'
+LLMCTX_GIT_GLOBAL_OPTS_RE='(-[Cc][[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--(paginate|no-pager|bare|no-replace-objects|no-lazy-fetch|no-optional-locks|no-advice|literal-pathspecs|no-literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs)[[:space:]]+|--(git-dir|work-tree|namespace|config-env|attr-source|super-prefix)(=[^[:space:]]*|[[:space:]]+[^[:space:]]+)[[:space:]]+|--shallow-file[[:space:]]+[^[:space:]]+[[:space:]]+|--exec-path=[^[:space:]]*[[:space:]]+)*'
 
 # A statement with its quotes and backslashes removed, for the ACTION matchers:
 # `"git" push`, `\git push` and `git\ push` all run git. Whitespace inside a
