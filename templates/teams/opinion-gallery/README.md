@@ -39,6 +39,9 @@ confirm lane, materiality, factual support and added value before a candidate
 can become a draft. A failed or negative check prevents drafting. Existing
 contracts that omit this key retain their previous single-call triage.
 
+**Flagged** means the stance reached the threshold; **admitted** means gets a
+draft after the cap and editorial check.
+
 ## A contract
 
 ```text
