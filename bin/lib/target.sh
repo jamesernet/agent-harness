@@ -293,8 +293,9 @@ llmctx_target_statements() {
 # heredoc and also runs `git` or `gh`: the file may be a hook or a config
 # value (`core.fsmonitor`) that they run.
 #
-# Noclobber setup is accepted only beside quoted bodies: the newly recognised
-# shape must not hide executable expansions in an unquoted body (#591).
+# Noclobber setup is accepted only beside top-level quoted bodies: the newly
+# recognised shape must not hide unquoted expansions or commands exposed by
+# Bash 3.2 ending a nested message body early (#591).
 # KNOWN LIMITS. A substitution inside an unquoted body runs, and bash 3.2 can
 # end a body inside `$( )` early at an unbalanced `)`. A body written to a file
 # that something outside this command runs, such as `cat >> ~/.zshenv`, is not
@@ -411,7 +412,7 @@ llmctx_target_without_heredocs() {
           inmsg = 0
           if (line ~ />|(^|[ \t;&])tee([^A-Za-z0-9_.-]|$)/) writes = 1
         }
-        else if (pending == 1 && st == "dp" && line ~ t_msg) inmsg = 1
+        else if (pending == 1 && st == "dp" && line ~ t_msg) { inmsg = 1; nestedmsg = 1 }
         else { fits = 0; break }
         for (k = 1; k <= pending; k++) {
           end = at[k] == st ? closing(k, i + 1) : 0
@@ -424,7 +425,7 @@ llmctx_target_without_heredocs() {
         if (inmsg) close_at = i + 1
       }
       if (writes && runsgit) fits = 0
-      if (noclobber && unquoted) fits = 0
+      if (noclobber && (unquoted || nestedmsg)) fits = 0
       for (i = 1; i <= NR; i++) if (!fits || !body[i]) print text[i]
     }'
 }

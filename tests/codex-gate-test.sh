@@ -107,6 +107,40 @@ want allow "quoted report keeps substitutions literal" "$repo" "set -C; cat <<'R
 \$($report_action)
 \`$report_action\`
 REPORT"
+want deny "noclobber keeps a nested message body visible" "$repo" "set -C; $G commit -m \"\$(cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT
+)\""
+want deny "own-line noclobber keeps a nested message body visible" "$repo" "set -C
+$G commit -m \"\$(cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT
+)\""
+want deny "later noclobber keeps a nested message body visible" "$repo" "$G commit -m \"\$(cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT
+)\"
+set -C"
+want deny "nested message remains visible beside a later quoted report" "$repo" "$G commit -m \"\$(cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT
+)\"
+set -C; cat <<'NOTE'
+ordinary report
+NOTE"
+want allow "noclobber top-level quoted report keeps closing parentheses literal" "$repo" "set -C; cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT"
+want allow "ordinary nested quoted message keeps its baseline behavior" "$repo" "$G commit -m \"\$(cat <<'REPORT'
+1. note
+$report_action
+REPORT
+)\""
 want deny "executable command before a noclobber report" "$repo" "$report_action; set -C; cat <<'REPORT'
 plain text
 REPORT"

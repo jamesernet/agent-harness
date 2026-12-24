@@ -309,6 +309,19 @@ want "noclobber mentioned in header text is not setup" \
   "" "echo \"note set -C; end\"; cat <<EOF
 cd $tmp/a
 EOF"
+message_doc="git commit -m \"\$(cat <<'EOF'
+1) note
+body text
+EOF
+)\""
+for command_text in "set -C; $message_doc" "$message_doc
+set -C" "$message_doc
+set -C; cat <<'NOTE'
+ordinary report
+NOTE"; do
+  [[ "$(llmctx_target_without_heredocs "$command_text")" == "$command_text" ]] ||
+    fail "noclobber with a nested message must retain every body"
+done
 want "a heredoc note quoting git -C mid-line" \
   "" "cat > $tmp/note.md <<'EOF'
 Then run git -C $tmp/a status to check.
