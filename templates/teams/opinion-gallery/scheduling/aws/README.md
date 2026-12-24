@@ -23,7 +23,8 @@ first genuinely observed morning invocation is a separate verification.
 - `drafts/YYYY-MM-DD/*.md`: qualifying private drafts. Stable keys keep a
   replay from creating a second queue item.
 - `runs/YYYY-MM-DD/<request-id>.json` and `.md`: decisions, counts, failures
-  and token usage, including healthy mornings with no drafts.
+  and token usage, including healthy mornings with no drafts. A day that was
+  given up has a JSON report with status `abandoned` and no `.md`.
 
 The store and release buckets are encrypted, versioned, block public access,
 and survive stack removal. A DynamoDB lease serializes complete cycles; the worker cannot read
@@ -127,12 +128,54 @@ ledger for a nonempty snapshot, and incompatible contract or release hashes
 stop before model work. Saved publication dates must be null or ISO timestamps
 with a timezone. Daily and probe events cannot set `resume_day`.
 
+A stopped cycle names only the first unfinished day. To see every one, and
+what each holds, before recovering or giving one up, invoke the worker
+manually with:
+
+```json
+{"kind": "manual", "list_unfinished": true}
+```
+
+For each unfinished day the listing gives the number of saved stories, the
+model steps the ledger holds for that day, the drafts already stored, and
+whether the day's snapshot matches the deployed contract and release, which
+recovery requires. A snapshot that is missing or damaged is reported for its
+day and does not stop the listing; a read the store fails does stop it, so
+try again. The listing writes nothing and makes no model call. It holds the
+lease, so it fails while a cycle is running rather than showing that cycle's
+day as unfinished.
+
+When a day cannot be recovered, or is not worth recovering, give it up with:
+
+```json
+{"kind": "manual", "abandon_day": "2026-11-03"}
+```
+
+The worker accepts this only for a day the listing shows as unfinished. It
+holds the lease, fetches nothing and makes no model call. It stores a run
+report under that day with status `abandoned`, the request id and the same
+summary the listing gives, then clears the day's marker so later cycles run.
+If the report cannot be stored, the day stays unfinished. The day's saved
+stories are recorded as seen, so a later day does not read them again; its
+ledger, snapshot and stored drafts are left as they are. Where the snapshot is
+missing or damaged, the stories cannot be recorded as seen, and the report
+shows the snapshot's state. With several unfinished days, abandon the newest
+first, the same order recovery takes.
+
+A day may be abandoned while it could still be recovered, so read the listing
+first: what it shows as paid and not delivered is lost with the day. The usual
+case is a day left unfinished by a release that has since been replaced.
+Recovery refuses that day on the new release, and abandoning it is the
+supported way forward. Daily and probe events can neither list nor abandon,
+and one event carries only one of `resume_day`, `abandon_day` and
+`list_unfinished`.
+
 Complete any newer unfinished day before replaying an earlier saved day. If
 changed seen dates would exclude stories from a saved snapshot, the worker
 stops before model work and leaves durable data unchanged. This check also
 applies to legacy checkpoints with no status marker. Inspect the saved ledger,
-snapshot and state versions to restore consistent seen dates before recovery;
-do not clear a status marker to make the cycle appear successful.
+snapshot and state versions to restore consistent seen dates before recovery,
+or abandon the day as above; do not clear a status marker by hand.
 
 Existing `state.json` files keep their schema and remain loadable. The new
 status object cannot identify unfinished work that began before this status
@@ -148,11 +191,11 @@ it. Re-run staging before reactivation.
 A day's snapshot is tied to its contract and release hashes. Changing a
 persona, threshold, model or release after it ran that day stops the worker
 instead of silently reusing stale decisions or repeating paid work. Deploy a
-new version after completing unfinished days and before the next morning, or
-test it in a separate staging stack. The standard Lambda invocation limit is
-15 minutes; completed steps persist, and the worker declines to start a model
-request when its remaining time is insufficient for the configured
-request/retry budget.
+new version after completing or abandoning unfinished days and before the
+next morning, or test it in a separate staging stack. The standard Lambda
+invocation limit is 15 minutes; completed steps persist, and the worker
+declines to start a model request when its remaining time is insufficient for
+the configured request/retry budget.
 
 There is no exactly-once billing guarantee: a provider may complete a request
 just before a process or network failure prevents its checkpoint. Previously
@@ -195,7 +238,8 @@ flowchart LR
 
 The tests cover the worker's refusals (stale state, corrupt state, the lease, a
 changed release, an unfinishable model call), its recovery when a retry
-completes the work, the packager's contract filter, its refusal of symlinks and
+completes the work, its listing and abandoning of unfinished days, the
+packager's contract filter, its refusal of symlinks and
 its hash-pinned install, and the deploy account and profile checks.
 
 Two things only a staging run under the approved account proves:
