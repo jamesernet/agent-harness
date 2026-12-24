@@ -169,7 +169,9 @@ that has not expired: recovery refuses the day for such a date, and abandoning
 does not change that. The day's ledger,
 snapshot and stored drafts are left as they are. Where the snapshot is
 missing, or its stories' ids cannot be read, the stories cannot be recorded as
-seen, and the report shows the snapshot's state. With several unfinished days,
+seen, and the report shows the snapshot's state. Where `state.json` is missing
+they are not recorded either: abandoning does not create one, so recovery
+still refuses that day for its missing ledger. With several unfinished days,
 abandon the newest first, the same order recovery takes.
 
 A day may be abandoned while it could still be recovered, so read the listing
@@ -181,14 +183,18 @@ recovery refuses the day, and that work is lost unless the earlier release is
 deployed again. That is the usual case: a day left unfinished by a release
 that has since been replaced, where abandoning it is the supported way past.
 
-Nothing stops an abandoned day from running again while its snapshot still
-matches the deployed contract and release. Besides `resume_day`, a normal
-cycle that starts later on that same day runs it, and so does a retry of that
-morning's scheduled event, which can arrive up to an hour after it. Abandon
-such a day after its own retries are over, or pause the schedule first. Once
-the contract or release has changed, a cycle on that same day does not run the
-abandoned day: it stops, naming the snapshot as belonging to a different
-contract or release, and the next day's cycle runs as usual.
+An abandoned day can run again while its saved snapshot still matches the
+deployed contract and release. Besides `resume_day`, a normal cycle that
+starts later on that same day runs it, and so does a retry of that morning's
+scheduled event, which can arrive up to an hour after it. The one thing that
+stops them is a seen date abandoning kept because it had not expired: each is
+refused for changed seen dates, as recovery was. Abandon such a day after its
+own retries are over, or pause the schedule first. Once the contract or
+release has changed, a cycle on that same day does not run the saved day: it
+stops, naming the snapshot as belonging to a different contract or release,
+and the next day's cycle runs as usual. A day whose snapshot is missing is
+tied to no release: a cycle later on that same day fetches the feeds and runs
+it again, under either release.
 
 Daily and probe events can neither list nor abandon, and one event carries
 only one of `resume_day`, `abandon_day` and `list_unfinished`.
