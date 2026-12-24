@@ -6,6 +6,8 @@
 # the state file, open one issue per piece from the runner's own token, then
 # commit the drafts and state back. The state file must be committed because
 # the runner is ephemeral; without it a rerun the same day repeats every call.
+# Set output.github.repo to "" in the contract to keep drafts without issues;
+# that explicit empty value wins over the repository supplied below.
 #
 # If main is protected, push to a `opinion-gallery` branch and open a pull request
 # instead of pushing to the default branch.
