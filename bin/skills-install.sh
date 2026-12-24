@@ -374,9 +374,9 @@ for i in "${!targets[@]}"; do
   target_suffixes+=("$suffix")
   for ((j = 0; j < i; j++)); do
     cmp -s "$selection_dir/$i" "$selection_dir/$j" && continue
-    if [[ "${physical_targets[$i]}" != "${physical_targets[$j]}" ]]; then
+    if [ "${physical_targets[$i]}" != "${physical_targets[$j]}" ]; then
       [[ "${target_ancestors[$i]}" -ef "${target_ancestors[$j]}" ]] || continue
-      if [[ "${target_suffixes[$i]}" != "${target_suffixes[$j]}" ]]; then
+      if [ "${target_suffixes[$i]}" != "${target_suffixes[$j]}" ]; then
         probe_status=0
         skill_suffixes_alias "${target_ancestors[$i]}" "${target_suffixes[$i]}" \
           "${target_suffixes[$j]}" || probe_status=$?

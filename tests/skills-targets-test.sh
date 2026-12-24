@@ -94,6 +94,60 @@ else
   done
 fi
 
+# Bash case folding is not filesystem identity. Exercise inherited nocasematch
+# with names that Bash folds but the host filesystem keeps independent.
+printf '%s\n' 'shopt -s nocasematch' >"$tmp/nocasematch-startup"
+for install_mode in copy dev; do
+  install_args=(--account=)
+  [[ "$install_mode" != dev ]] || install_args+=(--dev)
+  git config --global llmctx.skillBundle.claude.team.value all
+  git config --global llmctx.skillBundle.codex.team.value default
+  export HOME="$tmp/nocasematch-path-$install_mode-home"
+  nocase_left="$tmp/nocasematch-path-$install_mode/Upper"
+  nocase_right="$tmp/nocasematch-path-$install_mode/upper"
+  mkdir -p "$nocase_left" "$nocase_right"
+  if [[ "$nocase_left" -ef "$nocase_right" ]]; then
+    nocase_left="$tmp/nocasematch-path-$install_mode/İ"
+    nocase_right="$tmp/nocasematch-path-$install_mode/i"
+    mkdir -p "$nocase_left" "$nocase_right"
+  fi
+  if [[ ! "$nocase_left" -ef "$nocase_right" ]] &&
+    BASH_ENV="$tmp/nocasematch-startup" "$BASH" -c '[[ "$1" == "$2" ]]' _ "$nocase_left" "$nocase_right"; then
+    git config --global llmctx.claudeAccount "team=$nocase_left"
+    git config --global llmctx.codexAccount "team=$nocase_right"
+    BASH_ENV="$tmp/nocasematch-startup" "$BASH" "$fixture/bin/skills-install.sh" "${install_args[@]}" >"$tmp/nocasematch-distinct.log" 2>&1 ||
+      fail "distinct physical targets were conflated by inherited nocasematch in $install_mode mode"
+    [[ -e "$nocase_left/skills/extra" && -e "$nocase_right/skills/owned" &&
+      ! -e "$nocase_right/skills/extra" ]] || fail 'nocasematch changed independent selections'
+    printf 'nocasematch distinct paths (%s): passed\n' "$install_mode"
+  else
+    echo "skip: distinct nocasematch paths unavailable in $install_mode mode"
+  fi
+
+  # Some case-insensitive filesystems alias Σ/ς where Bash does not. Distinct
+  # absent İ/i suffixes then reach the suffix comparison instead of path equality.
+  export HOME="$tmp/nocasematch-suffix-$install_mode-home"
+  nocase_parent="$tmp/nocasematch-suffix-$install_mode/Σ"
+  nocase_parent_alias="$tmp/nocasematch-suffix-$install_mode/ς"
+  nocase_left="$nocase_parent/İ"
+  nocase_right="$nocase_parent_alias/i"
+  mkdir -p "$nocase_parent" "$nocase_left"
+  if [[ "$nocase_parent" -ef "$nocase_parent_alias" && ! "$nocase_left" -ef "$nocase_right" ]] &&
+    BASH_ENV="$tmp/nocasematch-startup" "$BASH" -c '[[ "$1" != "$2" && "$3" == "$4" ]]' _ \
+      "$nocase_parent" "$nocase_parent_alias" İ/skills i/skills; then
+    rmdir "$nocase_left"
+    git config --global llmctx.claudeAccount "team=$nocase_left"
+    git config --global llmctx.codexAccount "team=$nocase_right"
+    BASH_ENV="$tmp/nocasematch-startup" "$BASH" "$fixture/bin/skills-install.sh" "${install_args[@]}" >"$tmp/nocasematch-suffix.log" 2>&1 ||
+      fail "non-aliasing absent suffixes were conflated by inherited nocasematch in $install_mode mode"
+    [[ -e "$nocase_left/skills/extra" && -e "$nocase_right/skills/owned" &&
+      ! -e "$nocase_right/skills/extra" ]] || fail 'suffix probe conflated independent selections'
+    printf 'nocasematch absent suffixes (%s): passed\n' "$install_mode"
+  else
+    echo "skip: filesystem/Bash suffix case-folding fixture unavailable in $install_mode mode"
+  fi
+done
+
 # Neither spelling of an account home needs to exist for them to alias on a
 # case-insensitive filesystem. Preflight must not create either spelling.
 if [[ "$shared" -ef "$case_alias" ]]; then
