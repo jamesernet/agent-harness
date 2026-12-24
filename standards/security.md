@@ -38,8 +38,9 @@ the project, if it exists, and the file it inherits from.
 [Project and org differences](README.md#project-and-org-differences) says what
 such a file holds. The options in section 4 are set there.
 
-The rules in section 5 cannot be waived by a request under item 1 or replaced
-by project or organization differences under items 4 and 5.
+The rules in section 5 are a fixed floor. No source in the order above can
+waive or weaken them, including a request or a project or organization
+difference, whether or not it is marked binding.
 
 Never overridden, at any level: factual accuracy, saying what was not verified,
 never giving a claim a basis or certainty it does not have, and keeping secrets
