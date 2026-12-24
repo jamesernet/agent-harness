@@ -226,6 +226,50 @@ HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/absent-override
 jq -e 'any(.checks[]; .id == "codex-global-guidance" and (.detail | contains("is absent")))' \
   "$tmp/absent-override.json" >/dev/null || fail "absent override was not reported"
 
+# The default subagent model and effort come from config.toml's [agents]
+# table (#533). They never fail; a file that cannot be read is not verified,
+# not reported as unset.
+defaults_of() { jq -r '.checks[] | select(.id == "codex-subagent-defaults") | .status + " " + .detail' "$tmp/subagent-defaults.json"; }
+codex_config="$test_home/.codex/config.toml"
+[[ ! -e "$codex_config" ]] || cp -p "$codex_config" "$tmp/config.toml.saved"
+if python3 -c 'import tomllib' 2>/dev/null; then
+  rm -f "$codex_config"
+  HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" ||
+    fail "a Codex home without config.toml made doctor fail"
+  [[ "$(defaults_of)" == "PASS no config.toml at $codex_config, so no default subagent model or effort is set" ]] ||
+    fail "an absent config.toml was not reported as setting no default: $(defaults_of)"
+  printf '%s\n' 'model = "gpt-6.1-sol"' '[agents]' 'default_subagent_model = "gpt-6-luna"' \
+    'default_subagent_reasoning_effort = "medium"' >"$codex_config"
+  HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" ||
+    fail "a configured default subagent model made doctor fail"
+  [[ "$(defaults_of)" == "PASS default subagent model=gpt-6-luna, effort=medium in $codex_config"* ]] ||
+    fail "the configured default subagent model and effort were not reported: $(defaults_of)"
+  printf '%s\n' 'model = "gpt-6.1-sol"' >"$codex_config"
+  HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" || true
+  [[ "$(defaults_of)" == "PASS default subagent model=unset, effort=unset in $codex_config"* ]] ||
+    fail "a config.toml without [agents] was not reported as unset: $(defaults_of)"
+  printf '%s\n' '[agents' >"$codex_config"
+  HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" ||
+    fail "a malformed config.toml made doctor fail"
+  [[ "$(defaults_of)" == "NOT_VERIFIED $codex_config could not be read (TOMLDecodeError)"* ]] ||
+    fail "a malformed config.toml was not marked not verified: $(defaults_of)"
+  if [[ "$(id -u)" != 0 ]]; then
+    printf '%s\n' '[agents]' 'default_subagent_model = "gpt-6-luna"' >"$codex_config"
+    chmod 000 "$codex_config"
+    HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" || true
+    chmod 600 "$codex_config"
+    [[ "$(defaults_of)" == "NOT_VERIFIED $codex_config could not be read (PermissionError)"* ]] ||
+      fail "an unreadable config.toml was reported instead of not verified: $(defaults_of)"
+  fi
+else
+  HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" || true
+  [[ "$(defaults_of)" == "NOT_VERIFIED "*"tomllib"* ]] ||
+    fail "a python3 without tomllib did not leave the defaults not verified: $(defaults_of)"
+  echo "doctor test: skipped the config.toml cases, python3 has no tomllib" >&2
+fi
+rm -f "$codex_config"
+[[ ! -e "$tmp/config.toml.saved" ]] || cp -p "$tmp/config.toml.saved" "$codex_config"
+
 # An explicit selection with no catalogue must yield structured FAIL checks.
 git config --global llmctx.skillBundle core
 HOME="$test_home" "$copy/bin/doctor.sh" --json >"$tmp/no-bundles.json" 2>/dev/null || true
@@ -620,9 +664,9 @@ printf '%s\n' '{"model":"opus","effortLevel":"high"}' >"$nb_home/.claude/setting
 printf '%s\n' '{"model":"sonnet","availableModels":["opus","sonnet"],"maxEffortLevel":"high"}' \
   >"$nb_home/.claude-acme/settings.json"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
-[[ "$(model_of claude-model)" == "PASS model=opus, effort=high, allowed=any, max effort=none" ]] ||
+[[ "$(model_of claude-model)" == "PASS model=opus, effort=high, allowed=any, max effort=none, subagent model=unset" ]] ||
   fail "the default account's model was not reported: $(model_of claude-model)"
-[[ "$(model_of 'claude-model[acme]')" == "PASS model=sonnet, effort=unset, allowed=opus,sonnet, max effort=high" ]] ||
+[[ "$(model_of 'claude-model[acme]')" == "PASS model=sonnet, effort=unset, allowed=opus,sonnet, max effort=high, subagent model=unset" ]] ||
   fail "a second account's model and ceiling were not reported: $(model_of 'claude-model[acme]')"
 [[ "$(model_of claude-model-agreement)" == "PASS accounts differ, which may be deliberate: default has model=opus"*"; acme has model=sonnet"* ]] ||
   fail "differing accounts were not named: $(model_of claude-model-agreement)"
@@ -636,8 +680,18 @@ HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2
 printf '%s\n' '{"model":"a\nb;c\td"}' >"$nb_home/.claude-acme/settings.json"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
 [[ -z "$(model_of claude-model-agreement)" ]] || fail "a newline in a model value was counted as a second account"
-[[ "$(model_of 'claude-model[acme]')" == "PASS model=a b;c d, effort=unset, allowed=any, max effort=none" ]] ||
+[[ "$(model_of 'claude-model[acme]')" == "PASS model=a b;c d, effort=unset, allowed=any, max effort=none, subagent model=unset" ]] ||
   fail "control characters in a model value reached the report: $(model_of 'claude-model[acme]')"
+# The default model for a subagent launched without a role is the account's
+# CLAUDE_CODE_SUBAGENT_MODEL (#533); an env that is not an object sets none.
+printf '%s\n' '{"model":"opus","env":{"CLAUDE_CODE_SUBAGENT_MODEL":"sonnet"}}' >"$nb_home/.claude-acme/settings.json"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
+[[ "$(model_of 'claude-model[acme]')" == "PASS model=opus, effort=unset, allowed=any, max effort=none, subagent model=sonnet" ]] ||
+  fail "the account's default subagent model was not reported: $(model_of 'claude-model[acme]')"
+printf '%s\n' '{"env":"sonnet"}' >"$nb_home/.claude-acme/settings.json"
+HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
+[[ "$(model_of 'claude-model[acme]')" == "PASS model=unset, effort=unset, allowed=any, max effort=none, subagent model=unset" ]] ||
+  fail "an env that is not an object was read as setting a subagent model: $(model_of 'claude-model[acme]')"
 # Settings that could not be read are never compared: two empty files are not a
 # difference and two broken ones are not an agreement.
 for unreadable in '' '{bad' '[]' '{} {}'; do
