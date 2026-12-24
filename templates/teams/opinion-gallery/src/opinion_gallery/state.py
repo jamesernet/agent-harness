@@ -58,5 +58,9 @@ class State:
         self.keys[key] = value
 
     def mark_seen(self, ids: list[str], today: date) -> None:
+        """Record the latest day each story was judged (#621). A date only moves
+        forward: a recovery of an older day never moves a later one back."""
         for i in ids:
-            self.seen.setdefault(i, today.isoformat())
+            recorded = self.seen.get(i)
+            if recorded is None or date.fromisoformat(recorded) < today:
+                self.seen[i] = today.isoformat()

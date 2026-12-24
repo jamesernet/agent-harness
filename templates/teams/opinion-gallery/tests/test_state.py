@@ -29,3 +29,16 @@ def test_atomic_save_round_trips_complete_state(tmp_path):
     restored = state.State.load(path)
     assert restored.keys == store.keys and restored.seen == store.seen
     assert set(path.parent.iterdir()) == {path}
+
+
+def test_marking_seen_records_the_latest_judged_day_and_never_moves_a_date_back():
+    """#621: the seen record holds the latest day a story was judged, so an
+    expired date moves up to today, while a later date (a recovery of an older
+    day, or a clock behind the state) and a same-day date stay as they are."""
+    from datetime import date
+
+    store = state.State(path=None, seen={"expired": "2026-10-01", "later": "2026-11-10", "today": "2026-11-03"})
+    store.mark_seen(["expired", "later", "today", "new"], date(2026, 11, 3))
+    assert store.seen == {
+        "expired": "2026-11-03", "later": "2026-11-10", "today": "2026-11-03", "new": "2026-11-03",
+    }

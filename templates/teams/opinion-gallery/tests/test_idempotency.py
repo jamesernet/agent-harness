@@ -56,6 +56,27 @@ def test_report_only_sees_exactly_what_a_real_run_would_see(contract, fake_repli
     assert llm.calls == [], "a preview of nothing must cost nothing"
 
 
+def test_a_story_judged_again_after_its_seen_date_expired_is_kept_out_for_the_window(contract, fake_replies, tmp_path):
+    """#621: a judged story is kept out for skip_seen_days from the latest day it
+    was judged, not from the first, so an expired date does not let it back in daily."""
+    run_cycle(contract, FakeLLM(fake_replies), env=ENV, now=NOW, fetch=file_fetch, gh_runner=_gh())
+    path = tmp_path / "state.json"
+    data = json.loads(path.read_text())
+    expired = (NOW - timedelta(days=30)).date().isoformat()
+    data["seen"] = dict.fromkeys(data["seen"], expired)
+    path.write_text(json.dumps(data))
+
+    run_cycle(contract, FakeLLM(fake_replies), env=ENV, now=NOW, fetch=file_fetch, gh_runner=_gh())
+    assert set(json.loads(path.read_text())["seen"].values()) == {NOW.date().isoformat()}
+
+    llm = FakeLLM(fake_replies)
+    preview = run_cycle(
+        contract, llm, env=ENV, now=NOW + timedelta(days=1), fetch=file_fetch, gh_runner=_gh(), report_only=True
+    )
+    assert preview.stories == [], "every story was judged again yesterday, inside skip_seen_days"
+    assert llm.calls == []
+
+
 def test_a_record_the_loader_cannot_read_is_redone_not_raised(contract, fake_replies, tmp_path):
     """A state file written by an older shape of this package must not stop a run."""
     run_cycle(contract, FakeLLM(fake_replies), env=ENV, now=NOW, fetch=file_fetch, gh_runner=_gh())
