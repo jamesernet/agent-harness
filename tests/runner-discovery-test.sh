@@ -42,7 +42,9 @@ print(json.dumps({
     success_program = executable.read_text()
     command = [str(source / 'bin/agent-harness'), 'runner', 'discover', 'grok',
                '--repo', str(repo), '--expect', 'AGENTS.md', '--executable', str(executable)]
-    result = subprocess.run(command, capture_output=True, text=True,
+    # The first exec of a new fake timed out at the 10-second default on loaded macOS
+    # runners (#594), so the first success call allows 30.
+    result = subprocess.run(command + ['--timeout', '30'], capture_output=True, text=True,
                             env={**os.environ, 'XAI_API_KEY': 'private-sentinel',
                                  'GROK_HOME': '/private-sentinel'})
     assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
