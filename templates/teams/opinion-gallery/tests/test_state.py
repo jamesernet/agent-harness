@@ -42,3 +42,13 @@ def test_marking_seen_records_the_latest_judged_day_and_never_moves_a_date_back(
     assert store.seen == {
         "expired": "2026-11-03", "later": "2026-11-10", "today": "2026-11-03", "new": "2026-11-03",
     }
+
+
+def test_marking_seen_replaces_an_empty_value_instead_of_raising():
+    """The seen rule reads an empty value as unseen and selects the story. Marking
+    it seen must not raise after the run's paid work and before the save."""
+    from datetime import date
+
+    store = state.State(path=None, seen={"blank": "", "null": None})
+    store.mark_seen(["blank", "null"], date(2026, 11, 3))
+    assert store.seen == {"blank": "2026-11-03", "null": "2026-11-03"}

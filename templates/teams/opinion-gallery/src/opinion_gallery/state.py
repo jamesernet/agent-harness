@@ -62,5 +62,7 @@ class State:
         forward: a recovery of an older day never moves a later one back."""
         for i in ids:
             recorded = self.seen.get(i)
-            if recorded is None or date.fromisoformat(recorded) < today:
+            # An empty value reads as unseen, as the seen rule reads it, so it is
+            # replaced rather than parsed.
+            if not recorded or date.fromisoformat(recorded) < today:
                 self.seen[i] = today.isoformat()
