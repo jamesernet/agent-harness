@@ -18,6 +18,9 @@ sources:
   - id: comparison
     resource: https://github.com/jamesernet/agent-harness/blob/edc59d92c8aaf6ca48d03626241b6947de115e06/bin/lib/skills.sh
     title: "Skill installer adoption comparison"
+  - id: targets
+    resource: https://github.com/jamesernet/agent-harness/issues/584
+    title: "Shared physical skills targets use equivalent selections"
   - id: adr
     resource: https://github.com/jamesernet/agent-harness/issues/159
     title: "ADR-003, naming"
@@ -51,8 +54,17 @@ Ownership is checked through these mechanisms:
   copy mode installs a marked copy, while development mode installs a source
   link. Timestamps, ownership, ACLs, extended attributes and hard-link identity
   are not compared or guaranteed to be preserved. It is then managed and can be
-  updated or pruned later. Other selected skills can still change when one
-  conflicts; unmarked directories outside the selection are preserved.[^skills]
+  updated or pruned later. A per-skill content conflict can still leave other
+  selected skills changed; unmarked directories outside the selection are
+  preserved.[^skills] Before writing any destination, the installer rejects
+  selected provider/account paths that share one physical skills target but resolve to
+  different skill-name sets, including symlink aliases. Such a rejection leaves
+  every target unchanged, including previously absent directories. Equivalent
+  sets are accepted in copy and development modes. Comparing absent spellings
+  can require a disposable filesystem probe in an existing ancestor outside
+  every selected skills destination. Preflight never creates an absent account
+  home. If no safe writable probe location can establish equality, installation
+  fails before destination writes instead of assuming case behavior.[^targets]
 - **Hooks directory.** It is installed into and never pruned, so a hand-written
   hook survives. `agent-harness doctor` reports an unmanaged hook per account and
   deletes nothing.[^readme] The one file an install removes there is the marked
@@ -70,6 +82,7 @@ See [Source to installed](data-flow.md) for what is written, and
 
 [^comparison]: Skill adoption comparison, `bin/lib/skills.sh`.
 [^skills]: Skill installer, `bin/skills-install.sh`.
+[^targets]: Shared physical skills target contract, issue #584; implementation in `bin/skills-install.sh`.
 [^ops]: Operations reference, `docs/operations.md`.
 [^readme]: Original README at `fd55406`; now in `docs/operations.md`, Install and verify, Provider accounts and Skills and provenance, and in `README.md`, What this solves.
 [^adr]: ADR-003, naming.
