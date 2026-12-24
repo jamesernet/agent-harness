@@ -1,6 +1,6 @@
 # Runner adapters keep inference and permission policy separate
 
-**Status:** for review, draft 2 · **As of:** 2026-12-22 · **Baseline:** `main` at `cf50146682997cee74dc6b93696a42aaf68bbc80` · **Scope:** local runner integration outputs and control coverage · **Author:** Codex
+**Status:** for review, draft 5 · **As of:** 2026-12-23 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6` and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery and qualification recipes · **Author:** Codex
 
 The harness supplies portable instructions and inspectable integration output.
 The runner executes tools, an inference provider serves a model, and a private
@@ -18,12 +18,15 @@ A render from a disposable worktree is not a durable installation.
 bin/agent-harness runner render claude
 bin/agent-harness runner render codex
 bin/agent-harness runner render grok
+bin/agent-harness runner render gemini
 bin/agent-harness runner describe grok
+bin/agent-harness runner describe gemini
+bin/agent-harness runner hooks gemini
 ```
 
 `render` uses the canonical adapter generator. Claude and Codex retain their
-existing managed installation through `install`; Grok output is an explicit
-instruction entry point, with no managed Grok hook or account installation.
+existing managed installation through `install`; Grok and Gemini output are
+explicit instruction entry points, with no managed account installation.
 `describe` returns JSON describing implementation coverage and always reports
 `runtimeVerified: false`. It executes no runner, model or network call. A
 declared mechanism does not prove that the active client loaded or enforced it.
@@ -40,18 +43,155 @@ reading the linked rules before work. Validate discovery with `grok inspect
 the actual sources for duplicate instructions and inherited tools.
 [Grok CLI reference](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/README.md#agentsmd)
 
+## Gemini hooks require manual wiring and verification
+
+`runner render gemini` concatenates the same shared rules as the Codex adapter
+into a `GEMINI.md` instruction entry point. Standards and optional skills stay
+linked for reading on demand. `runner hooks gemini` prints a settings fragment
+with `BeforeTool` scoped to `^run_shell_command$` and a `SessionStart` notice.
+Neither command writes `~/.gemini`, registers an account or installs hooks.
+The description therefore reports `managedInstall: false` and
+`runtimeVerified: false`.
+
+For a manual trial, review the rendered instructions and merge the settings
+fragment into the intended Gemini settings without replacing unrelated keys or
+hooks. Render from a durable source path: the settings invoke scripts there and
+those scripts need their sibling canonical gates and libraries. Do not copy
+only the Gemini scripts. Confirm instruction discovery, enabled hook entries,
+trust, working directory and actual decisions in that exact CLI release before
+relying on the trial. No model or live native trial was run for this adapter.
+
+The tool wrapper translates Gemini input into the existing command gate. It
+reads `tool_input.command`, `cwd` and optional `tool_input.dir_path`; a relative
+`dir_path` requires `GEMINI_PROJECT_DIR` and resolves against that workspace
+root. Like the native shell tool, it normalizes directory paths lexically before
+following symlinks or checking whether the resulting directory exists.
+It emits Gemini's top-level `decision` and `reason`, rather than Claude's
+permission schema. Covered destructive actions follow `irreversiblePolicy`:
+`off` allows, while `remind`, `ask` and `deny` refuse. Protected pushes are
+refused regardless of that policy or a grant. Refusals retain the canonical
+policy source. File tools, connectors and other tools are outside this gate;
+outward writes and branch-before-build remain behavioral instructions.
+
+Directory paths containing a line feed (LF) are unsupported. The shell wrapper
+refuses them in `cwd`, `dir_path` and a workspace root used for a relative path,
+and also checks the physical directory so a symlink cannot conceal one. The
+session wrapper reports preflight as unavailable for such paths. These checks
+prevent shell path extraction from selecting a same-named sibling directory.
+Ordinary spaces and apostrophes in paths and multiline command strings remain
+supported. Encoded NUL is rejected with a code-point check compatible with
+older jq versions.
+
+Malformed shell payloads, missing checked dependencies and observable delegate failures
+are refused. If JSON serialization is unavailable or the wrapper encounters an
+unexpected error, it exits 2, the documented tool-block response. This does not
+make the shared policy fail closed: the reused Codex and irreversible gates can
+return silence after an internal error, which remains an allow. Their parser
+limits also carry over, including variable-held destinations and commands
+passed to another interpreter. Native launch errors, timeouts and disabled or
+untrusted hooks are outside the wrapper's control and remain unverified.
+
+The session wrapper reuses canonical environment and lowered-policy notices,
+emitting only `systemMessage` and `hookSpecificOutput.additionalContext`.
+SessionStart is advisory and cannot block startup. Gemini documents a sanitized
+hook environment, so only variables it passes can be checked. Detected wrapper
+failures report preflight as unavailable; silent failures inside the canonical
+notice remain a limit. Run explicit `env session` for a bound context and verify
+native credential isolation separately.
+
+The implementation follows the documented JSON protocol, event scope, matchers
+and exit codes in the [Gemini hook reference](https://geminicli.com/docs/hooks/reference/),
+uses the project-root environment from the [hook overview](https://geminicli.com/docs/hooks/),
+and reads `dir_path` as specified by the [shell tool reference](https://geminicli.com/docs/tools/shell/).
+It keeps the hot path local and scoped to shell calls, following the
+[hook best practices](https://geminicli.com/docs/hooks/best-practices/).
+
+## Observe Grok discovery in a disposable repository
+
+Run this only after choosing a disposable repository containing public or fake
+instructions. It invokes the selected native executable as `grok inspect
+--json`; it does not install Grok or start a model. The helper creates and removes
+an empty temporary home, clears inherited credentials and runner configuration
+environment variables, and supplies only a small environment for the child.
+It never consults the owner's Grok or Claude home. This is project discovery
+under that isolated home, not the owner's effective configuration. Native
+system-managed configuration can still apply; this helper is not a sandbox.
+
+```sh
+trial=$(mktemp -d /tmp/grok-discovery.XXXXXX)
+mkdir "$trial/repo"
+git -C "$trial/repo" init -q
+bin/agent-harness runner render grok > "$trial/repo/AGENTS.md"
+bin/agent-harness runner discover grok \
+  --repo "$trial/repo" --expect AGENTS.md \
+  --executable /path/to/grok --timeout 10 > "$trial/discovery.json"
+```
+
+Repeat `--expect` for each required instruction file, using paths relative to
+the disposable repository. Name a nonempty, existing repository directory;
+explicit `.` is allowed. Expected paths must name existing regular files using
+their original OS spelling, before normalization. Invalid argument paths produce
+a generic parser error and no discovery JSON record. Absolute paths, paths
+escaping the repository, and disabled or
+absent native instruction entries cannot pass; an existing expected file absent
+from the native report returns structured `expected-instruction-missing`.
+Native reported paths must also name regular files using their original
+spelling before canonical paths can match the expected files.
+The executable is a
+single program name or path, never a shell command. Its dependencies must be
+available on the system's default search path. Timeout defaults to 10 seconds
+and accepts 1–60; a timeout kills the native process group. Inspection output
+over 1 MiB is unsupported.
+
+The [upstream inspection implementation at `2bdd1d6`](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/src/inspect/mod.rs)
+was checked on 23 Dec 2026. It serializes `grokVersion`, `cwd`,
+`projectTrusted`, `projectInstructions` and `configSources.layers` in camel case.
+The helper validates the fields it uses and the discovery section arrays.
+Duplicate JSON keys are unsupported. Present `configWarnings` and
+`mcpConfigProblems` must be arrays of objects; nonempty valid arrays return
+`native-config-incomplete`. The
+README documents inspection but provides no stable JSON schema guarantee;
+other shapes return `unsupported-output` and require a fresh source check.
+The fixture follows that observed shape; it establishes no released-client
+compatibility claim.
+
+The JSON record contains a UTC `observedAt` timestamp, strictly formatted native
+version, harness source revision when available, isolation declarations, active instruction count,
+duplicate-path count, recognizable Claude-source count and expected-file match
+booleans by argument index. It prints no instruction names, content, config
+values, endpoints, repository paths or native stdout/stderr. Claude counts use
+explicit vendor tags or recognizable path components; zero does not establish
+that no inherited source exists. Duplicate counts detect paths, not repeated
+content. Neither count is an automatic qualification verdict.
+`sourceRevision` identifies harness HEAD when available; it does not attest
+that the working tree was clean.
+
+Exit 0 means the supported inspection shape reported a trusted project and
+every expected instruction was present and enabled. Missing executables,
+native failure, malformed or incomplete output, configuration warnings,
+untrusted projects, missing instructions and timeout return nonzero with a
+failure reason. `decisionQualified` and `executionQualified` stay false.
+`runner describe grok` continues to report `runtimeVerified: false`.
+
+The empty home contains no folder-trust grants. The pinned
+[native trust gate](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/src/agent/folder_trust.rs)
+can gate project instructions, so a release requiring a trust grant may return
+`project-untrusted` for the example above. This helper neither grants trust nor
+qualifies those releases' instruction discovery; that remains a separate
+disposable-home native check using the selected release's verified trust flow.
+
 ## Required controls name their enforcement
 
 The following describes harness implementation coverage. Active settings,
 identity, scope and native behavior require a separate live check.
 
-| Requirement | Claude Code | Codex | Grok integration output |
-|---|---|---|---|
-| Repository and task instructions | Generated `CLAUDE.md` | Generated `AGENTS.md` | Rendered `AGENTS.md` entry point |
-| Branch and destructive-action policy | Managed policy hooks, subject to policy and hook operation | Trusted managed hook covers destructive actions and protected pushes | Behavioral instructions; no managed gate installed |
-| Outward-write authorization | Managed outward hook for its documented command set | Behavioral instructions and native permissions | Behavioral instructions and native permissions |
-| Environment preflight | Session notice and explicit `env session` | Trusted session notice and explicit `env session` | Explicit `env session` |
-| Connector and model access | Native permissions and credential scope | Native permissions and credential scope | Native permissions and credential scope |
+| Requirement | Claude Code | Codex | Grok integration output | Gemini integration output |
+|---|---|---|---|---|
+| Repository and task instructions | Generated `CLAUDE.md` | Generated `AGENTS.md` | Rendered `AGENTS.md` entry point | Rendered `GEMINI.md` |
+| Branch and destructive-action policy | Managed policy hooks, subject to policy and hook operation | Trusted managed hook covers destructive actions and protected pushes | Behavioral instructions; no managed gate installed | Manually wired shell gate; inherited limits and native behavior unverified |
+| Outward-write authorization | Managed outward hook for its documented command set | Behavioral instructions and native permissions | Behavioral instructions and native permissions | Behavioral instructions and native permissions |
+| Environment preflight | Session notice and explicit `env session` | Trusted session notice and explicit `env session` | Explicit `env session` | Manually wired advisory session notice and explicit `env session` |
+| Connector and model access | Native permissions and credential scope | Native permissions and credential scope | Native permissions and credential scope | Native permissions and credential scope |
 
 For a binding requirement, identify its mechanism, verify that mechanism in the
 actual runner and execution surface, and stop the operation if it is absent or
@@ -116,11 +256,16 @@ or API-compatible endpoint establishes none of these qualifications.
 
 Automated fixtures check rendering, JSON/TOML output, invalid arguments,
 unmanaged-account isolation, hook-file ownership, copied-account upgrades,
-event-specific trust and reference delivery. These checks do not start a model
-or establish native enforcement. The integration commands do not install Grok
-or a model server, and the fixture results qualify neither.
+event-specific trust, reference delivery and isolated discovery failure paths
+through a fake Grok executable. These checks do not start a model or establish
+native enforcement. Gemini fixtures additionally feed JSON into
+the scripts to check protocol translation, policy decisions, directory mapping,
+detected wrapper failures and the inherited silent fail-open case. They execute
+no destructive action. The integration commands do not install Grok, Gemini
+or a model server, and the fixture results qualify none of them. No native Grok
+binary or live model was available for the 23 Dec 2026 implementation checks.
 
-Before adopting either new path, run instruction discovery in the exact client,
+Before adopting a new path, run instruction discovery in the exact client,
 then the decision scenarios and execution checks above. In particular, the
 Grok reference documents sandbox limitations and inherited Claude integration
 sources; verify them on the chosen release and platform. Stop a trial when a

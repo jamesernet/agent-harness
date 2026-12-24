@@ -435,11 +435,26 @@ llmctx_policy_protected_list() {
 
 # Whether <branch> is on the protected list the last resolve set, by exact
 # name: the one membership test for every gate and tool (#484). The list is
-# split on whitespace, as every reader split it before.
+# split on whitespace, as every reader split it before, and its entries are
+# never matched against files: an entry holding `*`, `?` or `[` names itself.
 llmctx_policy_is_protected() { # <branch>
-  local b
-  for b in ${LLMCTX_PROTECTED_BRANCHES:-}; do
+  local b list=()
+  read -r -d '' -a list <<<"${LLMCTX_PROTECTED_BRANCHES:-}" || true
+  for b in ${list[@]+"${list[@]}"}; do
     [[ "$1" == "$b" ]] && return 0
+  done
+  return 1
+}
+
+# Whether a refspec's wildcard destination reaches a branch on that list (#484).
+# git matches the pattern against full ref names, so `*` and `refs/heads/*`
+# reach main while `feature/*` reaches nothing; the pattern is read the same way.
+llmctx_policy_glob_protected() { # <wildcard destination, as written>
+  local b list=()
+  read -r -d '' -a list <<<"${LLMCTX_PROTECTED_BRANCHES:-}" || true
+  for b in ${list[@]+"${list[@]}"}; do
+    # shellcheck disable=SC2053 # the destination is matched as a pattern on purpose
+    [[ "refs/heads/$b" == $1 ]] && return 0
   done
   return 1
 }

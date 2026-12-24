@@ -23,28 +23,31 @@ its model (measured on Claude Code 2.1.352, #534), but no such cap ships yet.
 | `reviewer` | inherit | `gpt-6.1-sol` | high | 40 | unanchored read of code or a diff, evidence per finding |
 | `prose-reviewer` | sonnet | — | high | 10 | one lens of review-prose's three; fixed output contract |
 | `implementer` | sonnet | — | inherit | 150 | one slice from a brief in its own worktree, test-first |
-| `researcher` | sonnet | — | — | 40 | one question answered with sources and evidence labels; read-only |
-| no role | machine default | machine default | — | — | any subagent launched without one of the roles above; see below |
+| `researcher` | sonnet | — | inherit | 40 | one question answered with sources and evidence labels; read-only |
+| no role | smaller than the caller's | smaller than the caller's | — | — | any subagent launched without one of the roles above; see below |
 
 What each role is given and whether it can start agents of its own. A subagent
 whose tools include the Agent tool can launch subagents (measured on Claude
-Code 2.1.352, #533); the ones whose `tools:` leave it out cannot.
+Code 2.1.352, #533); the ones whose `tools:` leave it out cannot. Only the
+main session launches a gating role, `reviewer` or a design-it-twice agent: a
+subagent that needs one reports back, and the session above it dispatches it
+(decided 2026-12-23, #530). Nothing checks this; it is a written rule.
 
 | agent | context given | may launch |
 |---|---|---|
 | `scout` | the pattern and where to search | nothing |
 | `reviewer` | a brief written per `skills/review-merge-queue/BRIEF.md`, never the authoring context | nothing |
 | `prose-reviewer` | one lens and the context pack | nothing |
-| `implementer` | the brief, in its own worktree | subagents, under the subagent model rule |
+| `implementer` | the brief, in its own worktree | roles other than a gating role, and work no role covers |
 | `researcher` | the question, where to look, and which sources count | nothing |
-| no role | whatever the caller writes; CLAUDE.md loads unless a definition sets `omitClaudeMd` | subagents, when its tools include the Agent tool |
+| no role | whatever the caller writes; CLAUDE.md loads unless a definition sets `omitClaudeMd` | roles other than a gating role, and work no role covers, when its tools include the Agent tool |
 
 Only `reviewer` and `scout` are installed into Codex; a dash in the Codex model
 column means no Codex role. A Codex role that pins no `codex-effort:` runs at
 the configured default subagent effort. See [Codex installation](#codex-installation).
 
 For Claude Code, this table is the routing record: which model and effort each kind of
-delegated work gets. Two kinds of work are not in it because no file here sets
+delegated work gets. Three things are not in it because no file here sets
 them:
 
 - **The session itself**, including planning, runs on whatever the person
@@ -65,23 +68,25 @@ them:
   `general-purpose` launch naming no model ran on `haiku`, while `reviewer`'s
   `inherit` stayed on `sonnet` and a pinned role kept its pin. So the variable
   does not move the merge-gating reviewer. `agent-harness doctor` reports both
-  defaults for each account.
+  defaults for each account. A default only supplies a model when a launch
+  names none; the launch is still sized against its caller (#530).
 
-The shared rule (`rules/subagent-models.md`, #376) is
-the default for any subagent: the smallest capable model, named explicitly and
-smaller than the session's, with the user asked before an equal or larger one.
+The shared rule (`rules/subagent-models.md`) sizes a subagent by its role,
+not by whoever launches it (decided 2026-12-23, #530). A role runs on the
+model this table pins, whoever launches it, without a question, and the user
+is asked before a launch goes above that pin. Work no role covers keeps the
+earlier rule (#376): the smallest capable model, named explicitly and smaller
+than the caller's, with the user asked before an equal or larger one.
 `implementer` runs on `sonnet` because execution is where most delegated
-tokens go. A caller that needs more for a slice asks first. A pinned model
-here is the caller's explicit choice when it is no larger than the session's,
-so it needs no question. The two exceptions below are the only work that keeps
-the session model, and each records why.
+tokens go. A caller that needs more for a slice asks first. The gating roles
+below are pinned to the session model, and each records why.
 
 `reviewer` inherits the session model on purpose (decided 2026-11-25, #153).
 Its verdict is what gates a merge, so it gets the model the person chose for
 the session and not a cheaper one. The cost is a dearer review when the
 session runs on a larger model; the stated budgets, about 25 calls for a
 verdict and 15 or fewer for a re-review of a fix, are what bound it. The
-exception is for a verdict that gates a merge. A review of a pull request that
+pin is for a verdict that gates a merge. A review of a pull request that
 has already merged gates none, so the caller asks before running it on a model
 equal to or larger than its own (decided 2026-12-18, #426).
 

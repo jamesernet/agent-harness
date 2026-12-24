@@ -29,7 +29,7 @@ flowchart LR
     W["Private workstation"] -->|"Bindings"| A
 ```
 
-*Ownership model, as designed; for review, 15 Dec 2026. Baseline: `66989d8`,
+*Ownership model, as designed; for review, 23 Dec 2026. Baseline: `8dbf316`,
 [project instructions](AGENTS.md) and [work contexts](docs/operations.md#work-contexts).
 Arrows describe inputs, not an authentication or isolation guarantee.*
 
@@ -107,9 +107,13 @@ promise that every agent tool enforces the same rules.
 | Git pre-commit backstop | applies to commits in a repository where installed | the same Git hook, independent of the agent |
 
 Grok has [rendered instructions](docs/runner-adapters.md#render-instructions-without-installing),
-with no managed Grok account or hook installation. The same reference covers
+an [opt-in native discovery check](docs/runner-adapters.md#observe-grok-discovery-in-a-disposable-repository),
+and no managed Grok account or hook installation. Gemini CLI has rendered
+`GEMINI.md` instructions and inspectable hook settings; both require manual
+wiring and native verification, with no managed account installation.
+The same reference covers
 local-inference configuration for Codex and the separate live qualification
-needed before relying on either path. A model endpoint does not establish an
+needed before relying on these paths. A model endpoint does not establish an
 authorization boundary.
 
 `doctor` checks the installation and registered accounts; `repo diff` checks
@@ -127,6 +131,8 @@ and [publication boundary](docs/publication-boundary.md).
 | Check a project's declared environment | `bin/agent-harness env check /path/to/repo` |
 | Run session preflight from Codex or a shell | `bin/agent-harness env session /path/to/repo` |
 | Inspect declared runner controls without starting a model | `bin/agent-harness runner describe grok` |
+| Inspect Gemini hook settings without installing them | `bin/agent-harness runner hooks gemini` |
+| Observe native Grok instruction discovery in a disposable repository | `bin/agent-harness runner discover grok --repo /tmp/trial --expect AGENTS.md` |
 | Message another Claude Code or Codex session | `bin/agent-harness msg <session> <type>` |
 | Hand one slice to the other agent, sandboxed in its own worktree | `bin/agent-harness delegate <claude\|codex> <worktree> <brief-file> --model <model>` |
 

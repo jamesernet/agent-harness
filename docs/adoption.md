@@ -33,8 +33,9 @@ flowchart LR
     G3["Reviewable changes"] -->|"Uses"| M3["Isolated work and review"]
 ```
 
-*Design intent, for review, 15 Dec 2026; baseline `66989d8`,
-[principles 1–5](agentic-operating-principles.md#part-i--principles).
+*Design intent, for review, 23 Dec 2026; baseline `8dbf316`,
+[principles 1–5](agentic-operating-principles.md#part-i--principles) and the
+[Git workflow](../rules/git-workflow.md) for isolated work.
 This maps goals to mechanisms, not measured productivity or complete enforcement.*
 
 Rules supply defaults; project instructions supply specifics. Standards are
@@ -61,8 +62,8 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path, as designed; for review, 15 Dec 2026. Baseline: `66989d8`,
-[installation entry point](../bin/bootstrap.sh) and [diagnostics](operations.md#install-and-verify).
+*Successful adoption path, as designed; for review, 23 Dec 2026. Baseline: `8dbf316`,
+[installation entry point](../install.sh) and [diagnostics](operations.md#install-and-verify).
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
@@ -79,7 +80,7 @@ in to providers for you. Account registration and routing are explained in
 | Claude settings and shipped hooks | declared portable keys and managed entries; personal settings survive |
 | Codex shipped hooks and managed `hooks.json` entries | account-specific command gate and startup notice; owner hooks survive, and Codex requires trust for each |
 | Selected skills and native Claude/Codex agent definitions | managed copies or explicit development links; unselected unmarked directories are preserved; selected skill directories can be adopted after the installer's content check |
-| This checkout's Git hooks | branch backstop and local checks; other projects need separate hook adoption |
+| This checkout's Git hooks | branch backstop, local checks on each commit, the full test suite on each push, and an SSH keepalive in this checkout's Git config unless an SSH command is already set; other projects need separate hook adoption |
 
 The [file-level data flow](operations.md#data-flow) and
 [ownership reference](knowledge/install/ownership.md) explain the exact seams.

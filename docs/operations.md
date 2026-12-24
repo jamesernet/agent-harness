@@ -8,6 +8,8 @@ For a first installation, start with the [adoption guide](adoption.md).
 
 Run `./install.sh` from a checked-out release, then `bin/agent-harness doctor`. Installation owns the generated Claude/Codex adapters, the portable keys declared by `claude/settings.json`, the hook scripts it ships into each account's `hooks/` directory, the Codex hooks' entries in each Codex account's `hooks.json`, marked skill copies, and this repository's installed Git-hook components. Personal permission keys, other unmanaged settings, the owner's own Codex hooks, and unselected unmarked skill directories are preserved. Selected skill directories can be adopted after the installer's content check; see [skill ownership](#skills-and-provenance).
 
+This checkout's own Git hooks are the branch backstop, `pre-commit.local` (skill lint, vendor check, adapter drift check and the `pre-commit` hooks, on every commit) and `pre-push`, which runs the full test suite once per push from the worktree that has the branch checked out (#500). `doctor` checks each one as `self-git-hook`, `self-local-checks` and `self-push-checks`. The suite takes about ten minutes, longer than GitHub keeps an idle SSH connection open, so install also sets this checkout's `core.sshCommand` to `ssh -o ServerAliveInterval=30`. It leaves an SSH command you have already set alone and says what to add to it (#517).
+
 `doctor --json` is the stable machine-readable health interface. `doctor --quiet` emits nothing and communicates health only through its exit code.
 
 Installation covers every registered Claude account, not only `~/.claude`. Register one with `bin/agent-harness account add <name> <dir>` before installing; `~/.claude` is always covered as `default`. In `doctor --json`, the default account keeps the `claude-skills` check id and each additional account appears as `claude-skills[<name>]`, so existing consumers are unaffected and a lagging second account cannot hide behind an aggregate result.
@@ -16,7 +18,7 @@ The `claude-model` check, named per account the same way, reports each account's
 
 With multiple accounts in scope, `claude-logins` fails when readable recorded logins share an `organizationUuid`, naming the organisation and the matching accounts. It reads `oauthAccount` in `~/.claude.json` for `default` and `<account-directory>/.claude.json` for other accounts. Missing or unreadable metadata is omitted; fewer than two recorded logins are reported as not compared. `--account` skips the comparison. This is the last recorded login, not live authentication: run the printed `claude auth status` command to inspect it, and `claude auth logout` / `claude auth login` behind the same prefix to correct it. The default account's command is `env -u CLAUDE_CONFIG_DIR claude auth status`: Claude keeps the default login under the entry it reads with the variable unset, and naming `~/.claude` explicitly reported logged out on macOS (#374). Each command goes through `env`, which runs the binary and never a shell function, so a shell-function wrapper that picks the account from the folder cannot reroute it.
 
-The `claude-imports` check, named per account the same way, reads the `@import` lines out of each account's generated `CLAUDE.md` and fails on a target that is not on disk. Claude Code reports nothing for an unresolved import — the session runs without those rules — so without this the loss is invisible. It checks **direct** imports only, which the PASS line says in as many words; a target that imports further files is not followed. `build-adapters.sh --check` runs the same scan and reports it separately from drift, because an unresolvable target is the case where the installed file matches what would be generated and is still wrong. References an adapter links without importing — the Git workflow, and the deliverable standards under `standards/` — are not imports and are outside this check; the build and `build-adapters.sh --check` refuse one that is missing, empty or unreadable.
+The `claude-imports` check, named per account the same way, reads the `@import` lines out of each account's generated `CLAUDE.md` and fails on a target that is not on disk. Claude Code reports nothing for an unresolved import — the session runs without those rules — so without this the loss is invisible. It checks **direct** imports only, which the PASS line says in as many words; a target that imports further files is not followed. `build-adapters.sh --check` runs the same scan and reports it separately from drift, because an unresolvable target is the case where the installed file matches what would be generated and is still wrong. References an adapter links without importing — the Git workflow, the subagent models, session messages and materials flow rules, and the deliverable standards under `standards/` — are not imports and are outside this check; the build and `build-adapters.sh --check` refuse one that is missing, empty or unreadable.
 
 ## Daily commands
 
@@ -144,7 +146,7 @@ logins on the adopting machine before relying on it as a security boundary.
 
 Each account gets its own `hooks/`, so no account depends on another's directory surviving. An account created by copying another arrives holding the original's hook paths; `install` re-points them rather than leaving both wired.
 
-That directory is **installed into and never pruned**, on purpose: a hook you wrote by hand must survive a reinstall, and the settings merge keeps a `PreToolUse` entry naming a script this repository does not ship. The one file an install removes is one it can prove it wrote: the shim v0.10.0 left for one release at each old hook name in `bin/claude-hooks/retired.conf`, which carries a marker. What nothing used to do is *say* one was there — this machine carried two predecessors for months, one of them still registered and so running on every `Edit`, `Write` and `Bash` call beside its managed successor, while `doctor` reported healthy. `doctor` now reports an unmanaged hook per account — any filename, since a registered hook called `foo` with no extension is the same problem as one called `foo.sh` — and it reads the account's settings from the other side too, so a registration pointing into that directory is caught even when the file is missing. It says which state each is in, because a second enforcer, clutter, and a registration whose file is gone need different answers. It deletes nothing. Keep one deliberately, for every account or for one:
+That directory is **installed into and never pruned**, on purpose: a hook you wrote by hand must survive a reinstall, and the settings merge keeps a `PreToolUse` entry naming a script this repository does not ship. The one file an install removes is one it can prove it wrote: the shim v0.10.0 left for one release at each old hook name in `bin/claude-hooks/retired.conf`, which carries a marker. A hook left behind can stay registered and run on every `Edit`, `Write` and `Bash` call beside its managed successor, so `doctor` reports an unmanaged hook per account — any filename, since a registered hook called `foo` with no extension is the same problem as one called `foo.sh` — and it reads the account's settings from the other side too, so a registration pointing into that directory is caught even when the file is missing. It says which state each is in, because a second enforcer, clutter, and a registration whose file is gone need different answers. It deletes nothing. Keep one deliberately, for every account or for one:
 
 ```sh
 git config --global --add llmctx.accountHook my-own-guard.sh
@@ -469,14 +471,25 @@ There is intentionally no repository-init command. `agent-harness repo diff` rep
 
 Owned skills live in `skills/`; third-party skills live in `vendor/`. The catalogue — what each skill focuses on, what it adds over asking the model cold, how to use one without installing the rest, and which ones lean on tools outside this repository — is [`skills/README.md`](../skills/README.md). Every installed copy contains `.llmctx-managed.json` with its source path, release or revision, and content hash. The installer updates or prunes marked copies and known development links. Selected unmanaged directories use the adoption comparison below.
 
-A selected unmanaged real directory can be adopted when its installer hash
-matches the source skill. The comparison covers regular-file paths and contents,
-excluding `.llmctx-managed.json` files; it does not include symlinks. A match
-allows replacement of the whole directory, so entries outside the comparison
-can be lost. Copy mode replaces it with a marked managed copy; `--dev` replaces
-it with a source link. It is then managed and can be updated or pruned later.
-A hash mismatch is a conflict and leaves that destination unchanged. Unmarked
-directories outside the selection are left alone.
+A selected unmanaged real directory can be adopted after a separate filesystem
+comparison with the source skill. Both trees must contain only real directories
+and regular files, with identical entry names, types and POSIX permission bits,
+and identical regular-file bytes. Hidden files and empty directories count.
+Any symlink (including a broken one), special entry or entry named
+`.llmctx-managed.json` anywhere in either tree prevents adoption, even when it
+matches the source. On case-insensitive filesystems, names that resolve to that
+marker pathname are also reserved. A difference or an incomplete comparison is
+a conflict that leaves that destination unchanged. The persistent content-hash
+format is unchanged; hash equality is not used for adoption. Copy mode does not
+support regular-file names containing newlines and can fail before this
+comparison. Development mode is not subject to that copy-hash limitation.
+
+Copy mode replaces a matching directory with a marked managed copy; `--dev`
+replaces it with a source link. Timestamps, ownership, ACLs, extended attributes
+and hard-link identity are not compared or guaranteed to be preserved by that
+replacement. An adopted skill is managed and can be updated or pruned later.
+Unmarked directories outside the selection are left alone. A conflict does not
+roll back changes to other selected skills.
 
 `vendor.lock.json` records the full upstream commit, selected skills, and deterministic content digest. Vendor updates require an explicit tag or commit:
 

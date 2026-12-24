@@ -57,6 +57,11 @@ refuse() {
 
 valid_name() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]]; }
 valid_number() { [[ "$1" =~ ^[1-9][0-9]*$ ]]; }
+# A session listing is read only where it holds exactly one JSON value. A
+# filter reads no input from output that holds none (nothing, whitespace, a
+# byte order mark) and jq 1.6 then exits 0 even under -e; from output that
+# holds several it prints one result for each (#550).
+one_json_value() { jq -en '[inputs] | length == 1' <<<"$1" >/dev/null 2>&1; }
 
 # The relay prompt fences the message between <<<MSG and MSG>>>, so text may
 # not carry either fence, nor a message header of its own.
@@ -138,19 +143,19 @@ fi
 # session on a protected branch, or on none, would get the same branch name,
 # and a reply to it would reach no one or the wrong session: there the sender
 # has to say who it is.
-# Returns 2 when the listing fails or is not a list, which is not the same as
+# Returns 2 when the listing fails or is not one list, which is not the same as
 # a listing that does not carry this session: the name is then not known for
-# certain. A name the output still carries is printed all the same, as it was
-# before the print form: a send signs with it whatever the listing's status.
+# certain. Where the output is one list and only the command's exit status
+# says it failed, the name it carries is printed all the same, as it was
+# before the print form: a send signs with it. Output that holds anything
+# else, such as a list followed by other text, prints no name (#550).
 listed_name() {
   [[ -n "${CLAUDE_CODE_SESSION_ID:-}" ]] && command -v claude >/dev/null 2>&1 || return 1
   local listing failed=0
   # The outer redirect keeps the shell's own warning about a NUL byte in the
   # output off a send's stderr, where the pipe this replaced wrote none.
   { listing="$(claude agents --json 2>/dev/null)" || failed=1; } 2>/dev/null
-  # Output jq reads no JSON value from is no list: nothing, whitespace, a
-  # byte order mark. The filter below would read no input from it and exit 0.
-  jq -n 'input' <<<"$listing" >/dev/null 2>&1 || return 2
+  one_json_value "$listing" || return 2
   jq -r --arg id "$CLAUDE_CODE_SESSION_ID" '
     if type == "array" then [.[] | select(.sessionId? == $id) | .name? | strings] else error("not a list") end
     | if length == 1 then .[0] else empty end' <<<"$listing" 2>/dev/null || return 2
@@ -341,6 +346,7 @@ if [[ $have_claude == 1 ]]; then
   # listing does not spoil the JSON.
   listing=""
   if ! listing="$(claude agents --json 2>"$cli_err")" ||
+    ! one_json_value "$listing" ||
     ! matches="$(jq -e --arg n "$target" \
       'if type == "array" then [.[] | select(.name? == $n)] | length else error("not a list") end' \
       <<<"$listing" 2>/dev/null)"; then

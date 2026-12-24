@@ -3,24 +3,27 @@ type: Concept
 title: Tool adapter
 description: The generated instruction entry point that carries shared rules to one runner, installed into an account or rendered for inspection.
 tags: [language, install]
-generated: { by: "process:codex", at: 2026-12-22T09:43:36Z }
+generated: { by: "process:codex", at: 2026-12-23T08:39:46Z }
 status: draft
 sources:
   - id: routing
     resource: https://github.com/jamesernet/agent-harness/issues/336
     title: "Either supported coding tool can own work"
   - id: builder
-    resource: https://github.com/jamesernet/agent-harness/blob/1874fa634ce56557af51b866c09236b85a7d51db/bin/build-adapters.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/2db7ee9790cc8fd3346f0cab2f59c78bf2d4b63c/bin/build-adapters.sh
     title: "Adapter builder"
   - id: readme
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "README, Data flow"
+    title: "Original README, Data flow, now in the operations reference"
   - id: standards
     resource: https://github.com/jamesernet/agent-harness/blob/45e1ddec4349afefd5a518b27bdfc44d4712e15f/standards/README.md
     title: "Deliverable standards index"
   - id: runners
-    resource: https://github.com/jamesernet/agent-harness/blob/1874fa634ce56557af51b866c09236b85a7d51db/docs/runner-adapters.md
+    resource: https://github.com/jamesernet/agent-harness/blob/2db7ee9790cc8fd3346f0cab2f59c78bf2d4b63c/docs/runner-adapters.md
     title: "Runner integration outputs and limits"
+  - id: gemini
+    resource: https://github.com/jamesernet/agent-harness/blob/2db7ee9790cc8fd3346f0cab2f59c78bf2d4b63c/bin/gemini-hooks/gemini-gate.sh
+    title: "Gemini CLI protocol adapter"
 ---
 
 # Tool adapter
@@ -28,7 +31,9 @@ sources:
 A **tool adapter** is an instruction entry point generated for one runner.
 Claude Code receives `CLAUDE.md` and Codex receives `AGENTS.md` through managed
 installation. Grok has an explicit rendered `AGENTS.md` entry point without a
-managed account or hook installation. All use canonical shared rules.[^runners]
+managed account or hook installation. Gemini CLI has rendered `GEMINI.md`
+instructions and hook settings for manual wiring, with no managed installation
+or verified native behavior.[^gemini] All use canonical shared rules.[^runners]
 
 Shared rules let either supported coding tool own implementation, orchestration
 and review. Tool-specific mechanics, including hooks, approvals and session
@@ -57,8 +62,9 @@ long rule file. Inspect native discovery separately.[^runners] Why the by-path f
 needs care is in [Source to installed](../install/data-flow.md).
 
 [^builder]: Adapter builder, `bin/build-adapters.sh`.
-[^readme]: README, Data flow, `README.md`.
+[^readme]: Original README, Data flow; now in `docs/operations.md`, Data flow.
 [^standards]: Deliverable standards index, `standards/README.md`.
 
 [^routing]: Shared work ownership, issue 336.
 [^runners]: Runner integration outputs and limits, `docs/runner-adapters.md`.
+[^gemini]: Gemini CLI protocol adapter, `bin/gemini-hooks/gemini-gate.sh`; integration limits in `docs/runner-adapters.md`.

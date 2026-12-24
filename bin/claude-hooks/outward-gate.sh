@@ -45,8 +45,10 @@ set -euo pipefail
 # WHAT A GRANT COVERS, exactly, because everything else asks:
 #
 #   git push   with `push`: the refspecs name only this branch's own ref
-#              (<branch>, HEAD, refs/heads/<branch>, or one of those onto
-#              <branch>), and the only flags are -u, -v, -q, -n and their long
+#              (<branch>, HEAD or @, under any spelling git resolves such as
+#              heads/<branch> and refs/heads/<branch>, or one of those onto
+#              <branch>), read by lib/target.sh as the branch and Codex gates
+#              read a push (#484), and the only flags are -u, -v, -q, -n and their long
 #              forms, --progress and --porcelain. With no refspec, git config
 #              decides where the push goes, so it is covered only where
 #              push.default is unset, `simple`, `current` or `nothing` and no
@@ -271,6 +273,25 @@ set -euo pipefail
 #     places. Quoted text becomes one opaque word, a line continuation is
 #     joined, a comment is dropped, and a command inside `$( )` or backticks
 #     is a statement of its own.
+#
+# The second reader stays this hook's own, on purpose (#484). The shared
+# splitter gives a statement's words and nothing more, and this gate decides
+# from five things only the second reader gives:
+#
+#   * quoted text kept as one word, so a `;`, a `(` or a number inside a
+#     `--body` is not read as a separator or an argument;
+#   * what ended each statement (`;`, `&&`, `||`, `|`, `&`), which decides
+#     whether a `cd` before a command reaches it;
+#   * the `( )`, brace group, function, loop, branch or case arm a statement
+#     sits in, which decides how far a `cd` or a branch change before it
+#     reaches;
+#   * a flag for an unquoted expansion and one for a `<<` whose body is kept,
+#     each of which makes a granted command ask;
+#   * redirections, comments and `$'…'` read the way the shell reads them.
+#
+# With the splitter in its place, tests/outward-gate-test.sh fails, most often
+# by allowing a command that must ask. Those tests pin this reader. The forms
+# table does not: both of its tables pass with either reader.
 #
 # A covered verb the first reading sees and the second does not means quoted
 # text reads as a command, or the second reader lost its place. Either way the
@@ -1060,10 +1081,10 @@ stray_of() { # <statement>
 }
 
 # `2>&1`, `>/dev/null`, `<<EOF`: sets REDIRECT_TARGET to what follows the
-# operator inside the same word, empty when the target is the next word.
-redirect_re='^(&>>?|[0-9]*(<<<|<<-|<<|>>|>&|<&|<>|>|<))(.*)$'
+# operator inside the same word, empty when the target is the next word. The
+# pattern is lib/target.sh's, which reads a push's words with it (#484).
 is_redirect() { # <word>
-  [[ "$1" =~ $redirect_re ]] || return 1
+  [[ "$1" =~ $LLMCTX_REDIRECT_RE ]] || return 1
   REDIRECT_TARGET="${BASH_REMATCH[3]}"
 }
 
@@ -1258,21 +1279,32 @@ protected_branch() { # <root, empty inside a git directory> <branch>
 # Each judge sets WHY: empty when a grant covers the statement, else the
 # reason it is not covered.
 
-# Is this refspec the branch's own ref and nothing else?
+# Is this refspec the branch's own ref and nothing else? lib/target.sh reads it
+# as git does (#484): the source is this branch, or `HEAD` or `@`, under any
+# spelling git resolves (`heads/x`, `refs/heads/x`), and the destination is this
+# branch or is not given, which pushes the source under its own name. A forced
+# update is never covered. A destination after a colon must be written as the
+# branch or `refs/heads/<branch>`: there git resolves `heads/x` to
+# `refs/heads/x` only when the remote already has x, and otherwise creates
+# `refs/heads/heads/x`, another branch.
 own_ref() { # <refspec>
-  local src="$1" dst=""
-  case "$1" in
-    *:*)
-      src="${1%%:*}"
-      dst="${1#*:}"
-      case "$dst" in "$BRANCH" | "refs/heads/$BRANCH") ;; *) return 1 ;; esac
+  llmctx_target_refspec "$1"
+  [[ "$LLMCTX_REF_FORCE" -eq 0 ]] || return 1
+  case "$LLMCTX_REF_KIND" in
+    current) return 0 ;;
+    branch)
+      [[ "$LLMCTX_REF_DST" == "$BRANCH" ]] || return 1
+      [[ "$LLMCTX_REF_SRC" == "$BRANCH" || "$LLMCTX_REF_SRC" == HEAD ]] || return 1
+      case "$1" in
+        *:*) [[ "${1#*:}" == "$BRANCH" || "${1#*:}" == "refs/heads/$BRANCH" ]] ;;
+      esac
       ;;
+    *) return 1 ;;
   esac
-  case "$src" in "$BRANCH" | HEAD | "refs/heads/$BRANCH") ;; *) return 1 ;; esac
 }
 
 judge_push() { # <statement> <flag>
-  local st="$1" words=() n i=0 w remote="" refs=0 alone=0 value rc
+  local st="$1" w refs=0 alone=0 value rc
   WHY=""
   if [[ "$2" == *u* ]]; then
     WHY="an unquoted expansion decides its arguments"
@@ -1291,15 +1323,10 @@ judge_push() { # <statement> <flag>
     WHY="no branch is checked out there, so no grant can cover it"
     return 0
   fi
-  read -r -a words <<<"$st"
-  n=${#words[@]}
-  while ((i < n)); do
-    w="${words[i]}"
-    i=$((i + 1))
-    if is_redirect "$w"; then
-      [[ -n "$REDIRECT_TARGET" ]] || i=$((i + 1))
-      continue
-    fi
+  # lib/target.sh reads the words (#484): redirects and a comment are not
+  # arguments, and an option's value in the next word is not one either.
+  llmctx_target_push_words "$st"
+  for w in ${LLMCTX_PUSH_OPTIONS[@]+"${LLMCTX_PUSH_OPTIONS[@]}"}; do
     case "$w" in
       --set-upstream | --verbose | --quiet | --progress | --no-progress | --porcelain | --dry-run) ;;
       -[!-]*)
@@ -1308,26 +1335,25 @@ judge_push() { # <statement> <flag>
           return 0
         fi
         ;;
-      -?*)
+      *)
         WHY="the grant \`push\` does not cover the flag $w"
         return 0
         ;;
-      *)
-        if ! is_literal "$w"; then
-          WHY="the gate cannot read the argument $w"
-          return 0
-        fi
-        if [[ -z "$remote" ]]; then
-          remote="$w"
-        elif own_ref "$w"; then
-          refs=$((refs + 1))
-          [[ "$w" == *:* ]] || alone=1
-        else
-          WHY="$w is not the own ref of $BRANCH"
-          return 0
-        fi
-        ;;
     esac
+  done
+  for w in ${LLMCTX_PUSH_REMOTE:+"$LLMCTX_PUSH_REMOTE"} ${LLMCTX_PUSH_REFSPECS[@]+"${LLMCTX_PUSH_REFSPECS[@]}"}; do
+    if ! is_literal "$w"; then
+      WHY="the gate cannot read the argument $w"
+      return 0
+    fi
+  done
+  for w in ${LLMCTX_PUSH_REFSPECS[@]+"${LLMCTX_PUSH_REFSPECS[@]}"}; do
+    if ! own_ref "$w"; then
+      WHY="$w is not the own ref of $BRANCH"
+      return 0
+    fi
+    refs=$((refs + 1))
+    [[ "$w" == *:* ]] || alone=1
   done
   if [[ "$refs" -eq 0 ]]; then
     # No refspec: git config decides what is pushed. git config exits 1 when

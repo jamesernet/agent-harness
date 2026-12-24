@@ -43,6 +43,8 @@ allow=(
   "bin/claude-hooks/environment-notice.sh"                        # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/claude-hooks/irreversible-gate.sh"                         # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/codex-hooks/codex-gate.sh"                                 # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
+  "bin/gemini-hooks/gemini-gate.sh"                               # llmctx-hook source marker: preserve if promoting render-only hooks to managed installation
+  "bin/gemini-hooks/environment-notice.sh"                        # llmctx-hook source marker: preserve if promoting render-only hooks to managed installation
   "bin/git-hooks/pre-commit"                                      # the hook header names its source repository: a fork renames it
   "bin/install-git-hooks.sh"                                      # the default REPOS list: a fork replaces it (the llmctx.repo registry is the per-machine way)
   "bin/lib/context-policy.sh"                                     # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
@@ -63,10 +65,10 @@ allow=(
   "targets/cloudflare-pages.conf"                                 # "modelled on" note: a fork may leave it
   "templates/prompts/worked-examples.md"                          # historical public harness cases: a fork keeps their source citations or substitutes its own examples
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
-  "tests/codex-hook-upgrade-test.sh"                              # legacy fixture marker removal uses the ownership protocol: keep aligned with the builder and hook/library markers
   "tests/forkability-test.sh"                                     # this file
   "tests/git-hook-test.sh"                                        # asserts the default REPOS entry is skipped when absent: changes with bin/install-git-hooks.sh
   "tests/agents-install-test.sh"                                  # asserts the frozen marker value: must NOT change
+  "tests/skills-adoption-test.sh"                                 # asserts frozen marker, keep aligned
   "tests/skills-install-test.sh"                                  # asserts the frozen marker value: must NOT change
 )
 
