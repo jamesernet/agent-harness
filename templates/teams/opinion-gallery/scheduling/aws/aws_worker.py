@@ -325,6 +325,7 @@ def cloud_cycle(
         result = {
             "status": "failed" if report.failures or report.feed_errors else "ok",
             "day": day, "stories": len(report.stories), "flags": len(report.flagged),
+            "admitted": len(report.admitted),
             "drafts": draft_keys, "failures": report.failures + report.feed_errors,
             "model_responses": len(model.usage), "usage": model.usage,
             "contract_sha256": digest, "artifact_sha256": artifact_sha,
@@ -371,5 +372,5 @@ def handler(event: dict, context: Any) -> dict:
             contract, store, request_id=context.aws_request_id, now=now, context=context,
             artifact_sha=os.environ["ARTIFACT_SHA256"], resume_day=event.get("resume_day"),
         )
-    print(json.dumps({k: result[k] for k in ("status", "day", "stories", "flags", "drafts", "model_responses")}))
+    print(json.dumps({k: result[k] for k in ("status", "day", "stories", "flags", "admitted", "drafts", "model_responses")}))
     return result
