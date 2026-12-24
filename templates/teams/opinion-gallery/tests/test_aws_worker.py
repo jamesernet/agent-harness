@@ -2,7 +2,8 @@ import hashlib
 import io
 import json
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import pytest
@@ -111,7 +112,7 @@ def test_positive_cycle_has_durable_queue_and_zero_call_replay(store, private_co
     assert len(first_model.calls) == 3
     assert "state.json" in store.client.objects
     assert first["drafts"][0].startswith("drafts/")
-    assert len([k for k in store.client.objects if k.startswith("snapshots/")]) == 1
+    assert len([k for k in store.client.objects if k.startswith("snapshots/") and k != "snapshots/cycle-status.json"]) == 1
     fresh = FakeLLM({})
 
     def no_fetch(url):
@@ -174,21 +175,39 @@ def test_a_later_retry_reads_the_saved_stories_and_delivers_the_paid_draft(store
     assert (result["status"], result["day"], result["stories"], len(result["drafts"])) == ("ok", "2026-11-04", 6, 1)
 
 
-def test_a_saved_story_judged_on_an_earlier_day_is_not_drafted_again(store, private_contract, fake_replies):
-    # A day's snapshot is saved by a run that fails; a cycle for the day before then completes.
-    midnight = NOW + timedelta(hours=18)  # 00:00 on 2026-11-04
-    down = FakeLLM({})
-    down.usage = []
+def test_an_unfinished_snapshot_blocks_a_delayed_prior_day_cycle(store, private_contract, fake_replies):
+    midnight = NOW + timedelta(hours=18)
     with pytest.raises(RuntimeError, match="cycle failed"):
         cloud_cycle(private_contract, store, request_id="down", now=midnight + timedelta(minutes=10),
-                    fetch=file_fetch, llm_factory=lambda *args:down)
-    cloud_cycle(private_contract, store, request_id="late", now=midnight - timedelta(minutes=1),
-                fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
-    retried = model(fake_replies)
+                    fetch=file_fetch, llm_factory=lambda *args:FakeLLM({}))
+    with pytest.raises(StoreError, match="unfinished.*2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="late", now=midnight - timedelta(minutes=1),
+                    fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
     result = cloud_cycle(private_contract, store, request_id="retry", now=midnight + timedelta(minutes=30),
-                         llm_factory=lambda *args:retried)
-    assert (result["status"], result["day"], result["stories"]) == ("ok", "2026-11-04", 0) and not retried.calls
-    assert len([k for k in store.client.objects if k.startswith("drafts/") and not k.endswith("README.md")]) == 1
+                         llm_factory=lambda *args:model(fake_replies))
+    assert (result["status"], result["day"], len(result["drafts"])) == ("ok", "2026-11-04", 1)
+
+
+def test_a_same_day_retry_goes_by_the_contracts_day_not_the_utc_date(store, private_contract, fake_replies, monkeypatch):
+    # 22:00 and 23:30 on 2026-11-02 in Los Angeles, where it is already 2026-11-03 in UTC.
+    private_contract.config.run.timezone = "America/Los_Angeles"
+    put = store.client.put_object
+    def interrupted(**kwargs):
+        if kwargs["Key"].startswith("drafts/"):
+            raise OSError("upload interrupted")
+        return put(**kwargs)
+
+    monkeypatch.setattr(store.client, "put_object", interrupted)
+    with pytest.raises(OSError, match="interrupted"):
+        cloud_cycle(private_contract, store, request_id="interrupted", now=NOW,
+                    fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    monkeypatch.setattr(store.client, "put_object", put)
+    resumed = FakeLLM({})
+    resumed.usage = []
+    result = cloud_cycle(private_contract, store, request_id="recovered", now=NOW + timedelta(minutes=90),
+                         llm_factory=lambda *args:resumed)
+    assert not resumed.calls
+    assert (result["status"], result["day"], result["stories"], len(result["drafts"])) == ("ok", "2026-11-02", 6, 1)
 
 
 def test_the_snapshot_and_the_cycle_keep_to_the_story_cap(store, private_contract, fake_replies):
@@ -309,6 +328,11 @@ def test_bad_feed_response_is_an_error_but_valid_empty_rss_is_not():
     {"kind":"daily", "force":True},
     {"kind":"daily", "model":"override"},
     {"kind":"unknown"},
+    {"kind":"daily", "resume_day":"2026-11-03"},
+    {"kind":"probe", "resume_day":"2026-11-03"},
+    {"kind":"manual", "resume_day":None},
+    {"kind":"manual", "resume_day":"20261103"},
+    {"kind":"manual", "resume_day":"2026-11-31"},
     {"kind":"daily", "scheduled_at":"2000-01-01T00:00:00Z"},
 ])
 def test_event_cannot_override_work_or_replay_a_stale_schedule(event):
@@ -375,7 +399,11 @@ def test_expired_lease_can_be_reclaimed_and_stale_owner_cannot_release_it(monkey
     new.__exit__(None, None, None)
 
 
-def test_normal_lambda_handler_holds_lease_around_the_whole_cycle(private_contract, monkeypatch):
+@pytest.mark.parametrize("event,resume_day", [
+    ({}, None),
+    ({"kind": "manual", "resume_day": "2026-11-03"}, "2026-11-03"),
+])
+def test_normal_lambda_handler_holds_lease_around_the_whole_cycle(private_contract, monkeypatch, event, resume_day):
     import boto3
     from types import SimpleNamespace
     locks = Locks()
@@ -386,7 +414,373 @@ def test_normal_lambda_handler_holds_lease_around_the_whole_cycle(private_contra
         monkeypatch.setenv(name,value)
     def cycle(*args, **kwargs):
         assert locks.item["owner"]["S"] == "invocation"
+        assert kwargs.get("resume_day") == resume_day
         return {"status":"ok","day":"2026-11-20","stories":0,"flags":0,"drafts":[],"model_responses":0}
     monkeypatch.setattr(aws_worker, "cloud_cycle", cycle)
-    result = aws_worker.handler({}, SimpleNamespace(aws_request_id="invocation", get_remaining_time_in_millis=lambda:900000))
+    result = aws_worker.handler(event, SimpleNamespace(aws_request_id="invocation", get_remaining_time_in_millis=lambda:900000))
     assert result["status"] == "ok" and locks.item is None
+
+
+@pytest.mark.parametrize("zone", ["UTC", "America/Los_Angeles"])
+def test_next_day_stops_before_new_work_when_a_paid_draft_is_undelivered(
+    store, private_contract, fake_replies, monkeypatch, zone,
+):
+    private_contract.config.run.timezone = zone
+    before_midnight = datetime(2026, 11, 3, 23, 59, tzinfo=ZoneInfo(zone))
+    after_midnight = before_midnight + timedelta(minutes=2)
+    put = store.client.put_object
+
+    def interrupted(**kwargs):
+        if kwargs["Key"].startswith("drafts/"):
+            raise OSError("upload interrupted")
+        return put(**kwargs)
+
+    monkeypatch.setattr(store.client, "put_object", interrupted)
+    paid = model(fake_replies)
+    with pytest.raises(OSError, match="interrupted"):
+        cloud_cycle(private_contract, store, request_id="interrupted", now=before_midnight.astimezone(timezone.utc),
+                    fetch=file_fetch, llm_factory=lambda *args:paid)
+    assert len(paid.calls) == 3
+    monkeypatch.setattr(store.client, "put_object", put)
+
+    def no_new_work(*args):
+        pytest.fail("an unfinished earlier cycle must stop before new feed or model work")
+
+    with pytest.raises(StoreError, match="unfinished.*2026-11-03"):
+        cloud_cycle(private_contract, store, request_id="next-day", now=after_midnight.astimezone(timezone.utc),
+                    fetch=no_new_work, llm_factory=no_new_work)
+    assert "snapshots/2026-11-04.json" not in store.client.objects
+
+
+@pytest.mark.parametrize("zone", ["UTC", "America/Los_Angeles"])
+def test_explicit_recovery_reuses_paid_work_and_original_day_after_midnight(
+    store, private_contract, fake_replies, monkeypatch, zone,
+):
+    private_contract.config.run.timezone = zone
+    original = datetime(2026, 11, 3, 23, 59, tzinfo=ZoneInfo(zone))
+    put = store.client.put_object
+
+    def interrupted(**kwargs):
+        if kwargs["Key"].startswith("drafts/"):
+            raise OSError("upload interrupted")
+        return put(**kwargs)
+
+    monkeypatch.setattr(store.client, "put_object", interrupted)
+    paid = model(fake_replies)
+    with pytest.raises(OSError, match="interrupted"):
+        cloud_cycle(private_contract, store, request_id="interrupted", now=original.astimezone(timezone.utc),
+                    fetch=file_fetch, llm_factory=lambda *args:paid)
+    assert len(paid.calls) == 3
+    cached = FakeLLM({})
+    with pytest.raises(OSError, match="interrupted"):
+        cloud_cycle(private_contract, store, request_id="interrupted-recovery", now=original + timedelta(days=1),
+                    resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    assert not cached.calls
+    monkeypatch.setattr(store.client, "put_object", put)
+
+    def no_fetch(url):
+        pytest.fail("manual recovery must use its original snapshot")
+
+    for _ in range(2):
+        result = cloud_cycle(private_contract, store, request_id="recover", now=original + timedelta(days=2),
+                             resume_day="2026-11-03", fetch=no_fetch, llm_factory=lambda *args:cached)
+        assert (result["status"], result["day"], len(result["drafts"])) == ("ok", "2026-11-03", 1)
+        assert all(key.startswith("drafts/2026-11-03/") for key in result["drafts"])
+        assert not cached.calls
+    assert len([k for k in store.client.objects if k.startswith("snapshots/") and k != "snapshots/cycle-status.json"]) == 1
+    assert "runs/2026-11-03/recover-attempt2.json" in store.client.objects
+    next_day = cloud_cycle(private_contract, store, request_id="next", now=original + timedelta(days=1),
+                           fetch=file_fetch, llm_factory=lambda *args:cached)
+    assert next_day["status"] == "ok" and not cached.calls
+
+
+@pytest.mark.parametrize("damage", [
+    "missing", "invalid-json", "stories-object", "stories-null", "row-null", "title-number",
+    "captured-missing", "captured-naive", "captured-wrong-day", "contract", "release", "ledger-missing",
+])
+def test_recovery_refuses_unusable_saved_inputs_before_any_model_work(
+    store, private_contract, fake_replies, damage,
+):
+    cloud_cycle(private_contract, store, request_id="first", now=NOW,
+                fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    key = "snapshots/2026-11-03.json"
+    snapshot = json.loads(store.client.objects[key])
+    if damage == "missing":
+        del store.client.objects[key]
+    elif damage == "invalid-json":
+        store.client.objects[key] = b"truncated"
+    elif damage == "ledger-missing":
+        del store.client.objects["state.json"]
+    else:
+        if damage == "stories-object":
+            snapshot["stories"] = {}
+        elif damage == "stories-null":
+            snapshot["stories"] = None
+        elif damage == "row-null":
+            snapshot["stories"] = [None]
+        elif damage == "title-number":
+            snapshot["stories"][0]["title"] = 42
+        elif damage == "captured-missing":
+            del snapshot["captured_at"]
+        elif damage == "captured-naive":
+            snapshot["captured_at"] = "2026-11-03T06:00:00"
+        elif damage == "captured-wrong-day":
+            snapshot["captured_at"] = "2026-11-04T06:00:00+00:00"
+        elif damage == "contract":
+            private_contract.shared += "Changed position."
+        elif damage == "release":
+            snapshot["artifact_sha256"] = "old-release"
+        store.client.objects[key] = json.dumps(snapshot).encode()
+
+    def no_work(*args):
+        pytest.fail("unusable recovery inputs must stop before feed or model work")
+
+    with pytest.raises(StoreError):
+        cloud_cycle(private_contract, store, request_id="bad-recovery", now=NOW + timedelta(days=1),
+                    resume_day="2026-11-03", fetch=no_work, llm_factory=no_work)
+
+
+@pytest.mark.parametrize("phase", ["start", "draft", "report-json", "report-md", "complete"])
+def test_cycle_status_stays_unfinished_until_all_delivery_is_durable(
+    store, private_contract, fake_replies, monkeypatch, phase,
+):
+    put = store.client.put_object
+
+    def interrupted(**kwargs):
+        key = kwargs["Key"]
+        fail = (
+            (phase == "start" and key == "snapshots/cycle-status.json" and "IfNoneMatch" in kwargs)
+            or (phase == "complete" and key == "snapshots/cycle-status.json" and "IfMatch" in kwargs)
+            or (phase == "draft" and key.startswith("drafts/") and not key.endswith("README.md"))
+            or (phase == "report-json" and key.startswith("runs/") and key.endswith(".json"))
+            or (phase == "report-md" and key.startswith("runs/") and key.endswith(".md"))
+        )
+        if fail:
+            raise S3Error("AccessDenied")
+        return put(**kwargs)
+
+    monkeypatch.setattr(store.client, "put_object", interrupted)
+    paid = model(fake_replies)
+
+    def start_model(*args):
+        # Even a hard stop in the first model request must leave the day discoverable.
+        assert json.loads(store.client.objects["snapshots/cycle-status.json"])["unfinished"] == ["2026-11-03"]
+        return paid
+
+    with pytest.raises((StoreError, S3Error)):
+        cloud_cycle(private_contract, store, request_id="interrupted", now=NOW,
+                    fetch=file_fetch, llm_factory=start_model)
+    assert len(paid.calls) == (0 if phase == "start" else 3)
+    monkeypatch.setattr(store.client, "put_object", put)
+    cached = FakeLLM({})
+    if phase == "start":
+        assert "snapshots/cycle-status.json" not in store.client.objects
+        return
+    with pytest.raises(StoreError, match="unfinished.*2026-11-03"):
+        cloud_cycle(private_contract, store, request_id="next", now=NOW + timedelta(days=1),
+                    fetch=file_fetch, llm_factory=lambda *args:cached)
+    result = cloud_cycle(private_contract, store, request_id="recovered", now=NOW + timedelta(days=1),
+                         resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    assert result["status"] == "ok" and len(result["drafts"]) == 1 and not cached.calls
+
+
+@pytest.mark.parametrize("quiet", ["veto", "empty"])
+def test_quiet_days_complete_and_do_not_block_the_next_day(store, private_contract, fake_replies, quiet):
+    fetch = file_fetch if quiet == "veto" else lambda url:b'<rss version="2.0"><channel><title>Empty</title></channel></rss>'
+    first = cloud_cycle(private_contract, store, request_id="quiet", now=NOW, fetch=fetch,
+                        llm_factory=lambda *args:model(fake_replies, veto=True))
+    assert first["status"] == "ok" and not first["drafts"]
+    cached = FakeLLM({})
+    replay = cloud_cycle(private_contract, store, request_id="recovery", now=NOW + timedelta(days=1),
+                         resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    next_day = cloud_cycle(private_contract, store, request_id="next", now=NOW + timedelta(days=1),
+                           fetch=fetch, llm_factory=lambda *args:cached)
+    assert replay["status"] == next_day["status"] == "ok" and not cached.calls
+
+
+@pytest.mark.parametrize("day", ["", "20261103", "2026-W45-2", "2026-11-31", 20261103])
+def test_recovery_requires_an_iso_calendar_day_before_io(store, private_contract, day):
+    with pytest.raises(ValueError, match="ISO date"):
+        cloud_cycle(private_contract, store, request_id="bad-day", now=NOW, resume_day=day)
+    assert not store.client.objects
+
+
+@pytest.mark.parametrize("raw", [
+    b"truncated", b'{"version":2,"unfinished":[]}', b'{"version":1,"unfinished":{}}',
+    b'{"version":1,"unfinished":["bad-date"]}', b'{"version":1,"unfinished":[null]}',
+])
+def test_invalid_cycle_status_never_permits_fresh_work(store, private_contract, raw):
+    store.client.objects["snapshots/cycle-status.json"] = raw
+    with pytest.raises(StoreError, match="snapshots/cycle-status.json"):
+        cloud_cycle(private_contract, store, request_id="bad-status", now=NOW)
+    assert list(store.client.objects) == ["snapshots/cycle-status.json"]
+
+
+def test_old_state_without_cycle_status_loads_and_saved_day_can_be_recovered(
+    store, private_contract, fake_replies,
+):
+    first = cloud_cycle(private_contract, store, request_id="old", now=NOW,
+                        fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    del store.client.objects["snapshots/cycle-status.json"]
+    old_state = store.client.objects["state.json"]
+    assert set(json.loads(old_state)) == {"version", "seen", "keys"}
+    assert S3State(store).keys
+    cached = FakeLLM({})
+    recovered = cloud_cycle(private_contract, store, request_id="recovered", now=NOW + timedelta(days=1),
+                            resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    assert recovered["drafts"] == first["drafts"] and not cached.calls
+    assert store.client.objects["state.json"] == old_state
+
+
+def test_stale_cycle_status_writer_cannot_clear_another_unfinished_day(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    put = store.client.put_object
+
+    def competing_status(**kwargs):
+        if kwargs["Key"].startswith("runs/") and kwargs["Key"].endswith(".md"):
+            saved, etag = store.get_json("snapshots/cycle-status.json")
+            saved["unfinished"].append("2026-11-02")
+            store.put_json("snapshots/cycle-status.json", saved, etag=etag)
+        return put(**kwargs)
+
+    monkeypatch.setattr(store.client, "put_object", competing_status)
+    with pytest.raises(aws_worker.StoreConflict, match="cycle-status.json"):
+        cloud_cycle(private_contract, store, request_id="stale", now=NOW,
+                    fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    saved, _ = store.get_json("snapshots/cycle-status.json")
+    assert sorted(saved["unfinished"]) == ["2026-11-02", "2026-11-03"]
+    with pytest.raises(StoreError, match="unfinished.*2026-11-02"):
+        cloud_cycle(private_contract, store, request_id="next", now=NOW + timedelta(days=1))
+
+
+@pytest.mark.parametrize("zone", ["UTC", "America/Los_Angeles"])
+@pytest.mark.parametrize("earlier_kind", ["normal", "manual"])
+def test_a_reversed_cycle_cannot_hide_an_unfinished_paid_draft(
+    store, private_contract, fake_replies, monkeypatch, zone, earlier_kind,
+):
+    private_contract.config.run.timezone = zone
+    midnight = datetime(2026, 11, 4, tzinfo=ZoneInfo(zone))
+    empty = lambda url:b'<rss version="2.0"><channel><title>Empty</title></channel></rss>'
+    cloud_cycle(private_contract, store, request_id="earlier", now=midnight - timedelta(minutes=1),
+                fetch=empty, llm_factory=lambda *args:FakeLLM({}))
+    put = store.client.put_object
+
+    def interrupted(**kwargs):
+        result = put(**kwargs)
+        if kwargs["Key"] == "state.json" and any(
+            key.startswith("draft-") for key in json.loads(kwargs["Body"])["keys"]
+        ):
+            raise OSError("stopped after paid draft checkpoint")
+        return result
+
+    monkeypatch.setattr(store.client, "put_object", interrupted)
+    paid = model(fake_replies)
+    with pytest.raises(StoreError):
+        cloud_cycle(private_contract, store, request_id="paid", now=midnight + timedelta(minutes=10),
+                    fetch=file_fetch, llm_factory=lambda *args:paid)
+    assert len(paid.calls) == 3
+    monkeypatch.setattr(store.client, "put_object", put)
+    assert not S3State(store).seen
+
+    def no_work(*args):
+        pytest.fail("a reversed day must stop before feed or model work")
+
+    with pytest.raises(StoreError, match="unfinished.*2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="reversed", now=midnight - timedelta(minutes=1),
+                    resume_day="2026-11-03" if earlier_kind == "manual" else None,
+                    fetch=no_work, llm_factory=no_work)
+    cached = FakeLLM({})
+    result = cloud_cycle(private_contract, store, request_id="recovery", now=midnight + timedelta(minutes=20),
+                         resume_day="2026-11-04", llm_factory=lambda *args:cached)
+    assert result["status"] == "ok" and len(result["drafts"]) == 1 and not cached.calls
+
+
+@pytest.mark.parametrize("zone", ["UTC", "America/Los_Angeles"])
+@pytest.mark.parametrize("manual", [False, True])
+@pytest.mark.parametrize("marked", [False, True])
+def test_prior_seen_changes_cannot_silently_complete_a_saved_paid_cycle(
+    store, private_contract, fake_replies, monkeypatch, zone, manual, marked,
+):
+    private_contract.config.run.timezone = zone
+    now = datetime(2026, 11, 4, 0, 10, tzinfo=ZoneInfo(zone))
+    put = store.client.put_object
+
+    def interrupted(**kwargs):
+        result = put(**kwargs)
+        if kwargs["Key"] == "state.json" and any(
+            key.startswith("draft-") for key in json.loads(kwargs["Body"])["keys"]
+        ):
+            raise OSError("stopped after paid draft checkpoint")
+        return result
+
+    monkeypatch.setattr(store.client, "put_object", interrupted)
+    with pytest.raises(StoreError):
+        cloud_cycle(private_contract, store, request_id="paid", now=now,
+                    fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    monkeypatch.setattr(store.client, "put_object", put)
+    # A previous worker or operator has since recorded these stories on an earlier day.
+    state = S3State(store)
+    snapshot, _ = store.get_json("snapshots/2026-11-04.json")
+    state.seen.update({row["id"]: "2026-11-03" for row in snapshot["stories"]})
+    state.save()
+    if not marked:
+        # Legacy checkpoints have the paid ledger and snapshot, but no status object.
+        del store.client.objects["snapshots/cycle-status.json"]
+    before_recovery = dict(store.client.objects)
+
+    def no_model(*args):
+        pytest.fail("filtered unfinished inputs must stop before model construction")
+
+    for _ in range(2):
+        with pytest.raises(StoreError, match="cycle.*2026-11-04"):
+            cloud_cycle(private_contract, store, request_id="recovery", now=now,
+                        resume_day="2026-11-04" if manual else None, llm_factory=no_model)
+        assert store.client.objects == before_recovery
+    assert not any(key.startswith("runs/2026-11-04/") for key in store.client.objects)
+    state = S3State(store)
+    state.seen = {}
+    state.save()
+    cached = FakeLLM({})
+    for _ in range(2):
+        result = cloud_cycle(private_contract, store, request_id="restored", now=now,
+                             resume_day="2026-11-04", llm_factory=lambda *args:cached)
+        assert result["status"] == "ok" and len(result["drafts"]) == 1 and not cached.calls
+
+
+@pytest.mark.parametrize("published", [False, 0, [], {}, "", "2026-11-03T00:00:00"])
+def test_recovery_refuses_malformed_publication_dates_before_model_construction(
+    store, private_contract, fake_replies, published,
+):
+    cloud_cycle(private_contract, store, request_id="first", now=NOW,
+                fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    key = "snapshots/2026-11-03.json"
+    snapshot, etag = store.get_json(key)
+    snapshot["stories"][0]["published"] = published
+    store.put_json(key, snapshot, etag=etag)
+    state, etag = store.get_json("state.json")
+    state["seen"], state["keys"] = {}, {}
+    store.put_json("state.json", state, etag=etag)
+
+    def no_model(*args):
+        pytest.fail("malformed publication dates must stop before model construction")
+
+    with pytest.raises(StoreError, match="invalid feed snapshot"):
+        cloud_cycle(private_contract, store, request_id="bad-date", now=NOW,
+                    resume_day="2026-11-03", llm_factory=no_model)
+
+
+@pytest.mark.parametrize("published", [None, "2026-11-03T00:00:00+00:00", "2026-11-02T16:00:00-08:00"])
+def test_recovery_accepts_legacy_null_or_aware_publication_dates(
+    store, private_contract, fake_replies, published,
+):
+    cloud_cycle(private_contract, store, request_id="first", now=NOW,
+                fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    key = "snapshots/2026-11-03.json"
+    snapshot, etag = store.get_json(key)
+    snapshot["stories"][0]["published"] = published
+    store.put_json(key, snapshot, etag=etag)
+    cached = FakeLLM({})
+    result = cloud_cycle(private_contract, store, request_id="recovery", now=NOW,
+                         resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    assert result["status"] == "ok" and len(result["drafts"]) == 1 and not cached.calls
