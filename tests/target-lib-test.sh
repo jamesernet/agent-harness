@@ -618,6 +618,22 @@ done
 for stmt in 'push -o "x --dry-run; y"' "push -o 'x --dry-run; y'" 'push -o x" --dry-run"'; do
   llmctx_target_strip_quotes "$stmt" --require-closed >/dev/null || fail "strip quotes rejected closed quotes: $stmt"
 done
+# Quotes in an actual shell comment do not make a span unfinished. Literal
+# hashes, including those after an empty quote, do not begin comments.
+while IFS='|' read -r want_status stmt; do
+  status=0
+  got="$(llmctx_target_strip_quotes "$stmt" --require-closed)" || status=$?
+  [[ "$status" -eq "$want_status" ]] || fail "quote closure '$stmt': got status $status, want $want_status"
+done <<'EOF'
+0|push -n # don't publish
+0|push -n # do not publish
+0|push -n # do "not publish
+1|push -o \#x" --dry-run
+1|push -o "#x"" --dry-run
+1|push -o x#x" --dry-run
+1|push -o ""#x" --dry-run
+1|push -o "x # don't publish
+EOF
 # A backslash before a newline joins two lines and begins no word, so the `#`
 # after it still starts a comment.
 got="$(llmctx_target_strip_quotes $'push origin x \\\n#y main')"

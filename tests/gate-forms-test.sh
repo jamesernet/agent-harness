@@ -507,6 +507,16 @@ pass pass ask ask|--force origin main -o "x --dry-run" -n
 pass pass ask ask|--force origin main -o x\{NL} --dry-run
 pass pass ask ask|--force origin main -o x\ --no-dry-run -n
 ask  deny ask ask|--force origin main -o x\ --dry-run -n --no-dry-run
+pass pass pass ask|--force origin feature/x -o x -n # don't publish
+pass pass pass ask|--force origin feature/x -o x -n # do not publish
+pass pass pass ask|--force origin feature/x -o x --dry-run # don't publish
+pass pass pass ask|--force origin feature/x -o x\ --dry-run -n # don't publish
+pass pass ask ask|origin main -o x -n # don't publish
+ask  deny ask ask|--force origin main -o x # don't publish
+ask  deny ask ask|--force origin main -o \#x" --dry-run; y"
+ask  deny ask ask|--force origin main -o "#x"" --dry-run; y"
+ask  deny ask ask|--force origin main -o x#x" --dry-run; y"
+ask  deny ask ask|--force origin main -o ""#x" --dry-run; y"
 EOF
 vcol=0
 while IFS='|' read -r label hook cwd; do
