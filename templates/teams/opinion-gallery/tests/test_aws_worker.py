@@ -191,6 +191,28 @@ def test_a_saved_story_judged_on_an_earlier_day_is_not_drafted_again(store, priv
     assert len([k for k in store.client.objects if k.startswith("drafts/") and not k.endswith("README.md")]) == 1
 
 
+def test_a_same_day_retry_goes_by_the_contracts_day_not_the_utc_date(store, private_contract, fake_replies, monkeypatch):
+    # 22:00 and 23:30 on 2026-11-02 in Los Angeles, where it is already 2026-11-03 in UTC.
+    private_contract.config.run.timezone = "America/Los_Angeles"
+    put = store.client.put_object
+    def interrupted(**kwargs):
+        if kwargs["Key"].startswith("drafts/"):
+            raise OSError("upload interrupted")
+        return put(**kwargs)
+
+    monkeypatch.setattr(store.client, "put_object", interrupted)
+    with pytest.raises(OSError, match="interrupted"):
+        cloud_cycle(private_contract, store, request_id="interrupted", now=NOW,
+                    fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    monkeypatch.setattr(store.client, "put_object", put)
+    resumed = FakeLLM({})
+    resumed.usage = []
+    result = cloud_cycle(private_contract, store, request_id="recovered", now=NOW + timedelta(minutes=90),
+                         llm_factory=lambda *args:resumed)
+    assert not resumed.calls
+    assert (result["status"], result["day"], result["stories"], len(result["drafts"])) == ("ok", "2026-11-02", 6, 1)
+
+
 def test_the_snapshot_and_the_cycle_keep_to_the_story_cap(store, private_contract, fake_replies):
     private_contract.config.feed.max_stories = 2
     result = cloud_cycle(private_contract, store, request_id="capped", now=NOW,
