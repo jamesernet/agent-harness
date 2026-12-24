@@ -63,25 +63,6 @@ label `ready` here. `wontfix` is `wontfix`. `needs-triage`, `needs-info` and
 `ready-for-human` have no label; state them in the triage comment. Category
 labels are `bug`, `enhancement` and `documentation`. Do not create labels.
 
-A ticket whose change matches a row below names a diagram in its Done means:
-its form, from section 4 of the
-[visualization standard](standards/visualization.md#4-choosing-the-form), and
-where it lives. Whoever writes the Done means checks the change against the
-list. The owner can strike the diagram at triage; otherwise it is part of the
-work.
-
-| Change | Form |
-|---|---|
-| A rule whose outcome branches on three or more conditions | Decision tree |
-| A boundary between repositories, accounts or install locations, or which part owns which file | Data-flow or placement diagram |
-| A protocol among several actors: sessions, a reviewer, the owner, CI | Sequence diagram |
-| A lifecycle with states | State diagram |
-
-Not a trigger: a fix inside one script, a wording change, a new case in an
-existing gate, or values someone looks up, which go in a table. A change to
-something an existing diagram shows is a re-check of that diagram, not a new
-one.
-
 Architecture decisions **extend** that rule rather than follow from it: an ADR
 is an issue titled `ADR-NNN: <decision>`, not a file under `docs/`. The two are
 not the same artifact — a brief is forward-looking and goes stale by design, an
@@ -99,3 +80,22 @@ landed; a superseded one closes with a comment naming what replaced it. Some
 ADRs are also the ticket for their own implementation and legitimately carry
 `ready` until that lands — so open-vs-closed tracks the work, not the standing
 of the decision. Where the two could be confused, say which in the issue.
+
+A ticket whose change matches a row below names a diagram in its Done means:
+its form, from section 4 of the
+[visualization standard](standards/visualization.md#4-choosing-the-form), and
+where it lives. Whoever writes the Done means checks the change against the
+list. The owner can strike the diagram at triage; otherwise it is part of the
+work.
+
+| Change | Form |
+|---|---|
+| A rule whose outcome branches on three or more conditions | Decision tree |
+| A boundary between repositories, accounts or install locations, or which part owns which file | Architecture or data-flow diagram, or responsibility map |
+| A protocol among several actors: sessions, a reviewer, the owner, CI | Sequence diagram |
+| A lifecycle with states | State diagram |
+
+Not a trigger: a fix inside one script, a wording change, a new case in an
+existing gate, or values someone looks up, which go in a table. A change to
+something an existing diagram shows is a re-check of that diagram, not a new
+one.
