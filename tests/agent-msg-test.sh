@@ -21,6 +21,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
 : >"$GIT_CONFIG_GLOBAL"
+export HOME="$tmp/home"
+mkdir -p "$HOME"
 # Run from inside a Claude Code session or a Codex thread, the sender would
 # look itself up by these; each case below that wants one sets it.
 unset CLAUDE_CODE_SESSION_ID CODEX_THREAD_ID
@@ -35,6 +37,8 @@ jq_bin="$(command -v jq)" || fail "jq is required"
 stub="$tmp/stub-bin"
 bare="$tmp/bare-bin"
 mkdir -p "$stub" "$bare"
+# Exercise the real command under the same Bash as this test.
+ln -s "$BASH" "$stub/bash"
 ln -s "$jq_bin" "$stub/jq"
 ln -s "$jq_bin" "$bare/jq"
 
@@ -268,6 +272,29 @@ for mode in listfail listnull listempty listblank listtwo; do
   [[ "$rc" == 1 ]] || fail "Claude listing mode '$mode' exited $rc"
   [[ "$err" == *"could not list Claude sessions"* ]] || fail "listing '$mode' not reported: $err"
   nothing_sent "Claude listing mode '$mode'"
+done
+
+# A large unread listing still reports why it refused and exits 1. Its
+# diagnostic is bounded even when the output exceeds the pipe buffer (#564).
+for listing in malformed multiple failed; do
+  reset_stubs
+  case "$listing" in
+    malformed) jq -nr '"{" + ("x" * 1700000)' >"$tmp/claude-agents.json" ;;
+    multiple)
+      jq -n '[range(20002) | {name: "other-session"}]' >"$tmp/claude-agents.json"
+      printf '\n[]\n' >>"$tmp/claude-agents.json"
+      ;;
+    failed)
+      jq -nr '"x" * 1700000' >"$tmp/claude-agents.json"
+      echo listexit1 >"$tmp/claude-mode"
+      ;;
+  esac
+  run "$stub" ah-12-author ping --from ah-7-queue
+  [[ "$rc" == 1 ]] || fail "large '$listing' listing exited $rc: $err"
+  [[ "$err" == *"could not list Claude sessions: output: "* ]] ||
+    fail "large '$listing' listing lost its refusal: $err"
+  [[ ${#err} -le 300 ]] || fail "large '$listing' listing diagnostic was not bounded"
+  nothing_sent "large '$listing' listing"
 done
 
 # A failed listing shows its stderr and its output apart, not run together.
