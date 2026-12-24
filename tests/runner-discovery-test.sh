@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix="harness-discovery-test.") as temporary:
     (repo / "AGENTS.md").write_text("private instructions\n")
     executable = root / "fake grok"
     # The fake runs under the test's own interpreter. Discovery gives it PATH=/bin:/usr/bin,
-    # where `env python3` would start macOS's /usr/bin/python3 shim: the likely cause of
+    # where `env python3` would start macOS's /usr/bin/python3 shim: one possible cause of
     # the success case missing the 10-second default on a macOS CI runner (#594).
     executable.write_text("#!" + sys.executable + """
 import json, os
@@ -42,8 +42,8 @@ print(json.dumps({
     success_program = executable.read_text()
     command = [str(source / 'bin/agent-harness'), 'runner', 'discover', 'grok',
                '--repo', str(repo), '--expect', 'AGENTS.md', '--executable', str(executable)]
-    # The first exec of a new fake timed out at the 10-second default on loaded macOS
-    # runners (#594), so the first success call allows 30.
+    # The first success call timed out at the 10-second default on macOS CI runners, and
+    # a loaded runner is the other possible cause (#594), so this call allows 30.
     result = subprocess.run(command + ['--timeout', '30'], capture_output=True, text=True,
                             env={**os.environ, 'XAI_API_KEY': 'private-sentinel',
                                  'GROK_HOME': '/private-sentinel'})
