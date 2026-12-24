@@ -290,6 +290,108 @@ for i in "${!targets[@]}"; do
   cp "$skill_names" "$selection_dir/$i"
 done
 
+# Resolve existing symlinks component by component without creating missing
+# directories. Unlike realpath, this works on stock macOS and for a target whose
+# parent or symlink destination has not been installed yet.
+physical_skill_target() {
+  local remaining="${1#/}" physical="" part link links=0
+  while [[ -n "$remaining" ]]; do
+    part="${remaining%%/*}"
+    if [[ "$remaining" == */* ]]; then
+      remaining="${remaining#*/}"
+    else
+      remaining=""
+    fi
+    case "$part" in
+      '' | .) continue ;;
+      ..) physical="${physical%/*}" ;;
+      *)
+        physical="$physical/$part"
+        if [[ -L "$physical" ]]; then
+          links=$((links + 1))
+          [[ "$links" -le 40 ]] || {
+            echo "error: cannot resolve skills target '$1': too many symlinks" >&2
+            return 1
+          }
+          link="$(readlink "$physical")" || return 1
+          case "$link" in
+            /*) physical="" ;;
+            *) physical="${physical%/*}" ;;
+          esac
+          remaining="${link#/}${remaining:+/$remaining}"
+        fi
+        ;;
+    esac
+  done
+  printf '%s\n' "${physical:-/}"
+}
+
+# Compare absent suffix spellings using the containing filesystem itself.
+# Probe only in an existing ancestor outside every selected destination; never
+# create an account home to find out whether its spelling aliases another one.
+skill_suffixes_alias() (
+  local ancestor="$1" left="$2" right="$3" current selected probe
+  [[ -n "$left" && -n "$right" ]] || return 1
+  current="$ancestor"
+  while :; do
+    for selected in "${physical_targets[@]}"; do
+      if [[ "$current" -ef "$selected" ]]; then
+        echo "error: cannot safely compare absent skills paths inside selected target '$selected'" >&2
+        return 2
+      fi
+    done
+    [[ "$current" != / ]] || break
+    current="$(dirname "$current")"
+  done
+  probe="$(mktemp -d "$ancestor/.llmctx-target-probe.XXXXXX")" || {
+    echo "error: cannot probe absent skills paths in '$ancestor'" >&2
+    return 2
+  }
+  trap 'rm -rf "$probe"' EXIT
+  mkdir -p "$probe$left" || return 2
+  [[ "$probe$left" -ef "$probe$right" ]]
+)
+
+# Account selections may differ, but one shared directory cannot hold two
+# different skill sets. Check the saved resolutions before creating or pruning
+# any target, including targets earlier in install order.
+physical_targets=()
+target_ancestors=()
+target_suffixes=()
+for i in "${!targets[@]}"; do
+  physical_targets+=("$(physical_skill_target "${targets[$i]}")") || exit 1
+done
+for i in "${!targets[@]}"; do
+  # The target may not exist yet. Compare its existing ancestor by filesystem
+  # identity so case aliases on macOS are recognized before skills/ is created.
+  ancestor="${physical_targets[$i]}"
+  suffix=""
+  while [[ ! -d "$ancestor" && "$ancestor" != / ]]; do
+    suffix="/${ancestor##*/}$suffix"
+    ancestor="$(dirname "$ancestor")"
+  done
+  target_ancestors+=("$ancestor")
+  target_suffixes+=("$suffix")
+  for ((j = 0; j < i; j++)); do
+    cmp -s "$selection_dir/$i" "$selection_dir/$j" && continue
+    if [ "${physical_targets[$i]}" != "${physical_targets[$j]}" ]; then
+      [[ "${target_ancestors[$i]}" -ef "${target_ancestors[$j]}" ]] || continue
+      if [ "${target_suffixes[$i]}" != "${target_suffixes[$j]}" ]; then
+        probe_status=0
+        skill_suffixes_alias "${target_ancestors[$i]}" "${target_suffixes[$i]}" \
+          "${target_suffixes[$j]}" || probe_status=$?
+        [[ "$probe_status" != 1 ]] || continue
+        if [[ "$probe_status" != 0 ]]; then
+          echo "error: cannot compare skills targets for ${target_providers[$j]}/${target_accounts[$j]} (${targets[$j]}) and ${target_providers[$i]}/${target_accounts[$i]} (${targets[$i]})" >&2
+          exit 1
+        fi
+      fi
+    fi
+    echo "error: conflicting skill selections for ${target_providers[$j]}/${target_accounts[$j]} (${targets[$j]}) and ${target_providers[$i]}/${target_accounts[$i]} (${targets[$i]}) share one skills target" >&2
+    exit 1
+  done
+done
+
 failures=0
 for i in "${!targets[@]}"; do
   target="${targets[$i]}"
@@ -298,6 +400,10 @@ for i in "${!targets[@]}"; do
   if [[ "$target_bundle" != all ]]; then
     echo "bundle: $target_bundle ($(wc -l <"$skill_names" | tr -d ' ') of $(wc -l <"$available" | tr -d ' ') skills)${target_accounts[$i]:+ [${target_accounts[$i]}]}"
   fi
+  # A selected home can be a symlink to an absent directory. Create its
+  # resolved destination first; mkdir -p through the dangling alias would fail.
+  mkdir -p "${physical_targets[$i]}"
+  # Keep the configured spelling traversable too, including missing/.. parts.
   mkdir -p "$target"
 
   for installed in "$target"/*; do

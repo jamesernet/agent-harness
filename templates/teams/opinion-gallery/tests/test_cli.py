@@ -131,3 +131,40 @@ def test_check_and_run_refuse_a_disclosure_typo_before_any_model_call(tmp_path, 
     code = _exit_code(["run", "--contract", str(c), "--report-only", "--date", "2026-11-03", "--fake-replies", str(FIXTURES / "fake_replies.json")])
     assert code == 2 and "{client}" in capsys.readouterr().err
     assert not (tmp_path / "drafts").exists()
+
+
+def test_bench_and_run_choose_the_same_story_on_a_stance_tie(contract, stories, tmp_path, monkeypatch):
+    import yaml
+    from conftest import NOW
+    from opinion_gallery.feeds import to_dict
+    from opinion_gallery.llm import FakeLLM
+    from opinion_gallery.run import run_cycle
+
+    contract.config.personas.enabled = ['skeptic']
+    contract.config.personas.max_drafts_per_persona = 1
+    path = contract.path / 'config.yml'
+    config = yaml.safe_load(path.read_text())
+    config['personas'].update(enabled=['skeptic'], max_drafts_per_persona=1)
+    path.write_text(yaml.safe_dump(config))
+    selected = stories[:2]
+    rows = [{'id': s.id, 'section': section, 'stance': 5, 'reason': 'Strong opinion.'}
+            for s, section in zip(selected, ['BUSINESS', 'SCIENCE'])]
+    replies = {'triage': [json.dumps({'stories': rows})], 'draft': ['A draft.']}
+    run_fake, bench_fake = FakeLLM(replies), FakeLLM(replies)
+    report = run_cycle(contract, run_fake, env={}, now=NOW, input_stories=selected, issues=False)
+    story_file = tmp_path / 'stories.json'
+    story_file.write_text(json.dumps([to_dict(s) for s in selected]))
+    monkeypatch.setattr(cli, '_llm', lambda *args: bench_fake)
+    assert cli.main(['bench', '--contract', str(contract.path), '--persona', 'skeptic', '--stories', str(story_file), '--draft']) == 0
+    assert report.results[0].story.id == selected[1].id
+    assert bench_fake.calls[-1].user == run_fake.calls[-1].user
+
+
+def test_triage_only_bench_does_not_run_editorial_checks(tmp_path, fake_replies, monkeypatch):
+    from opinion_gallery.llm import FakeLLM
+
+    path = write_contract(tmp_path, personas=('skeptic',), overrides={'personas': {'editorial_gate': True}})
+    fake = FakeLLM(fake_replies)
+    monkeypatch.setattr(cli, '_llm', lambda *args: fake)
+    assert cli.main(['bench', '--contract', str(path), '--persona', 'skeptic', '--stories', str(FIXTURES / 'stories.json')]) == 0
+    assert len(fake.calls) == 1 and 'task=triage' in fake.calls[0].system

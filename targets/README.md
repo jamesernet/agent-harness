@@ -37,5 +37,4 @@ project's own declaration and in workstation respectively.
 ## Adding one
 
 Model it on a project that exists. `other.conf` carries hints only and is the
-honest answer for a destination with one instance and no pattern yet — the same
-reason `templates/client-profile.example.toml` still has no generator.
+honest answer for a destination with one instance and no pattern yet.
