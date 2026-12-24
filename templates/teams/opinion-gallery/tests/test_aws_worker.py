@@ -991,16 +991,17 @@ def test_abandoning_refreshes_a_seen_date_that_had_expired_so_the_story_stays_ou
 def test_abandoning_moves_only_a_seen_date_that_has_expired(store, private_contract, fake_replies, monkeypatch):
     leave_unfinished(store, private_contract, fake_replies, monkeypatch)
     state, etag = store.get_json("state.json")
-    later, long_ago, just_expired, in_window, *_ = sorted(saved_ids(store, "2026-11-03"))
+    later, long_ago, just_expired, in_window, compact, *_ = sorted(saved_ids(store, "2026-11-03"))
     # skip_seen_days is 3: a date three days back no longer keeps a story out, two days back still does.
     assert private_contract.config.feed.skip_seen_days == 3
+    # The compact form is one the state loader accepts, so abandon has to read it as the loader does.
     state["seen"].update({later: "2026-11-05", long_ago: "2026-10-01", just_expired: "2026-10-31",
-                          in_window: "2026-11-01"})
+                          in_window: "2026-11-01", compact: "20261101"})
     store.put_json("state.json", state, etag=etag)
     aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
     seen = json.loads(store.client.objects["state.json"])["seen"]
-    assert [seen[i] for i in (later, long_ago, just_expired, in_window)] == [
-        "2026-11-05", "2026-11-03", "2026-11-03", "2026-11-01"]
+    assert [seen[i] for i in (later, long_ago, just_expired, in_window, compact)] == [
+        "2026-11-05", "2026-11-03", "2026-11-03", "2026-11-01", "20261101"]
 
 
 @pytest.mark.parametrize("skip_seen_days, dates", [
