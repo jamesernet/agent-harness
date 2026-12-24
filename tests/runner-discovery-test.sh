@@ -21,7 +21,10 @@ with tempfile.TemporaryDirectory(prefix="harness-discovery-test.") as temporary:
     repo.mkdir()
     (repo / "AGENTS.md").write_text("private instructions\n")
     executable = root / "fake grok"
-    executable.write_text("""#!/usr/bin/env python3
+    # The fake runs under the test's own interpreter. Discovery gives it PATH=/bin:/usr/bin,
+    # where `env python3` would start macOS's /usr/bin/python3 shim: the likely cause of
+    # the success case missing the 10-second default on a macOS CI runner (#594).
+    executable.write_text("#!" + sys.executable + """
 import json, os
 from pathlib import Path
 assert 'XAI_API_KEY' not in os.environ
