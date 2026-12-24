@@ -538,6 +538,32 @@ llmctx_target_push_words "-u -o ci.skip --dry-run origin main"
 [[ "${LLMCTX_PUSH_OPTIONS[*]}" == "-u -o --dry-run" ]] ||
   fail "push options: got '${LLMCTX_PUSH_OPTIONS[*]}', want '-u -o --dry-run'"
 
+# llmctx_target_strip_quotes writes `\#` for a `#` the shell does not read as
+# the start of a comment: one a quote or an escape holds (#545), and a bare one
+# straight after a quote or an escape that began its word (#587). Each line:
+# the statement, then what is left of it.
+while IFS='|' read -r stmt want; do
+  [[ -n "$stmt" ]] || continue
+  stmt="${stmt%"${stmt##*[![:space:]]}"}"
+  got="$(llmctx_target_strip_quotes "$stmt")"
+  [[ "$got" == "$want" ]] || fail "strip quotes '$stmt': got '$got', want '$want'"
+done <<'EOF'
+push origin x # main        |push origin x # main
+push origin x \#x main      |push origin x \#x main
+push origin x "#x" main     |push origin x \#x main
+push origin x ""#x main     |push origin x \#x main
+push origin x ''#x main     |push origin x \#x main
+push origin x "#x main      |push origin x \#x main
+push origin x\ #y main      |push origin x \#y main
+push origin x "" #x main    |push origin x  #x main
+push origin "x"#y main      |push origin x#y main
+push origin x#y main        |push origin x#y main
+EOF
+# A backslash before a newline joins two lines and begins no word, so the `#`
+# after it still starts a comment.
+got="$(llmctx_target_strip_quotes $'push origin x \\\n#y main')"
+[[ "$got" == $'push origin x \n#y main' ]] || fail "strip quotes after a joined line: got '$got'"
+
 # llmctx_target_refspec: one refspec as git reads it, measured with
 # `git push --dry-run --porcelain` (#484). Each line: the refspec, then kind,
 # source, destination and force. `feature/x:heads/main` pushes to main only
