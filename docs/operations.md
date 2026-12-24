@@ -785,10 +785,16 @@ release-based sync examples. Publication is separate from installation.
      documentation change a patch.
    - A pushed tag is never replaced. A machine that already fetched it refuses
      the new object, so a wrong subject stays as it is.
+   - Create it just before step 5's push, not while that push waits for the
+     owner. Until it is pushed, another session's branch push can publish it
+     (see `push.followTags` below).
 5. Push `main` and the explicit tag ref, then verify both remote refs. In a
    Claude Code session both pushes get the policy whatever is granted (they
    ask, or are refused under `deny`): `main` is protected, and `push` never
-   covers a tag.
+   covers a tag. For the tag, `git ls-remote origin refs/tags/vX.Y.Z` must
+   print the object `git rev-parse vX.Y.Z` prints. `Everything up-to-date`
+   from the tag push means something else already published it, so check
+   that it is this object.
 6. Let tag CI verify the tag and portable suite before workstation automation adopts it.
 7. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
    with no arguments walks the built-in repositories and every `llmctx.repo`
@@ -800,6 +806,17 @@ release-based sync examples. Publication is separate from installation.
 If `fetch.pruneTags=true` is configured, do not fetch between creating and
 pushing a new tag: Git may prune the local-only tag because it does not exist on
 the remote yet. Publish the signed tag first, then resume normal fetching.
+
+If `push.followTags=true` is configured, any branch push also sends each
+annotated tag the remote lacks that points at a commit reachable from the
+pushed branch, the new release tag included. Every worktree of a repository
+shares its tags, so the push need not be the releaser's: another session's push
+of a source branch publishes the tag before step 5, and the owner's answer there
+changes nothing. That is how v0.37.0 was published (#625). The outward gate
+does not see this; its limits list configuration that makes a push carry more
+than the branch. While a release is in progress, a session pushing a branch
+from a shared checkout passes `--no-follow-tags`. The configuration itself
+belongs to the machine and stays as it is.
 
 Tags and branches are not created or pushed by repository scripts. Those
 external Git actions remain explicit.
