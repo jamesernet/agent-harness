@@ -125,7 +125,8 @@ LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]
 # began: `""#x` is the word `#x` to the shell, the empty quote having begun it
 # (#587). Escaped spaces and tabs stay in their word too (#595). With
 # --require-closed, an unfinished quote returns nonzero after printing the
-# same text: action matchers retain it, but it cannot prove a dry run.
+# same text: action matchers retain it, but it cannot prove a dry run. Quotes
+# after a real comment boundary do not affect that status.
 llmctx_target_strip_quotes() { # <statement> [--require-closed]
   printf '%s' "$1" | LC_ALL=C awk -v sq="'" -v require_closed="${2:-}" 'BEGIN { RS = "\001" } {
     # mid: a quote or an escape began the word the shell is in, even where
@@ -133,6 +134,7 @@ llmctx_target_strip_quotes() { # <statement> [--require-closed]
     s = $0; n = length(s); out = ""; i = 1; mid = 0
     while (i <= n) {
       c = substr(s, i, 1)
+      if (c == "#" && !mid && (out == "" || substr(out, length(out)) ~ /[ \t\n]/)) comment = 1
       if (c == "\\") {
         d = substr(s, i + 1, 1)
         if (d == "#") out = out "\\#"
@@ -152,7 +154,7 @@ llmctx_target_strip_quotes() { # <statement> [--require-closed]
           j++
         }
         mid = 1
-        if (j > n) { unclosed = 1; i++; continue }
+        if (j > n) { if (!comment) unclosed = 1; i++; continue }
         span = substr(s, i + 1, j - i - 1)
         gsub(/\\/, "", span)
         gsub("[\"" sq "]", "", span)
