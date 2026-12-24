@@ -76,6 +76,111 @@ want() { # <expected> <description> <cwd> <command>
 # Split so an agent editing this file is not stopped by the gate under test.
 G="git"
 
+# Noclobber setup does not turn quoted report text into executable commands
+# (#591). Drive the canonical gate through stdin; none of these commands run.
+report_action="$G reset --hard HEAD~1"
+want allow "noclobber mentioned in echo text is not setup" "$repo" "echo \"note set -C; end\"; cat <<REPORT
+$report_action
+REPORT"
+want allow "noclobber mentioned in an assignment is not setup" "$repo" "NOTE=\"note set -C; end\"; cat <<REPORT
+$report_action
+REPORT"
+want allow "noclobber mentioned in a comment is not setup" "$repo" "# note set -C; end
+cat <<REPORT
+$report_action
+REPORT"
+for delimiter in "'REPORT'" '\REPORT' '"REPORT"'; do
+  report="$(printf 'set -C; cat > report.md <<%s\n%s\nREPORT\n' "$delimiter" "$report_action")"
+  want allow "noclobber report with delimiter $delimiter" "$repo" "$report"
+done
+want allow "noclobber on its own line before a report" "$repo" "set -C
+cat > report.md <<'REPORT'
+$report_action
+REPORT"
+want allow "noclobber report with tab-stripped terminator" "$repo" "$(printf 'set -C; cat > report.md <<-\047REPORT\047\n\t%s\n\tREPORT\n' "$report_action")"
+want allow "noclobber report with multiple heredocs" "$repo" "set -C; cat <<'A' <<'B'
+$report_action
+A
+$report_action
+B"
+want allow "quoted report keeps substitutions literal" "$repo" "set -C; cat <<'REPORT'
+\$($report_action)
+\`$report_action\`
+REPORT"
+want deny "noclobber keeps a nested message body visible" "$repo" "set -C; $G commit -m \"\$(cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT
+)\""
+want deny "own-line noclobber keeps a nested message body visible" "$repo" "set -C
+$G commit -m \"\$(cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT
+)\""
+want deny "later noclobber keeps a nested message body visible" "$repo" "$G commit -m \"\$(cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT
+)\"
+set -C"
+want deny "nested message remains visible beside a later quoted report" "$repo" "$G commit -m \"\$(cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT
+)\"
+set -C; cat <<'NOTE'
+ordinary report
+NOTE"
+want allow "noclobber top-level quoted report keeps closing parentheses literal" "$repo" "set -C; cat <<'REPORT'
+1) note
+\$($report_action)
+REPORT"
+want allow "ordinary nested quoted message keeps its baseline behavior" "$repo" "$G commit -m \"\$(cat <<'REPORT'
+1. note
+$report_action
+REPORT
+)\""
+want deny "executable command before a noclobber report" "$repo" "$report_action; set -C; cat <<'REPORT'
+plain text
+REPORT"
+want deny "executable command after a noclobber report" "$repo" "set -C; cat <<'REPORT'
+plain text
+REPORT
+$report_action"
+want deny "noclobber report fed to an interpreter" "$repo" "set -C; bash <<'REPORT'
+$report_action
+REPORT"
+want deny "noclobber report piped to an interpreter" "$repo" "set -C; cat <<'REPORT' | sh
+$report_action
+REPORT"
+want deny "substitution in an unquoted noclobber heredoc" "$repo" "set -C; cat <<REPORT
+\$($report_action)
+REPORT"
+want deny "actual noclobber after echo keeps unquoted substitutions visible" "$repo" "echo \"note set -C; end\"; set -C; cat <<REPORT
+\$($report_action)
+REPORT"
+want deny "actual noclobber after an assignment keeps unquoted substitutions visible" "$repo" "NOTE=\"note set -C; end\"; set -C; cat <<REPORT
+\$($report_action)
+REPORT"
+want deny "backticks in an unquoted noclobber heredoc" "$repo" "set -C; cat <<REPORT
+\`$report_action\`
+REPORT"
+want deny "unquoted body beside a quoted noclobber heredoc" "$repo" "set -C; cat <<A <<'B'
+\$($report_action)
+A
+plain text
+B"
+want deny "unquoted body after a quoted noclobber heredoc" "$repo" "set -C; cat <<'A' <<B
+plain text
+A
+\$($report_action)
+B"
+want deny "quoted misleading delimiter leaves later commands visible" "$repo" "set -C; cat <<'REPORT'
+REPORT
+$report_action
+REPORT"
+
 # ======================= irreversible: refused =======================
 # The Claude gate would ask on each of these. This hook refuses instead.
 want deny "force push" "$repo" "$G push --force origin feature/x"
