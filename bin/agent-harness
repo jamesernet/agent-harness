@@ -10,6 +10,7 @@ usage:
   agent-harness version [--json]
   agent-harness doctor [--json|--quiet] [--account <name>]
   agent-harness runner <render|describe> <claude|codex|grok|gemini>
+  agent-harness queue overlap
   agent-harness runner hooks gemini
   agent-harness runner local-config <ollama|lmstudio>
   agent-harness runner discover grok --repo <disposable-repo> --expect <relative-path> [--executable <path>] [--timeout <seconds>]
@@ -55,6 +56,14 @@ case "$command_name" in
   runner)
     shift
     exec "$SCRIPT_DIR/runner.sh" "$@"
+    ;;
+  queue)
+    [[ "${2:-}" == "overlap" ]] || {
+      usage >&2
+      exit 2
+    }
+    shift 2
+    exec "$SCRIPT_DIR/queue-overlap.sh" "$@"
     ;;
   explain)
     shift

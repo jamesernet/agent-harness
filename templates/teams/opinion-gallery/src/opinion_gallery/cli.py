@@ -11,7 +11,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import evaluation, feeds, pipeline
+from . import admission, evaluation, feeds, pipeline
 from .config import ConfigError
 from .contract import Contract, ContractError, load_contract
 from .llm import LLMError, build_llm
@@ -171,23 +171,26 @@ def cmd_bench(args: argparse.Namespace) -> int:
             print(f"feed failed: {e}", file=sys.stderr)
     llm = _llm(contract, args.fake_replies, args.provider)
     try:
-        triages = pipeline.triage_persona(llm, contract, persona, stories)
+        decision = admission.admit(llm, contract, [persona], stories, cap=1 if args.draft else 0)
+        triages = decision.triages
     except LLMError as e:
         _die(str(e), EXIT_RUNTIME)
     by_id = {s.id: s for s in stories}
     for t in sorted(triages, key=lambda t: -t.stance):
         print(f"{t.stance}  {t.section:10}  {by_id[t.story_id].title[:60]:60}  {t.reason}")
     if args.draft:
-        top = max(triages, key=lambda t: t.stance)
-        if not top.flagged:
-            print("nothing reached the draft threshold; nothing drafted")
+        if not decision.candidates:
+            failed = next((t for t in triages if t.outcome == "check_failed"), None)
+            if failed:
+                _die(failed.error or "editorial check failed", EXIT_RUNTIME)
+            declined = next((t for t in triages if t.outcome == "declined"), None)
+            if declined:
+                print(f"editorial check declined; nothing drafted: {declined.admission_reason}")
+            else:
+                print("nothing reached the draft threshold; nothing drafted")
             return EXIT_OK
+        top = decision.candidates[0]
         try:
-            if contract.config.personas.editorial_gate:
-                admission = pipeline.qualify_candidate(llm, contract, persona, by_id[top.story_id])
-                if not admission.admitted:
-                    print(f"editorial check declined; nothing drafted: {admission.reason}")
-                    return EXIT_OK
             draft = pipeline.write_draft(llm, contract, persona, by_id[top.story_id], top)
         except LLMError as e:
             _die(str(e), EXIT_RUNTIME)
