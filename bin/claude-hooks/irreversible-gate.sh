@@ -42,7 +42,7 @@ set -euo pipefail
 # ...in any of the spellings a shell allows in front of the verb: `sudo`,
 # `env K=V`, a bare `K=V` assignment, `command`, `exec`, `nohup`, `nice`,
 # `time`, `timeout <n>`, `doas`, a leading path (`/bin/rm`), a quoted or
-# backslash-escaped verb (`"git"`, `\git`, `git\ push`), git's global options
+# backslash-escaped verb (`"git"`, `\git`), git's global options
 # between `git` and the subcommand
 # (`-C <dir>`, `-c <k=v>`, `--no-pager`, `--git-dir=<d>`), as a later statement
 # after `;` `&&` `||` `|`, after `if`/`while`/`until`/`then`/`do`/`else`/`{`/`!`,
@@ -245,9 +245,10 @@ push_is_dry_run() { # <statement>
   LLMCTX_PUSH_SHORTS=""
   if [[ "$1" =~ ${git_re}push([[:space:]]|$) ]]; then
     llmctx_target_push_words "${1:${#BASH_REMATCH[0]}}"
-    [[ "$LLMCTX_PUSH_DRY" -eq 1 ]]
+    [[ "$quotes_closed" -eq 1 && "$LLMCTX_PUSH_DRY" -eq 1 ]]
     return
   fi
+  [[ "$quotes_closed" -eq 1 ]] || return 1
   has_flag "$1" '--dry-run' && return 0
   has_short "${1#*push}" n
 }
@@ -409,12 +410,15 @@ detail=""
 
 while IFS= read -r raw; do
   [[ -n "${raw//[[:space:]]/}" ]] || continue
-  # Quotes and backslashes are spelling, not meaning: `"git" push`, `\git push`
-  # and `git\ push` all run git. They are removed for matching the verb and
-  # its flags, and a quoted span with a space in it stays one word, so
+  # Quotes and backslashes can spell the same verb: `"git" push` and `\git push`
+  # both run git. They are removed for matching the verb and its flags,
+  # and a quoted span with a space in it stays one word, so
   # `git -c "user.name=a b" reset --hard` is read (#413). rm targets are read
   # from the raw statement below and have their own quote handling.
-  st="$(llmctx_target_strip_quotes "$raw")"
+  # A quoted separator can leave an unfinished span in this statement.
+  # Retain its action text, but do not read a permissive dry run from it (#595).
+  quotes_closed=1
+  st="$(llmctx_target_strip_quotes "$raw" --require-closed)" || quotes_closed=0
 
   if git_finding "$st"; then break; fi
   if stray_git_finding "$raw"; then break; fi

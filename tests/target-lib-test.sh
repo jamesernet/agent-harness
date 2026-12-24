@@ -554,11 +554,28 @@ push origin x "#x" main     |push origin x \#x main
 push origin x ""#x main     |push origin x \#x main
 push origin x ''#x main     |push origin x \#x main
 push origin x "#x main      |push origin x \#x main
-push origin x\ #y main      |push origin x \#y main
+push origin x\ #y main      |push origin x_#y main
+push origin x\ --dry-run   |push origin x_--dry-run
+push origin "x --dry-run" |push origin x_--dry-run
+push origin x" --dry-run" |push origin x_--dry-run
 push origin x "" #x main    |push origin x  #x main
 push origin "x"#y main      |push origin x#y main
 push origin x#y main        |push origin x#y main
 EOF
+got="$(llmctx_target_strip_quotes $'push origin x\\\t--dry-run')"
+[[ "$got" == 'push origin x_--dry-run' ]] || fail "strip quotes escaped tab: got '$got'"
+# Requiring closed quotes reports uncertainty while retaining the text that
+# action matchers use. Default callers retain the previous successful status.
+for stmt in 'push -o "x --dry-run' "push -o 'x --dry-run" 'push -o x" --dry-run'; do
+  if got="$(llmctx_target_strip_quotes "$stmt" --require-closed)"; then
+    fail "strip quotes accepted an unfinished quote: $stmt"
+  fi
+  [[ "$got" == 'push -o x --dry-run' ]] || fail "strip quotes lost unfinished action text: $got"
+  llmctx_target_strip_quotes "$stmt" >/dev/null || fail "default quote stripping changed status"
+done
+for stmt in 'push -o "x --dry-run; y"' "push -o 'x --dry-run; y'" 'push -o x" --dry-run"'; do
+  llmctx_target_strip_quotes "$stmt" --require-closed >/dev/null || fail "strip quotes rejected closed quotes: $stmt"
+done
 # A backslash before a newline joins two lines and begins no word, so the `#`
 # after it still starts a comment.
 got="$(llmctx_target_strip_quotes $'push origin x \\\n#y main')"
