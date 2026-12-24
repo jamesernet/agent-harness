@@ -62,9 +62,12 @@ bin/agent-harness account remove [--provider claude|codex] <name>
 bin/agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
 bin/agent-harness agents install [--dev] [--provider claude|codex] [--account <name>]
 bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
-bin/agent-harness runner render <claude|codex|grok>
-bin/agent-harness runner describe <claude|codex|grok>
+bin/agent-harness runner render <claude|codex|grok|gemini>
+bin/agent-harness runner describe <claude|codex|grok|gemini>
+bin/agent-harness runner hooks gemini
 bin/agent-harness runner local-config <ollama|lmstudio>
+bin/agent-harness runner discover grok --repo <disposable-repo> --expect <relative-path> [--executable <path>] [--timeout <seconds>]
+bin/agent-harness queue overlap
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
