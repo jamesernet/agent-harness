@@ -9,7 +9,8 @@ usage:
   agent-harness install [--account <name>]
   agent-harness version [--json]
   agent-harness doctor [--json|--quiet] [--account <name>]
-  agent-harness runner <render|describe> <claude|codex|grok>
+  agent-harness runner <render|describe> <claude|codex|grok|gemini>
+  agent-harness runner hooks gemini
   agent-harness runner local-config <ollama|lmstudio>
   agent-harness runner discover grok --repo <disposable-repo> --expect <relative-path> [--executable <path>] [--timeout <seconds>]
   agent-harness explain <profile|branchPolicy|irreversiblePolicy|outwardPolicy|mergePolicy|protectedBranches> [repo]
