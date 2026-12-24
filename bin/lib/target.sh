@@ -129,7 +129,9 @@ LLMCTX_GIT_GLOBAL_OPTS_RE='(-[Cc][[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:s
 # left as `\#` for llmctx_target_push_words to read as a character (#545). So
 # is a bare `#` that begins what is written of a word a quote or an escape
 # began: `""#x` is the word `#x` to the shell, the empty quote having begun it
-# (#587). Escaped spaces and tabs stay in their word too (#595). With
+# (#587). A complete word that normalizes empty becomes `_` at its boundary, keeping
+# its argument position without changing concatenations such as git"".
+# Escaped spaces and tabs stay in their word too (#595). With
 # --require-closed, an unfinished quote returns nonzero after printing the
 # same text: action matchers retain it, but it cannot prove a dry run. Quotes
 # after a real comment boundary do not affect that status.
@@ -137,7 +139,7 @@ llmctx_target_strip_quotes() { # <statement> [--require-closed]
   printf '%s' "$1" | LC_ALL=C awk -v sq="'" -v require_closed="${2:-}" 'BEGIN { RS = "\001" } {
     # mid: a quote or an escape began the word the shell is in, even where
     # that wrote nothing.
-    s = $0; n = length(s); out = ""; i = 1; mid = 0
+    s = $0; n = length(s); out = ""; i = 1; mid = 0; word_start = 0
     while (i <= n) {
       c = substr(s, i, 1)
       if (c == "#" && !mid && (out == "" || substr(out, length(out)) ~ /[ \t\n]/)) comment = 1
@@ -174,10 +176,14 @@ llmctx_target_strip_quotes() { # <statement> [--require-closed]
         continue
       }
       if (c == "#" && mid && (out == "" || substr(out, length(out)) ~ /[ \t\n]/)) out = out "\\"
-      if (c ~ /[ \t\n]/) mid = 0
+      if (c ~ /[ \t\n]/) {
+        if (mid && !unclosed && length(out) == word_start) out = out "_"
+        mid = 0; word_start = length(out) + 1
+      }
       out = out c
       i++
     }
+    if (mid && !unclosed && length(out) == word_start) out = out "_"
     printf "%s", out
     if (unclosed && require_closed == "--require-closed") exit 1
   }'

@@ -198,10 +198,18 @@ fail=0
 # also named push (#592). --git-globals runs just this table for a quick loop.
 # Decisions: branch on main, irreversible on feature/x, Codex on feature/x,
 # outward without a grant. Commands are data sent to hook stdin, never run.
+# Outward retains its existing ask when its independent readings disagree.
 IFS= read -r -d '' GLOBALS <<'EOF' || true
 none ask  deny ask|git push --del push feature/x
 none ask  deny ask|git --no-pager push --del push feature/x
 ask  ask  deny ask|git --no-pager push --force-w push main
+ask  ask  deny ask|git --namespace "" push --force origin main
+ask  ask  deny ask|git --shallow-file '' push --force origin main
+ask  ask  deny ask|git --namespace "'" push --force origin main
+ask  ask  deny ask|git --namespace '"' push --force origin main
+ask  ask  deny ask|git --namespace \' push --force origin main
+none none none ask|git --namespace "'" status push
+none none none none|git --namespace push status
 none ask  deny ask|git --paginate push --del origin push
 none ask  deny ask|git --bare push --del push feature/x
 none ask  deny ask|git -C . --no-pager --namespace push -c user.name=push push --del push feature/x
