@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Managed agents
-description: Shared subagent instructions installed as native Claude definitions and rendered Codex roles.
+description: Shared agent instructions for delegated work and an orchestrator main session, installed as native definitions.
 tags: [agents, install]
 generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
@@ -10,7 +10,7 @@ sources:
     resource: https://learn.chatgpt.com/docs/agent-configuration/subagents
     title: "Native Codex agent defaults and inherited permissions"
   - id: agents
-    resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/agents/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/fbc4d0a7ff08967cef6a5a1fdf0024fcf18d913c/agents/README.md
     title: "Agents reference"
   - id: ops
     resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/docs/operations.md
@@ -19,7 +19,7 @@ sources:
 
 # Managed agents
 
-A managed agent is a subagent definition under `agents/`. An install copies the
+A managed agent is a definition under `agents/`. An install copies the
 canonical Markdown into Claude accounts and renders `reviewer` and `scout` as
 native TOML in Codex accounts, reusing the same instruction bodies. A sidecar
 marker records ownership, so a file added by hand is preserved and a managed
@@ -31,7 +31,7 @@ a default that travels with it. A caller can still override per call, so it is
 a default and not a cap; a hook that could enforce one is measured but not
 shipped.[^agents]
 
-They are `scout` for read-only enumeration, `reviewer` for an independent
+The delegated roles are `scout` for read-only enumeration, `reviewer` for an independent
 read of code or a diff, `prose-reviewer` for one pass of a prose review,
 `integration-reviewer` for a parent plan across its child PRs,
 `implementer` for one slice built from a brief, and `researcher` for one
@@ -53,6 +53,15 @@ native Codex definition is not installed: the main session supplies the role
 instructions to a fresh agent and explicitly names its session model.
 Permissions come from the parent; read-only instructions do not create another
 sandbox.[^agents][^codex-native]
+
+`orchestrator` is a Claude main-session definition, excluded from child-role
+selection. It preloads `orchestrate`, the sole procedure for coordinating a
+plan from its parent issue ledger. Agent installation is independent of skill
+selection: select `core` or `all` explicitly before launch so that skill is
+available. The default skill bundle stays unchanged. The main-session
+compaction window comes from the launch flag, not the definition's
+`autoCompactWindow`; the README documents both launch forms. Native model
+identity and fresh-session ledger-resumption trials remain pending.[^agents]
 
 The same file records what was learned about briefing them, including that a
 reviewer brief should state its budget and that a merge decision gets a fresh
