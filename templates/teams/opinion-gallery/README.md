@@ -325,6 +325,18 @@ starts disabled and verifies a real cycle and zero-call replay before
 activation. It requires an explicitly approved AWS profile; the deployed
 worker uses its task role. Its worker module lives in `scheduling/aws/`, and
 the package never imports it.
+
+The AWS worker records its latest started cycle day in
+`snapshots/cycle-status.json`. Ordinary runs for an older day are refused
+before reading that day's snapshot or doing feed/model work. A manual
+`resume_day` can still recover an older saved snapshot after newer unfinished
+work is resolved, and does not move the recorded day backwards. Existing
+status files without `latest_day` remain readable: unfinished days provide a
+lower bound, while an empty legacy status has unknown completed-day history.
+The worker does not reconstruct that history from story seen dates or saved
+snapshots, so an old completed day cannot be ordered until new bookkeeping
+records a day.
+
 For a cycle that outgrows Lambda's invocation limit, consider a scheduled ECS
 task. An existing EC2 host can use the cron example, with persistent local
 state and a single writer.

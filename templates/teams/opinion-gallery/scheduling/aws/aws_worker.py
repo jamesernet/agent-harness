@@ -164,7 +164,7 @@ class CycleStatus:
     """Track undelivered cycles independently of the existing paid-step ledger."""
 
     def __init__(self, store: S3Store) -> None:
-        self.store, self.etag, self.unfinished = store, None, set()
+        self.store, self.etag, self.unfinished, self.latest_day = store, None, set(), None
         existing = store.get_json("snapshots/cycle-status.json")
         if existing is None:
             return
@@ -174,16 +174,27 @@ class CycleStatus:
             if data.get("version") != 1 or not isinstance(days, list):
                 raise ValueError("unknown cycle status")
             self.unfinished = {cycle_day(day) for day in days}
+            latest = data.get("latest_day")
+            self.latest_day = cycle_day(latest) if latest is not None else max(self.unfinished, default=None)
         except (KeyError, TypeError, ValueError) as e:
             raise StoreError("invalid snapshots/cycle-status.json; restore a known-good version") from e
 
     def save(self) -> None:
         self.etag = self.store.put_json(
-            "snapshots/cycle-status.json", {"version": 1, "unfinished": sorted(self.unfinished)},
+            "snapshots/cycle-status.json", {
+                "version": 1, "unfinished": sorted(self.unfinished), "latest_day": self.latest_day,
+            },
             create=self.etag is None, etag=self.etag,
         )
 
+    def record_day(self, day: str) -> None:
+        if self.latest_day is None or day > self.latest_day:
+            self.latest_day = day
+            self.save()
+
     def start(self, day: str) -> None:
+        if self.latest_day is None or day > self.latest_day:
+            self.latest_day = day
         self.unfinished.add(day)
         self.save()
 
@@ -250,6 +261,8 @@ def cloud_cycle(
     blocked = sorted(d for d in cycles.unfinished if d != day and (resume_day is None or d > day))
     if blocked:
         raise StoreError(f"unfinished cycle {blocked[0]}; manually resume that saved day before starting {day}")
+    if resume_day is None and cycles.latest_day is not None and day < cycles.latest_day:
+        raise StoreError(f"cycle day {day} is older than latest started day {cycles.latest_day}")
     digest = contract_digest(contract)
     snapshot_key = f"snapshots/{day}.json"
     existing = store.get_json(snapshot_key)
@@ -282,6 +295,7 @@ def cloud_cycle(
     else:
         if resume_day is not None:
             raise StoreError(f"missing snapshot for {day}; manual recovery cannot fetch new inputs")
+        cycles.record_day(day)
         stories, errors = feeds.fetch_all(
             contract.config.feed.sources, fetch=fetch or feeds.http_fetch,
             summary_chars=contract.config.feed.summary_chars,
