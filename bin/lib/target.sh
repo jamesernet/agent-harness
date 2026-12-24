@@ -287,12 +287,15 @@ llmctx_target_statements() {
 # shapes agents use to write text, and nothing in it can run a body: every line
 # outside the bodies is a heredoc into `cat`, `tee`, `git commit` or
 # `gh pr|issue create|comment|edit` -- directly, or as `-m "$(cat <<'EOF'` with
-# `)"` on the line after the body -- or `cd`, an assignment, `mkdir`, `echo` or
-# `git add`, joined by `&&` or `;`. Anything else, and the text is kept whole,
-# as it was read before #181. So is a command that writes a file through a
+# `)"` on the line after the body -- or `cd`, an assignment, `mkdir`, `echo`,
+# `set -C` (noclobber) or `git add`, joined by `&&` or `;`. Anything else, and
+# the text is kept whole, as it was read before #181. So is a command that writes a file through a
 # heredoc and also runs `git` or `gh`: the file may be a hook or a config
 # value (`core.fsmonitor`) that they run.
 #
+# Noclobber setup is accepted only beside top-level quoted bodies: the newly
+# recognised shape must not hide unquoted expansions or commands exposed by
+# Bash 3.2 ending a nested message body early (#591).
 # KNOWN LIMITS. A substitution inside an unquoted body runs, and bash 3.2 can
 # end a body inside `$( )` early at an unbalanced `)`. A body written to a file
 # that something outside this command runs, such as `cat >> ~/.zshenv`, is not
@@ -311,8 +314,9 @@ llmctx_target_without_heredocs() {
       w = "([A-Za-z0-9_./~+@%:,=-]|" v "|\"([^\"$`\\\\]|" v ")*\"|" sq "[^" sq "]*" sq ")+"
       arg = "([ \t]+" w "|[ \t]+[0-9]*>>?[ \t]*" w "|>>?[ \t]*" w ")"
       here = "([ \t]*<<-?[ \t]*(" sq "[^" sq "]+" sq "|\"[^\"$`\\\\]+\"|[\\\\]?[A-Za-z0-9_.-]+))"
-      stmt = "(cd([ \t]+" w ")?|[A-Za-z_][A-Za-z0-9_]*=" w "?|mkdir([ \t]+" w ")+|echo" arg "*|git([ \t]+-C[ \t]+" w ")?[ \t]+add([ \t]+" w ")*)"
+      stmt = "(cd([ \t]+" w ")?|[A-Za-z_][A-Za-z0-9_]*=" w "?|mkdir([ \t]+" w ")+|echo" arg "*|set[ \t]+-C|git([ \t]+-C[ \t]+" w ")?[ \t]+add([ \t]+" w ")*)"
       pre = "^[ \t]*(" stmt "[ \t]*(&&|;)[ \t]*)*"
+      t_noclobber = pre "set[ \t]+-C([ \t]*(&&|;|$)|[ \t]+#)"
       msg = "(git([ \t]+-C[ \t]+" w ")?[ \t]+commit|gh[ \t]+(pr|issue)[ \t]+(create|comment|edit))"
       t_write = pre "(cat|tee|" msg ")(" arg "|" here ")*[ \t]*$"
       t_msg = pre msg arg "*[ \t]+(-m|--message|-t|--title|-b|--body)(=|[ \t]*)\"[$][(][ \t]*cat" here "[ \t]*$"
@@ -323,18 +327,18 @@ llmctx_target_without_heredocs() {
     function push(c) { st = st c }
     function pop() { st = substr(st, 1, length(st) - 1) }
     # Reads the delimiter word that starts at i, records it, returns its end.
-    function delimiter(line, i,    c, q, w, dash) {
+    function delimiter(line, i,    c, q, w, dash, quoted) {
       if (substr(line, i, 1) == "-") { dash = 1; i++ }
       while (substr(line, i, 1) ~ /[ \t]/) i++
       for (; i <= length(line); i++) {
         c = substr(line, i, 1)
         if (q != "") { if (c == q) q = ""; else w = w c }
-        else if (c == sq || c == "\"") q = c
-        else if (c == "\\") { i++; w = w substr(line, i, 1) }
+        else if (c == sq || c == "\"") { q = c; quoted = 1 }
+        else if (c == "\\") { quoted = 1; i++; w = w substr(line, i, 1) }
         else if (c ~ /[ \t;&|<>()`]/) break
         else w = w c
       }
-      if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st }
+      if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st; literal[pending] = quoted }
       return i - 1
     }
     function scan(line,    i, n, c, t, prev) {
@@ -396,6 +400,7 @@ llmctx_target_without_heredocs() {
       fits = any
       for (i = 1; i <= NR && fits; i++) {
         line = text[i]
+        if (line ~ t_noclobber) noclobber = 1
         if (line ~ /(^|[^A-Za-z0-9_.-])(git|gh)([ \t]|$)/) runsgit = 1
         scan(line)
         if (lost || continued) { fits = 0; break }
@@ -407,11 +412,12 @@ llmctx_target_without_heredocs() {
           inmsg = 0
           if (line ~ />|(^|[ \t;&])tee([^A-Za-z0-9_.-]|$)/) writes = 1
         }
-        else if (pending == 1 && st == "dp" && line ~ t_msg) inmsg = 1
+        else if (pending == 1 && st == "dp" && line ~ t_msg) { inmsg = 1; nestedmsg = 1 }
         else { fits = 0; break }
         for (k = 1; k <= pending; k++) {
           end = at[k] == st ? closing(k, i + 1) : 0
           if (!end) { fits = 0; break }
+          if (!literal[k]) unquoted = 1
           for (j = i + 1; j <= end; j++) body[j] = 1
           i = end
         }
@@ -419,6 +425,7 @@ llmctx_target_without_heredocs() {
         if (inmsg) close_at = i + 1
       }
       if (writes && runsgit) fits = 0
+      if (noclobber && (unquoted || nestedmsg)) fits = 0
       for (i = 1; i <= NR; i++) if (!fits || !body[i]) print text[i]
     }'
 }

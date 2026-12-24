@@ -62,9 +62,12 @@ bin/agent-harness account remove [--provider claude|codex] <name>
 bin/agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
 bin/agent-harness agents install [--dev] [--provider claude|codex] [--account <name>]
 bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
-bin/agent-harness runner render <claude|codex|grok>
-bin/agent-harness runner describe <claude|codex|grok>
+bin/agent-harness runner render <claude|codex|grok|gemini>
+bin/agent-harness runner describe <claude|codex|grok|gemini>
+bin/agent-harness runner hooks gemini
 bin/agent-harness runner local-config <ollama|lmstudio>
+bin/agent-harness runner discover grok --repo <disposable-repo> --expect <relative-path> [--executable <path>] [--timeout <seconds>]
+bin/agent-harness queue overlap
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
@@ -234,9 +237,13 @@ Deliverable standards under [standards/](../standards/README.md) reach an agent
 the same way. Each adapter names the file by path and says when to read it:
 the visualization standard before producing a chart or a diagram, the findings
 and evidence standard before recording a finding or a severity, the written
-deliverables standard before writing a report or a proposal, and accessibility
-before building output a person uses or reads. Findings and written deliverables
-also name the sections needed for the task and keep background reading separate.
+deliverables standard before writing a report or a proposal, accessibility
+before building output a person uses or reads, and the security standard before
+changing code, configuration, CI or dependencies that cross a trust boundary or
+handle secrets or personal data, or before making a page or message that asks a
+person to consent, pay or cancel, or that speaks for an organization.
+Findings and written deliverables also name the sections needed for the task and
+keep background reading separate.
 The adapter then tells the agent to read the project's own differences in
 `docs/standards/`, if there are any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
@@ -785,10 +792,20 @@ release-based sync examples. Publication is separate from installation.
      documentation change a patch.
    - A pushed tag is never replaced. A machine that already fetched it refuses
      the new object, so a wrong subject stays as it is.
-5. Push `main` and the explicit tag ref, then verify both remote refs. In a
-   Claude Code session both pushes get the policy whatever is granted (they
-   ask, or are refused under `deny`): `main` is protected, and `push` never
-   covers a tag.
+   - Create it only once `main` is on the remote, just before step 5's tag
+     push, and not while that push waits for the owner. Until the tag is
+     pushed, any push from any worktree of this repository can publish it,
+     the releaser's own push of `main` included (see `push.followTags` below).
+5. Push `main` first, then the explicit tag ref, and verify both remote refs.
+   Push `main` before the tag exists. A `main` push after it, even one that
+   is already up to date, carries the tag where `push.followTags` is set, so
+   the tag goes out under the approval for `main`. In a Claude Code session
+   both pushes get the policy whatever is granted (they ask, or are refused
+   under `deny`): `main` is protected, and `push` never covers a tag. For the
+   tag, `git ls-remote origin refs/tags/vX.Y.Z` must print the object
+   `git rev-parse refs/tags/vX.Y.Z` prints. `Everything up-to-date` from the
+   tag push means something else already published it, so check that it is
+   this object.
 6. Let tag CI verify the tag and portable suite before workstation automation adopts it.
 7. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
    with no arguments walks the built-in repositories and every `llmctx.repo`
@@ -800,6 +817,23 @@ release-based sync examples. Publication is separate from installation.
 If `fetch.pruneTags=true` is configured, do not fetch between creating and
 pushing a new tag: Git may prune the local-only tag because it does not exist on
 the remote yet. Publish the signed tag first, then resume normal fetching.
+
+If `push.followTags=true` is configured, any push also sends each annotated
+tag the remote lacks that points at a commit reachable from the pushed branch
+or from a ref the remote already has. Once the release commit is on `main`,
+that is the new release tag, whatever the pushed branch is based on. Every
+worktree of a repository shares its tags, so the push need not be the
+releaser's: another session's push of a source branch publishes the tag before
+step 5's tag push, and the owner's answer to that push changes nothing. That is how v0.37.0 was
+published (#625). The outward gate does not read this configuration; its limits
+list configuration that makes a push carry more than the branch.
+
+While a release tag exists only locally, a session pushing a branch from a
+shared checkout passes `--no-follow-tags`. The outward gate's `push` grant does
+not cover that flag, so in a Claude Code session the push asks the owner, and
+under `deny` it is refused. Do not drop the flag to get past the gate. Where the
+push is refused, hold branch pushes until the tag is published. The
+configuration itself belongs to the machine and stays as it is.
 
 Tags and branches are not created or pushed by repository scripts. Those
 external Git actions remain explicit.
