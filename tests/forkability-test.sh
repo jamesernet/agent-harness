@@ -32,6 +32,7 @@ IDENTIFIER="jamesernet"
 # path                                                      what the appearance is, and what a fork does with it
 allow=(
   "AGENTS.md"                                                     # ADR links into this repository's issue tracker: a fork retargets or drops them
+  "agents/README.md"                                              # #532 decision citation: a fork keeps the public rationale or substitutes its own decision record
   "CONTRIBUTING.md"                                               # ADR link for the script-naming exceptions: a fork retargets or drops it
   "README.md"                                                     # clone URL, ADR links, and the explanation of the frozen marker: a fork edits the URLs, keeps the explanation
   "SECURITY.md"                                                   # security contact: a fork replaces it
@@ -66,6 +67,8 @@ allow=(
   "templates/prompts/worked-examples.md"                          # historical public harness cases: a fork keeps their source citations or substitutes its own examples
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
   "tests/forkability-test.sh"                                     # this file
+  "tests/fixtures/queue-overlap/510-published-stack.json"         # immutable upstream historical replay and evidence provenance: a fork keeps these identifiers with the fixture, or replaces the complete historical case
+  "tests/queue-overlap-test.sh"                                   # repository identity in the historical replay: a fork keeps it aligned with the upstream fixture, or updates both for a replacement case
   "tests/git-hook-test.sh"                                        # asserts the default REPOS entry is skipped when absent: changes with bin/install-git-hooks.sh
   "tests/agents-install-test.sh"                                  # asserts the frozen marker value: must NOT change
   "tests/skills-adoption-test.sh"                                 # asserts frozen marker, keep aligned

@@ -1,64 +1,66 @@
 ---
 type: Concept
 title: Work-context file
-description: The private TOML that states a work context's rules, how a machine binds it to a directory, and the two things that read it.
+description: The private TOML policy view read by environment checks and the Claude model-limits command.
 tags: [environments, work-context]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+generated: { by: codex/gpt-6.1-sol, at: 2026-12-23T13:29:33Z }
 status: draft
 sources:
-  - id: readme
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
-    title: "Original README, Environments and Work contexts, now in the operations reference"
+  - id: operations
+    resource: https://github.com/jamesernet/agent-harness/blob/891badcf8196518fa141d2ec024a0af94101145b/docs/operations.md
+    title: "Operations reference, Environments"
   - id: lib
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lib/context-policy.sh
-    title: "Work-context reader"
+    resource: https://github.com/jamesernet/agent-harness/blob/891badcf8196518fa141d2ec024a0af94101145b/bin/lib/context-policy.sh
+    title: "Work-context policy reader"
   - id: apply
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/context-apply.sh
+    resource: https://github.com/jamesernet/agent-harness/blob/891badcf8196518fa141d2ec024a0af94101145b/bin/context-apply.sh
     title: "Model limits renderer"
-  - id: template
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/templates/work-context.example.toml
-    title: "Work-context file template"
+  - id: scope
+    resource: https://github.com/jamesernet/agent-harness/issues/489
+    title: "The harness's policy view and workstation schema ownership"
 ---
 
 # Work-context file
 
-A work-context file is the TOML that describes one
-[work context](../language/work-context.md). It is private, lives outside the
-project, and is bound to a directory on the machine with the Git key
-`llmctx.contextProfile`, either set locally or supplied for a whole tree by a
-conditional include.[^readme] The shape is in
-`templates/work-context.example.toml`.[^template]
+For this harness, a work-context file supplies the policy view needed by two
+readers. `templates/work-context.example.toml` shows that view; the workstation
+or personal configuration owns the full schema for a
+[work context](../language/work-context.md), including identities, paths and
+provider bindings.[^scope]
 
-Two things read it.
+A workstation may generate the policy view or bind an existing private file;
+a person without a workstation can write it by hand. Environment checks find
+it through the machine-local Git key `llmctx.contextProfile`, set locally or
+supplied for a directory tree by a conditional include.[^scope][^operations]
 
-**The environment check** reads the rules that bear on a declaration: the
-read-only AWS profile a session may hold, a separate one for a person stepping
-up, and whether code may leave the machine or an agent may be used at all. The
-file is parsed, never sourced; `bin/lib/context-policy.sh` is the authority for
-which fields count and for the older spellings still accepted.[^lib] A missing
-file, contradictory fields, or an MCP entry under a context that forbids agents
-is a finding.[^readme]
+**The environment check** reads one file through `bin/lib/context-policy.sh`;
+it never combines a definition and a binding. It parses `[context] id`, the
+ambient and step-up AWS profiles in `[cloud] aws_profile` / `aws_write_profile`,
+and `[ai] agents_allowed` / `allow_code_egress`. Legacy `[aws] default_profile`
+/ `write_profile` remain accepted, but contradictory spellings and identical
+ambient and step-up profiles are invalid.[^lib] These are checks against a
+declaration; they do not prove IAM permissions or constrain MCP execution.[^operations]
 
-**`agent-harness context apply`** renders one narrow part, the model limits for a
-Claude account, into that account's settings: which models are available and
-the highest effort. It writes those keys and preserves every other. `client
-apply` is the same command under an older name.[^apply]
+**`agent-harness context apply`** reads `[providers.claude] account`, `models`,
+`max_effort` and `policy`. It renders model limits into a registered Claude
+account's settings as `availableModels`, `enforceAvailableModels` and
+`maxEffortLevel`, preserving other settings. `--check` reports drift without
+writing. A disabled policy prevents applying limits; omitting a limit removes
+that restriction, and at least one limit is required.[^apply]
 
-A work context can also be stored as two files: a *definition*, holding the
-client's facts, policy and model limits, and a *binding*, holding one person's
-identity and accounts. This is the shape the workstation repository uses.
-`context apply` then takes `--binding`. It reads the limits from the
-definition and the account from the binding, which defaults to the context ID.
-It refuses a field placed in the wrong file.[^apply]
-
-Two ideas carry most of the file's value: a single enforcement level that
-expands into several settings, and a section recording whether running an agent
-against the code is permitted at all.[^readme]
+With `--binding`, `context apply` takes model limits and policy from the
+definition and the account from the binding, defaulting to the context ID.
+The binding's `[binding] context` must match the definition's `[context] id`.
+It refuses misplaced provider fields, `shared_with` bindings, and `mode` in
+either split file. The combined-file input still accepts legacy `mode`, with
+`mode = "disabled"` preventing application. `client apply` remains a
+compatibility alias, and the legacy `[ai]` model-policy input is still
+accepted.[^apply]
 
 The check at session start that uses this file is
 [Session preflight](session-preflight.md).
 
-[^readme]: Original README, Environments and Work contexts; now in `docs/operations.md`, Environments and Work contexts.
-[^lib]: Work-context reader, `bin/lib/context-policy.sh`.
+[^operations]: Operations reference, `docs/operations.md`, Environments.
+[^lib]: Work-context policy reader, `bin/lib/context-policy.sh`.
 [^apply]: Model limits renderer, `bin/context-apply.sh`.
-[^template]: Work-context file template, `templates/work-context.example.toml`.
+[^scope]: Policy-view scope and schema ownership, issue #489.

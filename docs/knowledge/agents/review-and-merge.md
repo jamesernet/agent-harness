@@ -6,6 +6,9 @@ tags: [agents, review, merge]
 generated: { by: claude-code/claude-opus-5-5, at: 2026-12-18T08:30:00Z }
 status: draft
 sources:
+  - id: integration
+    resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/agents/integration-reviewer.md
+    title: "Integration reviewer contract"
   - id: principles
     resource: https://github.com/jamesernet/agent-harness/blob/d7dce78361e73205e1ea1e85fff341a0938e717a/docs/agentic-operating-principles.md
     title: "Agentic Operating Principles, P6 and R4"
@@ -13,8 +16,8 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/d7dce78361e73205e1ea1e85fff341a0938e717a/skills/grab/SKILL.md
     title: "grab, step 6"
   - id: rmq
-    resource: https://github.com/jamesernet/agent-harness/blob/d7dce78361e73205e1ea1e85fff341a0938e717a/skills/review-merge-queue/SKILL.md
-    title: "review-merge-queue, steps 3 to 5"
+    resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/skills/review-merge-queue/SKILL.md
+    title: "review-merge-queue, steps 1 to 5"
   - id: brief
     resource: https://github.com/jamesernet/agent-harness/blob/d7dce78361e73205e1ea1e85fff341a0938e717a/skills/review-merge-queue/BRIEF.md
     title: "Briefing a reviewer for one pull request"
@@ -74,6 +77,16 @@ label, so the authoring session's lifeline crosses it, and the pull request's
 lifeline crosses the two messages to and from the owner. Rendered with Mermaid
 in Chrome at its natural width of 1041 px; not yet looked at on GitHub.*
 
+Before a multi-PR plan's parent closes, the main session also dispatches a
+fresh [integration reviewer](../../../agents/integration-reviewer.md) on its
+session model. That reviewer judges the complete child set, including merged
+children, against the parent's criteria and examines shared paths, contradictory
+claims and merge order. Step 1 prints `agent-harness queue overlap` beside the
+triage, with declared stacks marked separately. Its open-PR report is an input,
+not the complete child inventory. The integration verdict is recorded on the
+parent and gates closing it; it does not replace a per-PR verdict or authorize
+a merge.[^rmq][^integration]
+
 What stops a breach is uneven. GitHub requires no approving review, so nothing
 requires a second party to approve; under Claude Code the outward gate asks
 before every merge that no grant covers, which keeps the owner's yes in the
@@ -88,3 +101,5 @@ the other gates.
 [^rmq]: review-merge-queue, steps 3 to 5, `skills/review-merge-queue/SKILL.md`.
 [^brief]: Briefing a reviewer, `skills/review-merge-queue/BRIEF.md`.
 [^reviewer]: Managed reviewer agent, `agents/reviewer.md`.
+
+[^integration]: Integration reviewer, `agents/integration-reviewer.md`.

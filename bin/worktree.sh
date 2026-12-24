@@ -294,7 +294,7 @@ status_fetch_prs() {
     STATUS_PR_SOURCE="gh-failed"
     STATUS_PR_ERROR="$(head -n 1 "$STATUS_GH_ERR")"
     printf '[]\n' >"$STATUS_PRS"
-  elif ! jq -e 'type == "array"' "$STATUS_PRS" >/dev/null 2>&1; then
+  elif ! jq -se 'length == 1 and (.[0] | type == "array")' "$STATUS_PRS" >/dev/null 2>&1; then
     STATUS_PR_SOURCE="gh-failed"
     STATUS_PR_ERROR="gh pr list did not return a JSON array"
     printf '[]\n' >"$STATUS_PRS"
@@ -376,7 +376,7 @@ status_branch_facts() {
   pr_known="$STATUS_PR_SOURCE"
   if [[ -z "$pr_row" && "$STATUS_PR_SOURCE" == "gh-truncated" ]]; then
     if (cd "$root" && gh pr list --head "$branch" --state all --limit 20 --json headRefName,number,state,headRefOid >"$STATUS_PR_ONE" 2>/dev/null) &&
-      jq -e 'type == "array"' "$STATUS_PR_ONE" >/dev/null 2>&1; then
+      jq -se 'length == 1 and (.[0] | type == "array")' "$STATUS_PR_ONE" >/dev/null 2>&1; then
       pr_row="$(jq -c --arg b "$branch" "$STATUS_PR_PICK" "$STATUS_PR_ONE")"
       pr_known="gh"
     fi
@@ -1072,7 +1072,7 @@ sessions_report() { # sessions_report <json:0|1>
     agents_src="claude-missing"
     echo '[]' >"$tmpd/agents"
   elif ! claude agents --json >"$tmpd/agents" 2>"$tmpd/agents.err" ||
-    ! jq -e 'type == "array"' "$tmpd/agents" >/dev/null 2>&1; then
+    ! jq -se 'length == 1 and (.[0] | type == "array")' "$tmpd/agents" >/dev/null 2>&1; then
     agents_src="claude-failed"
     agents_err="$(head -n 1 "$tmpd/agents.err")"
     [[ -n "$agents_err" ]] || agents_err="claude agents --json did not return a JSON array"

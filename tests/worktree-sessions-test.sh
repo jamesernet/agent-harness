@@ -22,6 +22,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
 : >"$GIT_CONFIG_GLOBAL"
+export HOME="$tmp/home"
+mkdir -p "$HOME"
 
 fail() {
   echo "sessions test failed: $*" >&2
@@ -56,6 +58,7 @@ comments() { # comments <n> <first-line>...
   shift
   printf '%s\n' "$@" | jq -R '{body: (. + "\nmore text")}' | jq -s . >"$fx/comments-$n.json"
 }
+echo '[]' >"$fx/prs.json"
 issue 10 open
 comments 10 'Claimed by session `ah-10-active`, branch `feature/10-active`.'
 issue 11 open
@@ -103,7 +106,12 @@ cat >"$tmp/fakebin/gh" <<SHIM
 last=""
 for a in "\$@"; do last="\$a"; done
 case "\$1 \$2" in
-  "pr list") echo '[]' ;;
+  "pr list")
+    case " \$* " in
+      *" --head "*) cat "$fx/pr-one.json" ;;
+      *) cat "$fx/prs.json" ;;
+    esac
+    ;;
   "api "*)
     case "\$last" in
       */comments) n="\${last%/comments}"; n="\${n##*/}"; f="$fx/comments-\$n.json" ;;
@@ -204,10 +212,53 @@ for sh in "${shells[@]}"; do
     fail "$sh: a failing claude was not reported: $(jq -c '{sessionSource, sessionError}' <<<"$out")"
 done
 
+# A listing must hold exactly one array. Missing JSON is unknown, as is a
+# stream of arrays, even when each value on its own is a valid listing.
+printf '#!/bin/sh\ncat "%s"\n' "$fx/agents.json" >"$tmp/fakebin/claude"
+for listing in $'[]\n[]' '' $' \t\n' null '{'; do
+  printf '%s' "$listing" >"$fx/agents.json"
+  for sh in "${shells[@]}"; do
+    out="$(cd "$repo" && PATH="$tmp/fakebin:$PATH" "$sh" "$WT" sessions --json)" ||
+      fail "$sh: sessions with an unread listing exited non-zero"
+    jq -e '.sessionSource == "claude-failed" and
+      .sessionError == "claude agents --json did not return a JSON array" and
+      .sessions == []' <<<"$out" >/dev/null || fail "$sh: unread listing was not reported: $out"
+    text="$(cd "$repo" && PATH="$tmp/fakebin:$PATH" "$sh" "$WT" sessions)"
+    grep -q '^sessions: unknown (claude-failed: claude agents --json did not return a JSON array)' <<<"$text" ||
+      fail "$sh: text hid the unread listing: $text"
+  done
+done
+
 # An empty list is said, not printed as nothing.
 echo '[]' >"$fx/agents.json"
 printf '#!/bin/sh\ncat "%s"\n' "$fx/agents.json" >"$tmp/fakebin/claude"
 text="$(cd "$repo" && PATH="$tmp/fakebin:$PATH" "$WT" sessions)"
 grep -q '^no sessions in this repository' <<<"$text" || fail "an empty list printed: '$text'"
+
+# The status report treats an unread GitHub list as unknown, too.
+for listing in $'[]\n[]' '' $' \t\n'; do
+  printf '%s' "$listing" >"$fx/prs.json"
+  for sh in "${shells[@]}"; do
+    out="$(cd "$repo" && PATH="$tmp/fakebin:$PATH" "$sh" "$WT" status --json)" ||
+      fail "$sh: status with an unread GitHub listing exited non-zero"
+    jq -e '.prSource == "gh-failed" and
+      .prError == "gh pr list did not return a JSON array" and
+      all(.worktrees[]; .prState == "unknown")' <<<"$out" >/dev/null ||
+      fail "$sh: status hid the unread GitHub listing: $out"
+  done
+done
+
+# A truncated status listing falls back by head; an unread answer does
+# not prove that branch has no PR.
+jq -n '[range(200) | {headRefName: "unrelated", number: ., state: "CLOSED", headRefOid: ""}]' >"$fx/prs.json"
+for listing in $'[]\n[]' '' $' \t\n'; do
+  printf '%s' "$listing" >"$fx/pr-one.json"
+  for sh in "${shells[@]}"; do
+    out="$(cd "$repo" && PATH="$tmp/fakebin:$PATH" "$sh" "$WT" status --json)" ||
+      fail "$sh: status with an unread per-head listing exited non-zero"
+    jq -e '.prSource == "gh-truncated" and all(.worktrees[]; .prState == "unknown")' <<<"$out" >/dev/null ||
+      fail "$sh: status treated an unread per-head listing as no PR: $out"
+  done
+done
 
 echo "sessions tests: passed"
