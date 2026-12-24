@@ -472,5 +472,87 @@ while IFS='|' read -r expect args reason; do
   done
 done <<<"$PUSHES"
 
+# A push-option value remains one shell word (#595). Columns are the
+# irreversible gate on feature/x, Codex on feature/x, branch gate on main,
+# and outward with no grant. Quoted semicolons deliberately remain statement
+# boundaries in this reader; their unfinished spans cannot prove a dry run.
+VALUE_COLUMNS="$(
+  cat <<EOF
+irreversible|$IRREV|$feature
+codex|$CODEX|$feature
+branch|$BRANCH|$onmain
+outward|$OUTWARD|$feature
+EOF
+)"
+IFS= read -r -d '' VALUE_PUSHES <<'EOF' || true
+ask  deny ask ask|--force origin main -o x
+ask  deny ask ask|--force origin main -o "x --dry-run"
+ask  deny ask ask|--force origin main -o x\ --dry-run
+ask  deny ask ask|--force origin main --push-option=x\ --dry-run
+ask  deny ask ask|--force origin main -o "x --dry-run; y"
+ask  deny ask ask|--force origin main -o 'x --dry-run; y'
+ask  deny ask ask|--force origin main -o "x; --dry-run"
+ask  deny pass ask|--force origin feature/x -o x\ --dry-run
+pass deny ask ask|origin main -o x
+pass deny ask ask|origin main -o x\ --dry-run
+pass deny ask ask|origin main -o "x --dry-run; y"
+ask  deny ask ask|--force origin main -o x" --dry-run; y"
+ask  deny ask ask|--force origin main --push-option="x --dry-run; y"
+ask  deny ask ask|--force origin main --receive-pack=x\ --dry-run
+ask  deny ask ask|--force origin main -ox\ --dry-run
+ask  deny ask ask|--force origin main -o x\{TAB}--dry-run
+ask  deny ask ask|--force origin main -o x\{NL}--dry-run
+pass pass ask ask|--force origin main -o x\ --dry-run --dry-run
+pass pass ask ask|--force origin main -o "x --dry-run" -n
+pass pass ask ask|--force origin main -o x\{NL} --dry-run
+pass pass ask ask|--force origin main -o x\ --no-dry-run -n
+ask  deny ask ask|--force origin main -o x\ --dry-run -n --no-dry-run
+EOF
+vcol=0
+while IFS='|' read -r label hook cwd; do
+  vcol=$((vcol + 1))
+  (
+    while IFS='|' read -r expect args; do
+      [[ -n "$expect" ]] || continue
+      read -r -a want <<<"$expect"
+      args="${args//\{TAB\}/$'\t'}"
+      args="${args//\{NL\}/$'\n'}"
+      got="$(decide "$hook" "$cwd" "git push $args")"
+      [[ "$got" != none ]] || got=pass
+      if [[ "$got" != "${want[$((vcol - 1))]}" ]]; then
+        echo "FAIL: push option value, $label: git push $args: got $got, want ${want[$((vcol - 1))]}"
+      fi
+    done <<<"$VALUE_PUSHES"
+  ) >"$tmp/value.$vcol" &
+done <<<"$VALUE_COLUMNS"
+wait
+for c in 1 2 3 4; do
+  [[ ! -s "$tmp/value.$c" ]] || {
+    cat "$tmp/value.$c"
+    fail=1
+  }
+done
+
+# The value cannot disable deny, while off and genuine dry runs still work.
+for policy in off deny; do
+  git -C "$feature" config --local llmctx.irreversiblePolicy "$policy"
+  for hook in "$IRREV" "$CODEX"; do
+    while IFS='|' read -r expect args; do
+      [[ "$policy" != off || "$expect" != deny ]] || expect=pass
+      got="$(decide "$hook" "$feature" "git push $args")"
+      [[ "$got" != none ]] || got=pass
+      if [[ "$got" != "$expect" ]]; then
+        echo "FAIL: push option value under $policy, $hook: git push $args: got $got, want $expect"
+        fail=1
+      fi
+    done <<'EOF'
+deny|--force origin feature/x -o x\ --dry-run
+deny|--force origin feature/x -o "x --dry-run; y"
+pass|--force origin main -o x\ --dry-run --dry-run
+EOF
+  done
+done
+git -C "$feature" config --local --unset llmctx.irreversiblePolicy
+
 [[ $fail -eq 0 ]] || exit 1
 echo "gate forms tests: passed"
