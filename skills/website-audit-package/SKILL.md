@@ -147,8 +147,9 @@ a file.
 
 ## Deliverables beyond the documents
 
-Two published pages usually earn their place. Load the `artifact-design` skill
-before building either.
+Two published pages usually earn their place. Before building either, read the
+accessibility standard, and the visualization standard if the page has a chart.
+Where the tool that publishes it has a design guide of its own, read that too.
 
 **The overview.** One screen, plain English, client-facing. If a viewport
 constraint is agreed, it is binding and it is the first thing to break — so

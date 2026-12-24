@@ -25,6 +25,8 @@ set -euo pipefail
 #                       git branch -M | -f <name> <start> (a forced move) |
 #                       git update-ref -d | git push --delete | -d | --prune |
 #                       --mirror | git push <remote> :<ref>
+#                       A push's long options are read as git reads them, by
+#                       any unique prefix: `--del`, `--force-w`, `--mir` (#545).
 #   recursive delete    rm -r whose target resolves OUTSIDE the command's repo,
 #                       or names / or a home outright (~, ~/, ~user, //, /., "$HOME"/).
 #                       "Inside" includes every linked worktree of the same
@@ -79,7 +81,8 @@ set -euo pipefail
 #     the branch covers. This hook judges a push only for being forced.
 #   * `rm -r` inside the repository. Deleting your own build output is ordinary
 #     work. The line is reaching outside the tree you are working in.
-#   * `git push --dry-run`, in any spelling. It never contacts the remote, and
+#   * `git push --dry-run`, in any spelling, unless a later `--no-dry-run`
+#     cancels it (#545). A dry run never contacts the remote, and
 #     it is the careful way to preview a force push -- asking about it would
 #     punish the caution the guidelines ask for.
 #   * The body of a heredoc. `cat > notes.md <<'EOF'` followed by a line of
@@ -230,9 +233,38 @@ is_git() { # <statement> <subcommand-alternation>
 # The tail is cut with a parameter expansion rather than matched with `.*`:
 # BSD grep -E does not match `push[[:space:]].*[[:space:]]-n` against
 # ` push -n -f `, measured, while the same cluster pattern alone matches.
+#
+# Where bash finds `push` as the verb, lib/target.sh's reader decides instead,
+# as it does for the branch, Codex and outward gates (#545): git reads a unique
+# prefix as the option (`--dr`), and a later `--no-dry-run` cancels a dry run,
+# so `--dry-run --no-dry-run` pushes. It also sets LLMCTX_PUSH_LONGS and
+# LLMCTX_PUSH_SHORTS, which git_finding reads; they are emptied first, so a
+# statement the reader did not read leaves none from an earlier one.
 push_is_dry_run() { # <statement>
+  LLMCTX_PUSH_LONGS=()
+  LLMCTX_PUSH_SHORTS=""
+  if [[ "$1" =~ ${git_re}push([[:space:]]|$) ]]; then
+    llmctx_target_push_words "${1:${#BASH_REMATCH[0]}}"
+    [[ "$LLMCTX_PUSH_DRY" -eq 1 ]]
+    return
+  fi
   has_flag "$1" '--dry-run' && return 0
   has_short "${1#*push}" n
+}
+
+# Did the reader find one of these long options, or one of these short
+# letters in a cluster? `--del`, `--force-w` and `--mir` are the options git
+# reads them as (#545). The flag matchers below still run beside this.
+push_reads() { # <short letters> <long option>…
+  local shorts="$1" f w
+  shift
+  [[ -z "$shorts" || "$LLMCTX_PUSH_SHORTS" != *["$shorts"]* ]] || return 0
+  for f in "$@"; do
+    for w in ${LLMCTX_PUSH_LONGS[@]+"${LLMCTX_PUSH_LONGS[@]}"}; do
+      [[ "$w" != "$f" ]] || return 0
+    done
+  done
+  return 1
 }
 
 # The Git actions this gate judges, in one statement with its quotes and
@@ -244,12 +276,14 @@ git_finding() { # <statement>
     # `+refspec` is the oldest spelling of a forced update, and a short cluster
     # (`-fu`) is how git actually accepts `-f` next to another flag.
     if has_flag "$st" '--force' '--force-with-lease' '--force-if-includes' '--force-with-lease=[^[:space:]]*' ||
-      has_short "$st" f || grep -qE '[[:space:]]\+[^[:space:]]+' <<<" $st "; then
+      has_short "$st" f || grep -qE '[[:space:]]\+[^[:space:]]+' <<<" $st " ||
+      push_reads f --force --force-with-lease --force-if-includes; then
       finding="force push"
       detail="a force push overwrites published history; whatever it replaced is gone for anyone who had fetched it"
       return 0
     fi
-    if has_flag "$st" '--delete' '--prune' '--mirror' || has_short "$st" d; then
+    if has_flag "$st" '--delete' '--prune' '--mirror' || has_short "$st" d ||
+      push_reads d --delete --prune --mirror; then
       finding="remote branch deletion"
       detail="this deletes a branch on the remote, which the guidelines say never happens without an explicit request"
       return 0
