@@ -81,4 +81,13 @@ status=0
 # ...and by the relative path the installed pre-commit.local hook uses.
 (cd "$SRC" && bin/llmctx version >/dev/null) || fail "bin/llmctx did not run by relative path from the repository root"
 
+"$CLI" --help | grep -F 'agent-harness queue overlap' >/dev/null || fail 'help does not name queue overlap'
+for args in queue 'queue unknown'; do
+  status=0
+  # These fixed test words intentionally exercise missing/invalid subcommands.
+  # shellcheck disable=SC2086
+  "$CLI" $args >/dev/null 2>&1 || status=$?
+  [[ "$status" == 2 ]] || fail "invalid queue command returned $status"
+done
+
 echo "cli tests: passed"

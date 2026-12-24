@@ -10,10 +10,10 @@ sources:
     resource: https://learn.chatgpt.com/docs/agent-configuration/subagents
     title: "Native Codex agent defaults and inherited permissions"
   - id: agents
-    resource: https://github.com/jamesernet/agent-harness/blob/47342a049f7d0665061fec69c4270bd0bea10df9/agents/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/agents/README.md
     title: "Agents reference"
   - id: ops
-    resource: https://github.com/jamesernet/agent-harness/blob/488e9774a52e5c73a564a41d807ebf7b2437f47b/docs/operations.md
+    resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/docs/operations.md
     title: "Operations reference, Skills and provenance"
 ---
 
@@ -33,6 +33,7 @@ shipped.[^agents]
 
 They are `scout` for read-only enumeration, `reviewer` for an independent
 read of code or a diff, `prose-reviewer` for one pass of a prose review,
+`integration-reviewer` for a parent plan across its child PRs,
 `implementer` for one slice built from a brief, and `researcher` for one
 question answered with sources. The tables in `agents/README.md` are the
 routing record and the authority for each one's model, effort, turn budget,
@@ -45,6 +46,11 @@ model rule still sizes such a launch below its caller's model. A role may pin a 
 model. `reviewer` pins the owner's Codex session model and `high` effort, so
 that a configured default subagent model or effort does not replace those of
 the review that gates a merge.
+`integration-reviewer` keeps the main session model and gates closing the
+parent even when children have merged. It is launched only by the main session,
+with the parent criteria, the complete child set and the overlap report. Its
+native Codex definition is not installed: the main session supplies the role
+instructions to a fresh agent and explicitly names its session model.
 Permissions come from the parent; read-only instructions do not create another
 sandbox.[^agents][^codex-native]
 

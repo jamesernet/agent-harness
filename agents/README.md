@@ -20,6 +20,7 @@ its model (measured on Claude Code 2.1.352, #534), but no such cap ships yet.
 | agent | Claude model | Codex model | Claude effort | turns | job |
 |---|---|---|---|---|---|
 | `scout` | haiku | `gpt-6-luna` | — | 25 | enumeration, read-only; lists not judgments |
+| `integration-reviewer` | inherit | — | high | 40 | parent outcome across child PRs, read-only; 25 tool calls |
 | `reviewer` | inherit | `gpt-6.1-sol` | high | 40 | unanchored read of code or a diff, evidence per finding |
 | `prose-reviewer` | sonnet | — | high | 10 | one lens of review-prose's three; fixed output contract |
 | `implementer` | sonnet | — | inherit | 150 | one slice from a brief in its own worktree, test-first |
@@ -29,14 +30,15 @@ its model (measured on Claude Code 2.1.352, #534), but no such cap ships yet.
 What each role is given and whether it can start agents of its own. A subagent
 whose tools include the Agent tool can launch subagents (measured on Claude
 Code 2.1.352, #533); the ones whose `tools:` leave it out cannot. Only the
-main session launches a gating role, `reviewer` or a design-it-twice agent: a
-subagent that needs one reports back, and the session above it dispatches it
+main session launches a gating role: `reviewer`, `integration-reviewer` or a
+design-it-twice agent. A subagent that needs one reports back, and the session above it dispatches it
 (decided 2026-12-23, #530). Nothing checks this; it is a written rule.
 
 | agent | context given | may launch |
 |---|---|---|
 | `scout` | the pattern and where to search | nothing |
 | `reviewer` | a brief written per `skills/review-merge-queue/BRIEF.md`, never the authoring context | nothing |
+| `integration-reviewer` | parent outcome and criteria, complete child PR set with pinned heads and verdict references, overlap list; fresh brief | nothing |
 | `prose-reviewer` | one lens and the context pack | nothing |
 | `implementer` | the brief, in its own worktree | roles other than a gating role, and work no role covers |
 | `researcher` | the question, where to look, and which sources count | nothing |
@@ -89,6 +91,17 @@ verdict and 15 or fewer for a re-review of a fix, are what bound it. The
 pin is for a verdict that gates a merge. A review of a pull request that
 has already merged gates none, so the caller asks before running it on a model
 equal to or larger than its own (decided 2026-12-18, #426).
+
+`integration-reviewer` keeps the main session model because its verdict gates
+closing a parent plan ([#532](https://github.com/jamesernet/agent-harness/issues/532)).
+It judges the PR set against the parent's criteria, including already-merged
+children, with a 25-call budget. This is a named role under the role-based model rule. A managed orchestrator running as the main session may
+dispatch it; a subagent reports the need back. Its `READY-TO-CLOSE` or
+`DO-NOT-CLOSE` verdict is recorded on the parent and does not replace per-PR gates.
+There is no native Codex integration-reviewer role installed. A Codex main
+session supplies this definition's instructions to a fresh agent and explicitly
+names the session model; if it cannot do so, it reports that capability missing.
+Leaving an unpinned Codex agent to its configured default does not preserve the pin.
 
 Design subagents (codebase-design's design-it-twice) stay on the session model
 on purpose: alternative interfaces are judgment work, and a cheaper model there

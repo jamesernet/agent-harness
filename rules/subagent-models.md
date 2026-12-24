@@ -9,7 +9,8 @@ at launch, and never let one inherit your model silently.
 - **Ask before launching a role above its pin.** Say what the task is, why the
   pin is not enough, which model you propose and how many agents.
 - **The gating roles' pin is the session model:** a fresh reviewer whose
-  verdict gates a merge (the `reviewer` agent) and codebase-design's
+  verdict gates a merge (the `reviewer` agent), the `integration-reviewer`
+  whose verdict gates closing a parent plan, and codebase-design's
   design-it-twice agents. Always launch them with the session model named,
   whether or not a default subagent model is configured: pass it at launch, or
   use a role that pins it. If you can do neither, or the role pins a model
@@ -17,8 +18,9 @@ at launch, and never let one inherit your model silently.
 - **Only the main session launches a gating role.** A subagent that needs a
   gating review or a design reports back, and the session above it dispatches
   one.
-  The `reviewer` agent counts as a gating role whatever the review is for.
-- **A review of a pull request that has already merged gates no merge**, so it
+  The `reviewer` and `integration-reviewer` agents count as gating roles.
+  A managed orchestrator running as the main session is a main session.
+- **A per-PR review of a pull request that has already merged gates no merge**, so it
   is not sized as a gating launch. Size it as work no role covers: ask before
   running it on a model equal to or larger than yours,
   even through a role that pins or inherits that model.
