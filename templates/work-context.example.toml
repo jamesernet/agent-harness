@@ -1,61 +1,48 @@
-# Work context — the canonical isolation-boundary shape.
+# Work context — the policy view read by agent-harness.
 #
-# Real work-context files live in the private workstation repository. This
-# public file names identifiers and references only; credentials and
-# authenticated sessions never belong in it.
+# A workstation may generate this file or bind an existing private file with:
+#   git config --local llmctx.contextProfile /absolute/path/to/context.toml
+# Without a workstation, write this view by hand. The workstation or personal
+# configuration owns the full work-context schema; this is only the harness's
+# input. Keep credentials and authenticated sessions out of it.
+#
+# Environment checks read one file through bin/lib/context-policy.sh. They do
+# not combine a definition and a binding. The provider section below is read
+# separately by `agent-harness context apply <file> [--check]`.
 
 [context]
+# Environment checks read this identifier; context apply uses it as a label
+# and, with --binding, to match the binding's context and default its account.
 id = "acme"
-name = "Acme Financial"
-status = "active"       # active | paused | archived
-organization = "Acme Financial Ltd"
-engagement = "platform-modernization" # optional metadata, not a hierarchy
 
-# Paths are local absolute or ~-relative prefixes. The most-specific matching
-# path wins, so one repository can leave an otherwise homogeneous GitHub org.
-paths = ["~/repos/github.com/acme"]
-
-[git]
-# Public identity data, never a private key or token.
-email = "james@acme.example"
-signing_key = "ssh-ed25519 AAAA_REPLACE_WITH_PUBLIC_KEY_ONLY"
-
-# A work context may instead be split into a definition (the client's policy,
-# with `policy = "dedicated" | "disabled"` and the model limits below) and a
-# binding (one person's `account` or `shared_with`); `agent-harness context apply
-# <definition> --binding <binding>` reads that shape.
-[providers.claude]
-mode = "dedicated"      # dedicated | shared | disabled
-account = "acme"        # registered with: agent-harness account add acme <dir>
-models = ["opus", "sonnet"]
-max_effort = "high"
-
-[providers.codex]
-mode = "dedicated"      # dedicated | shared | disabled
-account = "acme"        # registered with: agent-harness account add --provider codex
+[cloud]
+# Environment checks compare the repository's AWS profile with this ambient,
+# read-only declaration; they cannot prove IAM permissions.
+aws_profile = "acme-readonly"
+# Explicit human step-up profile, which must differ from the ambient profile.
+aws_write_profile = "acme-admin"
+# The reader also accepts legacy [aws] default_profile / write_profile.
+# If both spellings are present, their values must agree.
 
 [ai]
-# Read by agent-harness env check through a machine-local llmctx.contextProfile binding.
+# Environment checks use these flags when checking MCP declarations.
 agents_allowed = true
 allow_code_egress = true
 
-[cloud]
-# Ambient means read-only by policy; the checker cannot prove IAM permissions.
-aws_profile = "acme-readonly"
-# Explicit human step-up, never the repository's default AWS profile.
-aws_write_profile = "acme-admin"
+[providers.claude]
+# context apply refuses policy = "disabled"; dedicated describes this example.
+policy = "dedicated"
+# Required for this combined-file input; register the account first with:
+#   agent-harness account add acme /absolute/path/to/claude-account
+account = "acme"
+# A one-line array of aliases or claude-* ids; omit to remove the model limit.
+models = ["opus", "sonnet"]
+# low | medium | high | xhigh | max; omit to remove the effort ceiling.
+max_effort = "high"
 
-[[projects]]
-id = "payments-api"
-paths = ["~/repos/github.com/acme/payments-api"]
-
-[[projects.environments]]
-name = "stage"
-aws_profile = "acme-stage"
-kubeconfig = "~/.kube/configs/acme-stage.yaml"
-
-# Secret VALUES are forbidden. A workstation may resolve references at command
-# execution time, for example with `op run`; it must never write the result here.
-[projects.environments.secret_refs]
-OPENAI_API_KEY = "op://Acme/OpenAI stage/credential"
-ANTHROPIC_API_KEY = "op://Acme/Anthropic stage/credential"
+# For `context apply <definition> --binding <binding> [--check]`, keep policy,
+# models and max_effort in the definition. Move account into the binding's
+# [providers.claude]; if omitted there, it defaults to the definition's context
+# id. The binding's [binding] context must equal that id. This command refuses
+# shared_with bindings and mode in either split file. Combined-file legacy mode
+# remains accepted; mode = "disabled" also prevents applying limits.
