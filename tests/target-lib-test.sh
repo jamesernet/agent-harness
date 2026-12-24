@@ -514,11 +514,18 @@ for option in --git-dir --work-tree --namespace --config-env --attr-source --sup
   done
 done
 for globals in '-C push' '-c user.name=push' '--shallow-file push' '--exec-path=push' \
+  '--namespace ""' "--shallow-file ''" '--namespace """"' \
+  '--namespace ""push' '--namespace push""' '--namespace p""ush' \
+  "--namespace \"'\"" "--namespace '\"'" "--namespace \\'" \
   "-c 'user.name=a b' --no-pager" '--namespace p\ush --no-pager' \
   '-C . --namespace push -c user.name=push --no-pager'; do
   got="$(global_tail "git $globals push --del push main")"
   [[ "$got" == '--del push main' ]] || fail "global options $globals: wrong push tail '$got'"
 done
+got="$(global_tail 'git --namespace push status')"
+[[ "$got" == no-push ]] || fail "global namespace value push: status read as push"
+got="$(global_tail "git --namespace \"'\" status push")"
+[[ "$got" == no-push ]] || fail "quoted global namespace value: status read as push"
 # Queries exit before a command; unknown globals, abbreviations, attached
 # -C/-c values and a global -- are rejected by Git rather than skipped.
 for globals in --exec-path '--exec-path push' --html-path --man-path --info-path \
@@ -615,7 +622,7 @@ push origin x\ #y main      |push origin x_#y main
 push origin x\ --dry-run   |push origin x_--dry-run
 push origin "x --dry-run" |push origin x_--dry-run
 push origin x" --dry-run" |push origin x_--dry-run
-push origin x "" #x main    |push origin x  #x main
+push origin x "" #x main    |push origin x _ #x main
 push origin "x"#y main      |push origin x#y main
 push origin x#y main        |push origin x#y main
 EOF

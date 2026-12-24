@@ -27,8 +27,11 @@ jobs:
       # Each action is named by commit SHA, so a moved tag cannot change what runs
       # with this job's write token and API keys. The comment gives the version.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # uv is installed at an exact version, so a new uv release cannot change
+      # what runs either. Nothing moves it for you: change it here by hand.
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
+          version: "0.14.0"
           enable-cache: true
       - name: Run the gallery
         working-directory: opinion-gallery
