@@ -517,6 +517,17 @@ ask  deny ask ask|--force origin main -o \#x" --dry-run; y"
 ask  deny ask ask|--force origin main -o "#x"" --dry-run; y"
 ask  deny ask ask|--force origin main -o x#x" --dry-run; y"
 ask  deny ask ask|--force origin main -o ""#x" --dry-run; y"
+ask  deny ask ask|--force origin main -o "'" # don't --dry-run
+pass deny ask ask|origin main -o "'" # don't --dry-run
+ask  deny ask ask|--force origin main -o "" # --dry-run don't publish
+ask  deny ask ask|--force origin main -uo "" # --dry-run don't publish
+ask  deny ask ask|--force origin main --push-option "" # --dry-run don't publish
+ask  deny ask ask|--force origin main --receive-pack "" # --dry-run don't publish
+ask  deny ask ask|--force origin main > "'" # don't --dry-run
+pass pass ask ask|--force origin main -o \#x --dry-run # don't publish
+pass pass ask ask|--force origin main -o "#x" --dry-run # don't publish
+pass pass ask ask|--force origin main -o ""#x --dry-run # don't publish
+pass pass ask ask|--force origin main --dry-run -o "" # --no-dry-run don't publish
 EOF
 vcol=0
 while IFS='|' read -r label hook cwd; do
