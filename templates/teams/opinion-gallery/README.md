@@ -39,6 +39,17 @@ confirm lane, materiality, factual support and added value before a candidate
 can become a draft. A failed or negative check prevents drafting. Existing
 contracts that omit this key retain their previous single-call triage.
 
+**Direction** is which way a stance of 4 or 5 points: `agrees` when the
+persona is for what the item reports, `objects` when it is against it, and
+`mixed` when both. Stance alone does not say, because strong agreement earns a
+5 as readily as strong objection. It appears in the stance table, in the
+`bench` lines, in `triage --json` and in a draft's frontmatter (`direction`,
+or `directions` by persona on a two-views piece). A dash in the table and the
+`bench` lines, or `null` elsewhere, means unknown: the stance is below 4, the
+model left the word out or wrote something other than the three words, or the
+row was cached before the gallery asked. The direction is the model's label
+for its own triage reason; nothing checks the finished draft against it.
+
 **Flagged** means the stance reached the threshold; **admitted** means gets a
 draft after the cap and editorial check.
 

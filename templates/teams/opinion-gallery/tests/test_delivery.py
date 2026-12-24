@@ -75,3 +75,17 @@ def test_open_issue_builds_gh_argv_and_parses_url():
     assert argv[:4] == ["gh", "issue", "create", "--repo"] and argv[4] == "example/repo"
     assert argv.count("--label") == 2 and "--assignee" in argv and "--body-file" in argv
     assert len(seen) == 1
+
+
+def test_frontmatter_says_which_way_each_persona_feels(contract, stories):
+    story = stories[0]
+    a = Draft("skeptic", story.id, "SCIENCE", 5, "r", "# A\n\nAA", direction="objects")
+    b = Draft("strategist", story.id, "POLICY", 4, "r", "# B\n\nBB")
+    assert _fm(delivery.render(contract, story, Outcome("single", (a,)), NOW))["direction"] == "objects"
+    # Unknown is written out as null, so a reader never has to tell a missing key from an old file.
+    single = _fm(delivery.render(contract, story, Outcome("single", (b,)), NOW))
+    assert "direction" in single and single["direction"] is None
+    two = _fm(delivery.render(contract, story, Outcome("two-views", (a, b)), NOW))
+    assert two["directions"] == {"skeptic": "objects", "strategist": None}
+    merged = Outcome("merged", (a,), merged_body="# M\n\nMM", withdrew=("strategist",))
+    assert _fm(delivery.render(contract, story, merged, NOW))["direction"] == "objects"

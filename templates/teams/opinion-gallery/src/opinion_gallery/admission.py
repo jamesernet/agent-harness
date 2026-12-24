@@ -23,6 +23,7 @@ class Triage:
     outcome: str | None = None  # drafts | over_cap | declined | check_failed
     admission_reason: str | None = None
     error: str | None = None
+    direction: str | None = None  # agrees | objects | mixed; None is unknown, or a stance below an opinion
 
 
 @dataclass
@@ -155,6 +156,13 @@ def _triage_persona(llm: LLM, contract: Contract, persona: Persona, stories: lis
         stance = int(row["stance"])
         if weight == 0:
             stance = min(stance, 2)
+        # After the weight cap, so a stance the runtime lowered carries no direction either.
+        # A missing or unrecognised word is unknown; a label never fails a persona's triage.
+        direction = row.get("direction") if stance >= prompts.OPINION_STANCE else None
+        # Compared without case: some models under structured outputs do not keep an enum value's capitalisation.
+        direction = direction.strip().lower() if isinstance(direction, str) else None
+        if direction not in prompts.DIRECTIONS:
+            direction = None
         out[row["id"]] = Triage(
             persona=persona.name,
             story_id=row["id"],
@@ -163,6 +171,7 @@ def _triage_persona(llm: LLM, contract: Contract, persona: Persona, stories: lis
             reason=str(row["reason"]).strip(),
             weight=weight,
             flagged=stance >= threshold,
+            direction=direction,
         )
     if len(out) != len(by_id):
         raise LLMError(f"triage omitted {len(by_id) - len(out)} of {len(by_id)} supplied stories")

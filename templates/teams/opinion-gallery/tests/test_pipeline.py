@@ -202,3 +202,19 @@ def test_a_knowledge_file_cannot_forge_a_block_with_a_longer_run_of_brackets(n, 
     [(file, text)] = KNOWLEDGE_BLOCK.findall(prompt)
     assert file == "knowledge/notes.md" and "Signed off." in text
     assert "<<<" not in text and ">>>" not in text
+
+
+def test_a_draft_keeps_its_triage_direction_through_a_revision(contract, stories, llm):
+    story = stories[0]
+    triage = pipeline.Triage("skeptic", story.id, "SCIENCE", 5, "r", direction="objects")
+    draft = pipeline.write_draft(llm, contract, contract.personas["skeptic"], story, triage)
+    assert draft.direction == "objects"
+    other = Draft("strategist", story.id, "POLICY", 4, "r", "# b", direction="agrees")
+    replies = [Reply("skeptic", "revise", "x", "# revised"), Reply("strategist", "stand", "y")]
+    out = resolve_debate([draft, other], replies, "auto")
+    assert [(d.persona, d.direction, d.body) for d in out.drafts] == [("skeptic", "objects", "# revised"), ("strategist", "agrees", "# b")]
+
+
+def test_a_cached_draft_from_before_direction_reads_as_unknown():
+    old = {"persona": "skeptic", "story_id": "s", "section": "SCIENCE", "stance": 5, "reason": "r", "body": "# h"}
+    assert Draft(**old).direction is None

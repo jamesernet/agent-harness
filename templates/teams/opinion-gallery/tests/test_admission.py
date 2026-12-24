@@ -138,3 +138,65 @@ def test_legacy_cached_triage_check_and_draft_replay_without_model_calls(contrac
     assert len(report.results) == len(report.admitted) == 1
     assert report.results[0].outcome.drafts[0].body == '# Cached draft'
     assert not fake.calls and not report.failures
+
+
+def test_triage_records_which_way_a_persona_feels(contract, stories):
+    skeptic = contract.personas["skeptic"]
+    a, b, c, d = stories[:4]
+    rows = [
+        {"id": a.id, "section": "SCIENCE", "stance": 5, "direction": "objects", "reason": "r"},
+        {"id": b.id, "section": "SCIENCE", "stance": 4, "direction": "agrees", "reason": "r"},
+        {"id": c.id, "section": "SCIENCE", "stance": 3, "direction": "mixed", "reason": "no settled opinion"},
+        {"id": d.id, "section": "LOCAL", "stance": 5, "direction": "mixed", "reason": "weight 0 section"},
+    ]
+    fake = FakeLLM({"triage": [json.dumps({"stories": rows})]})
+    out = admission.admit(fake, contract, [skeptic], stories[:4], cap=0).triages
+    # Below stance 4 there is no opinion to point either way, including a stance the runtime capped.
+    assert [t.direction for t in out] == ["objects", "agrees", None, None]
+    # The prompt says what the word is measured against, and asks for nothing below an opinion.
+    assert "agrees if you are for what the item reports, objects if you are against it" in fake.calls[0].user
+    assert "Below stance 4, leave `direction` out." in fake.calls[0].user
+
+
+def test_a_missing_direction_is_unknown_and_never_fails_triage(contract, stories):
+    skeptic = contract.personas["skeptic"]
+    rows = [
+        {"id": stories[0].id, "section": "SCIENCE", "stance": 5, "reason": "r"},
+        {"id": stories[1].id, "section": "SCIENCE", "stance": 4, "direction": None, "reason": "r"},
+    ]
+    fake = FakeLLM({"triage": [json.dumps({"stories": rows})]})
+    out = admission.admit(fake, contract, [skeptic], stories[:2], cap=0).triages
+    assert [t.direction for t in out] == [None, None] and all(t.flagged for t in out)
+    assert len(fake.calls) == 1
+
+
+def test_a_direction_outside_the_three_words_reads_as_unknown(contract, stories):
+    skeptic = contract.personas["skeptic"]
+    rows = [
+        {"id": stories[0].id, "section": "SCIENCE", "stance": 5, "direction": "furious", "reason": "r"},
+        {"id": stories[1].id, "section": "SCIENCE", "stance": 5, "direction": 7, "reason": "r"},
+        # Some models under structured outputs do not keep an enum value's capitalisation, so case is not a mismatch.
+        {"id": stories[2].id, "section": "SCIENCE", "stance": 5, "direction": " Objects ", "reason": "r"},
+    ]
+    fake = FakeLLM({"triage": [json.dumps({"stories": rows})]})
+    out = admission.admit(fake, contract, [skeptic], stories[:3], cap=0).triages
+    assert [t.direction for t in out] == [None, None, "objects"]
+    assert all(t.flagged for t in out) and len(fake.calls) == 1
+
+
+def test_the_schema_writes_a_nullable_direction_the_way_structured_outputs_accept():
+    from opinion_gallery import prompts
+
+    # A type list beside `enum` is not the documented form for a nullable enum; `anyOf` with a null branch is.
+    direction = prompts.TRIAGE_SCHEMA["properties"]["stories"]["items"]["properties"]["direction"]
+    assert direction == {"anyOf": [{"type": "string", "enum": ["agrees", "objects", "mixed"]}, {"type": "null"}]}
+    item = prompts.TRIAGE_SCHEMA["properties"]["stories"]["items"]
+    assert "direction" not in item["required"]
+    # Some models cannot return to an optional property they skipped, so it is listed after every required one.
+    assert list(item["properties"])[-1] == "direction"
+
+
+def test_a_cached_triage_from_before_direction_reads_as_unknown(stories):
+    row = {"persona": "skeptic", "story_id": stories[0].id, "section": "SCIENCE", "stance": 5, "reason": "r", "weight": 3, "flagged": True}
+    [t] = admission._cached_triages([row], {stories[0].id: stories[0]})
+    assert t.direction is None and t.stance == 5

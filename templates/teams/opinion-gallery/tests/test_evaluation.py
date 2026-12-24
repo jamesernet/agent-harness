@@ -124,17 +124,17 @@ def test_score_four_stays_out_of_the_review_queue_at_threshold_five(contract, st
 
 @pytest.mark.parametrize('contract_name,expected', [
     ('starter', {
-        'operator': '720d1deb9883368dd37a4deaca1dcecc0ef287cc4dd413ef4f74db26448c28af',
-        'skeptic': 'fa8b012bc0f627c6664125747984ca419831e327cdc5e59b4f41e50736c3a7ab',
-        'builder': '093cbf489261ee94c1a09a985bc1e2ec3dd7052af407cb3ac643073a677b110b',
-        'advocate': 'b5388f60a0ab0627b50fa2786b4134f3a2161464600f20af6a1f1eeef001a740',
-        'strategist': 'ccf8e9dea7a9b56aeefe2bc498e51b2a6a69e7fbbae90e3688943884ceea875a',
+        'operator': '8c1db3ca332d1b80414005bb01c4d0b8a97dcf9981c01c0314bdbe1043363231',
+        'skeptic': 'f1a1813c2833398f77e438fbf79daf6ef6670a74bdce7356abd02c9e7689aebf',
+        'builder': 'ae6609923b9a70a4765011d14968d6e024462fff0d19f9de3618a4d8e847083c',
+        'advocate': '43842369f4f9d82a55978cc3861e4a63ecdd97b792e16d9d00804ea2fcfda258',
+        'strategist': 'b8e6d17a44fc79596ddeeb56bbe6ca2792932f6d8493b20ef8962afc022e3704',
     }),
     ('emergentlabs', {
-        'operator': 'fa33635b710a998f3b91ba50003261913e04fd09447248c9196815eb718d31b0',
-        'skeptic': '98f40d3ca01997dd9d885291b395ca701343644dab436f4d7fa3fe1f428579b9',
-        'builder': '4067af3cbc9563fb34efbf28418794ed8ace7069727db603dd27145e8451ddb4',
-        'strategist': '0c6f965d568d68a452030bea4e9dde391b5cb0cac48be33a3ed255d1ca41ac0c',
+        'operator': '89f30db8bb556a8bf95edd459dbeb4f5e1a0cf419ff00d0b86d7776475f126a9',
+        'skeptic': '73e8f4d5afd2e3d6bcb75dab3bd6abd462a758b682c57fb30c2140ec8080754d',
+        'builder': 'd74ec77f5298c137047972b64250e78afc112cd3280e2e52d56825d86f0e6dad',
+        'strategist': '0c7c50308370e487d0b433dcfc532e068621af5b49a0f06330788e4b7457224c',
     }),
 ])
 def test_shipped_contract_prompt_fingerprints_survive_admission_extraction(contract_name, expected):
@@ -145,6 +145,7 @@ def test_shipped_contract_prompt_fingerprints_survive_admission_extraction(contr
     from opinion_gallery.feeds import from_dict
 
     # Captured from evaluation's original prompt assembly before extraction.
+    # Recaptured when the triage prompt began asking which way an opinion points (#640).
     contract = load_contract(ROOT / 'contracts' / contract_name)
     stories = [from_dict(d) for d in json.loads((FIXTURES / 'stories.json').read_text())]
     cases = [case(s, {name: False for name in expected}) for s in stories]
