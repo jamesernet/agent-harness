@@ -4,7 +4,7 @@ The three things called an agent here, which are installed and which are copied 
 
 - [Cross-agent workflow](cross-agent-workflow.md): How one install configures Claude Code and Codex alike, and the three ways their sessions work together, with a diagram of the routes.
 - [Managed agents](managed-agents.md): The subagent definitions the harness installs into Claude accounts and renders into Codex accounts, so delegated work has a default model, effort and turn budget.
-- [Subagent models](subagent-models.md): How an agent chooses the model a subagent runs on, the two exceptions that keep the session model, and where each model setting is defined and installed for Claude Code and Codex.
+- [Subagent models](subagent-models.md): How an agent chooses the model a subagent runs on, by its role or, for work no role covers, against its caller, and where each model setting is defined and installed for Claude Code and Codex.
 - [Agent templates](agent-templates.md): Single-file personas a project copies into its own agent directory and then deepens against real work.
 - [Teams](teams.md): Several personas with a shared brief and their own runtime, copied whole into an organisation's repository.
 - [Session messages](session-messages.md): How a Claude Code or Codex session reaches another on the same machine by session name, with a fixed set of messages whose record stays on the PR or ticket.

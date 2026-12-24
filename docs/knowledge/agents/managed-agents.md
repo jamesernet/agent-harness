@@ -27,15 +27,20 @@ one is updated or pruned.[^ops]
 
 Claude definitions exist because a skill that spawns subagents otherwise spawns
 them on the session's model at the session's effort. The agent file is where that work gets
-a default that travels with it; a hook can see a subagent start but cannot
-change its model. A caller can still override per call, so it is a default and
-not a cap.[^agents]
+a default that travels with it. A caller can still override per call, so it is
+a default and not a cap; a hook that could enforce one is measured but not
+shipped.[^agents]
 
 They are `scout` for read-only enumeration, `reviewer` for an independent
-read of code or a diff, `prose-reviewer` for one pass of a prose review, and
-`implementer` for one slice built from a brief. The table in `agents/README.md`
-is the routing record and the authority for each one's model, effort and turn
-budget in Claude Code. A role may pin a Codex model or effort with
+read of code or a diff, `prose-reviewer` for one pass of a prose review,
+`implementer` for one slice built from a brief, and `researcher` for one
+question answered with sources. The tables in `agents/README.md` are the
+routing record and the authority for each one's model, effort, turn budget,
+the context it is given and whether it can start agents of its own, in Claude
+Code. A subagent launched without one of these roles and without a named
+model takes the machine's default subagent model, which the person sets in
+their workstation overlay and `agent-harness doctor` reports. The subagent
+model rule still sizes such a launch below its caller's model. A role may pin a Codex model or effort with
 `codex-model:` and `codex-effort:` in its frontmatter. `scout` pins a small
 model. `reviewer` pins the owner's Codex session model and `high` effort, so
 that a configured default subagent model or effort does not replace those of

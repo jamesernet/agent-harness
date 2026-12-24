@@ -10,7 +10,7 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/issues/159
     title: "ADR-003, naming"
   - id: index
-    resource: https://github.com/jamesernet/agent-harness/blob/45e1ddec4349afefd5a518b27bdfc44d4712e15f/standards/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/319e7ac01947406ce73dd01c925bcb0c97b8f8aa/standards/README.md
     title: "Deliverable standards index"
   - id: delivery
     resource: https://github.com/jamesernet/agent-harness/blob/cf50146682997cee74dc6b93696a42aaf68bbc80/bin/build-adapters.sh
@@ -19,7 +19,7 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/issues/200
     title: "Candidate deliverable standards"
   - id: differences
-    resource: https://github.com/jamesernet/agent-harness/blob/40231b2/standards/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/319e7ac01947406ce73dd01c925bcb0c97b8f8aa/standards/README.md
     title: "Deliverable standards index, with project and org differences"
 ---
 
