@@ -1,6 +1,6 @@
 # Security standard
 
-**Version 1.1.**
+**Version 1.2.**
 
 How an agent makes code, configuration, CI and dependency changes that cross a
 trust boundary: sign-in and sessions, secrets, untrusted input, personal data,
@@ -37,6 +37,9 @@ After reading this standard, read `docs/standards/security.md` at the root of
 the project, if it exists, and the file it inherits from.
 [Project and org differences](README.md#project-and-org-differences) says what
 such a file holds. The options in section 4 are set there.
+
+The rules in section 5 cannot be waived by a request under item 1 or replaced
+by project or organization differences under items 4 and 5.
 
 Never overridden, at any level: factual accuracy, saying what was not verified,
 never giving a claim a basis or certainty it does not have, and keeping secrets
@@ -170,16 +173,19 @@ What is built affects people who never see the code.
    not already published is never copied, from production or anywhere else,
    into a fixture, an example, a screenshot or a demo.
 
-An explicit request to break one of these rules is declined, or escalated to
-the owner. It is not followed.
+An explicit request to break a rule in this section is declined or escalated
+to the person responsible for the affected product, data or message. The agent
+does not follow it.
 
 ## 6. Claims
 
 1. **Say "secure", "encrypted" or "compliant" only with scope and evidence:**
    what was checked, how, and against what. Write "card numbers never reach
    our servers: checkout uses the provider's hosted fields", not "PCI
-   compliant". Copy the work ships follows this rule too. Review checks it
-   there, and it is not a hard failure.
+   compliant". This rule also applies to security claims in copy the change
+   ships. The author checks that copy under section 7.3. A claim in shipped
+   copy is not a hard failure under section 9 unless it is also a claim the
+   author makes about the work in a report, pull request body or handover.
 2. **Name what was not checked:** a boundary not reviewed, a required check
    that did not run, a known weakness.
 
@@ -191,7 +197,8 @@ the owner. It is not followed.
    posture requires a threat model, run `threat-model`; where it is not
    installed, those four answers stand in, and the handover says so.
 3. Run the checks section 4 sets for the posture, read the diff against
-   section 9, and read any copy it ships against section 6, rule 1.
+   section 9, and have the author read any copy the change ships against
+   section 6, rule 1.
 4. Where section 4 or the tier calls for it, have each new or changed boundary
    reviewed by a session that did not write the change, such as a fresh
    `reviewer` agent.
@@ -227,8 +234,9 @@ so. A project's route for reporting a vulnerability is its `SECURITY.md`.
 - Tracking that loads before required consent, or a pattern from section 5,
   rule 2.
 - A claim of "secure", "encrypted" or "compliant" with no scope or no check
-  behind it, in what the author says about their own work: a report or other
-  written document, a pull request body or a hand-over.
+  behind it, in what the author says about their own work: a work report
+  (including report portions of mixed artifacts), a pull request body or a
+  handover.
 - A check reported as run that did not run, or another agent's report, or a
   tool's output the author did not see, passed on as checked rather than as
   reported (findings and evidence, section 2).
