@@ -11,7 +11,7 @@ import sys
 import time
 import uuid
 import zipfile
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import boto3
@@ -129,7 +129,7 @@ def stage(args, session, account: str) -> None:
         if seed_data.get("version") != 1 or not isinstance(seed_data.get("seen"), dict) or not isinstance(seed_data.get("keys"), dict):
             raise ValueError("seed checkpoint is invalid")
         for seen_day in seed_data["seen"].values():
-            datetime.strptime(seen_day, "%Y-%m-%d")
+            date.fromisoformat(seen_day)  # as the worker reads it; a seed it would refuse is not staged
     cf, s3 = session.client("cloudformation"), session.client("s3")
     args.evidence.mkdir(parents=True, exist_ok=True)
     progress("Provisioning a private, versioned artifact store.")
