@@ -237,9 +237,13 @@ Deliverable standards under [standards/](../standards/README.md) reach an agent
 the same way. Each adapter names the file by path and says when to read it:
 the visualization standard before producing a chart or a diagram, the findings
 and evidence standard before recording a finding or a severity, the written
-deliverables standard before writing a report or a proposal, and accessibility
-before building output a person uses or reads. Findings and written deliverables
-also name the sections needed for the task and keep background reading separate.
+deliverables standard before writing a report or a proposal, accessibility
+before building output a person uses or reads, and the security standard before
+changing code, configuration, CI or dependencies that cross a trust boundary or
+handle secrets or personal data, or before making a page or message that asks a
+person to consent, pay or cancel, or that speaks for an organization.
+Findings and written deliverables also name the sections needed for the task and
+keep background reading separate.
 The adapter then tells the agent to read the project's own differences in
 `docs/standards/`, if there are any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
