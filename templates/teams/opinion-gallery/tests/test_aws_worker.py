@@ -170,6 +170,37 @@ def test_manual_older_snapshot_recovery_does_not_lower_the_day_floor(
         cloud_cycle(private_contract, store, request_id="ordinary-older", now=NOW)
 
 
+def test_abandoning_newest_unfinished_day_allows_older_manual_recovery_without_lowering_floor(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    store.put_json("snapshots/2026-11-04.json", {
+        "version": 1, "captured_at": (NOW + timedelta(days=1)).isoformat(),
+        "contract_sha256": aws_worker.contract_digest(private_contract),
+        "artifact_sha256": "local", "stories": [],
+    }, create=True)
+    cycles = aws_worker.CycleStatus(store)
+    cycles.start("2026-11-04")
+
+    def no_work(*args):
+        pytest.fail("an ordinary reversal must stop before feed or model work")
+
+    with pytest.raises(StoreError, match="unfinished cycle 2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="older-ordinary", now=NOW,
+                    fetch=no_work, llm_factory=no_work)
+
+    aws_worker.abandon_day(private_contract, store, day="2026-11-04", request_id="give-up")
+    cached = FakeLLM({})
+    recovered = cloud_cycle(private_contract, store, request_id="older-manual", now=NOW + timedelta(days=1),
+                            resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    status, _ = store.get_json("snapshots/cycle-status.json")
+
+    assert recovered["status"] == "ok" and recovered["day"] == "2026-11-03"
+    assert not cached.calls
+    assert status["latest_day"] == "2026-11-04"
+    assert status["unfinished"] == []
+
+
 def test_feed_failure_records_latest_day_without_an_unfinished_marker_and_retries(
     store, private_contract, fake_replies,
 ):
