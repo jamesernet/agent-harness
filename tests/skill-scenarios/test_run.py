@@ -515,6 +515,44 @@ class RunnerTests(unittest.TestCase):
                     self.assertFalse(secret in retained, "a quoted synthetic credential survived redaction")
                 self.assertTrue(json.loads((run / "outcomes.json").read_text()))
 
+    def test_header_and_provider_boundaries_keep_recognized_credentials_private(self):
+        marker = "fixture-extra-754"
+        reasons = (f"Proxy-Authorization: Basic {marker}", f"prefix-sk-{marker}",
+                   f'Authorization: Bearer "{marker}"', json.dumps({"Authorization": " Bearer " + marker}))
+        for reason in reasons:
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                with self.subTest(reason=reason, agent=agent):
+                    answers = copy.deepcopy(self.answers)
+                    answers[self.rows[0]["id"]]["reason"] = reason
+                    self.respond(json.dumps(answers))
+                    before = set(self.runs())
+                    result = self.run_probe(agent=agent, model=model)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    (run,) = set(self.runs()) - before
+                    self.execution(run)
+                    retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                    self.assertFalse(marker in retained, "a recognized credential boundary leaked its synthetic marker")
+
+    def test_ordinary_json_with_a_credential_name_in_prose_is_preserved_exactly(self):
+        for reason in ("Wait for the password:", 'Wait for the password:"', 'The label is "password:"'):
+            answers = copy.deepcopy(self.answers)
+            answers[self.rows[0]["id"]]["reason"] = reason
+            response = json.dumps(answers, indent=2) + "\n"
+            self.respond(response)
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                with self.subTest(reason=reason, agent=agent):
+                    before = set(self.runs())
+                    result = self.run_probe(agent=agent, model=model)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    (run,) = set(self.runs()) - before
+                    self.execution(run)
+                    retained = (run / "response.txt").read_text()
+                    self.assertEqual(json.loads(retained), answers)
+                    self.assertTrue(retained == response, "ordinary response formatting or content changed")
+                    if agent == "claude":
+                        self.assertTrue((run / "stdout.log").read_text() == response, "ordinary stdout content changed")
+                    self.assertEqual(json.loads((run / "outcomes.json").read_text()), answers)
+
     def test_sigint_during_answer_scoring_or_finalization_matches_the_receipt(self):
         self.respond(json.dumps(self.answers))
         original_write = evaluate.private_write
@@ -546,6 +584,30 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(receipt["scoring"]["ran"], scoring_ran)
                 if target == "response.txt":
                     self.assertFalse((run / "outcomes.json").exists())
+
+    def test_sigint_during_the_final_error_summary_matches_the_receipt(self):
+        self.respond(json.dumps(self.answers))
+        original_print = print
+        raised = False
+
+        def print_then_interrupt(*args, **kwargs):
+            nonlocal raised
+            original_print(*args, **kwargs)
+            if args and str(args[0]).startswith("Probe run: ") and not raised:
+                raised = True
+                signal.raise_signal(signal.SIGINT)
+
+        with mock.patch.object(evaluate, "agent_command", return_value=[str(self.bin / "claude")]), \
+                mock.patch.dict(os.environ, STUB_DIR=str(self.stub_dir), STUB_EXIT="3"), \
+                mock.patch("builtins.print", side_effect=print_then_interrupt), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            result = evaluate.run_probe("grab", "claude", "sonnet", self.evidence, 5)
+        self.assertTrue(raised, "the final-summary interruption seam was not exercised")
+        self.assertEqual(result, 130, "SIGINT during the final error summary was ignored")
+        receipt = self.execution()
+        self.assertEqual((receipt["outcome"], receipt["exit_code"]), ("interrupted", 130))
+        self.assertEqual(receipt["client"]["returncode"], 3)
+        self.assertFalse(receipt["scoring"]["ran"])
 
     def test_a_long_ordinary_hyphenated_diagnostic_does_not_stall_finalization(self):
         diagnostic = "x-" * 32768

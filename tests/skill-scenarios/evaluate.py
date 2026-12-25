@@ -228,20 +228,22 @@ EVIDENCE_LIMIT = 1024 * 1024
 # again after every hyphen makes ordinary long diagnostic lines quadratic.
 ASSIGNMENT = re.compile(r'''(?<![\w-])([\w-]+)((?:\\*["'])?\s*[:=]\s*)''')
 CREDENTIAL_NAME = re.compile(r"api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential", re.IGNORECASE)
-PROVIDER_KEY = re.compile(r"(?<![\w-])(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
+PROVIDER_KEY = re.compile(r"\b(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
 
 
-def redact_plain(text):
+def redact_plain(text, assignment_start_limit=None):
     """Scrub recognized keys and quoted or unquoted credential assignments."""
     parts, position = [], 0
     for match in ASSIGNMENT.finditer(text):
+        if assignment_start_limit is not None and match.start() >= assignment_start_limit:
+            break
         if match.start() < position:
             continue
         name = match[1].lower()
         # A literal JSON newline may be immediately before an unquoted name.
         if match.start() and text[match.start() - 1] == "\\" and name[:1] in "nrt":
             name = name[1:]
-        header = name == "authorization"
+        header = name == "authorization" or name.endswith("-authorization")
         if not header and not CREDENTIAL_NAME.search(name):
             continue
         start = match.end()
@@ -250,10 +252,15 @@ def redact_plain(text):
         if delimiter:
             start += len(delimiter)
         if header:
-            scheme = re.compile(r"(?:bearer|basic)\s+", re.IGNORECASE).match(text, start)
+            scheme = re.compile(r"\s*(?:bearer|basic)\s+", re.IGNORECASE).match(text, start)
             if not scheme:
                 continue
             start = scheme.end()
+            if not delimiter:
+                quote = re.compile(r'''\\*["']''').match(text, start)
+                if quote:
+                    delimiter = quote[0]
+                    start += len(delimiter)
         end = start
         if delimiter:
             # Preserve the delimiters, including escaped JSON quote delimiters.
@@ -275,8 +282,8 @@ def redact_plain(text):
 
 
 def redact(text):
-    """Scrub recognized forms, including decoded JSON strings in prose/fences."""
-    parts, position = [], 0
+    """Scrub recognized forms without crossing a decoded JSON string boundary."""
+    parts, position, previous = [], 0, None
     while (start := text.find('"', position)) >= 0:
         end = start + 1
         while end < len(text):
@@ -292,11 +299,20 @@ def redact(text):
             decoded = json.loads(token)
         except ValueError:
             decoded = None
+        between = text[position:start]
         scrubbed = redact_plain(decoded) if isinstance(decoded, str) else decoded
-        parts.extend((text[position:start], json.dumps(scrubbed) if scrubbed != decoded else token))
-        position = end
-    parts.append(text[position:])
-    return redact_plain("".join(parts))
+        if isinstance(decoded, str) and isinstance(previous, str) and between.strip() == ":":
+            if CREDENTIAL_NAME.search(previous):
+                scrubbed = "[REDACTED]"
+            elif previous.lower() == "authorization" or previous.lower().endswith("-authorization"):
+                scrubbed = redact_plain("Authorization: " + decoded)[len("Authorization: "):]
+        retained = json.dumps(scrubbed) if scrubbed != decoded else token
+        # Keep plain diagnostic context before a quoted value, but never let a
+        # closing JSON quote become an opener consuming a later string token.
+        parts.append(redact_plain(between + retained, assignment_start_limit=len(between)))
+        previous, position = decoded, end
+    parts.append(redact_plain(text[position:]))
+    return "".join(parts)
 
 
 def redact_values(value):
@@ -310,7 +326,7 @@ def redact_values(value):
         for key, item in value.items():
             if CREDENTIAL_NAME.search(key):
                 item = "[REDACTED]"
-            elif key.lower() == "authorization" and isinstance(item, str):
+            elif (key.lower() == "authorization" or key.lower().endswith("-authorization")) and isinstance(item, str):
                 item = redact_plain("Authorization: " + item)[len("Authorization: "):]
             result[redact(key)] = redact_values(item)
         return result
@@ -555,13 +571,12 @@ def run_probe(skill, agent, model, evidence_root, timeout, role=None, inference=
                 receipt.update(outcome="interrupted", exit_code=130)
                 message = f"the {agent} run was interrupted; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
             private_write(run / "execution.json", json.dumps(redact_values(receipt), indent=2) + "\n")
-            # A signal may arrive during the final receipt write itself.
-            if interrupted[0] and receipt["exit_code"] != 130:
-                receipt.update(outcome="interrupted", exit_code=130)
-                message = f"the {agent} run was interrupted; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
-                private_write(run / "execution.json", json.dumps(redact_values(receipt), indent=2) + "\n")
             if message:
                 print(redact(f"Probe run: {message}; evidence in {run}"), file=sys.stderr)
+            # Reconcile even a signal raised while printing the terminal error.
+            if interrupted[0] and receipt["exit_code"] != 130:
+                receipt.update(outcome="interrupted", exit_code=130)
+                private_write(run / "execution.json", json.dumps(redact_values(receipt), indent=2) + "\n")
         finally:
             signal.signal(signal.SIGINT, previous_sigint)
     return receipt["exit_code"]
