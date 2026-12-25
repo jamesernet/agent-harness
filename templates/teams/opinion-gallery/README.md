@@ -207,6 +207,11 @@ leaves the existing issue pointing at the story, rather than filing it twice.
 Each record says which kind it is, so this does not depend on how a key is
 spelled.
 
+The same holds across days. A story with an issue from an earlier day is not
+selected again, even after its seen date expires, so it costs no model call and
+cannot be filed twice. Only a filed issue does this: a piece written to disk with
+issues off leaves the story under the ordinary `skip_seen_days` window.
+
 ## Model providers
 
 The same personas, prompts, threshold and local JSON validation apply to all
@@ -321,7 +326,10 @@ can guarantee:
   so a retry judges the same inputs rather than whatever the feeds say an hour
   later. The run cycle keeps their order and does not apply the lookback or
   the cap again, so the scheduler owes those. It drops only a story the state
-  records as judged on an earlier day.
+  records as judged on an earlier day, or as having an issue filed on an
+  earlier day. A scheduler that files issues and caps with `feeds.select`
+  passes it `filed`, the set `Ledger.filed_on_an_earlier_day()` returns, so a
+  filed story does not take a slot.
 - one writer at a time. Atomic replacement of a local state file is not a
   process lock, so a scheduler that can overlap runs brings its own lease.
 
