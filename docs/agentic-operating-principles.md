@@ -107,10 +107,11 @@ Another session that finds a pull request ready tells that session instead of
 merging, so two sessions never each merge what the other is still reading. One
 reviewer judges a head at a time. On a path the repository assigns to its
 owner, such as a `CODEOWNERS` entry, the merging session says the change is
-ready at a named head and merges only on the owner's word. The checks before a merge need no
-judgment of the diff, so any session can run them;
+ready at a named head and merges only on the owner's word. Before merging a
+pull request its author had reviewed, the merging session checks only what
+needs no judgment of the diff;
 [review and merge](knowledge/agents/review-and-merge.md) and the
-[verdict](knowledge/language/verdict.md) say what they are.
+[verdict](knowledge/language/verdict.md) say what that is.
 
 **R5. Every pull request traces to an issue.**
 No orphan work. The issue tracker is the shared source of intent for people and
@@ -134,11 +135,13 @@ source, and then two layers disagree about what the rule says.
 **R8. Destructive and outward actions stop and ask.**
 Force pushes, hard resets and other history rewrites, including rebase and
 amend, force or remote branch deletions, and recursive deletes outside the
-repository need the owner's yes each time. A push, a pull request write or a
-merge is outward: other people see it. It asks unless the owner has already
+repository need the owner's yes each time. A push, a merge, or a write to a
+pull request, an issue or the hosting service's API is outward: other people
+see it. It asks unless the owner has already
 said yes to that kind of action for that branch, and no such yes counts on a
-protected branch. A merge needs a yes of its own. A request that asks outright,
-not on a condition, for a pull request is itself the ask to publish that work. The
+protected branch. A merge needs a yes of its own. A request that asks outright
+for a pull request is itself the ask to publish that work; a conditional one
+counts once its condition is known. The
 [gates](knowledge/guardrails/gates.md) and the
 [repository policy](repository-policy.md) say how a yes is given and held.
 

@@ -18,7 +18,8 @@ procedures, or a repeatable way to install and check agent configuration.
 
 The aim is consistent behavior, small task context, and changes a person can
 inspect and review. The [principles](docs/agentic-operating-principles.md)
-distinguish those goals from what is currently enforced.
+state those goals, and the [status page](docs/operating-rules-status.md) says
+what is currently enforced.
 
 ```mermaid
 flowchart LR
