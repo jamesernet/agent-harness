@@ -239,7 +239,7 @@ What no gate looks at is in [What is not checked](not-checked.md).
 
 [^ci]: CI workflow, the required `ci` job, `.github/workflows/ci.yml`.
 
-[^principles]: Agentic Operating Principles, R1, R2 and R4, `docs/agentic-operating-principles.md`.
+[^principles]: Agentic Operating Principles, R1, R2 and R4, `docs/agentic-operating-principles.md`, and their status, `docs/operating-rules-status.md`.
 
 [^protection]: Branch protection on `main` requires a pull request, issue 436.
 

@@ -105,9 +105,15 @@ state to make a failed run appear healthy.
 The lease lasts through the invocation’s remaining hard timeout plus sixty
 seconds. Normal exceptions release it. A hard process crash can leave it held
 until that expiry; a busy retry fails visibly and may reach the failure queue.
-Replay that event after the lease expires. Never remove an unexpired lease to
-start a second worker. This works on accounts whose low Lambda concurrency
-quota cannot support reserved concurrency.
+Replay that event after the lease expires, within an hour of its scheduled
+time: the worker refuses a daily event older than that as stale. After the
+hour, run the day with a manual event that carries no scheduled time,
+`{"kind": "manual"}`, while it is still that day in the contract's timezone.
+On a later day, recover it with `resume_day` if the listing below shows it
+unfinished; a day the listing does not show left no unfinished work to
+recover. Never remove an unexpired lease to start a second worker. This works
+on accounts whose low Lambda concurrency quota cannot support reserved
+concurrency.
 
 If a normal cycle finds any other unfinished day, it fails visibly and names
 that day before fetching new inputs or starting model work. This also blocks
@@ -146,7 +152,11 @@ release, `other contract or release`, `missing`, or `unreadable` when recovery
 would refuse it for its shape, such as a damaged story row or a capture time
 on another day. The listing reads a snapshot with the same checks recovery
 uses. Recovery requires `current`, and can still refuse such a day for changed
-seen dates, for a missing `state.json`, or while a newer day is unfinished. A
+seen dates, for a saved story that has since gained an issue record from an
+earlier day, for a missing `state.json`, or while a newer day is unfinished.
+The worker files no issue, so such a record comes only from a `state.json`
+restored or edited after the day was saved; the run would drop that story and
+report the day as done. A
 snapshot that is missing or
 unreadable is reported for its day and does not stop the listing; a read the
 store fails does stop it, so try again. The listing writes nothing and makes
@@ -182,7 +192,8 @@ first. Abandoning removes the block and nothing else: what the listing shows
 as paid and not delivered stays in the store, undelivered. While the day's
 snapshot still matches the deployed contract and release, `resume_day` for
 that day can undo the abandon and deliver it. Recovery can still refuse the
-day for changed seen dates, for a missing `state.json`, or while a newer day
+day for changed seen dates, for an issue record a saved story has since
+gained from an earlier day, for a missing `state.json`, or while a newer day
 is unfinished. Once the release has changed, recovery refuses the day, and
 that work is lost unless the earlier release is deployed again. That is the
 usual case: a day left unfinished by a release that has since been replaced,
@@ -193,16 +204,18 @@ deployed contract and release. Besides `resume_day`, a normal cycle that
 starts later on that same day can run it, and so can a retry of that
 morning's scheduled event, which can arrive up to an hour after it. A seen
 date abandoning kept because it had not expired stops them: each is refused
-for changed seen dates, as recovery was. Where a day can still run, abandon
-it only after its own retries are over, which is an hour after its scheduled
-time. Pausing the schedule first does not replace that wait: it stops later
-mornings, and is not known to cancel a retry already queued. Once the contract
-or release has changed, a cycle on that same day does not run the saved day:
-it stops, naming the snapshot as belonging to a different contract or release,
-and the next day's cycle runs as usual. A day whose snapshot is missing is
-tied to no release: a cycle later on that same day fetches the feeds and runs
-it again, under either release. An older day that is still unfinished stops
-each of these normal cycles first, as it stops any other.
+for changed seen dates, as recovery was. An issue record a saved story has
+since gained from an earlier day stops them the same way. Where a day can
+still run, abandon it only after its own retries are over, which is an hour
+after its scheduled time. Pausing the schedule first does not replace that
+wait: it stops later mornings, and is not known to cancel a retry already
+queued. Once the contract or release has changed, a cycle on that same day
+does not run the saved day: it stops, naming the snapshot as belonging to a
+different contract or release, and the next day's cycle runs as usual. A day
+whose snapshot is missing is tied to no release: a cycle later on that same
+day fetches the feeds and runs it again, under either release. An older day
+that is still unfinished stops each of these normal cycles first, as it stops
+any other.
 
 Daily and probe events can neither list nor abandon, and one event carries
 only one of `resume_day`, `abandon_day` and `list_unfinished`.
@@ -222,9 +235,11 @@ completion. A known saved day can still be recovered explicitly.
 
 Restore a known-good version of `state.json` only after pausing the schedule,
 waiting until an hour after the failed run's scheduled time so that none of
-its retries can still run, and inspecting the failed run. Retain the current
-version as recovery evidence, validate the restored JSON, and use its current
-ETag when replacing it. Re-run staging before reactivation.
+its retries can still start, and inspecting the failed run. A retry that
+started just inside the hour can run past it, for up to the function's
+timeout. Retain the current version as recovery evidence, validate the
+restored JSON, and use its current ETag when replacing it. Re-run staging
+before reactivation.
 
 A day's snapshot is tied to its contract and release hashes. Changing a
 persona, threshold, model or release after it ran that day stops the worker

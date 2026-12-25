@@ -37,7 +37,7 @@ allow=(
   "README.md"                                                     # clone URL, ADR links, and the explanation of the frozen marker: a fork edits the URLs, keeps the explanation
   "SECURITY.md"                                                   # security contact: a fork replaces it
   "LICENSING.md"                                                  # names the owner of brand/: a fork replaces it with its own owner
-  "docs/agentic-operating-principles.md"                          # links to the issues that track a declared rule or roadmap item, and to knowledge pages: a fork retargets or drops them
+  "docs/operating-rules-status.md"                                # links to the issues that track a declared rule or direction: a fork retargets or drops them
   "docs/operations.md"                                            # moved ADR links, publication examples and frozen-marker explanation: a fork retargets URLs/examples and keeps protocol identifiers
   "docs/publication-boundary.md"                                  # repository-specific branch-protection evidence: a fork replaces the link and records its own settings
   "bin/build-adapters.sh"                                         # GEN_NOTE is editable attribution; the llmctx-hook marker is an ownership protocol: a compatible fork preserves it

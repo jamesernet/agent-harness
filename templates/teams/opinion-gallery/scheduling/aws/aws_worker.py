@@ -398,6 +398,9 @@ def cloud_cycle(
     if blocked:
         raise StoreError(f"unfinished cycle {blocked[0]}; manually resume that saved day before starting {day}")
     digest = contract_digest(contract)
+    # The worker files no issue. A restored state can carry issue records, and the run drops a story
+    # that has one from an earlier day.
+    filed = Ledger(state=state, day=date.fromisoformat(day)).filed_on_an_earlier_day()
     snapshot_key = f"snapshots/{day}.json"
     existing = store.get_json(snapshot_key)
     if existing:
@@ -420,15 +423,11 @@ def cloud_cycle(
         )
         if errors:
             raise RuntimeError(f"feed snapshot incomplete ({len(errors)} failed sources); no model work started")
-        # The worker never files, but a state seeded from a local gallery can hold
-        # issue records (#655). A filed story is dropped before the cap, as the run
-        # cycle would drop it later, so it does not take a slot.
-        selection_day = datetime.fromisoformat(day).date()
         stories = feeds.select(
-            stories, now=now, seen=state.seen, selection_day=selection_day,
-            filed=Ledger(state=state, day=selection_day).filed_on_an_earlier_day(),
+            stories, now=now, seen=state.seen, selection_day=datetime.fromisoformat(day).date(),
             lookback_hours=contract.config.feed.lookback_hours,
             skip_seen_days=contract.config.feed.skip_seen_days, max_stories=contract.config.feed.max_stories,
+            filed=filed,
         )
         store.put_json(snapshot_key, {
             "version": 1, "captured_at": now.isoformat(), "contract_sha256": digest,
@@ -436,13 +435,19 @@ def cloud_cycle(
         }, create=True)
     if resume_day is not None and stories and state.etag is None:
         raise StoreError(f"missing state.json for {day}; restore the saved ledger before recovery")
+    kind = "unfinished" if day in cycles.unfinished else "saved"
     if any(
         feeds.seen_on_an_earlier_day(story, state.seen, date.fromisoformat(day), contract.config.feed.skip_seen_days)
         for story in stories
     ):
-        kind = "unfinished" if day in cycles.unfinished else "saved"
         raise StoreError(
             f"{kind} cycle {day} has saved stories excluded by changed seen dates; "
+            "inspect the ledger and restore consistent state before recovery"
+        )
+    # Selection kept filed stories out of the snapshot, so one found here was filed in the state since.
+    if any(story.id in filed for story in stories):
+        raise StoreError(
+            f"{kind} cycle {day} has saved stories excluded by an issue filed on an earlier day; "
             "inspect the ledger and restore consistent state before recovery"
         )
     cycles.start(day)
