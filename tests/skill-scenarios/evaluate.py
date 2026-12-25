@@ -224,137 +224,147 @@ def default_evidence_dir():
 EVIDENCE_LIMIT = 1024 * 1024
 
 
-# Match an assignment name only at the start of its word/hyphen run. Looking
-# again after every hyphen makes ordinary long diagnostic lines quadratic.
-ASSIGNMENT = re.compile(r'''(?<![\w-])([\w-]+)((?:\\*["'])?\s*[:=]\s*)''')
+# Match each word/hyphen run once, including quoted keys. Re-starting after
+# every hyphen makes long ordinary diagnostics quadratic.
+ASSIGNMENT = re.compile(r'''(?<![\w-])(?:(?<!\\)\\*["'](?P<quoted>[\w-]+)\\*["']|(?P<bare>[\w-]+))\s*[:=]\s*''')
 CREDENTIAL_NAME = re.compile(r"api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential", re.IGNORECASE)
 PROVIDER_KEY = re.compile(r"\b(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
-
-
-def redact_plain(text, assignment_start_limit=None):
-    """Scrub recognized keys and quoted or unquoted credential assignments."""
-    parts, position = [], 0
-    for match in ASSIGNMENT.finditer(text):
-        if assignment_start_limit is not None and match.start() >= assignment_start_limit:
-            break
-        if match.start() < position:
-            continue
-        name = match[1].lower()
-        # A literal JSON newline may be immediately before an unquoted name.
-        if match.start() and text[match.start() - 1] == "\\" and name[:1] in "nrt":
-            name = name[1:]
-        header = name == "authorization" or name.endswith("-authorization")
-        if not header and not CREDENTIAL_NAME.search(name):
-            continue
-        start = match.end()
-        quote = re.compile(r'''\\*["']''').match(text, start)
-        delimiter = quote[0] if quote else ""
-        if delimiter:
-            start += len(delimiter)
-        if header:
-            scheme = re.compile(r"\s*(?:bearer|basic)\s+", re.IGNORECASE).match(text, start)
-            if not scheme:
-                continue
-            start = scheme.end()
-            if not delimiter:
-                quote = re.compile(r'''\\*["']''').match(text, start)
-                if quote:
-                    delimiter = quote[0]
-                    start += len(delimiter)
-        end = start
-        if delimiter:
-            # Preserve the delimiters, including escaped JSON quote delimiters.
-            while end < len(text):
-                if text.startswith(delimiter, end):
-                    break
-                if text[end] == "\\":
-                    end += 2
-                else:
-                    end += 1
-        else:
-            while end < len(text) and text[end] not in " \t\r\n\"',;}\\":
-                end += 1
-        if end > start:
-            parts.extend((text[position:start], "[REDACTED]"))
-            position = end
-    parts.append(text[position:])
-    return PROVIDER_KEY.sub("[REDACTED]", "".join(parts))
-
-
-QUOTE_START = re.compile(r'''["']''')
+VALUE_QUOTE = re.compile(r'''\\*["']''')
+RAW_UNICODE = re.compile(r"\\u[0-9a-fA-F]{4}")
+# Anchor the whole name run so a failed long escape run is scanned only once.
+ENCODED_KEY_ASSIGNMENT = re.compile(r'''(?<![\w\\-])(?:[\w-]|\\u[0-9a-fA-F]{4})+\\*["']\s*[:=]''')
 
 
 def credential_key(name):
-    return (isinstance(name, str) and re.fullmatch(r"[\w-]+", name)
-            and (CREDENTIAL_NAME.search(name) or name.lower() == "authorization"
-                 or name.lower().endswith("-authorization")))
+    return (CREDENTIAL_NAME.search(name) or name.lower() == "authorization"
+            or name.lower().endswith("-authorization"))
 
 
-def redact_key_value(name, value):
-    prefix = name + "="
-    return redact_plain(prefix + value)[len(prefix):]
+def credential_line(text, start=0, end=None):
+    """First supplied/opaque assignment line; text after end is value context."""
+    end = len(text) if end is None else end
+    opaque_line = None
+    for match in ENCODED_KEY_ASSIGNMENT.finditer(text, start, end):
+        if RAW_UNICODE.search(text, match.start(), match.end()):
+            opaque_line = max(start, text.rfind("\n", start, match.start()) + 1)
+            break
+    for match in ASSIGNMENT.finditer(text, start, end):
+        name = match["quoted"] or match["bare"]
+        # A literal JSON newline can directly precede an unquoted header name.
+        if match.start() and text[match.start() - 1] == "\\" and name[:1] in "nrt":
+            name = name[1:]
+        if not credential_key(name):
+            continue
+        value_start = match.end()
+        while value_start < len(text) and text[value_start].isspace():
+            value_start += 1
+        quote = VALUE_QUOTE.match(text, value_start)
+        # In prose, a quoted label includes its colon: "password:". This is
+        # different from a quoted key followed by a separator: "password":.
+        if (match["bare"] and match.start() and text[match.start() - 1] in "\"'"
+                and quote and quote[0][-1] == text[match.start() - 1]):
+            continue
+        if quote:
+            value_start = quote.end()
+        if value_start == len(text):
+            continue
+        if quote:
+            if text[value_start] == quote[0][-1]:
+                continue
+        line = max(start, text.rfind("\n", start, match.start()) + 1)
+        return line if opaque_line is None else min(line, opaque_line)
+    return opaque_line
 
 
-def redact(text):
-    """Scrub quote-aware assignments while preserving ordinary JSON strings."""
-    parts, position, previous = [], 0, None
-    while match := QUOTE_START.search(text, position):
-        start, quote = match.start(), match[0]
-        end = start + 1
-        closed = False
-        while end < len(text):
-            if text[end] == "\\":
-                end += 2
-            elif text[end] == quote:
-                end += 1
-                closed = True
-                break
-            else:
-                end += 1
-        token = text[start:end]
-        try:
-            decoded = json.loads(token) if quote == '"' else (token[1:-1] if closed else None)
-        except ValueError:
-            decoded = None
-        between = text[position:start]
-        if isinstance(decoded, str):
-            # Decode one level before scanning nested quoted assignments. Each
-            # recursive string loses its outer quotes and JSON escape layer.
-            scrubbed = redact(decoded)
-            retained = (json.dumps(scrubbed) if quote == '"' else quote + scrubbed + quote) if scrubbed != decoded else token
-        else:
-            retained = redact_plain(token)
-        if credential_key(previous) and between.strip() in (":", "="):
-            # Context survives malformed or retention-cut values as well as
-            # complete quoted values; decoding the value is not required.
-            retained = redact_key_value(previous, retained)
-        # Only outside-prefix assignment starts may consume the current token.
-        parts.append(redact_plain(between + retained, assignment_start_limit=len(between)))
-        previous, position = decoded, end
-    tail = text[position:]
-    separator = re.match(r"\s*[:=]\s*", tail)
-    if credential_key(previous) and separator:
-        tail = separator[0] + redact_key_value(previous, tail[separator.end():])
-    parts.append(redact_plain(tail))
-    return "".join(parts)
+def redact_text(text):
+    """Keep only the diagnostic prefix before an ambiguous assignment line."""
+    line = credential_line(text)
+    if line is not None:
+        text = text[:line] + "[REDACTED]"
+    return PROVIDER_KEY.sub("[REDACTED]", text)
+
+
+def raw_credential_line(text, start=0, end=None):
+    """Unparsed Unicode escapes are opaque; do not decode malformed names."""
+    line = credential_line(text, start, end)
+    opaque = RAW_UNICODE.search(text, start, len(text) if end is None else end)
+    if opaque:
+        opaque_line = max(start, text.rfind("\n", start, opaque.start()) + 1)
+        line = opaque_line if line is None else min(line, opaque_line)
+    return line
+
+
+def redact_raw(text):
+    line = raw_credential_line(text)
+    if line is not None:
+        text = text[:line] + "[REDACTED]"
+    return PROVIDER_KEY.sub("[REDACTED]", text)
 
 
 def redact_values(value):
-    """Scrub decoded values before serializing a retained structured artifact."""
+    """Scrub decoded structure; free-text values never use a quote lexer."""
     if isinstance(value, str):
-        return redact(value)
+        return redact_text(value)
     if isinstance(value, list):
         return [redact_values(item) for item in value]
     if isinstance(value, dict):
-        result = {}
-        for key, item in value.items():
-            if CREDENTIAL_NAME.search(key):
-                item = "[REDACTED]"
-            elif (key.lower() == "authorization" or key.lower().endswith("-authorization")) and isinstance(item, str):
-                item = redact_plain("Authorization: " + item)[len("Authorization: "):]
-            result[redact(key)] = redact_values(item)
-        return result
+        return {redact_text(key): "[REDACTED]" if credential_key(key) else redact_values(item)
+                for key, item in value.items()}
     return value
+
+
+def redact(text):
+    """Scrub complete JSON as values, preserving unchanged representation.
+
+    Object spans allow prose/fence wrappers and successive diagnostic objects.
+    Once parsing fails, scrub the whole remaining diagnostic conservatively;
+    never retry its nested object starts against the same malformed prefix.
+    """
+    decoder = json.JSONDecoder(object_pairs_hook=unique_object)
+    parts, position = [], 0
+    first = len(text) - len(text.lstrip())
+    if text[first:first + 1] in ("[", '"'):
+        try:
+            value, end = decoder.raw_decode(text, first)
+            scrubbed = redact_values(value)
+        except json.JSONDecodeError as error:
+            # A bracketed prose prefix such as [note] fails before reaching
+            # any object. No long invalid object prefix has been consumed.
+            object_start = text.find("{", first)
+            if object_start < 0:
+                return redact_raw(text)
+            if error.pos >= object_start:
+                return PROVIDER_KEY.sub("[REDACTED]", text[:first]) + "[REDACTED]"
+        except (ValueError, RecursionError):
+            return PROVIDER_KEY.sub("[REDACTED]", text[:first]) + "[REDACTED]"
+        else:
+            # A quoted raw key followed by = or : is an assignment, not a
+            # standalone JSON string followed by an unrelated diagnostic.
+            if isinstance(value, str) and text[end:].strip():
+                return redact_raw(text)
+            parts.append(text[:first])
+            parts.append(text[first:end] if scrubbed == value else json.dumps(scrubbed))
+            position = end
+    while (start := text.find("{", position)) >= 0:
+        line = raw_credential_line(text, position, start)
+        if line is not None:
+            parts.extend((text[position:line], "[REDACTED]"))
+            return PROVIDER_KEY.sub("[REDACTED]", "".join(parts))
+        try:
+            value, end = decoder.raw_decode(text, start)
+            scrubbed = redact_values(value)
+        except (ValueError, RecursionError):
+            # A failed JSON fragment may hide escaped credential names or a
+            # discarded duplicate value. Its whole affected line is opaque.
+            line = max(position, text.rfind("\n", position, start) + 1)
+            parts.extend((redact_raw(text[position:line]), "[REDACTED]"))
+            break
+        parts.append(PROVIDER_KEY.sub("[REDACTED]", text[position:start]))
+        parts.append(text[start:end] if scrubbed == value else json.dumps(scrubbed))
+        position = end
+    else:
+        parts.append(redact_raw(text[position:]))
+    return "".join(parts)
 
 
 def error_summary(error):

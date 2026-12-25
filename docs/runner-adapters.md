@@ -245,8 +245,12 @@ the generated prompt manually, with its response checked by the same scorer.
 The automated Claude/Codex probe also retains `execution.json` version 1,
 separating setup, client execution, answer parsing and scoring. Its private
 evidence directory holds bounded, redacted stdout/stderr logs even when no
-answer arrives. A client start is not evidence of provider usage, observed
-model identity or effective effort. Timeout/SIGINT receipts distinguish stopping
+answer arrives. Complete JSON is scrubbed structurally; an ambiguous credential
+assignment in incomplete text masks the affected line and remaining text, which
+can omit later diagnostics. Malformed object fragments and raw JSON Unicode
+escapes also use an opaque fallback. The original answer alone is scored.
+A client start is not evidence of provider usage, observed model identity or
+effective effort. Timeout/SIGINT receipts distinguish stopping
 and reaping the direct client from unverified descendant cleanup. These offline
 stub-tested records do not qualify a native runner, model or role.
 Then test actual instruction discovery, tool-call/schema handling, patch

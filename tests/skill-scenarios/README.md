@@ -111,13 +111,24 @@ just probe review-merge-queue --agent codex --model gpt-6.1-sol
   nonempty `-o` answer takes precedence over stdout diagnostics, and its
   temporary output is removed. The bound applies to retained evidence, not
   the client's temporary output while it runs.
-- Recognized provider-key prefixes, Authorization Bearer/Basic values and
-  credential-named assignments are redacted from artifacts and terminal
-  summaries. Scoring validates the original answer; redaction changes only
-  retained copies. Responses are otherwise preserved. This is not a general secret
-  detector: keep all evidence private, inspect it before sharing, and delete
-  runs when no longer needed. The runner does not dump authentication settings
-  or environment values and does not automatically expire evidence.
+- Complete JSON is scrubbed as decoded data. Recognized credential-named fields
+  and Authorization/Proxy-Authorization values are replaced with `[REDACTED]`.
+  Ordinary JSON and supported prose/fence wrappers keep their original text
+  when nothing needs redaction. Scoring always validates the original answer.
+- Free-text assignments and incomplete diagnostics use a conservative rule:
+  retain the prefix before the credential-bearing line, then replace that line
+  and its ambiguous remainder with `[REDACTED]`. This can remove later ordinary
+  diagnostics too; the runner does not reconstruct quoted or multiline values.
+  Malformed object fragments and JSON Unicode escapes in unparsed text use the
+  same opaque fallback, so raw Unicode-example diagnostics may also be omitted.
+  Assignments with JSON Unicode escapes in their field names are opaque inside
+  free text. Ordinary Unicode value examples in decoded JSON remain intact.
+  Recognized provider-key prefixes are also redacted. Byte-limit truncation is
+  recorded separately from the redaction markers in the retained text.
+- Redaction is not a general secret detector. Keep evidence private, inspect
+  it before sharing, and delete runs when no longer needed. The runner does not
+  dump authentication settings or environment values and does not automatically
+  expire evidence.
 - Exit codes remain 0 when every decision case passes, 1 for scored failures
   (case ids appear in `score.txt`), and 2 for setup/client failures, timeout or
   unusable answers. Truncated, incomplete or invalid UTF-8 answers cannot pass.

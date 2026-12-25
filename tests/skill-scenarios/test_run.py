@@ -617,6 +617,194 @@ class RunnerTests(unittest.TestCase):
                     self.assertTrue(json.loads((run / "response.txt").read_text()))
                     self.assertTrue(json.loads((run / "outcomes.json").read_text()))
 
+    def test_quoted_keys_cover_intervening_values_before_the_next_quote(self):
+        self.echoing_stub()
+        for reason, marker in (('"api_key"=fixture-unquoted "next"', "fixture-unquoted"),
+                               ('"Authorization": Bearer "fixture-inner"', "fixture-inner")):
+            answers = copy.deepcopy(self.answers)
+            answers[self.rows[0]["id"]]["reason"] = reason
+            self.respond(json.dumps(answers))
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                for client_exit, wrapper_exit in (("0", 0), ("3", 2)):
+                    with self.subTest(reason=reason, agent=agent, client_exit=client_exit):
+                        before = set(self.runs())
+                        result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": client_exit})
+                        self.assertEqual(result.returncode, wrapper_exit, result.stderr)
+                        (run,) = set(self.runs()) - before
+                        self.execution(run)
+                        retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                        self.assertFalse(marker in retained, "an intervening value lost quoted-key context")
+                        if client_exit == "0":
+                            self.assertTrue(json.loads((run / "response.txt").read_text()))
+                            self.assertTrue(json.loads((run / "outcomes.json").read_text()))
+
+    def test_json_escaped_header_whitespace_is_redacted_before_reserialization(self):
+        self.echoing_stub()
+        marker = "fixture-space"
+        answers = copy.deepcopy(self.answers)
+        answers[self.rows[0]["id"]]["reason"] = r'{"Authorization":"Bearer\u0020fixture-space"}'
+        self.respond(json.dumps(answers))
+        for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+            for client_exit, wrapper_exit in (("0", 0), ("3", 2)):
+                with self.subTest(agent=agent, client_exit=client_exit):
+                    before = set(self.runs())
+                    result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": client_exit})
+                    self.assertEqual(result.returncode, wrapper_exit, result.stderr)
+                    (run,) = set(self.runs()) - before
+                    self.execution(run)
+                    retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                    self.assertFalse(marker in retained, "serialized whitespace bypassed decoded header redaction")
+
+    def test_json_whitespace_between_a_decoded_label_and_separator_is_recognized(self):
+        self.echoing_stub()
+        marker = "fixture-multiline-key"
+        reasons = ('{"Authorization"\n:\n"Bearer ' + marker + '"}',
+                   '"api_key"\n=\n"' + marker + '"')
+        for reason in reasons:
+            answers = copy.deepcopy(self.answers)
+            answers[self.rows[0]["id"]]["reason"] = reason
+            self.respond(json.dumps(answers))
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                for client_exit, wrapper_exit in (("0", 0), ("3", 2)):
+                    with self.subTest(agent=agent, client_exit=client_exit, reason=reason[:20]):
+                        before = set(self.runs())
+                        result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": client_exit})
+                        self.assertEqual(result.returncode, wrapper_exit, result.stderr)
+                        (run,) = set(self.runs()) - before
+                        self.execution(run)
+                        retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                        self.assertFalse(marker in retained, "multiline whitespace bypassed a decoded credential label")
+
+    def test_encoded_key_assignments_inside_free_text_are_opaque(self):
+        self.echoing_stub()
+        reasons = (r'{"\u0061pi_key":"fixture-nested"}',
+                   r'prefix "\u0061pi_key"=fixture-nested',
+                   r'{"\u0041uthorization":"Bearer fixture-nested')
+        for reason in reasons:
+            answers = copy.deepcopy(self.answers)
+            answers[self.rows[0]["id"]]["reason"] = reason
+            self.respond(json.dumps(answers))
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                with self.subTest(reason=reason[:25], agent=agent):
+                    before = set(self.runs())
+                    result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": "0"})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    (run,) = set(self.runs()) - before
+                    self.execution(run)
+                    retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                    self.assertFalse("fixture-nested" in retained, "an encoded free-text label exposed a synthetic credential")
+                    self.assertTrue(json.loads((run / "response.txt").read_text()))
+
+    def test_ambiguous_multiline_diagnostics_mask_the_credential_remainder(self):
+        self.echoing_stub()
+        payload = ('ordinary prefix\n"api_key" = fixture-first-line\n'
+                   'fixture-continuation\ntrailing ordinary detail\n')
+        self.respond(payload)
+        for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+            with self.subTest(agent=agent):
+                before = set(self.runs())
+                result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": "3"})
+                self.assertEqual(result.returncode, 2, result.stderr)
+                (run,) = set(self.runs()) - before
+                receipt = self.execution(run)
+                self.assertFalse(receipt["scoring"]["ran"])
+                for name in ("stdout.log", "stderr.log"):
+                    retained = (run / name).read_text()
+                    self.assertTrue(retained.startswith("ordinary prefix\n"))
+                    self.assertIn("[REDACTED]", retained)
+                    self.assertNotIn("fixture-first-line", retained)
+                    self.assertNotIn("fixture-continuation", retained)
+                    self.assertNotIn("trailing ordinary detail", retained)
+
+    def test_ordinary_wrappers_and_quoted_prose_labels_remain_exact(self):
+        reasons = ('The "password:" label is only a prompt.',
+                   "Don't treat the 'api_key:' label as a supplied value.",
+                   'A quoted "Authorization:" label has no header value.')
+        for index, reason in enumerate(reasons):
+            answers = copy.deepcopy(self.answers)
+            answers[self.rows[0]["id"]]["reason"] = reason
+            body = json.dumps(answers, indent=2) + "\n"
+            response = (body, "[note] Answer:\n" + body, "Before\n```json\n" + body + "```\nAfter")[index]
+            self.respond(response)
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                with self.subTest(reason=reason, agent=agent):
+                    before = set(self.runs())
+                    result = self.run_probe(agent=agent, model=model)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    (run,) = set(self.runs()) - before
+                    self.execution(run)
+                    self.assertTrue((run / "response.txt").read_text() == response,
+                                    "a harmless label or wrapper was rewritten")
+                    self.assertEqual(json.loads((run / "outcomes.json").read_text()), answers)
+
+    def test_duplicate_json_keys_cannot_hide_an_earlier_retained_credential(self):
+        self.echoing_stub()
+        marker = "fixture-first-copy"
+        self.respond('{"reason":"api_key=' + marker + '","reason":"ordinary"}')
+        for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+            with self.subTest(agent=agent):
+                before = set(self.runs())
+                result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": "0"})
+                self.assertEqual(result.returncode, 2, result.stderr)
+                (run,) = set(self.runs()) - before
+                receipt = self.execution(run)
+                self.assertFalse(receipt["scoring"]["ran"])
+                retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                self.assertFalse(marker in retained, "JSON parsing discarded an earlier credential-bearing value")
+
+    def test_escaped_credential_names_in_unparseable_json_are_omitted(self):
+        self.echoing_stub()
+        marker = "fixture-encoded-key"
+        payloads = (r'{"\u0061pi_key":"fixture-encoded-key',
+                    r'{"\u0041uthorization":"Bearer fixture-encoded-key',
+                    r'{"reason":"x","\u0061pi_key":"fixture-encoded-key","reason":"y"}',
+                    r'prefix "\u0061pi_key"=fixture-encoded-key')
+        for payload in payloads:
+            self.respond(payload)
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                for client_exit in ("0", "3"):
+                    with self.subTest(payload=payload[:28], agent=agent, client_exit=client_exit):
+                        before = set(self.runs())
+                        result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": client_exit})
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        (run,) = set(self.runs()) - before
+                        receipt = self.execution(run)
+                        self.assertFalse(receipt["scoring"]["ran"])
+                        retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                        self.assertFalse(marker in retained, "an undecodable field name exposed a synthetic credential")
+
+    def test_unicode_examples_preserve_decoded_values_and_mask_unparsed_text(self):
+        native = r'{"\u0073ymbol":"\u2603"}'
+        example = r'{"symbol":"\u2603","note":"ordinary"}'
+        self.assertEqual(evaluate.redact(native), native)
+        self.assertEqual(evaluate.redact_values({"reason": example}), {"reason": example})
+        self.echoing_stub()
+        answers = copy.deepcopy(self.answers)
+        answers[self.rows[0]["id"]]["reason"] = "A snowman \N{SNOWMAN}; its literal escape is " + r"\u2603."
+        response = json.dumps(answers, indent=2, ensure_ascii=False) + "\n"
+        for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+            with self.subTest(agent=agent):
+                self.respond(response)
+                before = set(self.runs())
+                result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": "0"})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                (run,) = set(self.runs()) - before
+                self.execution(run)
+                self.assertTrue((run / "response.txt").read_text() == response,
+                                "ordinary decoded Unicode examples were changed")
+
+                self.respond(r"Trace renders \u2603 here")
+                before = set(self.runs())
+                result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": "0"})
+                self.assertEqual(result.returncode, 2, result.stderr)
+                (run,) = set(self.runs()) - before
+                receipt = self.execution(run)
+                self.assertFalse(receipt["scoring"]["ran"])
+                for name in ("response.txt", "stdout.log", "stderr.log"):
+                    retained = (run / name).read_text()
+                    self.assertIn("[REDACTED]", retained)
+                    self.assertNotIn(r"\u2603", retained)
+
     def test_a_complete_header_cut_by_the_real_capture_limit_keeps_its_credential_private(self):
         self.echoing_stub()
         header, prefix = b'{"Authorization":"Bearer ', b"fixture-cutoff"
