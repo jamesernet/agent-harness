@@ -49,6 +49,8 @@ def test_bench_against_fixture_stories(tmp_path, capsys):
     code = cli.main(["bench", "--contract", str(c), "--persona", "skeptic", "--stories", str(FIXTURES / "stories.json"), "--fake-replies", str(FIXTURES / "fake_replies.json"), "--draft"])
     out = capsys.readouterr().out
     assert code == 0 and out.startswith("5  agrees   SCIENCE") and "# The claim, the evidence" in out
+    # Below an opinion the direction is unknown, and the line says so with a dash, not a gap.
+    assert "2  -        BUSINESS" in out
 
 
 def test_bench_unknown_persona(tmp_path):
