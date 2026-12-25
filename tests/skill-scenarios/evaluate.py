@@ -224,16 +224,97 @@ def default_evidence_dir():
 EVIDENCE_LIMIT = 1024 * 1024
 
 
+# Match an assignment name only at the start of its word/hyphen run. Looking
+# again after every hyphen makes ordinary long diagnostic lines quadratic.
+ASSIGNMENT = re.compile(r'''(?<![\w-])([\w-]+)((?:\\*["'])?\s*[:=]\s*)''')
+CREDENTIAL_NAME = re.compile(r"api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential", re.IGNORECASE)
+PROVIDER_KEY = re.compile(r"(?<![\w-])(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
+
+
+def redact_plain(text):
+    """Scrub recognized keys and quoted or unquoted credential assignments."""
+    parts, position = [], 0
+    for match in ASSIGNMENT.finditer(text):
+        if match.start() < position:
+            continue
+        name = match[1].lower()
+        # A literal JSON newline may be immediately before an unquoted name.
+        if match.start() and text[match.start() - 1] == "\\" and name[:1] in "nrt":
+            name = name[1:]
+        header = name == "authorization"
+        if not header and not CREDENTIAL_NAME.search(name):
+            continue
+        start = match.end()
+        quote = re.compile(r'''\\*["']''').match(text, start)
+        delimiter = quote[0] if quote else ""
+        if delimiter:
+            start += len(delimiter)
+        if header:
+            scheme = re.compile(r"(?:bearer|basic)\s+", re.IGNORECASE).match(text, start)
+            if not scheme:
+                continue
+            start = scheme.end()
+        end = start
+        if delimiter:
+            # Preserve the delimiters, including escaped JSON quote delimiters.
+            while end < len(text):
+                if text.startswith(delimiter, end):
+                    break
+                if text[end] == "\\":
+                    end += 2
+                else:
+                    end += 1
+        else:
+            while end < len(text) and text[end] not in " \t\r\n\"',;}\\":
+                end += 1
+        if end > start:
+            parts.extend((text[position:start], "[REDACTED]"))
+            position = end
+    parts.append(text[position:])
+    return PROVIDER_KEY.sub("[REDACTED]", "".join(parts))
+
+
 def redact(text):
-    """Scrub recognized credential forms; this is not a general secret detector."""
-    # Serialized answers contain literal JSON escapes rather than whitespace.
-    boundary = r"(?:\b|(?<=\\n)|(?<=\\r)|(?<=\\t))"
-    text = re.sub(boundary + r"(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)",
-                  "[REDACTED]", text, flags=re.IGNORECASE)
-    text = re.sub(boundary + r"(authorization[\"']?\s*[:=]\s*[\"']?\s*(?:bearer|basic)\s+)[^\s\"',;\\]+",
-                  r"\1[REDACTED]", text, flags=re.IGNORECASE)
-    return re.sub(boundary + r"([\w-]*(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential)[\w-]*[\"']?\s*[:=]\s*[\"']?)[^\s\"',;}\\]+",
-                  r"\1[REDACTED]", text, flags=re.IGNORECASE)
+    """Scrub recognized forms, including decoded JSON strings in prose/fences."""
+    parts, position = [], 0
+    while (start := text.find('"', position)) >= 0:
+        end = start + 1
+        while end < len(text):
+            if text[end] == "\\":
+                end += 2
+            elif text[end] == '"':
+                end += 1
+                break
+            else:
+                end += 1
+        token = text[start:end]
+        try:
+            decoded = json.loads(token)
+        except ValueError:
+            decoded = None
+        scrubbed = redact_plain(decoded) if isinstance(decoded, str) else decoded
+        parts.extend((text[position:start], json.dumps(scrubbed) if scrubbed != decoded else token))
+        position = end
+    parts.append(text[position:])
+    return redact_plain("".join(parts))
+
+
+def redact_values(value):
+    """Scrub decoded values before serializing a retained structured artifact."""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, list):
+        return [redact_values(item) for item in value]
+    if isinstance(value, dict):
+        result = {}
+        for key, item in value.items():
+            if CREDENTIAL_NAME.search(key):
+                item = "[REDACTED]"
+            elif key.lower() == "authorization" and isinstance(item, str):
+                item = redact_plain("Authorization: " + item)[len("Authorization: "):]
+            result[redact(key)] = redact_values(item)
+        return result
+    return value
 
 
 def error_summary(error):
@@ -241,13 +322,14 @@ def error_summary(error):
 
 
 def private_write(path, text):
-    # Creation permissions must not depend on the caller's umask.
+    # Callers pass scrubbed text. Creation must not depend on the caller's umask.
     with open(path, "w", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600)) as handle:
-        handle.write(redact(text))
+        handle.write(text)
 
 
 def bounded_text(data):
-    return redact(data.decode("utf-8", errors="replace")).encode("utf-8")[:EVIDENCE_LIMIT].decode("utf-8", errors="ignore")
+    encoded = redact(data.decode("utf-8", errors="replace")).encode("utf-8")
+    return encoded[:EVIDENCE_LIMIT].decode("utf-8", errors="ignore"), len(encoded) > EVIDENCE_LIMIT
 
 
 def capture_client(argv, text, work, timeout, receipt, captures, interrupted):
@@ -386,7 +468,9 @@ def run_probe(skill, agent, model, evidence_root, timeout, role=None, inference=
             }.items() if value is not None},
             "runtime_observed": {"cli_agent": agent, "model_argument": model, "served_model_identity": None},
         }
-        private_write(run / "run.json", json.dumps(record, indent=2) + "\n")
+        private_write(run / "run.json", json.dumps(redact_values(record), indent=2) + "\n")
+        if interrupted[0]:
+            raise KeyboardInterrupt
         print(redact(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}"), flush=True)
         with tempfile.TemporaryDirectory(prefix="probe-work-") as work:
             if interrupted[0]:
@@ -400,75 +484,87 @@ def run_probe(skill, agent, model, evidence_root, timeout, role=None, inference=
         if status == "timeout":
             receipt["outcome"] = "timeout"
             message = f"the {agent} run timed out; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
-            return 2
-        if receipt["client"]["returncode"] != 0:
+        elif receipt["client"]["returncode"] != 0:
             message = f"the {agent} run failed (exit {receipt['client']['returncode']})"
-            return 2
-        receipt["stage"] = "answer"
-        # Codex's -o file is authoritative when nonempty. Keep only a bounded,
-        # scrubbed answer and remove the temporary output on every exit.
-        from_file = agent == "codex" and output.is_file() and output.stat().st_size > 0
-        if from_file:
-            with output.open("rb") as handle:
-                raw = handle.read(EVIDENCE_LIMIT + 1)
-            truncated = len(raw) > EVIDENCE_LIMIT
-            complete = True
         else:
-            raw = bytes(captures["stdout"]["data"])
-            truncated = captures["stdout"]["truncated"]
-            complete = captures["stdout"]["complete"]
-        truncated |= len(redact(raw.decode("utf-8", errors="replace")).encode("utf-8")) > EVIDENCE_LIMIT
-        response = bounded_text(raw)
-        private_write(run / "response.txt", response)
-        receipt["answer"] = {"path": "response.txt", "truncated": truncated, "capture_complete": complete}
-        if truncated or not complete:
-            raise ValueError("the answer is truncated or its capture is incomplete")
-        try:
-            raw.decode("utf-8")
-        except UnicodeDecodeError:
-            raise ValueError("the answer is not valid UTF-8") from None
-        outcomes = extract_outcomes(response)
-        private_write(run / "outcomes.json", json.dumps(outcomes, indent=2) + "\n")
-        receipt["stage"] = "scoring"
-        receipt["scoring"]["ran"] = True
-        errors = check(rows, outcomes)
-        failed = {error.split(":")[0] for error in errors if ": " in error}
-        passed = len(rows) - len(failed) if not errors or failed else 0
-        summary = f"passed: {passed}/{len(rows)}"
-        private_write(run / "score.txt", "\n".join([summary, *errors]) + "\n")
-        receipt["scoring"].update(passed=passed, total=len(rows))
-        receipt.update(outcome="scored_failure" if errors else "pass", exit_code=1 if errors else 0)
-        print(redact(f"Evidence directory: {run}"))
-        print(summary)
-        for error in errors:
-            print(redact(error), file=sys.stderr)
-        return receipt["exit_code"]
+            receipt["stage"] = "answer"
+            # Codex's -o file is authoritative when nonempty. Keep only a bounded,
+            # scrubbed answer and remove the temporary output on every exit.
+            from_file = agent == "codex" and output.is_file() and output.stat().st_size > 0
+            if from_file:
+                with output.open("rb") as handle:
+                    raw = handle.read(EVIDENCE_LIMIT + 1)
+                truncated = len(raw) > EVIDENCE_LIMIT
+                complete = True
+            else:
+                raw = bytes(captures["stdout"]["data"])
+                truncated = captures["stdout"]["truncated"]
+                complete = captures["stdout"]["complete"]
+            response, representation_truncated = bounded_text(raw)
+            truncated |= representation_truncated
+            private_write(run / "response.txt", response)
+            if interrupted[0]:
+                raise KeyboardInterrupt
+            receipt["answer"] = {"path": "response.txt", "truncated": truncated, "capture_complete": complete}
+            if truncated or not complete:
+                raise ValueError("the answer is truncated or its capture is incomplete")
+            try:
+                original = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                raise ValueError("the answer is not valid UTF-8") from None
+            outcomes = extract_outcomes(original)
+            private_write(run / "outcomes.json", json.dumps(redact_values(outcomes), indent=2) + "\n")
+            if interrupted[0]:
+                raise KeyboardInterrupt
+            receipt["stage"] = "scoring"
+            receipt["scoring"]["ran"] = True
+            errors = check(rows, outcomes)
+            failed = {error.split(":")[0] for error in errors if ": " in error}
+            passed = len(rows) - len(failed) if not errors or failed else 0
+            summary = f"passed: {passed}/{len(rows)}"
+            private_write(run / "score.txt", redact("\n".join([summary, *errors]) + "\n"))
+            if interrupted[0]:
+                raise KeyboardInterrupt
+            receipt["scoring"].update(passed=passed, total=len(rows))
+            receipt.update(outcome="scored_failure" if errors else "pass", exit_code=1 if errors else 0)
+            print(redact(f"Evidence directory: {run}"))
+            print(summary)
+            for error in errors:
+                print(redact(error), file=sys.stderr)
     except KeyboardInterrupt:
         receipt.update(outcome="interrupted", exit_code=130)
         message = f"the {agent} run was interrupted; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
-        return 130
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
         receipt.update(outcome="runner_failure", exit_code=2)
         if receipt["stage"] == "answer":
             receipt["outcome"] = "unusable"
             private_write(run / "score.txt", f"unusable: {error_summary(error)}\n")
         receipt["error_summary"] = error_summary(error)
-        message = f"the {agent} run did not finish: {error_summary(error)}"
-        return 2
+        message = f"the {agent} run did not finish: {receipt['error_summary']}"
     finally:
         try:
             output.unlink(missing_ok=True)
             for name in ("stdout", "stderr"):
                 capture = captures[name]
                 data = bytes(capture["data"])
-                capture["truncated"] |= len(redact(data.decode("utf-8", errors="replace")).encode("utf-8")) > EVIDENCE_LIMIT
-                private_write(run / (name + ".log"), bounded_text(data))
+                retained, representation_truncated = bounded_text(data)
+                capture["truncated"] |= representation_truncated
+                private_write(run / (name + ".log"), retained)
                 receipt["diagnostics"][name].update(truncated=capture["truncated"], capture_complete=capture["complete"])
-            private_write(run / "execution.json", json.dumps(receipt, indent=2) + "\n")
+            if interrupted[0]:
+                receipt.update(outcome="interrupted", exit_code=130)
+                message = f"the {agent} run was interrupted; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
+            private_write(run / "execution.json", json.dumps(redact_values(receipt), indent=2) + "\n")
+            # A signal may arrive during the final receipt write itself.
+            if interrupted[0] and receipt["exit_code"] != 130:
+                receipt.update(outcome="interrupted", exit_code=130)
+                message = f"the {agent} run was interrupted; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
+                private_write(run / "execution.json", json.dumps(redact_values(receipt), indent=2) + "\n")
             if message:
                 print(redact(f"Probe run: {message}; evidence in {run}"), file=sys.stderr)
         finally:
             signal.signal(signal.SIGINT, previous_sigint)
+    return receipt["exit_code"]
 
 
 def main():

@@ -481,6 +481,92 @@ class RunnerTests(unittest.TestCase):
                 self.assertFalse(receipt["scoring"]["ran"])
                 self.assertFalse((run / "outcomes.json").exists())
 
+    def test_redaction_cannot_hide_additional_or_malformed_json_from_the_scorer(self):
+        for suffix in ("\nAuthorization: Bearer {}", "\npassword={broken"):
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                with self.subTest(suffix=suffix, agent=agent):
+                    self.respond(json.dumps(self.answers) + suffix)
+                    before = set(self.runs())
+                    result = self.run_probe(agent=agent, model=model)
+                    self.assertEqual(result.returncode, 2, "redaction hid an unusable original answer")
+                    (run,) = set(self.runs()) - before
+                    receipt = self.execution(run)
+                    self.assertFalse(receipt["scoring"]["ran"])
+                    self.assertFalse((run / "outcomes.json").exists())
+
+    def test_quoted_and_serialized_credentials_are_redacted_in_supported_answer_wrappers(self):
+        secrets = ("fixture-quoted-key-123", "fixture-quoted-header-456", "fixture spaced password 789")  # gitleaks:allow -- inert test markers
+        answers = copy.deepcopy(self.answers)
+        answers[self.rows[0]["id"]]["reason"] = (
+            f'api_key="{secrets[0]}"\n' + json.dumps({"Authorization": "Bearer " + secrets[1]})
+            + f'\npassword="{secrets[2]}"'
+        )
+        body = json.dumps(answers)
+        for response in (body, "```json\n" + body + "\n```", "Answer: " + body):
+            with self.subTest(wrapper=response[:12]):
+                self.respond(response)
+                before = set(self.runs())
+                result = self.run_probe()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                (run,) = set(self.runs()) - before
+                self.execution(run)
+                retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                for secret in secrets:
+                    self.assertFalse(secret in retained, "a quoted synthetic credential survived redaction")
+                self.assertTrue(json.loads((run / "outcomes.json").read_text()))
+
+    def test_sigint_during_answer_scoring_or_finalization_matches_the_receipt(self):
+        self.respond(json.dumps(self.answers))
+        original_write = evaluate.private_write
+        for target, scoring_ran in (("run.json", False), ("response.txt", False),
+                                    ("outcomes.json", False), ("score.txt", True), ("execution.json", True)):
+            with self.subTest(target=target):
+                raised = False
+
+                def write_then_interrupt(path, text):
+                    nonlocal raised
+                    original_write(path, text)
+                    if path.name == target and text.strip() and not raised:
+                        raised = True
+                        signal.raise_signal(signal.SIGINT)
+
+                before = set(self.runs())
+                # Absolute fake executable: this direct-call seam can never
+                # fall through to an installed native agent.
+                with mock.patch.object(evaluate, "agent_command", return_value=[str(self.bin / "claude")]), \
+                        mock.patch.dict(os.environ, STUB_DIR=str(self.stub_dir), STUB_EXIT=""), \
+                        mock.patch.object(evaluate, "private_write", side_effect=write_then_interrupt), \
+                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    result = evaluate.run_probe("grab", "claude", "sonnet", self.evidence, 5)
+                self.assertTrue(raised, "the interruption seam was not exercised")
+                self.assertEqual(result, 130, "late SIGINT was ignored")
+                (run,) = set(self.runs()) - before
+                receipt = self.execution(run)
+                self.assertEqual((receipt["outcome"], receipt["exit_code"]), ("interrupted", 130))
+                self.assertEqual(receipt["scoring"]["ran"], scoring_ran)
+                if target == "response.txt":
+                    self.assertFalse((run / "outcomes.json").exists())
+
+    def test_a_long_ordinary_hyphenated_diagnostic_does_not_stall_finalization(self):
+        diagnostic = "x-" * 32768
+        (self.stub_dir / "diagnostic").write_text(diagnostic)
+        self.python_stub('''
+            import os
+            from pathlib import Path
+            import sys
+            sys.stdin.buffer.read()
+            sys.stderr.write((Path(os.environ["STUB_DIR"]) / "diagnostic").read_text())
+            sys.exit(3)
+        ''')
+        argv, environment = self.probe_invocation()
+        try:
+            result = subprocess.run(argv, capture_output=True, text=True, env=environment, timeout=8)
+        except subprocess.TimeoutExpired:
+            self.fail("ordinary diagnostic stalled terminal receipt finalization beyond 8 seconds")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.execution()
+        self.assertEqual((self.runs()[0] / "stderr.log").read_text(), diagnostic)
+
     def test_codex_diagnostics_are_bounded_separately_from_its_complete_answer(self):
         self.respond(json.dumps(self.answers))
         self.python_stub('''

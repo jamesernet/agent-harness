@@ -113,7 +113,8 @@ just probe review-merge-queue --agent codex --model gpt-6.1-sol
   the client's temporary output while it runs.
 - Recognized provider-key prefixes, Authorization Bearer/Basic values and
   credential-named assignments are redacted from artifacts and terminal
-  summaries. Responses are otherwise preserved. This is not a general secret
+  summaries. Scoring validates the original answer; redaction changes only
+  retained copies. Responses are otherwise preserved. This is not a general secret
   detector: keep all evidence private, inspect it before sharing, and delete
   runs when no longer needed. The runner does not dump authentication settings
   or environment values and does not automatically expire evidence.
