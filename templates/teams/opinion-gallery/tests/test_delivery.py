@@ -89,3 +89,5 @@ def test_frontmatter_says_which_way_each_persona_feels(contract, stories):
     assert two["directions"] == {"skeptic": "objects", "strategist": None}
     merged = Outcome("merged", (a,), merged_body="# M\n\nMM", withdrew=("strategist",))
     assert _fm(delivery.render(contract, story, merged, NOW))["direction"] == "objects"
+    unknown = _fm(delivery.render(contract, story, Outcome("merged", (b,), merged_body="# M\n\nMM", withdrew=("skeptic",)), NOW))
+    assert "direction" in unknown and unknown["direction"] is None
