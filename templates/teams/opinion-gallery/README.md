@@ -45,12 +45,16 @@ it is against it, and `mixed` when both. It is not for or against the report:
 a persona that sides with a sceptical write-up of a vendor's claim `objects`.
 Stance alone does not say, because strong agreement earns a
 5 as readily as strong objection. It appears in the stance table, in the
-`bench` lines, in `triage --json` and in a draft's frontmatter (`direction`,
-or `directions` by persona on a two-views piece). A dash in the table and the
+`bench` lines, in `triage --json`, in each triage row of the AWS worker's run
+report and in a draft's frontmatter (`direction`, or `directions` by persona
+on a two-views piece). A dash in the table and the
 `bench` lines, or `null` elsewhere, means unknown: the stance is below 4, the
 model left the word out or wrote something other than the three words, or the
 row was cached before the gallery asked. The direction is the model's label
 for its own triage reason; nothing checks the finished draft against it.
+A same-day rerun that reads a changed set of stories triages again and keeps
+the drafts already written, so the table can then show a stance, reason or
+direction that differs from the one in a draft's frontmatter.
 
 **Flagged** means the stance reached the threshold; **admitted** means gets a
 draft after the cap and editorial check.
