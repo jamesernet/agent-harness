@@ -84,6 +84,16 @@ def test_no_issues_flag_and_blank_repo(contract, llm, tmp_path):
     assert gh.seen == [] and (tmp_path / "drafts").exists()
 
 
+@pytest.mark.parametrize("configured", ["", None])
+def test_explicit_empty_repo_disables_issues_with_actions_environment(tmp_path, fake_replies, configured):
+    c = load_contract(write_contract(tmp_path, overrides={"output": {"github": {"repo": configured}}}))
+    gh = _gh()
+    report = run_cycle(c, FakeLLM(fake_replies), env={"OPINION_GALLERY_GITHUB_REPO": "actions/repo"}, now=NOW, fetch=file_fetch, gh_runner=gh)
+    assert not report.failures and len(report.results) == 3
+    assert gh.seen == [] and all(result.issue is None for result in report.results)
+    assert (tmp_path / "drafts").exists() and (tmp_path / "state.json").exists()
+
+
 def test_two_views_mode_never_merges(tmp_path, fake_replies):
     c = load_contract(write_contract(tmp_path, overrides={"debate": {"outcome": "two-views"}}))
     llm = FakeLLM(fake_replies)
