@@ -207,19 +207,22 @@ they were promised? Then it is Minor or Polish. Anything between is Major: a
 wrong amount in some cases that a refund puts right, or a promise broken but
 recoverable, such as a late delivery.
 
-**Hard to undo** means the owner cannot put it right by ordinary means once it
-has happened: data gone with no copy, a secret seen by others, money paid out
-that cannot be recovered, a statement others have already read and relied on.
-A duplicate that can be closed, a publication that was early but correct, and a
-failed run that a rerun fixes are not hard to undo.
+**Hard to undo.** The harms the Blocking row names are Blocking as listed. For
+any other harm, hard to undo means the owner cannot put it right by ordinary
+means once it has happened: data gone with no copy, a secret seen by others,
+money paid out that cannot be recovered, a statement others have already relied
+on. A duplicate that can be closed, a publication that was early but correct,
+and a red CI run that a rerun fixes are not hard to undo.
 
 - **"The thing" is what the scope names:** the product, the page or the flow
   reviewed. **Its main job is what the engagement is about:** for a search
   audit, being found and chosen in search; for a checkout review, buying
   correctly; for documentation, leading its reader to the right action.
-- **When the two questions still leave a finding between two levels, take the
-  higher** and say what would lower it. Answer them first: this is the last
-  step, not a default for wording that does not settle the level (section 11).
+- **When an uncertain fact leaves a finding between two levels, take the
+  higher,** name the fact and say what would lower it: "Blocking unless a
+  backup exists". Answer the two questions first. Wording that seems not to
+  settle the level is not a tie: use the Blocking row and the definition above
+  (section 11).
 - **Judge by consequence, not by how visible the defect is or how easy the fix
   is.** Effort goes in the worklist, not in the severity.
 - **Rate the condition as it stands.** A worse outcome that needs something else
@@ -228,15 +231,19 @@ failed run that a rerun fixes are not hard to undo.
   finding, treat it as a risk: the impact if it occurs is the severity, with the
   likelihood beside it.
 - **A control that fails is rated by what it lets through, and how often.** A
-  guard, gate or check that fails on the ordinary path is rated by the harm it
-  exists to stop. One that fails only on an unusual form, which an agent or a
-  person rarely writes, is Major at most, unless the harm it lets through is
-  happening already.
+  guard or gate that fails on the ordinary path is rated by the harm it exists
+  to stop. One that fails only on an unusual form, which an agent or a person
+  rarely writes, is Major at most, unless the harm it lets through is happening
+  now. An input an attacker can choose is not an unusual form: rate it as a
+  risk, by the impact if it occurs.
 - **A person who must act before any harm lowers the level by one.** This holds
   where the thing only suggests, and the person sees what they are about to do
-  before doing it: a printed command the owner runs, a draft the owner
-  publishes. It does not hold where the person acts without seeing it, such as
-  a default they never review.
+  before doing it: a command a tool prints for the owner to run, a draft the
+  owner reviews before publishing. It does not hold where the person acts
+  without seeing it, such as a default they never review. Nor does it lower
+  instructions or a deliverable the Blocking row names, where acting on them is
+  the point. Where the control rule above also applies, apply its cap first,
+  then lower by one.
 - **Rate a defect that is not established by its consequence if true,** and
   print its certainty beside the severity: "Major, probable", "Minor,
   unverified".
@@ -483,12 +490,14 @@ Each skill's levels read as follows.
   one level higher: Blocking where the owner said Major, seven times, and Major
   where the owner said Minor, once. The agent said the wording left six of them
   open, and took the higher level each time. It also read "hard to undo" to
-  cover a gate that fails on an unusual form, a duplicate that can be closed and
-  a publication that was early but correct. Version 1.4 makes taking the higher
-  level the last step, defines hard to undo, rates a failed control by what it
-  lets through and how often, and lowers by one where a person must act before
-  any harm. It was written after seeing these answers, so these ten are in
-  sample now. A new set is the next test.
+  cover a safety control that fails, a premature but correct publication and a
+  duplicate issue. Version 1.4 keeps taking the higher level for an uncertain
+  fact only, defines hard to undo for harms the Blocking row does not name,
+  rates a failed control by what it lets through and how often (an input an
+  attacker chooses excepted), and lowers by one where a person must act before
+  any harm (not for instructions or deliverables the row names). It was
+  written after seeing these answers, so these ten are in sample now. A new
+  set is the next test.
 - **House choices, tried only as above:**
   - the three certainty words and the table that derives them from the basis;
   - dropping a separate confidence label;
