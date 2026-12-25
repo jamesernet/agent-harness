@@ -22,7 +22,7 @@ from the Apache-2.0 code, skills and documentation.
 ## Understand the design goals
 
 The [operating principles](agentic-operating-principles.md) are the authority
-for the philosophy and roadmap. Three goals explain the adoption choices:
+for the philosophy and its directions. Three goals explain the adoption choices:
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,7 @@ This maps goals to mechanisms, not measured productivity or complete enforcement
 
 Rules supply defaults; project instructions supply specifics. Standards are
 read when a task needs them. Checks make some mistakes visible or refuse
-covered actions. The [R3–R11 status descriptions](agentic-operating-principles.md#part-ii--operating-rules)
+covered actions. The [R3–R11 status descriptions](operating-rules-status.md#rules)
 separate enforcement, hooks and declared practice.
 
 ## Install from a stable checkout
@@ -122,7 +122,7 @@ This check does not grant trust for you.
 
 The managed Codex hook covers irreversible actions and protected-branch pushes;
 ordinary outward writes remain governed by shared prose. Errors can leave actions
-unchecked. Read the current [R8 coverage and limits](agentic-operating-principles.md#part-ii--operating-rules)
+unchecked. Read the current [R8 coverage and limits](operating-rules-status.md#rules)
 before relying on it as a guardrail.
 
 ### Choose a skill bundle
