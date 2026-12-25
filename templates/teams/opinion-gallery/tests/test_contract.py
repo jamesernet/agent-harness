@@ -126,10 +126,42 @@ def test_api_key_resolution():
     assert cfg.api_key({}) == ""
 
 
-def test_github_repo_env_override_and_blank():
-    cfg = parse_config(_raw())
-    assert cfg.github_repo({}) == ""  # the template blank disables issues
-    assert cfg.github_repo({"OPINION_GALLERY_GITHUB_REPO": "o/r"}) == "o/r"
+@pytest.mark.parametrize("configured,env_repo,expected", [
+    ("<< org/repo >>", None, ""),
+    ("<< org/repo >>", "actions/repo", "actions/repo"),
+    ("", None, ""),
+    ("", "actions/repo", ""),
+    ("configured/repo", None, "configured/repo"),
+    ("configured/repo", "actions/repo", "actions/repo"),
+])
+def test_github_repo_config_and_environment_precedence(configured, env_repo, expected):
+    raw = _raw()
+    raw["output"]["github"]["repo"] = configured
+    cfg = parse_config(raw)
+    env = {} if env_repo is None else {"OPINION_GALLERY_GITHUB_REPO": env_repo}
+    assert cfg.github_repo(env) == expected
+
+
+@pytest.mark.parametrize("github,env_repo,expected", [
+    ({}, None, ""),
+    ({}, "actions/repo", "actions/repo"),
+    ({"repo": None}, None, ""),
+    ({"repo": None}, "actions/repo", ""),
+])
+def test_missing_and_null_github_repo_precedence(github, env_repo, expected):
+    raw = _raw()
+    raw["output"]["github"] = github
+    env = {} if env_repo is None else {"OPINION_GALLERY_GITHUB_REPO": env_repo}
+    assert parse_config(raw).github_repo(env) == expected
+
+
+@pytest.mark.parametrize("configured", [False, 0, [], {}])
+@pytest.mark.parametrize("env_repo", [None, "actions/repo"])
+def test_falsey_non_string_repo_preserves_unset_behavior(configured, env_repo):
+    raw = _raw()
+    raw["output"]["github"]["repo"] = configured
+    env = {} if env_repo is None else {"OPINION_GALLERY_GITHUB_REPO": env_repo}
+    assert parse_config(raw).github_repo(env) == (env_repo or "")
 
 
 def test_bad_provider_kind():

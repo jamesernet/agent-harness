@@ -1011,7 +1011,7 @@ def test_abandoning_a_day_another_release_left_unfinished_lets_the_next_cycle_ru
     with pytest.raises(StoreError, match="different contract or release"):
         next_cycle(request_id="resume", resume_day="2026-11-03")
     before = aws_worker.list_unfinished(private_contract, store, artifact_sha="release-2")["unfinished"][0]
-    state_before = store.client.objects["state.json"]
+    state_before, state_writes = store.client.objects["state.json"], store.client.writes.count("state.json")
 
     result = aws_worker.abandon_day(private_contract, store, day="2026-11-03",
                                     request_id="give-up", artifact_sha="release-2")
@@ -1022,8 +1022,15 @@ def test_abandoning_a_day_another_release_left_unfinished_lets_the_next_cycle_ru
     assert result["snapshot"] == "other contract or release"
     assert json.loads(store.client.objects["runs/2026-11-03/give-up.json"]) == result
     assert unfinished_days(store) == []
-    # The failed run had already recorded its stories as seen, so nothing is left to record.
+    # The failed run had already recorded its stories as seen, so nothing is left to record
+    # and the state is not written at all.
     assert store.client.objects["state.json"] == state_before
+    assert store.client.writes.count("state.json") == state_writes
+    # A cycle later on the abandoned day does not run it under the new release, and does not block the next day.
+    with pytest.raises(StoreError, match="different contract or release"):
+        cloud_cycle(private_contract, store, request_id="same-day", now=NOW + timedelta(hours=1), artifact_sha="release-2",
+                    fetch=file_fetch, llm_factory=lambda *args:idle)
+    assert unfinished_days(store) == []
     following = next_cycle(request_id="next")
     assert (following["status"], following["day"], following["stories"]) == ("ok", "2026-11-04", 0)
     assert not idle.calls
@@ -1083,18 +1090,185 @@ def test_abandoning_refreshes_a_seen_date_that_had_expired_so_the_story_stays_ou
     assert not saved_ids(store, "2026-11-04") & abandoned
 
 
-def test_abandoning_keeps_a_seen_date_later_than_the_abandoned_day(store, private_contract, fake_replies, monkeypatch):
+def test_abandoning_moves_only_a_seen_date_that_has_expired(store, private_contract, fake_replies, monkeypatch):
     leave_unfinished(store, private_contract, fake_replies, monkeypatch)
     state, etag = store.get_json("state.json")
-    later, earlier, *_ = sorted(saved_ids(store, "2026-11-03"))
-    state["seen"][later], state["seen"][earlier] = "2026-11-05", "2026-11-02"
+    later, long_ago, just_expired, in_window, compact, *_ = sorted(saved_ids(store, "2026-11-03"))
+    # skip_seen_days is 3: a date three days back no longer keeps a story out, two days back still does.
+    assert private_contract.config.feed.skip_seen_days == 3
+    # The compact form is one the state loader accepts, so abandon has to read it as the loader does.
+    state["seen"].update({later: "2026-11-05", long_ago: "2026-10-01", just_expired: "2026-10-31",
+                          in_window: "2026-11-01", compact: "20261101"})
     store.put_json("state.json", state, etag=etag)
     aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
     seen = json.loads(store.client.objects["state.json"])["seen"]
-    assert (seen[later], seen[earlier]) == ("2026-11-05", "2026-11-03")
+    assert [seen[i] for i in (later, long_ago, just_expired, in_window, compact)] == [
+        "2026-11-05", "2026-11-03", "2026-11-03", "2026-11-01", "20261101"]
 
 
-@pytest.mark.parametrize("damage", ["row-fields", "no-capture", "naive-capture", "capture-on-another-day", "publication-date"])
+@pytest.mark.parametrize("skip_seen_days, dates", [
+    # The window is the contract's, not the default of 3.
+    (5, {"2026-10-31": "2026-10-31", "2026-10-29": "2026-11-03", "2026-11-10": "2026-11-10"}),
+    # A window of one day or less keeps no story out, so any earlier date has expired.
+    (1, {"2026-11-02": "2026-11-03", "2026-11-10": "2026-11-10"}),
+    (0, {"2026-11-02": "2026-11-03", "2026-11-04": "2026-11-04"}),
+    # The contract loader takes a negative window as written; a later date is still never moved back.
+    (-1, {"2026-11-02": "2026-11-03", "2026-11-04": "2026-11-04", "2026-11-10": "2026-11-10"}),
+])
+def test_abandoning_takes_the_seen_window_from_the_contract_and_never_moves_a_later_date(
+    store, private_contract, fake_replies, monkeypatch, skip_seen_days, dates,
+):
+    private_contract.config.feed.skip_seen_days = skip_seen_days
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    state, etag = store.get_json("state.json")
+    ids = dict(zip(sorted(saved_ids(store, "2026-11-03")), dates))
+    state["seen"].update(ids)
+    store.put_json("state.json", state, etag=etag)
+    aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
+    seen = json.loads(store.client.objects["state.json"])["seen"]
+    assert {before: seen[i] for i, before in ids.items()} == dates
+
+
+@pytest.mark.parametrize("skip_seen_days", [0, -1])
+def test_abandoning_does_not_write_a_state_whose_dates_are_all_the_abandoned_day(
+    store, private_contract, fake_replies, monkeypatch, skip_seen_days,
+):
+    private_contract.config.feed.skip_seen_days = skip_seen_days
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    seen = json.loads(store.client.objects["state.json"])["seen"]
+    assert {seen[i] for i in saved_ids(store, "2026-11-03")} == {"2026-11-03"}
+    writes = store.client.writes.count("state.json")
+    aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
+    assert store.client.writes.count("state.json") == writes
+
+
+def test_abandoning_a_day_whose_state_is_missing_does_not_create_one_for_recovery_to_pay_again(
+    store, private_contract, fake_replies, monkeypatch, no_new_work,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    del store.client.objects["state.json"]  # the ledger of the day's paid steps goes with it
+
+    def recover():
+        return cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1), resume_day="2026-11-03",
+                           llm_factory=lambda *args:pytest.fail("a recovery without its ledger must not reach the model"))
+
+    with pytest.raises(StoreError, match="missing state.json for 2026-11-03"):
+        recover()
+    result = aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
+    assert (result["status"], result["stories"], result["paid_steps"]) == ("abandoned", 6, [])
+    assert json.loads(store.client.objects["runs/2026-11-03/give-up.json"]) == result
+    assert unfinished_days(store) == []
+    assert "state.json" not in store.client.objects
+    with pytest.raises(StoreError, match="missing state.json for 2026-11-03"):
+        recover()
+
+
+@pytest.mark.parametrize("value", ["2026-11-2", "2026-9-3"])
+def test_a_seen_date_the_seen_rule_cannot_read_is_refused_when_the_state_loads(
+    store, private_contract, fake_replies, monkeypatch, no_new_work, value,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    state, etag = store.get_json("state.json")
+    state["seen"][sorted(saved_ids(store, "2026-11-03"))[0]] = value
+    store.put_json("state.json", state, etag=etag)
+    refused = pytest.raises(StoreError, match="invalid state.json seen dates; restore a known-good version")
+    with refused:
+        cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1), resume_day="2026-11-03",
+                    llm_factory=lambda *args:pytest.fail("an unreadable state must not reach the model"))
+    with refused:
+        aws_worker.list_unfinished(private_contract, store)
+    with refused:
+        aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
+    assert unfinished_days(store) == ["2026-11-03"]
+
+
+def test_a_seen_date_the_seen_rule_cannot_read_stops_a_normal_cycle_before_it_fetches(store, private_contract, fake_replies):
+    cloud_cycle(private_contract, store, request_id="one", now=NOW, fetch=file_fetch,
+                llm_factory=lambda *args:model(fake_replies))
+    state, etag = store.get_json("state.json")
+    state["seen"][sorted(state["seen"])[0]] = "2026-11-2"
+    store.put_json("state.json", state, etag=etag)
+    with pytest.raises(StoreError, match="invalid state.json seen dates; restore a known-good version"):
+        cloud_cycle(private_contract, store, request_id="two", now=NOW + timedelta(days=1),
+                    fetch=lambda url:pytest.fail("an unreadable state must stop the cycle before it fetches"),
+                    llm_factory=lambda *args:pytest.fail("an unreadable state must not reach the model"))
+
+
+def test_a_same_day_cycle_runs_an_abandoned_day_again_when_its_snapshot_is_missing(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch, artifact_sha="release-1")
+    del store.client.objects["snapshots/2026-11-03.json"]
+    result = aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up", artifact_sha="release-2")
+    assert result["snapshot"] == "missing"
+    cached, fetched = FakeLLM({}), []
+
+    def fetch(url):
+        fetched.append(url)
+        return file_fetch(url)
+
+    # No saved snapshot ties the day to a release, so the new release fetches it and runs it again.
+    again = cloud_cycle(private_contract, store, request_id="same-day", now=NOW + timedelta(hours=1),
+                        artifact_sha="release-2", fetch=fetch, llm_factory=lambda *args:cached)
+    assert (again["status"], again["day"], again["stories"], len(again["drafts"])) == ("ok", "2026-11-03", 6, 1)
+    assert fetched and not cached.calls  # the ledger still holds the day's paid steps
+
+
+def test_a_same_day_cycle_is_refused_after_an_abandon_that_kept_an_unexpired_seen_date(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    state, etag = store.get_json("state.json")
+    state["seen"][sorted(saved_ids(store, "2026-11-03"))[0]] = "2026-11-02"
+    store.put_json("state.json", state, etag=etag)
+    aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
+    with pytest.raises(StoreError, match="saved cycle 2026-11-03 has saved stories excluded by changed seen dates"):
+        cloud_cycle(private_contract, store, request_id="same-day", now=NOW + timedelta(hours=1), fetch=file_fetch,
+                    llm_factory=lambda *args:pytest.fail("a refused cycle must not reach the model"))
+
+
+def test_abandoning_does_not_let_a_recovery_run_that_changed_seen_dates_had_refused(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    state, etag = store.get_json("state.json")
+    one = sorted(saved_ids(store, "2026-11-03"))[0]
+    state["seen"][one] = "2026-11-02"  # changed after the snapshot, and still inside the seen window
+    store.put_json("state.json", state, etag=etag)
+
+    def recover():
+        return cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1), resume_day="2026-11-03",
+                           llm_factory=lambda *args:pytest.fail("a refused recovery must not reach the model"))
+
+    with pytest.raises(StoreError, match="excluded by changed seen dates"):
+        recover()
+    aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
+    assert json.loads(store.client.objects["state.json"])["seen"][one] == "2026-11-02"
+    with pytest.raises(StoreError, match="excluded by changed seen dates"):
+        recover()
+
+
+def test_a_same_day_retry_does_not_need_the_capture_time_a_recovery_checks(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    snapshot, etag = store.get_json("snapshots/2026-11-03.json")
+    del snapshot["captured_at"]
+    store.put_json("snapshots/2026-11-03.json", snapshot, etag=etag)
+    with pytest.raises(StoreError, match="invalid feed snapshot"):
+        cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1), resume_day="2026-11-03",
+                    llm_factory=lambda *args:pytest.fail("a refused recovery must not reach the model"))
+    # A retry on the day itself goes by its own clock, so it runs from the same snapshot.
+    cached = FakeLLM({})
+    retried = cloud_cycle(private_contract, store, request_id="retry", now=NOW + timedelta(hours=1),
+                          llm_factory=lambda *args:cached)
+    assert (retried["status"], retried["day"], len(retried["drafts"])) == ("ok", "2026-11-03", 1) and not cached.calls
+
+
+@pytest.mark.parametrize("damage", [
+    "row-fields", "no-capture", "naive-capture", "capture-on-another-day", "publication-date",
+    "capture-before-the-date-range", "capture-after-the-date-range",
+])
 def test_the_listing_marks_a_snapshot_recovery_would_refuse_and_still_lists_the_other_day(
     store, private_contract, fake_replies, monkeypatch, damage,
 ):
@@ -1112,6 +1286,10 @@ def test_the_listing_marks_a_snapshot_recovery_would_refuse_and_still_lists_the_
         snapshot["captured_at"] = "2026-11-03T06:00:00"
     elif damage == "capture-on-another-day":
         snapshot["captured_at"] = "2026-11-02T06:00:00+00:00"
+    elif damage == "capture-before-the-date-range":  # converting it to the contract's zone overflows
+        snapshot["captured_at"] = "0001-01-01T00:00:00+14:00"
+    elif damage == "capture-after-the-date-range":
+        snapshot["captured_at"] = "9999-12-31T23:59:59-14:00"
     else:
         snapshot["stories"][0]["published"] = "2026-11-03T00:00:00"
     store.put_json("snapshots/2026-11-03.json", snapshot, etag=etag)
@@ -1127,6 +1305,8 @@ def test_the_listing_marks_a_snapshot_recovery_would_refuse_and_still_lists_the_
     with pytest.raises(StoreError, match="invalid feed snapshot"):
         cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=2), resume_day="2026-11-03",
                     llm_factory=lambda *args:pytest.fail("recovery must refuse this snapshot before any model work"))
+    # A day recovery refuses can still be given up.
+    assert aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")["status"] == "abandoned"
 
 
 def test_an_abandoned_day_whose_snapshot_recovery_would_refuse_still_has_its_stories_recorded_as_seen(

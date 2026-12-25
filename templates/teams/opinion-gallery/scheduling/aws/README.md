@@ -154,7 +154,8 @@ release, `other contract or release`, `missing`, or `unreadable` when recovery
 would refuse it for its shape, such as a damaged story row or a capture time
 on another day. The listing reads a snapshot with the same checks recovery
 uses. Recovery requires `current`, and can still refuse such a day for changed
-seen dates or while a newer day is unfinished. A snapshot that is missing or
+seen dates, for a missing `state.json`, or while a newer day is unfinished. A
+snapshot that is missing or
 unreadable is reported for its day and does not stop the listing; a read the
 store fails does stop it, so try again. The listing writes nothing and makes
 no model call. It holds the lease, so it fails while a cycle is running rather
@@ -174,10 +175,14 @@ If the report cannot be stored, the day stays unfinished. The day's saved
 stories are recorded as seen under that day, so the seen rule keeps them out
 of the following days for as long as the contract's `skip_seen_days` keeps any
 seen story out. A story whose earlier seen date had expired has that date
-moved up to the abandoned day; a later date is kept. The day's ledger,
+moved up to the abandoned day. A later date is kept, and so is an earlier date
+that has not expired: recovery refuses the day for such a date, and abandoning
+does not change that. The day's ledger,
 snapshot and stored drafts are left as they are. Where the snapshot is
 missing, or its stories' ids cannot be read, the stories cannot be recorded as
-seen, and the report shows the snapshot's state. With several unfinished days,
+seen, and the report shows the snapshot's state. Where `state.json` is missing
+they are not recorded either: abandoning does not create one, so recovery
+still refuses that day for its missing ledger. With several unfinished days,
 abandon the newest first, the same order recovery takes.
 
 A day may be abandoned while it could still be recovered, so read the listing
@@ -189,10 +194,19 @@ recovery refuses the day, and that work is lost unless the earlier release is
 deployed again. That is the usual case: a day left unfinished by a release
 that has since been replaced, where abandoning it is the supported way past.
 
-Nothing stops an abandoned day from running again. Besides `resume_day`, a
-normal cycle that starts later on that same day runs it, and so does a retry
-of that morning's scheduled event, which can arrive up to an hour after it.
-Abandon a day after its own retries are over, or pause the schedule first.
+An abandoned day can run again while its saved snapshot still matches the
+deployed contract and release. Besides `resume_day`, a normal cycle that
+starts later on that same day can run it, and so can a retry of that
+morning's scheduled event, which can arrive up to an hour after it. A seen
+date abandoning kept because it had not expired stops them: each is refused
+for changed seen dates, as recovery was. Abandon a day that can still run
+after its own retries are over, or pause the schedule first. Once the
+contract or release has changed, a cycle on that same day does not run the
+saved day: it stops, naming the snapshot as belonging to a different contract
+or release, and the next day's cycle runs as usual. A day whose snapshot is
+missing is tied to no release: a cycle later on that same day fetches the
+feeds and runs it again, under either release. An older day that is still
+unfinished stops each of these normal cycles first, as it stops any other.
 
 Daily and probe events can neither list nor abandon, and one event carries
 only one of `resume_day`, `abandon_day` and `list_unfinished`.

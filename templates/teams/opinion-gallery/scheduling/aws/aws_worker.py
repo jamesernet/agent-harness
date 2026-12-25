@@ -156,7 +156,7 @@ class S3State(State):
             if not all(isinstance(k, str) and isinstance(v, str) for k, v in data["seen"].items()):
                 raise ValueError("invalid seen dates")
             for value in data["seen"].values():
-                datetime.strptime(value, "%Y-%m-%d")
+                date.fromisoformat(value)  # the parser the seen rule reads each date with
         except ValueError as e:
             raise StoreError("invalid state.json seen dates; restore a known-good version") from e
         self.seen, self.keys = data["seen"], data["keys"]
@@ -231,7 +231,11 @@ def saved_stories(snapshot: dict, day: str, zone: str, *, recovering: bool) -> t
     captured = None
     if recovering:
         captured = datetime.fromisoformat(snapshot["captured_at"])
-        if captured.tzinfo is None or captured.astimezone(ZoneInfo(zone)).date().isoformat() != day:
+        try:
+            local = captured.tzinfo and captured.astimezone(ZoneInfo(zone)).date().isoformat()
+        except OverflowError as e:  # a time at the edge of the date range has no day in this zone
+            raise ValueError("snapshot capture is out of range") from e
+        if local != day:
             raise ValueError("snapshot capture does not match its cycle day")
     rows = snapshot["stories"]
     if not isinstance(rows, list) or any(
@@ -307,14 +311,19 @@ def abandon_day(contract: Contract, store: S3Store, *, day: str, request_id: str
     """Give up one unfinished day, on the record, so later cycles can run.
 
     The day's saved stories are recorded as seen under that day, so a day that
-    failed before judging them does not hand them to the next one. A date
-    earlier than the day is moved up to it: the story was selected again
-    because that date had expired, and left alone it would be selected again
-    tomorrow. A later date is kept. That is also why the
+    failed before judging them does not hand them to the next one. An earlier
+    date that had expired is moved up to the day: the story was selected again
+    because of it, and left alone it would be selected again tomorrow. An
+    earlier date the seen rule still counts is kept, because it was written
+    after the snapshot and recovery refuses the day for it; moving it would
+    let that recovery run. A later date is kept. Recording is also why the
     newest unfinished day goes first, as it does in recovery: stories recorded
     as seen on an older day would shut a newer day that saved them out of
-    recovery. The day's ledger, snapshot and drafts are left as they are. The
-    marker is cleared last: a day is never given up without its report.
+    recovery. Where state.json is missing nothing is recorded: a new one would
+    hold no ledger, and recovery, which refuses a day whose ledger is gone,
+    would then run and pay again. The day's ledger, snapshot and drafts are
+    left as they are. The marker is cleared last: a day is never given up
+    without its report.
     """
     day = cycle_day(day)
     state, cycles, digest = S3State(store), CycleStatus(store), contract_digest(contract)
@@ -323,8 +332,12 @@ def abandon_day(contract: Contract, store: S3Store, *, day: str, request_id: str
     if max(cycles.unfinished) != day:
         raise StoreError(f"unfinished cycle {max(cycles.unfinished)} is newer than {day}; resume or abandon it first")
     held, ids = unfinished_day(contract, store, state, day, digest, artifact_sha)
-    stale = [i for i in ids if state.seen.get(i, "") < day]  # ISO dates sort as text
-    if stale:
+    today, window = date.fromisoformat(day), max(contract.config.feed.skip_seen_days, 1)
+    stale = [
+        i for i in ids
+        if i not in state.seen or (today - date.fromisoformat(state.seen[i])).days >= window
+    ]
+    if stale and state.etag is not None:
         state.seen.update(dict.fromkeys(stale, day))
         state.save()
     result = {

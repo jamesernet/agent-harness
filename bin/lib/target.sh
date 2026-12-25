@@ -96,18 +96,24 @@ LLMCTX_CMD_PREFIX_RE='((sudo|doas|command|exec|nohup|nice|ionice|time)[[:space:]
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
 LLMCTX_CMD_LEAD_RE="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
 
-# Global options git accepts between `git` and the subcommand: `-C <dir>`,
-# `-c <k=v>`, the lone flags `-p` and `-P`, `--<long>`, `--<long>=<v>`, and a
-# long option's separate value. An ERE fragment for the ACTION matchers in
-# both hooks, kept beside the target resolver on purpose: `git -C <dir>` is the
-# spelling this library resolves most carefully, and for months it was the one
+# Global options git accepts between `git` and the subcommand, with their
+# actual arity (#592): a flag must never eat the subcommand as a value and
+# restart at a later remote or ref named `push`. --exec-path only continues
+# with =<path>; its bare form prints a path and exits. --shallow-file only
+# takes a separate value, as do -C and -c. Keep --super-prefix for older Git.
+# Query options (help, version and the *-path/list-cmds queries), unknown
+# options, and a global -- do not lead to a subcommand, so are not skipped.
+# Checked with Git 2.98.0 and git.c's handle_options (also Git 2.39.5).
+# An ERE fragment for the ACTION matchers, kept beside the target resolver
+# on purpose: `git -C <dir>` is the spelling this library resolves most
+# carefully, and for months it was the one
 # spelling the branch guard's matcher could not see (#79). Zero or more
 # options, each ending in whitespace, so it slots between `git[[:space:]]+`
 # and the subcommand. What follows it must be the whole subcommand word:
 # anchor on whitespace or end, never `\b`, because `-` is a word boundary and
 # `commit\b` matches `commit-graph` and `commit-tree`.
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
-LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--[a-z][a-z-]*(=[^[:space:]]*)?[[:space:]]+([^-[:space:]][^[:space:]]*[[:space:]]+)?)*'
+LLMCTX_GIT_GLOBAL_OPTS_RE='(-[Cc][[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--(paginate|no-pager|bare|no-replace-objects|no-lazy-fetch|no-optional-locks|no-advice|literal-pathspecs|no-literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs)[[:space:]]+|--(git-dir|work-tree|namespace|config-env|attr-source|super-prefix)(=[^[:space:]]*|[[:space:]]+[^[:space:]]+)[[:space:]]+|--shallow-file[[:space:]]+[^[:space:]]+[[:space:]]+|--exec-path=[^[:space:]]*[[:space:]]+)*'
 
 # A statement with its quotes and backslashes removed, for the ACTION matchers:
 # `"git" push` and `\git push` both run git. Whitespace inside a
@@ -123,7 +129,9 @@ LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]
 # left as `\#` for llmctx_target_push_words to read as a character (#545). So
 # is a bare `#` that begins what is written of a word a quote or an escape
 # began: `""#x` is the word `#x` to the shell, the empty quote having begun it
-# (#587). Escaped spaces and tabs stay in their word too (#595). With
+# (#587). A complete word that normalizes empty becomes `_` at its boundary, keeping
+# its argument position without changing concatenations such as git"".
+# Escaped spaces and tabs stay in their word too (#595). With
 # --require-closed, an unfinished quote returns nonzero after printing the
 # same text: action matchers retain it, but it cannot prove a dry run. Quotes
 # after a real comment boundary do not affect that status.
@@ -131,7 +139,7 @@ llmctx_target_strip_quotes() { # <statement> [--require-closed]
   printf '%s' "$1" | LC_ALL=C awk -v sq="'" -v require_closed="${2:-}" 'BEGIN { RS = "\001" } {
     # mid: a quote or an escape began the word the shell is in, even where
     # that wrote nothing.
-    s = $0; n = length(s); out = ""; i = 1; mid = 0
+    s = $0; n = length(s); out = ""; i = 1; mid = 0; word_start = 0
     while (i <= n) {
       c = substr(s, i, 1)
       if (c == "#" && !mid && (out == "" || substr(out, length(out)) ~ /[ \t\n]/)) comment = 1
@@ -168,10 +176,14 @@ llmctx_target_strip_quotes() { # <statement> [--require-closed]
         continue
       }
       if (c == "#" && mid && (out == "" || substr(out, length(out)) ~ /[ \t\n]/)) out = out "\\"
-      if (c ~ /[ \t\n]/) mid = 0
+      if (c ~ /[ \t\n]/) {
+        if (mid && !unclosed && length(out) == word_start) out = out "_"
+        mid = 0; word_start = length(out) + 1
+      }
       out = out c
       i++
     }
+    if (mid && !unclosed && length(out) == word_start) out = out "_"
     printf "%s", out
     if (unclosed && require_closed == "--require-closed") exit 1
   }'
@@ -275,12 +287,15 @@ llmctx_target_statements() {
 # shapes agents use to write text, and nothing in it can run a body: every line
 # outside the bodies is a heredoc into `cat`, `tee`, `git commit` or
 # `gh pr|issue create|comment|edit` -- directly, or as `-m "$(cat <<'EOF'` with
-# `)"` on the line after the body -- or `cd`, an assignment, `mkdir`, `echo` or
-# `git add`, joined by `&&` or `;`. Anything else, and the text is kept whole,
-# as it was read before #181. So is a command that writes a file through a
+# `)"` on the line after the body -- or `cd`, an assignment, `mkdir`, `echo`,
+# `set -C` (noclobber) or `git add`, joined by `&&` or `;`. Anything else, and
+# the text is kept whole, as it was read before #181. So is a command that writes a file through a
 # heredoc and also runs `git` or `gh`: the file may be a hook or a config
 # value (`core.fsmonitor`) that they run.
 #
+# Noclobber setup is accepted only beside top-level quoted bodies: the newly
+# recognised shape must not hide unquoted expansions or commands exposed by
+# Bash 3.2 ending a nested message body early (#591).
 # KNOWN LIMITS. A substitution inside an unquoted body runs, and bash 3.2 can
 # end a body inside `$( )` early at an unbalanced `)`. A body written to a file
 # that something outside this command runs, such as `cat >> ~/.zshenv`, is not
@@ -299,8 +314,9 @@ llmctx_target_without_heredocs() {
       w = "([A-Za-z0-9_./~+@%:,=-]|" v "|\"([^\"$`\\\\]|" v ")*\"|" sq "[^" sq "]*" sq ")+"
       arg = "([ \t]+" w "|[ \t]+[0-9]*>>?[ \t]*" w "|>>?[ \t]*" w ")"
       here = "([ \t]*<<-?[ \t]*(" sq "[^" sq "]+" sq "|\"[^\"$`\\\\]+\"|[\\\\]?[A-Za-z0-9_.-]+))"
-      stmt = "(cd([ \t]+" w ")?|[A-Za-z_][A-Za-z0-9_]*=" w "?|mkdir([ \t]+" w ")+|echo" arg "*|git([ \t]+-C[ \t]+" w ")?[ \t]+add([ \t]+" w ")*)"
+      stmt = "(cd([ \t]+" w ")?|[A-Za-z_][A-Za-z0-9_]*=" w "?|mkdir([ \t]+" w ")+|echo" arg "*|set[ \t]+-C|git([ \t]+-C[ \t]+" w ")?[ \t]+add([ \t]+" w ")*)"
       pre = "^[ \t]*(" stmt "[ \t]*(&&|;)[ \t]*)*"
+      t_noclobber = pre "set[ \t]+-C([ \t]*(&&|;|$)|[ \t]+#)"
       msg = "(git([ \t]+-C[ \t]+" w ")?[ \t]+commit|gh[ \t]+(pr|issue)[ \t]+(create|comment|edit))"
       t_write = pre "(cat|tee|" msg ")(" arg "|" here ")*[ \t]*$"
       t_msg = pre msg arg "*[ \t]+(-m|--message|-t|--title|-b|--body)(=|[ \t]*)\"[$][(][ \t]*cat" here "[ \t]*$"
@@ -311,18 +327,18 @@ llmctx_target_without_heredocs() {
     function push(c) { st = st c }
     function pop() { st = substr(st, 1, length(st) - 1) }
     # Reads the delimiter word that starts at i, records it, returns its end.
-    function delimiter(line, i,    c, q, w, dash) {
+    function delimiter(line, i,    c, q, w, dash, quoted) {
       if (substr(line, i, 1) == "-") { dash = 1; i++ }
       while (substr(line, i, 1) ~ /[ \t]/) i++
       for (; i <= length(line); i++) {
         c = substr(line, i, 1)
         if (q != "") { if (c == q) q = ""; else w = w c }
-        else if (c == sq || c == "\"") q = c
-        else if (c == "\\") { i++; w = w substr(line, i, 1) }
+        else if (c == sq || c == "\"") { q = c; quoted = 1 }
+        else if (c == "\\") { quoted = 1; i++; w = w substr(line, i, 1) }
         else if (c ~ /[ \t;&|<>()`]/) break
         else w = w c
       }
-      if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st }
+      if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st; literal[pending] = quoted }
       return i - 1
     }
     function scan(line,    i, n, c, t, prev) {
@@ -384,6 +400,7 @@ llmctx_target_without_heredocs() {
       fits = any
       for (i = 1; i <= NR && fits; i++) {
         line = text[i]
+        if (line ~ t_noclobber) noclobber = 1
         if (line ~ /(^|[^A-Za-z0-9_.-])(git|gh)([ \t]|$)/) runsgit = 1
         scan(line)
         if (lost || continued) { fits = 0; break }
@@ -395,11 +412,12 @@ llmctx_target_without_heredocs() {
           inmsg = 0
           if (line ~ />|(^|[ \t;&])tee([^A-Za-z0-9_.-]|$)/) writes = 1
         }
-        else if (pending == 1 && st == "dp" && line ~ t_msg) inmsg = 1
+        else if (pending == 1 && st == "dp" && line ~ t_msg) { inmsg = 1; nestedmsg = 1 }
         else { fits = 0; break }
         for (k = 1; k <= pending; k++) {
           end = at[k] == st ? closing(k, i + 1) : 0
           if (!end) { fits = 0; break }
+          if (!literal[k]) unquoted = 1
           for (j = i + 1; j <= end; j++) body[j] = 1
           i = end
         }
@@ -407,6 +425,7 @@ llmctx_target_without_heredocs() {
         if (inmsg) close_at = i + 1
       }
       if (writes && runsgit) fits = 0
+      if (noclobber && (unquoted || nestedmsg)) fits = 0
       for (i = 1; i <= NR; i++) if (!fits || !body[i]) print text[i]
     }'
 }
