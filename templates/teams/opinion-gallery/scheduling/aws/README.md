@@ -94,8 +94,11 @@ morning path observed.
 
 Pause by updating the stack's `ScheduleState` parameter to `DISABLED`, using
 the previous template and other parameter values. This stops new scheduled
-invocations; an already-running cycle may finish. No recovery procedure should
-delete or reset state to make a failed run appear healthy.
+invocations; an already-running cycle may finish. Do not rely on it to cancel
+a retry already queued for a morning that failed: such a retry can arrive
+until an hour after that morning's scheduled time, when the worker starts
+refusing the event as stale. No recovery procedure should delete or reset
+state to make a failed run appear healthy.
 
 ## Recovery and release changes
 
@@ -191,13 +194,15 @@ starts later on that same day can run it, and so can a retry of that
 morning's scheduled event, which can arrive up to an hour after it. A seen
 date abandoning kept because it had not expired stops them: each is refused
 for changed seen dates, as recovery was. Where a day can still run, abandon
-it only after its own retries are over, or pause the schedule first. Once the
-contract or release has changed, a cycle on that same day does not run the
-saved day: it stops, naming the snapshot as belonging to a different contract
-or release, and the next day's cycle runs as usual. A day whose snapshot is
-missing is tied to no release: a cycle later on that same day fetches the
-feeds and runs it again, under either release. An older day that is still
-unfinished stops each of these normal cycles first, as it stops any other.
+it only after its own retries are over, which is an hour after its scheduled
+time. Pausing the schedule first does not replace that wait: it stops later
+mornings, and is not known to cancel a retry already queued. Once the contract
+or release has changed, a cycle on that same day does not run the saved day:
+it stops, naming the snapshot as belonging to a different contract or release,
+and the next day's cycle runs as usual. A day whose snapshot is missing is
+tied to no release: a cycle later on that same day fetches the feeds and runs
+it again, under either release. An older day that is still unfinished stops
+each of these normal cycles first, as it stops any other.
 
 Daily and probe events can neither list nor abandon, and one event carries
 only one of `resume_day`, `abandon_day` and `list_unfinished`.
@@ -215,10 +220,11 @@ bookkeeping was installed. For that work, inspect the saved snapshots, ledger,
 run reports and draft queue; absence of a new status marker does not prove
 completion. A known saved day can still be recovered explicitly.
 
-Restore a known-good version of `state.json` only after pausing the schedule
-and inspecting the failed run. Retain the current version as recovery
-evidence, validate the restored JSON, and use its current ETag when replacing
-it. Re-run staging before reactivation.
+Restore a known-good version of `state.json` only after pausing the schedule,
+waiting until an hour after the failed run's scheduled time so that none of
+its retries can still run, and inspecting the failed run. Retain the current
+version as recovery evidence, validate the restored JSON, and use its current
+ETag when replacing it. Re-run staging before reactivation.
 
 A day's snapshot is tied to its contract and release hashes. Changing a
 persona, threshold, model or release after it ran that day stops the worker
