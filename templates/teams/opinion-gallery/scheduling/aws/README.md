@@ -178,18 +178,20 @@ A day may be abandoned while it could still be recovered, so read the listing
 first. Abandoning removes the block and nothing else: what the listing shows
 as paid and not delivered stays in the store, undelivered. While the day's
 snapshot still matches the deployed contract and release, `resume_day` for
-that day undoes the abandon and delivers it. Once the release has changed,
-recovery refuses the day, and that work is lost unless the earlier release is
-deployed again. That is the usual case: a day left unfinished by a release
-that has since been replaced, where abandoning it is the supported way past.
+that day can undo the abandon and deliver it. Recovery can still refuse the
+day for changed seen dates, for a missing `state.json`, or while a newer day
+is unfinished. Once the release has changed, recovery refuses the day, and
+that work is lost unless the earlier release is deployed again. That is the
+usual case: a day left unfinished by a release that has since been replaced,
+where abandoning it is the supported way past.
 
 An abandoned day can run again while its saved snapshot still matches the
 deployed contract and release. Besides `resume_day`, a normal cycle that
 starts later on that same day can run it, and so can a retry of that
 morning's scheduled event, which can arrive up to an hour after it. A seen
 date abandoning kept because it had not expired stops them: each is refused
-for changed seen dates, as recovery was. Abandon a day that can still run
-after its own retries are over, or pause the schedule first. Once the
+for changed seen dates, as recovery was. Where a day can still run, abandon
+it only after its own retries are over, or pause the schedule first. Once the
 contract or release has changed, a cycle on that same day does not run the
 saved day: it stops, naming the snapshot as belonging to a different contract
 or release, and the next day's cycle runs as usual. A day whose snapshot is
