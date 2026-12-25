@@ -78,6 +78,22 @@ class RunnerTests(unittest.TestCase):
     def python_stub(self, code, agent="claude"):
         (self.bin / agent).write_text(f"#!{sys.executable}\n" + textwrap.dedent(code))
 
+    def echoing_stub(self):
+        code = '''
+            import os
+            from pathlib import Path
+            import sys
+            sys.stdin.buffer.read()
+            payload = (Path(os.environ["STUB_DIR"]) / "response").read_bytes()
+            if "-o" in sys.argv:
+                Path(sys.argv[sys.argv.index("-o") + 1]).write_bytes(payload)
+            sys.stdout.buffer.write(payload)
+            sys.stderr.buffer.write(payload)
+            sys.exit(int(os.environ["STUB_EXIT"]))
+        '''
+        for agent in ("claude", "codex"):
+            self.python_stub(code, agent=agent)
+
     def blocked_probe(self, *args, ignore_term=False):
         # The stub announces readiness over one FIFO and blocks on the other.
         # Closing the control FIFO also releases it if a test assertion fails.
@@ -558,6 +574,66 @@ class RunnerTests(unittest.TestCase):
                     retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
                     self.assertFalse(marker in retained, "an unterminated quote exposed a synthetic credential")
                     self.assertFalse((run / "outcomes.json").exists())
+
+    def test_quoted_key_context_survives_incomplete_and_unquoted_values(self):
+        self.echoing_stub()
+        marker = "fixture-missing-end"
+        payloads = ('{"Authorization":"Bearer ' + marker, '{"api_key":"' + marker,
+                    '"api_key"=' + marker, '{"Authorization":Bearer ' + marker)
+        for payload in payloads:
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                for client_exit in ("0", "3"):
+                    with self.subTest(payload=payload[:25], agent=agent, client_exit=client_exit):
+                        self.respond(payload)
+                        before = set(self.runs())
+                        result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": client_exit})
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        (run,) = set(self.runs()) - before
+                        receipt = self.execution(run)
+                        self.assertFalse(receipt["scoring"]["ran"])
+                        retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                        self.assertFalse(marker in retained, "quoted-key context lost a synthetic credential")
+                        self.assertFalse((run / "outcomes.json").exists())
+                        self.assertFalse((run / "last-message.txt").exists())
+
+    def test_decoded_reason_assignments_keep_their_quoted_value_context(self):
+        self.echoing_stub()
+        for reason, marker in (('"api_key"="fixture-equals"', "fixture-equals"),
+                               ('''password='abc "def" fixture-suffix' ''', "fixture-suffix"),
+                               ('{"Authorization":"Bearer fixture-unterminated', "fixture-unterminated"),
+                               ('{"Authorization":"Bearer fixture-complete"}', "fixture-complete")):
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                with self.subTest(reason=reason, agent=agent):
+                    answers = copy.deepcopy(self.answers)
+                    answers[self.rows[0]["id"]]["reason"] = reason
+                    self.respond(json.dumps(answers))
+                    before = set(self.runs())
+                    result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": "0"})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    (run,) = set(self.runs()) - before
+                    self.execution(run)
+                    retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                    self.assertFalse(marker in retained, "a decoded reason lost its credential value boundary")
+                    self.assertTrue(json.loads((run / "response.txt").read_text()))
+                    self.assertTrue(json.loads((run / "outcomes.json").read_text()))
+
+    def test_a_complete_header_cut_by_the_real_capture_limit_keeps_its_credential_private(self):
+        self.echoing_stub()
+        header, prefix = b'{"Authorization":"Bearer ', b"fixture-cutoff"
+        payload = b"x" * (1024 * 1024 - len(header) - len(prefix)) + header + prefix + b'-tail"}'
+        (self.stub_dir / "response").write_bytes(payload)
+        for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+            with self.subTest(agent=agent):
+                before = set(self.runs())
+                result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": "3"})
+                self.assertEqual(result.returncode, 2, result.stderr)
+                (run,) = set(self.runs()) - before
+                receipt = self.execution(run)
+                self.assertTrue(receipt["diagnostics"]["stderr"]["truncated"])
+                self.assertFalse(receipt["scoring"]["ran"])
+                retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                self.assertFalse(prefix.decode() in retained, "a cut-off synthetic credential prefix survived")
+                self.assertFalse((run / "last-message.txt").exists())
 
     def test_ordinary_json_with_a_credential_name_in_prose_is_preserved_exactly(self):
         for reason in ("Wait for the password:", 'Wait for the password:"', 'The label is "password:"'):

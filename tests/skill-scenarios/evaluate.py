@@ -281,37 +281,61 @@ def redact_plain(text, assignment_start_limit=None):
     return PROVIDER_KEY.sub("[REDACTED]", "".join(parts))
 
 
+QUOTE_START = re.compile(r'''["']''')
+
+
+def credential_key(name):
+    return (isinstance(name, str) and re.fullmatch(r"[\w-]+", name)
+            and (CREDENTIAL_NAME.search(name) or name.lower() == "authorization"
+                 or name.lower().endswith("-authorization")))
+
+
+def redact_key_value(name, value):
+    prefix = name + "="
+    return redact_plain(prefix + value)[len(prefix):]
+
+
 def redact(text):
-    """Scrub recognized forms without crossing a decoded JSON string boundary."""
+    """Scrub quote-aware assignments while preserving ordinary JSON strings."""
     parts, position, previous = [], 0, None
-    while (start := text.find('"', position)) >= 0:
+    while match := QUOTE_START.search(text, position):
+        start, quote = match.start(), match[0]
         end = start + 1
+        closed = False
         while end < len(text):
             if text[end] == "\\":
                 end += 2
-            elif text[end] == '"':
+            elif text[end] == quote:
                 end += 1
+                closed = True
                 break
             else:
                 end += 1
         token = text[start:end]
         try:
-            decoded = json.loads(token)
+            decoded = json.loads(token) if quote == '"' else (token[1:-1] if closed else None)
         except ValueError:
             decoded = None
         between = text[position:start]
-        scrubbed = redact_plain(decoded) if isinstance(decoded, str) else decoded
-        if isinstance(decoded, str) and isinstance(previous, str) and between.strip() == ":":
-            if CREDENTIAL_NAME.search(previous):
-                scrubbed = "[REDACTED]"
-            elif previous.lower() == "authorization" or previous.lower().endswith("-authorization"):
-                scrubbed = redact_plain("Authorization: " + decoded)[len("Authorization: "):]
-        retained = redact_plain(token) if decoded is None else (json.dumps(scrubbed) if scrubbed != decoded else token)
-        # Keep plain diagnostic context before a quoted value, but never let a
-        # closing JSON quote become an opener consuming a later string token.
+        if isinstance(decoded, str):
+            # Decode one level before scanning nested quoted assignments. Each
+            # recursive string loses its outer quotes and JSON escape layer.
+            scrubbed = redact(decoded)
+            retained = (json.dumps(scrubbed) if quote == '"' else quote + scrubbed + quote) if scrubbed != decoded else token
+        else:
+            retained = redact_plain(token)
+        if credential_key(previous) and between.strip() in (":", "="):
+            # Context survives malformed or retention-cut values as well as
+            # complete quoted values; decoding the value is not required.
+            retained = redact_key_value(previous, retained)
+        # Only outside-prefix assignment starts may consume the current token.
         parts.append(redact_plain(between + retained, assignment_start_limit=len(between)))
         previous, position = decoded, end
-    parts.append(redact_plain(text[position:]))
+    tail = text[position:]
+    separator = re.match(r"\s*[:=]\s*", tail)
+    if credential_key(previous) and separator:
+        tail = separator[0] + redact_key_value(previous, tail[separator.end():])
+    parts.append(redact_plain(tail))
     return "".join(parts)
 
 
