@@ -23,6 +23,8 @@ If the plan exists only in the conversation — no issue, spec, or PRD on the tr
 
 Every slice below then references this parent.
 
+When a plan reaches three or more slices, use [orchestrate](../orchestrate/) for coordination.
+
 ### 2. Explore the codebase (optional)
 
 If you have not already explored the codebase, do so to understand the current state of the code. Issue titles and descriptions should use the project's domain glossary vocabulary, and respect ADRs in the area you're touching.
