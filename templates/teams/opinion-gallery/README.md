@@ -40,8 +40,10 @@ can become a draft. A failed or negative check prevents drafting. Existing
 contracts that omit this key retain their previous single-call triage.
 
 **Direction** is which way a stance of 4 or 5 points: `agrees` when the
-persona is for what the item reports, `objects` when it is against it, and
-`mixed` when both. Stance alone does not say, because strong agreement earns a
+persona is for the action, decision or claim the item is about, `objects` when
+it is against it, and `mixed` when both. It is not for or against the report:
+a persona that sides with a sceptical write-up of a vendor's claim `objects`.
+Stance alone does not say, because strong agreement earns a
 5 as readily as strong objection. It appears in the stance table, in the
 `bench` lines, in `triage --json` and in a draft's frontmatter (`direction`,
 or `directions` by persona on a two-views piece). A dash in the table and the

@@ -154,7 +154,7 @@ def test_triage_records_which_way_a_persona_feels(contract, stories):
     # Below stance 4 there is no opinion to point either way, including a stance the runtime capped.
     assert [t.direction for t in out] == ["objects", "agrees", None, None]
     # The prompt says what the word is measured against, and asks for nothing below an opinion.
-    assert "agrees if you are for what the item reports, objects if you are against it" in fake.calls[0].user
+    assert "agrees if you are for the action, decision or claim the item is about, objects if you are against it" in fake.calls[0].user
     assert "Below stance 4, leave `direction` out." in fake.calls[0].user
 
 

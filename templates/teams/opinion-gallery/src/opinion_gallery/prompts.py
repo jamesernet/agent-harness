@@ -8,8 +8,10 @@ import re
 from .contract import Contract, Persona
 from .feeds import Story
 
-# Which way an opinion points: for what the item reports, against it, or both. Stance says how
-# strongly a persona feels and never which way: a 5 is as often strong agreement as strong objection.
+# Which way an opinion points: for the action, decision or claim an item is about, against it, or
+# both. Not for or against the report itself: a persona can side with a sceptical report and still
+# object to the claim it covers. Stance says how strongly a persona feels and never which way:
+# a 5 is as often strong agreement as strong objection.
 DIRECTIONS = ("agrees", "objects", "mixed")
 # The lowest stance that is an opinion. 3 is "no settled opinion", so it has no direction.
 OPINION_STANCE = 4
@@ -151,7 +153,7 @@ def triage_user(stories: list[Story], sections: list[str], persona: Persona) -> 
         "An item in a section you weight 0 can never earn more than stance 2.\n"
         f"{STANCE_SCALE}\n"
         f"For every item you give stance {OPINION_STANCE} or 5, also set `direction`: agrees if you are for "
-        "what the item reports, objects if you are against it, mixed if both. "
+        "the action, decision or claim the item is about, objects if you are against it, mixed if both. "
         f"Below stance {OPINION_STANCE}, leave `direction` out.\n"
         "Give a one-line reason for every item, including the silent ones. "
         "Silence is the default; most items should be 0 to 2. "

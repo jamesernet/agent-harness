@@ -124,17 +124,17 @@ def test_score_four_stays_out_of_the_review_queue_at_threshold_five(contract, st
 
 @pytest.mark.parametrize('contract_name,expected', [
     ('starter', {
-        'operator': '8c1db3ca332d1b80414005bb01c4d0b8a97dcf9981c01c0314bdbe1043363231',
-        'skeptic': 'f1a1813c2833398f77e438fbf79daf6ef6670a74bdce7356abd02c9e7689aebf',
-        'builder': 'ae6609923b9a70a4765011d14968d6e024462fff0d19f9de3618a4d8e847083c',
-        'advocate': '43842369f4f9d82a55978cc3861e4a63ecdd97b792e16d9d00804ea2fcfda258',
-        'strategist': 'b8e6d17a44fc79596ddeeb56bbe6ca2792932f6d8493b20ef8962afc022e3704',
+        'operator': '71b2a62b72d428b70be4bc7034ac6a6bcbc3e718c4e553115b82e25c5a6329b2',
+        'skeptic': '4154934b56cfdff79171bea7b666364c1fc84dd6451c84e087488554004131c0',
+        'builder': 'e7323cc6b7ddc481f56b8f1b0a2518433773e816c202acbbe75390ff961c9efd',
+        'advocate': 'e4aaabc29b8e91c59dbd1e25fbef594627008868899f617da4b6046ed6d2f200',
+        'strategist': '9f52c2e9f275465cabe580fbc1a0129f080178fbef64d66f88d92ea7441ce014',
     }),
     ('emergentlabs', {
-        'operator': '89f30db8bb556a8bf95edd459dbeb4f5e1a0cf419ff00d0b86d7776475f126a9',
-        'skeptic': '73e8f4d5afd2e3d6bcb75dab3bd6abd462a758b682c57fb30c2140ec8080754d',
-        'builder': 'd74ec77f5298c137047972b64250e78afc112cd3280e2e52d56825d86f0e6dad',
-        'strategist': '0c7c50308370e487d0b433dcfc532e068621af5b49a0f06330788e4b7457224c',
+        'operator': 'f0e28a8ae14179ee63e7d64d293090b124dc6ca0845ec230f31d3bb81b2d2d47',
+        'skeptic': '31b6d7525d6c9249eefeb14f4068a35f5b74fb327235b228bb2b42bbde5caec6',
+        'builder': '9e787643b4e3f023c2811f326415fc03efcafd7168f88b3bacd9682ea9c7959c',
+        'strategist': 'f177b6bbf1bf40984ced5b802f954c3d97764ec8d9231059652e2d22a2431bd8',
     }),
 ])
 def test_shipped_contract_prompt_fingerprints_survive_admission_extraction(contract_name, expected):
