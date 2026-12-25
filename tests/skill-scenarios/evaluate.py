@@ -306,7 +306,7 @@ def redact(text):
                 scrubbed = "[REDACTED]"
             elif previous.lower() == "authorization" or previous.lower().endswith("-authorization"):
                 scrubbed = redact_plain("Authorization: " + decoded)[len("Authorization: "):]
-        retained = json.dumps(scrubbed) if scrubbed != decoded else token
+        retained = redact_plain(token) if decoded is None else (json.dumps(scrubbed) if scrubbed != decoded else token)
         # Keep plain diagnostic context before a quoted value, but never let a
         # closing JSON quote become an opener consuming a later string token.
         parts.append(redact_plain(between + retained, assignment_start_limit=len(between)))

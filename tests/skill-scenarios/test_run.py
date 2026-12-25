@@ -533,6 +533,32 @@ class RunnerTests(unittest.TestCase):
                     retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
                     self.assertFalse(marker in retained, "a recognized credential boundary leaked its synthetic marker")
 
+    def test_unterminated_quoted_output_still_redacts_recognized_credentials(self):
+        marker = "fixture-unclosed-value-321"
+        self.python_stub('''
+            import os
+            from pathlib import Path
+            import sys
+            sys.stdin.buffer.read()
+            payload = (Path(os.environ["STUB_DIR"]) / "response").read_text()
+            sys.stdout.write(payload)
+            sys.stderr.write(payload)
+            sys.exit(int(os.environ["STUB_EXIT"]))
+        ''')
+        for payload in ('"broken api_key=' + marker, '"broken Authorization: Bearer ' + marker):
+            for client_exit in ("0", "3"):
+                with self.subTest(payload=payload[:25], client_exit=client_exit):
+                    self.respond(payload)
+                    before = set(self.runs())
+                    result = self.run_probe(env={"STUB_EXIT": client_exit})
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    (run,) = set(self.runs()) - before
+                    receipt = self.execution(run)
+                    self.assertFalse(receipt["scoring"]["ran"])
+                    retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                    self.assertFalse(marker in retained, "an unterminated quote exposed a synthetic credential")
+                    self.assertFalse((run / "outcomes.json").exists())
+
     def test_ordinary_json_with_a_credential_name_in_prose_is_preserved_exactly(self):
         for reason in ("Wait for the password:", 'Wait for the password:"', 'The label is "password:"'):
             answers = copy.deepcopy(self.answers)
