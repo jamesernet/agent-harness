@@ -425,6 +425,112 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(receipt["scoring"]["ran"])
         self.assertFalse((self.runs()[0] / "outcomes.json").exists())
 
+    def test_review_credential_variants(self):
+        self.echoing_stub()
+        samples = ((r'api_\u006bey=fixture-encoded', "fixture-encoded"),
+                   (r'\u0041uthorization: Bearer fixture-auth', "fixture-auth"),
+                   (r'curl -H "Authorization: \"fixture-value\""', "fixture-value"),
+                   (r'curl -d "password=\"fixture-password\""', "fixture-password"),
+                   (r'\n"Authorization": Bearer fixture-newline', "fixture-newline"),
+                   (r'\r\n"api_key"="fixture-line"', "fixture-line"),
+                   (r'\n\u0041uthorization: Bearer fixture-combined', "fixture-combined"),
+                   (r'\r\napi_\u006bey=fixture-combined', "fixture-combined"))
+        for reason, marker in samples:
+            answers = {key: dict(value) for key, value in self.answers.items()}
+            answers[self.rows[0]["id"]]["reason"] = reason
+            self.respond(json.dumps(answers))
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                for client_exit, wrapper_exit in (("0", 0), ("3", 2)):
+                    with self.subTest(reason=reason, agent=agent, client_exit=client_exit):
+                        before = set(self.runs())
+                        result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": client_exit})
+                        self.assertEqual(result.returncode, wrapper_exit, result.stderr)
+                        (run,) = set(self.runs()) - before
+                        self.execution(run)
+                        retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                        self.assertFalse(marker in retained, "a reviewed credential form survived redaction")
+
+    def test_interrupt_after_reap_does_not_claim_a_client_stop(self):
+        self.respond(json.dumps(self.answers))
+        self.python_stub('''
+            import os
+            from pathlib import Path
+            import sys
+            root = Path(os.environ["STUB_DIR"])
+            tag = os.environ["STUB_CASE"]
+            sys.stdin.buffer.read()
+            ready_read, ready_write = os.pipe()
+            if os.fork() == 0:
+                os.close(ready_read)
+                with (root / ("control-" + tag)).open("rb", buffering=0) as control:
+                    os.write(ready_write, b"ready")
+                    os.close(ready_write)
+                    control.read()
+                with (root / ("released-" + tag)).open("wb", buffering=0) as released:
+                    released.write(b"released")
+                os._exit(0)
+            os.close(ready_write)
+            assert os.read(ready_read, 5) == b"ready"
+            os.close(ready_read)
+            sys.stdout.buffer.write((root / "response").read_bytes())
+            sys.stdout.flush()
+            os._exit(0)
+        ''')
+        real_popen = subprocess.Popen
+        for inject in (False, True):
+            with self.subTest(interrupted=inject):
+                tag = "interrupted" if inject else "ordinary"
+                control, released = self.stub_dir / ("control-" + tag), self.stub_dir / ("released-" + tag)
+                os.mkfifo(control)
+                os.mkfifo(released)
+                control_fd = os.open(control, os.O_RDWR | os.O_NONBLOCK)
+                released_fd = os.open(released, os.O_RDWR | os.O_NONBLOCK)
+                events = []
+                stub = str(self.bin / "claude")
+
+                class Child(real_popen):
+                    def poll(child):
+                        code = super().poll()
+                        if child.args[0] == stub and code == 0 and "reaped" not in events:
+                            events.append("reaped")
+                            if inject:
+                                signal.raise_signal(signal.SIGINT)
+                        return code
+
+                    def terminate(child):
+                        if child.args[0] == stub:
+                            events.append("terminate")
+                        return super().terminate()
+
+                try:
+                    before = set(self.runs())
+                    with mock.patch.object(evaluate, "agent_command", return_value=[stub]), \
+                            mock.patch.dict(os.environ, STUB_DIR=str(self.stub_dir), STUB_CASE=tag), \
+                            mock.patch.object(evaluate.subprocess, "Popen", Child), \
+                            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                        result = evaluate.run_probe("grab", "claude", "sonnet", self.evidence, 10)
+                    self.assertEqual(result, 130 if inject else 2)
+                    self.assertIn("reaped", events)
+                    self.assertNotIn("terminate", events)
+                    (run,) = set(self.runs()) - before
+                    receipt = self.execution(run)
+                    self.assertEqual(receipt["client"]["returncode"], 0)
+                    self.assertTrue(receipt["client"]["reaped"])
+                    self.assertFalse(receipt["client"]["stop_requested"])
+                    self.assertFalse(receipt["client"]["stopped"])
+                    self.assertFalse(receipt["scoring"]["ran"])
+                finally:
+                    # The direct client waited for the descendant to open its
+                    # control reader. EOF now releases precisely this fixture.
+                    os.close(control_fd)
+                    try:
+                        with selectors.DefaultSelector() as selector:
+                            selector.register(released_fd, selectors.EVENT_READ)
+                            self.assertTrue(selector.select(10), "owned descendant did not acknowledge release")
+                        self.assertEqual(os.read(released_fd, 16), b"released")
+                    finally:
+                        os.close(released_fd)
+
     def test_timeout_stops_and_reaps_the_ready_direct_client(self):
         process, child = self.blocked_probe("--timeout", "3")
         stdout, stderr = process.communicate(timeout=10)
@@ -436,7 +542,7 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(receipt["client"]["stopped"])
         self.assertTrue(receipt["client"]["reaped"])
         self.assertFalse(receipt["scoring"]["ran"])
-        self.assertEqual((self.stub_dir / "stopped").read_text(), str(signal.SIGTERM))
+        self.assertEqual((self.stub_dir / "stopped").read_text(), str(int(signal.SIGTERM)))
         with self.assertRaises(ProcessLookupError):
             os.kill(child, 0)
         self.assertFalse((self.runs()[0] / "outcomes.json").exists())

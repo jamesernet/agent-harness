@@ -226,13 +226,13 @@ EVIDENCE_LIMIT = 1024 * 1024
 
 # Match each word/hyphen run once, including quoted keys. Re-starting after
 # every hyphen makes long ordinary diagnostics quadratic.
-ASSIGNMENT = re.compile(r'''(?<![\w-])(?:(?<!\\)\\*["'](?P<quoted>[\w-]+)\\*["']|(?P<bare>[\w-]+))\s*[:=]\s*''')
+ASSIGNMENT = re.compile(r'''(?:(?<![\w-])|(?<=\\[nrt]))(?:(?<!\\)\\*["'](?P<quoted>[\w-]+)\\*["']|(?P<bare>[\w-]+))\s*[:=]\s*''')
 CREDENTIAL_NAME = re.compile(r"api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential", re.IGNORECASE)
 PROVIDER_KEY = re.compile(r"\b(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
 VALUE_QUOTE = re.compile(r'''\\*["']''')
 RAW_UNICODE = re.compile(r"\\u[0-9a-fA-F]{4}")
 # Anchor the whole name run so a failed long escape run is scanned only once.
-ENCODED_KEY_ASSIGNMENT = re.compile(r'''(?<![\w\\-])(?:[\w-]|\\u[0-9a-fA-F]{4})+\\*["']\s*[:=]''')
+ENCODED_KEY_ASSIGNMENT = re.compile(r'''(?:(?<![\w\\-])|(?<=\\[nrt]))(?:[\w-]|\\u[0-9a-fA-F]{4})+(?:\\*["'])?\s*[:=]''')
 
 
 def credential_key(name):
@@ -262,7 +262,7 @@ def credential_line(text, start=0, end=None):
         # In prose, a quoted label includes its colon: "password:". This is
         # different from a quoted key followed by a separator: "password":.
         if (match["bare"] and match.start() and text[match.start() - 1] in "\"'"
-                and quote and quote[0][-1] == text[match.start() - 1]):
+                and quote and quote[0] == text[match.start() - 1]):
             continue
         if quote:
             value_start = quote.end()
@@ -406,7 +406,6 @@ def capture_client(argv, text, work, timeout, receipt, captures, interrupted):
             elif proc.poll() is None and time.monotonic() - started >= timeout:
                 status = "timeout"
             if status:
-                client["stop_requested"] = status
                 break
             if proc.poll() is not None:
                 if reaped_at is None:
@@ -439,7 +438,7 @@ def capture_client(argv, text, work, timeout, receipt, captures, interrupted):
     finally:
         if proc.poll() is None:
             if not client["stop_requested"]:
-                client["stop_requested"] = "runner_failure"
+                client["stop_requested"] = status or "runner_failure"
             proc.terminate()
             try:
                 proc.wait(timeout=1)
