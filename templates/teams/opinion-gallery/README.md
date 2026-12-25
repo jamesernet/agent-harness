@@ -327,9 +327,10 @@ can guarantee:
   later. The run cycle keeps their order and does not apply the lookback or
   the cap again, so the scheduler owes those. It drops only a story the state
   records as judged on an earlier day, or as having an issue filed on an
-  earlier day. A scheduler that files issues and caps with `feeds.select`
-  passes it `filed`, the set `Ledger.filed_on_an_earlier_day()` returns, so a
-  filed story does not take a slot.
+  earlier day. A scheduler that caps with `feeds.select` passes it `filed`,
+  the set `Ledger.filed_on_an_earlier_day()` returns, so a filed story does not
+  take a slot. That holds for one that never files too: a state seeded from a
+  gallery that did can hold issue records (#655).
 - one writer at a time. Atomic replacement of a local state file is not a
   process lock, so a scheduler that can overlap runs brings its own lease.
 

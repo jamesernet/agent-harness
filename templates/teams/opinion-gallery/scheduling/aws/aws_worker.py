@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from opinion_gallery import feeds
 from opinion_gallery.contract import Contract, load_contract
+from opinion_gallery.ledger import Ledger
 from opinion_gallery.llm import LLMError, build_llm
 from opinion_gallery.run import format_report, preflight, run_cycle
 from opinion_gallery.state import VERSION, State
@@ -419,8 +420,13 @@ def cloud_cycle(
         )
         if errors:
             raise RuntimeError(f"feed snapshot incomplete ({len(errors)} failed sources); no model work started")
+        # The worker never files, but a state seeded from a local gallery can hold
+        # issue records (#655). A filed story is dropped before the cap, as the run
+        # cycle would drop it later, so it does not take a slot.
+        selection_day = datetime.fromisoformat(day).date()
         stories = feeds.select(
-            stories, now=now, seen=state.seen, selection_day=datetime.fromisoformat(day).date(),
+            stories, now=now, seen=state.seen, selection_day=selection_day,
+            filed=Ledger(state=state, day=selection_day).filed_on_an_earlier_day(),
             lookback_hours=contract.config.feed.lookback_hours,
             skip_seen_days=contract.config.feed.skip_seen_days, max_stories=contract.config.feed.max_stories,
         )
