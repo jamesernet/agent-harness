@@ -108,7 +108,7 @@ merging, so two sessions never each merge what the other is still reading. One
 reviewer judges a head at a time. On a path the repository assigns to its
 owner, such as a `CODEOWNERS` entry, the merging session says the change is
 ready at a named head and merges only on the owner's word. Before merging a
-pull request its author had reviewed, the merging session checks only what
+pull request whose author had it reviewed, the merging session checks only what
 needs no judgment of the diff;
 [review and merge](knowledge/agents/review-and-merge.md) and the
 [verdict](knowledge/language/verdict.md) say what that is.

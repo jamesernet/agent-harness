@@ -112,8 +112,13 @@ dead references. The `audit-docs-drift` skill audits the rest on request.
 
 **R8. Destructive and outward actions stop and ask.**
 *Gated for Claude Code:* `bin/claude-hooks/irreversible-gate.sh` and the
-outward gate, with grants held in `branch.<branch>.llmctxGrant`. Rebase and
-amend rely on the shared confirmation rule; neither hook judges them. Both ask
+outward gate, with grants held in `branch.<branch>.llmctxGrant`. The outward
+gate judges `git push`, `gh pr` and `gh issue` writes and a `gh api` call that
+writes ([gates](knowledge/guardrails/gates.md)). Other `gh` writes, such as
+`gh release create` and `gh repo delete`, and API writes from any other
+client are not judged. No grant covers `gh issue create` or a `gh api` write,
+so those always get the policy ([repository policy](repository-policy.md)).
+Rebase and amend rely on the shared confirmation rule; neither hook judges them. Both ask
 under their default policy, `ask`. Under `deny` they refuse instead, except
 that the outward gate still asks before a change to its own grants or
 settings, since that prompt is the owner's yes
