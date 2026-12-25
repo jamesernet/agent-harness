@@ -146,7 +146,11 @@ release, `other contract or release`, `missing`, or `unreadable` when recovery
 would refuse it for its shape, such as a damaged story row or a capture time
 on another day. The listing reads a snapshot with the same checks recovery
 uses. Recovery requires `current`, and can still refuse such a day for changed
-seen dates, for a missing `state.json`, or while a newer day is unfinished. A
+seen dates, for a saved story that has since gained an issue record from an
+earlier day, for a missing `state.json`, or while a newer day is unfinished.
+The worker files no issue, so such a record comes only from a `state.json`
+restored or edited after the day was saved; the run would drop that story and
+report the day as done. A
 snapshot that is missing or
 unreadable is reported for its day and does not stop the listing; a read the
 store fails does stop it, so try again. The listing writes nothing and makes
@@ -182,11 +186,12 @@ first. Abandoning removes the block and nothing else: what the listing shows
 as paid and not delivered stays in the store, undelivered. While the day's
 snapshot still matches the deployed contract and release, `resume_day` for
 that day can undo the abandon and deliver it. Recovery can still refuse the
-day for changed seen dates, for a missing `state.json`, or while a newer day
-is unfinished. Once the release has changed, recovery refuses the day, and
-that work is lost unless the earlier release is deployed again. That is the
-usual case: a day left unfinished by a release that has since been replaced,
-where abandoning it is the supported way past.
+day for changed seen dates, for an issue record a saved story has since
+gained, for a missing `state.json`, or while a newer day is unfinished. Once
+the release has changed, recovery refuses the day, and that work is lost
+unless the earlier release is deployed again. That is the usual case: a day
+left unfinished by a release that has since been replaced, where abandoning it
+is the supported way past.
 
 An abandoned day can run again while its saved snapshot still matches the
 deployed contract and release. Besides `resume_day`, a normal cycle that
