@@ -137,6 +137,95 @@ def test_positive_cycle_has_durable_queue_and_zero_call_replay(store, private_co
     assert json.loads(store.client.objects["runs/2026-11-03/replay.json"])["status"] == "ok"
 
 
+def test_completed_newer_day_refuses_an_ordinary_older_cycle_before_work(
+    store, private_contract, fake_replies,
+):
+    cloud_cycle(private_contract, store, request_id="newer", now=NOW + timedelta(days=1),
+                fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    before = dict(store.client.objects)
+
+    def no_work(*args):
+        pytest.fail("an older ordinary cycle must stop before feed or model work")
+
+    with pytest.raises(StoreError, match="2026-11-03.*2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="older", now=NOW,
+                    fetch=no_work, llm_factory=no_work)
+    assert store.client.objects == before
+
+
+def test_manual_older_snapshot_recovery_does_not_lower_the_day_floor(
+    store, private_contract, fake_replies,
+):
+    older = cloud_cycle(private_contract, store, request_id="older", now=NOW,
+                        fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    cloud_cycle(private_contract, store, request_id="newer", now=NOW + timedelta(days=1),
+                fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+
+    recovered = cloud_cycle(private_contract, store, request_id="manual-recovery", now=NOW + timedelta(days=1),
+                            resume_day=older["day"], llm_factory=lambda *args:model(fake_replies))
+    status, _ = store.get_json("snapshots/cycle-status.json")
+    assert recovered["status"] == "ok"
+    assert status["latest_day"] == "2026-11-04"
+    with pytest.raises(StoreError, match="2026-11-03.*2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="ordinary-older", now=NOW)
+
+
+def test_abandoning_newest_unfinished_day_allows_older_manual_recovery_without_lowering_floor(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    store.put_json("snapshots/2026-11-04.json", {
+        "version": 1, "captured_at": (NOW + timedelta(days=1)).isoformat(),
+        "contract_sha256": aws_worker.contract_digest(private_contract),
+        "artifact_sha256": "local", "stories": [],
+    }, create=True)
+    cycles = aws_worker.CycleStatus(store)
+    cycles.start("2026-11-04")
+
+    def no_work(*args):
+        pytest.fail("an ordinary reversal must stop before feed or model work")
+
+    with pytest.raises(StoreError, match="unfinished cycle 2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="older-ordinary", now=NOW,
+                    fetch=no_work, llm_factory=no_work)
+
+    aws_worker.abandon_day(private_contract, store, day="2026-11-04", request_id="give-up")
+    with pytest.raises(StoreError, match="2026-11-03.*2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="older-ordinary-after-abandon", now=NOW,
+                    fetch=no_work, llm_factory=no_work)
+
+    cached = FakeLLM({})
+    recovered = cloud_cycle(private_contract, store, request_id="older-manual", now=NOW + timedelta(days=1),
+                            resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    status, _ = store.get_json("snapshots/cycle-status.json")
+
+    assert recovered["status"] == "ok" and recovered["day"] == "2026-11-03"
+    assert not cached.calls
+    assert status["latest_day"] == "2026-11-04"
+    assert status["unfinished"] == []
+    with pytest.raises(StoreError, match="2026-11-03.*2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="older-ordinary-after-manual", now=NOW,
+                    fetch=no_work, llm_factory=no_work)
+
+
+def test_feed_failure_records_latest_day_without_an_unfinished_marker_and_retries(
+    store, private_contract, fake_replies,
+):
+    def feed_failure(url):
+        raise OSError("feed unavailable")
+
+    with pytest.raises(RuntimeError, match="feed snapshot incomplete"):
+        cloud_cycle(private_contract, store, request_id="feed-failure", now=NOW + timedelta(days=1),
+                    fetch=feed_failure, llm_factory=lambda *args:pytest.fail("feed failure must precede model work"))
+    status, _ = store.get_json("snapshots/cycle-status.json")
+    assert status["latest_day"] == "2026-11-04" and status["unfinished"] == []
+    assert "snapshots/2026-11-04.json" not in store.client.objects
+
+    retried = cloud_cycle(private_contract, store, request_id="feed-retry", now=NOW + timedelta(days=1),
+                          fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    assert retried["status"] == "ok" and retried["day"] == "2026-11-04"
+
+
 def test_veto_is_a_successful_quiet_cycle(store, private_contract, fake_replies):
     fake = model(fake_replies, veto=True)
     result = cloud_cycle(private_contract, store, request_id="veto", now=NOW,
@@ -309,7 +398,9 @@ def test_incomplete_feed_snapshot_starts_no_paid_work(store, private_contract):
     with pytest.raises(RuntimeError, match="snapshot incomplete"):
         cloud_cycle(private_contract, store, request_id="bad-feed", now=NOW,
                     fetch=unavailable, llm_factory=no_model)
-    assert store.client.objects == {}
+    status, _ = store.get_json("snapshots/cycle-status.json")
+    assert status == {"version": 1, "unfinished": [], "latest_day": "2026-11-03"}
+    assert set(store.client.objects) == {"snapshots/cycle-status.json"}
 
 
 def test_same_day_contract_or_release_change_is_not_silently_reused(store, private_contract, fake_replies):
@@ -566,7 +657,10 @@ def test_cycle_status_stays_unfinished_until_all_delivery_is_durable(
         key = kwargs["Key"]
         fail = (
             (phase == "start" and key == "snapshots/cycle-status.json" and "IfNoneMatch" in kwargs)
-            or (phase == "complete" and key == "snapshots/cycle-status.json" and "IfMatch" in kwargs)
+            or (
+                phase == "complete" and key == "snapshots/cycle-status.json"
+                and "IfMatch" in kwargs and not json.loads(kwargs["Body"])["unfinished"]
+            )
             or (phase == "draft" and key.startswith("drafts/") and not key.endswith("README.md"))
             or (phase == "report-json" and key.startswith("runs/") and key.endswith(".json"))
             or (phase == "report-md" and key.startswith("runs/") and key.endswith(".md"))
@@ -624,12 +718,27 @@ def test_recovery_requires_an_iso_calendar_day_before_io(store, private_contract
 @pytest.mark.parametrize("raw", [
     b"truncated", b'{"version":2,"unfinished":[]}', b'{"version":1,"unfinished":{}}',
     b'{"version":1,"unfinished":["bad-date"]}', b'{"version":1,"unfinished":[null]}',
+    b'{"version":1,"unfinished":[],"latest_day":"bad-date"}',
 ])
 def test_invalid_cycle_status_never_permits_fresh_work(store, private_contract, raw):
     store.client.objects["snapshots/cycle-status.json"] = raw
     with pytest.raises(StoreError, match="snapshots/cycle-status.json"):
         cloud_cycle(private_contract, store, request_id="bad-status", now=NOW)
     assert list(store.client.objects) == ["snapshots/cycle-status.json"]
+
+
+def test_legacy_empty_cycle_status_has_unknown_history_until_a_day_is_recorded(
+    store, private_contract, fake_replies,
+):
+    store.client.objects["snapshots/cycle-status.json"] = json.dumps({
+        "version": 1, "unfinished": [],
+    }).encode()
+    assert aws_worker.CycleStatus(store).latest_day is None
+
+    result = cloud_cycle(private_contract, store, request_id="new-bookkeeping", now=NOW,
+                         fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    status, _ = store.get_json("snapshots/cycle-status.json")
+    assert result["status"] == "ok" and status["latest_day"] == "2026-11-03"
 
 
 def test_old_state_without_cycle_status_loads_and_saved_day_can_be_recovered(
