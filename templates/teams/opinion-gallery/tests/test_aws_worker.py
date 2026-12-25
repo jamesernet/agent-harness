@@ -1147,6 +1147,74 @@ def test_abandoning_does_not_let_a_recovery_run_that_changed_seen_dates_had_refu
         recover()
 
 
+def issue_record(day):
+    """What the ledger holds for an issue a gallery filed on `day`. The worker files none itself."""
+    return {"v": 1, "day": day, "external": True, "value": {"number": 1, "url": "u"}}
+
+
+@pytest.mark.parametrize("how_many", ["one", "every"])
+def test_a_saved_day_is_refused_when_a_saved_story_has_since_gained_an_issue_from_an_earlier_day(
+    store, private_contract, fake_replies, monkeypatch, no_new_work, how_many,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    state, etag = store.get_json("state.json")
+    ids = sorted(saved_ids(store, "2026-11-03"))
+    # The run drops a story filed on an earlier day, so reusing the day would drop its paid work and report ok.
+    for i in ids if how_many == "every" else ids[:1]:
+        state["keys"][f"issue-{i}-2026-10-01"] = issue_record("2026-10-01")
+    store.put_json("state.json", state, etag=etag)
+    refusal = "cycle 2026-11-03 has saved stories excluded by an issue filed on an earlier day"
+
+    def recover():
+        return cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1), resume_day="2026-11-03",
+                           llm_factory=lambda *args:pytest.fail("a refused recovery must not reach the model"))
+
+    with pytest.raises(StoreError, match="unfinished " + refusal):
+        recover()
+    assert unfinished_days(store) == ["2026-11-03"]
+    # The listing still reads the day, and abandoning it does not let the recovery or a same-day cycle through.
+    assert [d["day"] for d in aws_worker.list_unfinished(private_contract, store)["unfinished"]] == ["2026-11-03"]
+    aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
+    with pytest.raises(StoreError, match="saved " + refusal):
+        recover()
+    with pytest.raises(StoreError, match="saved " + refusal):
+        cloud_cycle(private_contract, store, request_id="same-day", now=NOW + timedelta(hours=1), fetch=file_fetch,
+                    llm_factory=lambda *args:pytest.fail("a refused cycle must not reach the model"))
+    assert not [k for k in store.client.objects if k.startswith("drafts/") and not k.endswith("README.md")]
+
+
+def test_an_issue_record_from_the_saved_day_itself_does_not_stop_its_recovery(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    state, etag = store.get_json("state.json")
+    for i in saved_ids(store, "2026-11-03"):
+        state["keys"][f"issue-{i}-2026-11-03"] = issue_record("2026-11-03")  # the filed rule leaves a day's own issues in
+    store.put_json("state.json", state, etag=etag)
+    cached = model({})
+    result = cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1),
+                         resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    assert (result["status"], result["stories"], len(result["drafts"]), cached.calls) == ("ok", 6, 1, [])
+
+
+def test_a_new_cycle_does_not_save_a_story_with_an_issue_from_an_earlier_day_so_its_recovery_is_not_refused(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    stories, errors = feeds.fetch_all(private_contract.config.feed.sources, fetch=file_fetch,
+                                      summary_chars=private_contract.config.feed.summary_chars)
+    filed = sorted(s.id for s in stories)[0]
+    store.put_json("state.json", {"version": 1, "seen": {}, "keys": {f"issue-{filed}-2026-10-01": issue_record("2026-10-01")}},
+                   create=True)
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    # Selection keeps the filed story out of the snapshot, as it keeps out a seen one, so nothing saved is dropped later.
+    saved = saved_ids(store, "2026-11-03")
+    assert not errors and filed not in saved and len(saved) == 5
+    cached = model({})
+    result = cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1),
+                         resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    assert (result["status"], result["stories"], cached.calls) == ("ok", 5, [])
+
+
 def test_a_same_day_retry_does_not_need_the_capture_time_a_recovery_checks(
     store, private_contract, fake_replies, monkeypatch,
 ):
