@@ -82,6 +82,20 @@ def test_force_forgets_todays_token_work_and_keeps_outward_effects():
     assert led.state.get(yesterday.key("draft", "b")) is not None, "only today's work is forgotten"
 
 
+def test_the_stories_filed_on_an_earlier_day_are_read_from_their_issue_records():
+    """#643: an issue from an earlier day keeps its story out, whatever the outcome
+    kind or persona. Today's issue does not, and token work never does."""
+    state = State(path=None)
+    earlier = Ledger(state=state, day=date(2026, 10, 1), failures=[])
+    earlier.once("issue", "aaaaaaaaaaaa", "single", "skeptic", produce=lambda: "url", external=True)
+    earlier.once("issue", "bbbbbbbbbbbb", "two-views", produce=lambda: "url", external=True)
+    earlier.once("draft", "skeptic", "cccccccccccc", produce=lambda: "draft")
+    today = Ledger(state=state, day=DAY, failures=[])
+    today.once("issue", "dddddddddddd", "merged", produce=lambda: "url", external=True)
+
+    assert today.filed_on_an_earlier_day() == {"aaaaaaaaaaaa", "bbbbbbbbbbbb"}
+
+
 def test_a_preview_remembers_nothing():
     led = _ledger(writable=False)
     calls = []
