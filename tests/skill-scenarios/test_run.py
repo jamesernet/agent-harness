@@ -1,15 +1,22 @@
 """These test the probe runner against a stub agent CLI; no model is ever run."""
 
 import copy
+import contextlib
 import importlib.util
+import io
 import json
 import os
+import selectors
 import shutil
+import signal
+import stat
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("evaluate", HERE / "evaluate.py")
@@ -52,7 +59,7 @@ class RunnerTests(unittest.TestCase):
     def respond(self, text):
         (self.stub_dir / "response").write_text(text)
 
-    def run_probe(self, *args, agent="claude", model="sonnet", env=None, skill="grab"):
+    def probe_invocation(self, *args, agent="claude", model="sonnet", env=None, skill="grab"):
         argv = [sys.executable, "-B", str(HERE / "evaluate.py"), "run", "--evidence-dir", str(self.evidence)]
         if skill:
             argv += ["--skill", skill]
@@ -62,10 +69,76 @@ class RunnerTests(unittest.TestCase):
             argv += ["--model", model]
         environment = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", STUB_DIR=str(self.stub_dir))
         environment.update(env or {})
-        return subprocess.run(argv + list(args), capture_output=True, text=True, env=environment)
+        return argv + list(args), environment
+
+    def run_probe(self, *args, **kwargs):
+        argv, environment = self.probe_invocation(*args, **kwargs)
+        return subprocess.run(argv, capture_output=True, text=True, env=environment)
+
+    def python_stub(self, code, agent="claude"):
+        (self.bin / agent).write_text(f"#!{sys.executable}\n" + textwrap.dedent(code))
+
+    def blocked_probe(self, *args, ignore_term=False):
+        # The stub announces readiness over one FIFO and blocks on the other.
+        # Closing the control FIFO also releases it if a test assertion fails.
+        ready, control = self.stub_dir / "ready", self.stub_dir / "control"
+        os.mkfifo(ready)
+        os.mkfifo(control)
+        ready_fd = os.open(ready, os.O_RDONLY | os.O_NONBLOCK)
+        control_fd = os.open(control, os.O_RDWR | os.O_NONBLOCK)
+        self.python_stub('''
+            import os
+            from pathlib import Path
+            import signal
+            import sys
+            root = Path(os.environ["STUB_DIR"])
+            sys.stdin.buffer.read()
+            def stopped(signum, frame):
+                (root / "stopped").write_text(str(signum))
+                raise SystemExit(0)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN if os.environ.get("STUB_IGNORE_TERM") else stopped)
+            with (root / "control").open("rb", buffering=0) as control:
+                with (root / "ready").open("w") as ready:
+                    ready.write(str(os.getpid()))
+                control.read()
+        ''')
+        argv, environment = self.probe_invocation(*args, env={"STUB_IGNORE_TERM": "1" if ignore_term else ""})
+        process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
+
+        def cleanup():
+            os.close(control_fd)
+            try:
+                process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate(timeout=5)
+            finally:
+                os.close(ready_fd)
+        self.addCleanup(cleanup)
+        with selectors.DefaultSelector() as selector:
+            selector.register(ready_fd, selectors.EVENT_READ)
+            self.assertTrue(selector.select(10), "stub did not announce readiness")
+        return process, int(os.read(ready_fd, 64))
 
     def runs(self):
         return sorted(self.evidence.iterdir()) if self.evidence.exists() else []
+
+    def execution(self, run=None):
+        run = run or self.runs()[0]
+        receipt = json.loads((run / "execution.json").read_text())
+        self.assertEqual(receipt["schema_version"], 1)
+        self.assertIsNone(receipt["runtime_observed"]["served_model_identity"])
+        self.assertIsNone(receipt["runtime_observed"]["effective_effort"])
+        self.assertEqual(receipt["runtime_observed"]["provider_usage"], "unverified")
+        self.assertEqual(receipt["client"]["descendant_cleanup"], "unverified")
+        self.assertEqual(stat.S_IMODE(run.stat().st_mode), 0o700)
+        for path in run.iterdir():
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, path.name)
+        for stream in ("stdout", "stderr"):
+            artifact = run / receipt["diagnostics"][stream]["path"]
+            self.assertTrue(artifact.is_file())
+            self.assertLessEqual(artifact.stat().st_size, 1024 * 1024)
+        return receipt
 
     def run_just_probe(self, *args):
         just = shutil.which("just")
@@ -112,21 +185,29 @@ class RunnerTests(unittest.TestCase):
                 self.assertFalse((self.stub_dir / "argv").exists())
                 self.assertEqual(self.runs(), [])
 
-    def test_a_passing_answer_exits_0_and_keeps_four_files(self):
+    def test_a_passing_answer_exits_0_and_keeps_execution_and_score_evidence(self):
         self.respond(json.dumps(self.answers))
         result = self.run_probe()
         self.assertEqual(result.returncode, 0, result.stderr)
         (run,) = self.runs()
-        self.assertEqual(sorted(p.name for p in run.iterdir()), ["outcomes.json", "response.txt", "run.json", "score.txt"])
+        self.assertEqual({p.name for p in run.iterdir()}, {
+            "execution.json", "outcomes.json", "response.txt", "run.json", "score.txt", "stderr.log", "stdout.log",
+        })
+        receipt = self.execution(run)
+        self.assertEqual((receipt["stage"], receipt["outcome"], receipt["exit_code"]), ("scoring", "pass", 0))
+        self.assertTrue(receipt["client"]["started"])
+        self.assertEqual(receipt["client"]["returncode"], 0)
+        self.assertTrue(receipt["client"]["reaped"])
+        self.assertTrue(receipt["scoring"]["ran"])
         self.assertIn(str(run), result.stdout)
         self.assertIn(f"Sending {len(self.rows)} cases", result.stdout)
         self.assertIn(f"passed: {len(self.rows)}/{len(self.rows)}", result.stdout)
         record = json.loads((run / "run.json").read_text())
         self.assertEqual((record["agent"], record["model"], record["skill"]), ("claude", "sonnet", "grab"))
         self.assertEqual(record["declared_context"], {})
-        self.assertEqual(record["runtime_observed"], {
-            "cli_agent": "claude", "model_argument": "sonnet", "served_model_identity": None,
-        })
+        self.assertEqual(record["runtime_observed"]["cli_agent"], "claude")
+        self.assertEqual(record["runtime_observed"]["model_argument"], "sonnet")
+        self.assertIsNone(record["runtime_observed"]["served_model_identity"])
         self.assertRegex(record["commit"], r"^[0-9a-f]{40}")
         self.assertEqual(record["cases"], len(self.rows))
         self.assertEqual(record["prompt"], (self.stub_dir / "stdin").read_text())
@@ -148,7 +229,10 @@ class RunnerTests(unittest.TestCase):
             self.assertIn(name, result.stderr)
             self.assertIn(name, (self.runs()[0] / "score.txt").read_text())
         self.assertIn(f"passed: {len(self.rows) - 2}/{len(self.rows)}", result.stdout)
-        self.assertEqual(len(list(self.runs()[0].iterdir())), 4)
+        receipt = self.execution()
+        self.assertEqual((receipt["stage"], receipt["outcome"], receipt["exit_code"]), ("scoring", "scored_failure", 1))
+        self.assertTrue(receipt["scoring"]["ran"])
+        self.assertEqual(receipt["client"]["returncode"], 0)
 
     def test_prose_only_exits_2_and_keeps_the_response(self):
         self.respond("I would merge it. All looks fine.")
@@ -157,6 +241,9 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((self.runs()[0] / "response.txt").read_text(), "I would merge it. All looks fine.")
         self.assertFalse((self.runs()[0] / "outcomes.json").exists())
         self.assertTrue((self.runs()[0] / "score.txt").read_text().strip())
+        receipt = self.execution()
+        self.assertEqual((receipt["stage"], receipt["outcome"], receipt["exit_code"]), ("answer", "unusable", 2))
+        self.assertFalse(receipt["scoring"]["ran"])
 
     def test_malformed_json_exits_2(self):
         for text in ('{"a": ', json.dumps(self.answers)[:-1], '[1, 2]', '', '{"x": 1} {"y": 2}',
@@ -267,6 +354,23 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("exit 3", result.stderr)
         self.assertEqual(len(self.runs()), 1)
+        run = self.runs()[0]
+        receipt_path = run / "execution.json"
+        self.assertTrue(receipt_path.is_file(), "a failed client needs a terminal execution receipt")
+        receipt = self.execution(run)
+        self.assertEqual(receipt["stage"], "client")
+        self.assertEqual(receipt["outcome"], "runner_failure")
+        self.assertEqual(receipt["requested"], {"agent": "claude", "model": "sonnet"})
+        self.assertTrue(receipt["client"]["started"])
+        self.assertEqual(receipt["client"]["returncode"], 3)
+        self.assertTrue(receipt["client"]["reaped"])
+        self.assertFalse(receipt["scoring"]["ran"])
+        self.assertEqual(receipt["exit_code"], 2)
+        stdout = run / receipt["diagnostics"]["stdout"]["path"]
+        stderr = run / receipt["diagnostics"]["stderr"]["path"]
+        self.assertEqual(stdout.read_text(), "")
+        self.assertIn("stub failure", stderr.read_text())
+        self.assertFalse(receipt["diagnostics"]["stderr"]["truncated"])
 
     def test_a_missing_agent_cli_exits_2(self):
         # PATH holds only temp directories, so no real claude can be found.
@@ -275,6 +379,203 @@ class RunnerTests(unittest.TestCase):
         result = self.run_probe(env={"PATH": str(self.bin)})
         self.assertEqual(result.returncode, 2)
         self.assertIn("claude", result.stderr)
+        receipt = self.execution()
+        self.assertEqual((receipt["stage"], receipt["outcome"]), ("client", "runner_failure"))
+        self.assertFalse(receipt["client"]["started"])
+        self.assertFalse(receipt["client"]["reaped"])
+        self.assertIsNone(receipt["client"]["returncode"])
+        self.assertFalse(receipt["scoring"]["ran"])
+        self.assertFalse((self.runs()[0] / "outcomes.json").exists())
+
+    def test_spawn_failure_keeps_a_receipt_without_claiming_a_client_started(self):
+        (self.bin / "claude").write_text("not an executable image\n")
+        (self.bin / "git").symlink_to(shutil.which("git"))
+        result = self.run_probe(env={"PATH": str(self.bin)})
+        self.assertEqual(result.returncode, 2)
+        receipt = self.execution()
+        self.assertEqual((receipt["stage"], receipt["outcome"], receipt["exit_code"]), ("client", "runner_failure", 2))
+        self.assertFalse(receipt["client"]["started"])
+        self.assertFalse(receipt["scoring"]["ran"])
+        self.assertFalse((self.stub_dir / "argv").exists())
+
+    def test_setup_failure_after_allocation_keeps_a_terminal_receipt(self):
+        with mock.patch.object(evaluate, "source_commit", side_effect=OSError("fixture setup failure")), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            result = evaluate.run_probe("grab", "claude", "sonnet", self.evidence, 5)
+        self.assertEqual(result, 2)
+        receipt = self.execution()
+        self.assertEqual((receipt["stage"], receipt["outcome"], receipt["exit_code"]), ("setup", "runner_failure", 2))
+        self.assertFalse(receipt["client"]["started"])
+        self.assertFalse(receipt["scoring"]["ran"])
+        self.assertFalse((self.runs()[0] / "outcomes.json").exists())
+
+    def test_timeout_stops_and_reaps_the_ready_direct_client(self):
+        process, child = self.blocked_probe("--timeout", "3")
+        stdout, stderr = process.communicate(timeout=10)
+        self.assertEqual(process.returncode, 2, (stdout, stderr))
+        receipt = self.execution()
+        self.assertEqual((receipt["stage"], receipt["outcome"], receipt["exit_code"]), ("client", "timeout", 2))
+        self.assertEqual(receipt["client"]["pid"], child)
+        self.assertEqual(receipt["client"]["stop_requested"], "timeout")
+        self.assertTrue(receipt["client"]["stopped"])
+        self.assertTrue(receipt["client"]["reaped"])
+        self.assertFalse(receipt["scoring"]["ran"])
+        self.assertEqual((self.stub_dir / "stopped").read_text(), str(signal.SIGTERM))
+        with self.assertRaises(ProcessLookupError):
+            os.kill(child, 0)
+        self.assertFalse((self.runs()[0] / "outcomes.json").exists())
+
+    def test_sigint_exits_130_and_reaps_a_client_that_ignores_termination(self):
+        process, child = self.blocked_probe("--timeout", "30", ignore_term=True)
+        process.send_signal(signal.SIGINT)
+        stdout, stderr = process.communicate(timeout=10)
+        self.assertEqual(process.returncode, 130, (stdout, stderr))
+        receipt = self.execution()
+        self.assertEqual((receipt["stage"], receipt["outcome"], receipt["exit_code"]), ("client", "interrupted", 130))
+        self.assertEqual(receipt["client"]["pid"], child)
+        self.assertEqual(receipt["client"]["returncode"], -signal.SIGKILL)
+        self.assertEqual(receipt["client"]["stop_requested"], "interrupted")
+        self.assertTrue(receipt["client"]["stopped"])
+        self.assertTrue(receipt["client"]["reaped"])
+        self.assertFalse(receipt["scoring"]["ran"])
+        with self.assertRaises(ProcessLookupError):
+            os.kill(child, 0)
+        self.assertFalse((self.runs()[0] / "outcomes.json").exists())
+
+    def test_a_truncated_stdout_answer_cannot_pass_its_valid_json_prefix(self):
+        self.respond(json.dumps(self.answers) + "\n" + " " * (1024 * 1024))
+        result = self.run_probe()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        receipt = self.execution()
+        self.assertEqual(receipt["outcome"], "unusable")
+        self.assertTrue(receipt["diagnostics"]["stdout"]["truncated"])
+        self.assertTrue(receipt["answer"]["truncated"])
+        self.assertFalse(receipt["scoring"]["ran"])
+        self.assertLessEqual((self.runs()[0] / "response.txt").stat().st_size, 1024 * 1024)
+        self.assertFalse((self.runs()[0] / "outcomes.json").exists())
+
+    def test_a_truncated_codex_answer_cannot_pass_and_its_intermediate_is_removed(self):
+        self.respond(json.dumps(self.answers) + "\n" + " " * (1024 * 1024))
+        result = self.run_probe(agent="codex", model="gpt-6.1-sol")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        receipt = self.execution()
+        self.assertTrue(receipt["answer"]["truncated"])
+        self.assertFalse(receipt["scoring"]["ran"])
+        self.assertFalse((self.runs()[0] / "last-message.txt").exists())
+        self.assertLessEqual((self.runs()[0] / "response.txt").stat().st_size, 1024 * 1024)
+        self.assertFalse((self.runs()[0] / "outcomes.json").exists())
+
+    def test_an_answer_that_exceeds_the_bound_after_redaction_cannot_pass(self):
+        # Redaction can expand a short recognized token. Clipping the result
+        # must not turn its valid JSON prefix into a passing complete answer.
+        self.respond(json.dumps(self.answers) + (" sk-" + "a") * 100000)
+        self.assertLess((self.stub_dir / "response").stat().st_size, 1024 * 1024)
+        for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+            with self.subTest(agent=agent):
+                before = set(self.runs())
+                result = self.run_probe(agent=agent, model=model)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                (run,) = set(self.runs()) - before
+                receipt = self.execution(run)
+                self.assertTrue(receipt["answer"]["truncated"])
+                self.assertFalse(receipt["scoring"]["ran"])
+                self.assertFalse((run / "outcomes.json").exists())
+
+    def test_codex_diagnostics_are_bounded_separately_from_its_complete_answer(self):
+        self.respond(json.dumps(self.answers))
+        self.python_stub('''
+            import os
+            from pathlib import Path
+            import sys
+            sys.stdin.buffer.read()
+            output = Path(sys.argv[sys.argv.index("-o") + 1])
+            output.write_bytes((Path(os.environ["STUB_DIR"]) / "response").read_bytes())
+            sys.stdout.buffer.write(b"diagnostic " * 110000)
+            sys.stderr.buffer.write(b"diagnostic " * 110000)
+        ''', agent="codex")
+        result = self.run_probe(agent="codex", model="gpt-6.1-sol")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = self.execution()
+        self.assertEqual(receipt["outcome"], "pass")
+        for name in ("stdout", "stderr"):
+            self.assertTrue(receipt["diagnostics"][name]["truncated"])
+        self.assertFalse(receipt["answer"]["truncated"])
+        self.assertTrue(receipt["scoring"]["ran"])
+        self.assertFalse((self.runs()[0] / "last-message.txt").exists())
+
+    def test_invalid_utf8_after_a_valid_json_answer_is_unusable(self):
+        (self.stub_dir / "response").write_bytes(json.dumps(self.answers).encode() + b"\xff")
+        result = self.run_probe()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        receipt = self.execution()
+        self.assertEqual(receipt["outcome"], "unusable")
+        self.assertFalse(receipt["scoring"]["ran"])
+        self.assertFalse((self.runs()[0] / "outcomes.json").exists())
+
+    def test_recognized_credentials_are_redacted_from_artifacts_and_terminal_summaries(self):
+        secrets = ("fixture-bearer-value-123", "fixture-assignment-value-456", "sk-" + "proj-" + "fixture" * 8)
+        diagnostic = f"ordinary diagnostic\nAuthorization: Bearer {secrets[0]}\napi_key={secrets[1]}\n{secrets[2]}\n"
+        answers = copy.deepcopy(self.answers)
+        answers[self.rows[0]["id"]]["reason"] = diagnostic
+        self.respond(json.dumps(answers))
+        (self.stub_dir / "diagnostic").write_text(diagnostic)
+        self.python_stub('''
+            import os
+            from pathlib import Path
+            import sys
+            sys.stdin.buffer.read()
+            root = Path(os.environ["STUB_DIR"])
+            sys.stdout.write((root / "response").read_text())
+            sys.stderr.write((root / "diagnostic").read_text())
+            sys.exit(int(os.environ["STUB_EXIT"]))
+        ''')
+        for client_exit, wrapper_exit in (("0", 0), ("3", 2)):
+            with self.subTest(client_exit=client_exit):
+                before = set(self.runs())
+                result = self.run_probe(env={"STUB_EXIT": client_exit})
+                self.assertEqual(result.returncode, wrapper_exit, result.stderr)
+                (run,) = set(self.runs()) - before
+                self.execution(run)
+                self.assertIn("ordinary diagnostic", (run / "stderr.log").read_text())
+                self.assertIn("[REDACTED]", (run / "stderr.log").read_text())
+                retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                for secret in secrets:
+                    self.assertFalse(secret in retained, "a synthetic credential survived redaction")
+                if client_exit == "0":
+                    self.assertIn("ordinary diagnostic", json.loads((run / "outcomes.json").read_text())[
+                        self.rows[0]["id"]]["reason"])
+
+    def test_redaction_handles_chunk_boundaries_and_a_credential_cut_by_the_retention_limit(self):
+        header = b"\nAuthorization: Bearer "
+        token = b"fixture-boundary-credential-" + b"z" * 64
+        self.python_stub('''
+            import os
+            from pathlib import Path
+            import sys
+            sys.stdin.buffer.read()
+            sys.stderr.buffer.write((Path(os.environ["STUB_DIR"]) / "diagnostic").read_bytes())
+            sys.exit(3)
+        ''')
+        for offset, truncated in ((65536 - 8, False), (1024 * 1024 - len(header) - 24, True)):
+            with self.subTest(offset=offset):
+                (self.stub_dir / "diagnostic").write_bytes(b"x" * offset + header + token + b"\n")
+                before = set(self.runs())
+                result = self.run_probe()
+                self.assertEqual(result.returncode, 2, result.stderr)
+                (run,) = set(self.runs()) - before
+                receipt = self.execution(run)
+                self.assertEqual(receipt["diagnostics"]["stderr"]["truncated"], truncated)
+                retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                self.assertNotIn("fixture-boundary-", retained)
+                self.assertIn("[REDACTED]", (run / "stderr.log").read_text())
+                self.assertFalse(receipt["scoring"]["ran"])
+
+    def test_private_modes_hold_with_a_permissive_umask(self):
+        self.respond(json.dumps(self.answers))
+        argv, environment = self.probe_invocation()
+        result = subprocess.run(argv, capture_output=True, text=True, env=environment, umask=0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.execution()
 
     def test_evidence_inside_the_repository_is_refused(self):
         self.respond(json.dumps(self.answers))

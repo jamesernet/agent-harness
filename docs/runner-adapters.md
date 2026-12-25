@@ -242,6 +242,13 @@ publishing a result.
 Reuse the [skill decision scenarios](../tests/skill-scenarios/README.md) for
 instruction decisions. A runner without an automated probe adapter can receive
 the generated prompt manually, with its response checked by the same scorer.
+The automated Claude/Codex probe also retains `execution.json` version 1,
+separating setup, client execution, answer parsing and scoring. Its private
+evidence directory holds bounded, redacted stdout/stderr logs even when no
+answer arrives. A client start is not evidence of provider usage, observed
+model identity or effective effort. Timeout/SIGINT receipts distinguish stopping
+and reaping the direct client from unverified descendant cleanup. These offline
+stub-tested records do not qualify a native runner, model or role.
 Then test actual instruction discovery, tool-call/schema handling, patch
 application, filesystem and network restrictions, approval behavior, hook trust
 and failure behavior, cancellation, and truncated or malformed responses in a

@@ -3,6 +3,9 @@
 import argparse
 import json
 import os
+import re
+import selectors
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -216,55 +219,256 @@ def default_evidence_dir():
     return Path(os.environ.get("PROBE_EVIDENCE_DIR") or Path(state) / "agent-harness" / "probes")
 
 
+# Retained diagnostic streams and answers each have this byte ceiling. The
+# client's temporary Codex output is read with the same bound, then removed.
+EVIDENCE_LIMIT = 1024 * 1024
+
+
+def redact(text):
+    """Scrub recognized credential forms; this is not a general secret detector."""
+    # Serialized answers contain literal JSON escapes rather than whitespace.
+    boundary = r"(?:\b|(?<=\\n)|(?<=\\r)|(?<=\\t))"
+    text = re.sub(boundary + r"(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)",
+                  "[REDACTED]", text, flags=re.IGNORECASE)
+    text = re.sub(boundary + r"(authorization[\"']?\s*[:=]\s*[\"']?\s*(?:bearer|basic)\s+)[^\s\"',;\\]+",
+                  r"\1[REDACTED]", text, flags=re.IGNORECASE)
+    return re.sub(boundary + r"([\w-]*(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential)[\w-]*[\"']?\s*[:=]\s*[\"']?)[^\s\"',;}\\]+",
+                  r"\1[REDACTED]", text, flags=re.IGNORECASE)
+
+
+def error_summary(error):
+    return redact(str(error)).encode("utf-8")[:1024].decode("utf-8", errors="ignore")
+
+
+def private_write(path, text):
+    # Creation permissions must not depend on the caller's umask.
+    with open(path, "w", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600)) as handle:
+        handle.write(redact(text))
+
+
+def bounded_text(data):
+    return redact(data.decode("utf-8", errors="replace")).encode("utf-8")[:EVIDENCE_LIMIT].decode("utf-8", errors="ignore")
+
+
+def capture_client(argv, text, work, timeout, receipt, captures, interrupted):
+    """Drain bounded pipe captures while supervising only the direct client."""
+    client = receipt["client"]
+    selector = selectors.DefaultSelector()
+    try:
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work)
+    except OSError:
+        selector.close()
+        raise
+    client.update(started=True, pid=proc.pid)
+    started = time.monotonic()
+    pending = memoryview(text.encode("utf-8"))
+    reaped_at = None
+    status = None
+    try:
+        for name, pipe in (("stdin", proc.stdin), ("stdout", proc.stdout), ("stderr", proc.stderr)):
+            os.set_blocking(pipe.fileno(), False)
+            selector.register(pipe, selectors.EVENT_WRITE if name == "stdin" else selectors.EVENT_READ, name)
+        while selector.get_map() or proc.poll() is None:
+            if interrupted[0]:
+                status = "interrupted"
+            elif proc.poll() is None and time.monotonic() - started >= timeout:
+                status = "timeout"
+            if status:
+                client["stop_requested"] = status
+                break
+            if proc.poll() is not None:
+                if reaped_at is None:
+                    reaped_at = time.monotonic()
+                # A descendant may still hold a pipe. Do not wait for or signal it.
+                if time.monotonic() - reaped_at >= 0.2:
+                    break
+            for key, _ in selector.select(0.05):
+                pipe, name = key.fileobj, key.data
+                if name == "stdin":
+                    try:
+                        sent = os.write(pipe.fileno(), pending[:65536]) if pending else 0
+                        pending = pending[sent:]
+                    except BrokenPipeError:
+                        pending = memoryview(b"")
+                    if not pending:
+                        selector.unregister(pipe)
+                        pipe.close()
+                else:
+                    chunk = os.read(pipe.fileno(), 65536)
+                    if not chunk:
+                        captures[name]["complete"] = True
+                        selector.unregister(pipe)
+                        pipe.close()
+                    else:
+                        capture = captures[name]
+                        room = EVIDENCE_LIMIT - len(capture["data"])
+                        capture["data"].extend(chunk[:room])
+                        capture["truncated"] |= len(chunk) > room
+    finally:
+        if proc.poll() is None:
+            if not client["stop_requested"]:
+                client["stop_requested"] = "runner_failure"
+            proc.terminate()
+            try:
+                proc.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+        client["returncode"] = proc.poll()
+        client["reaped"] = proc.returncode is not None
+        client["stopped"] = bool(client["stop_requested"] and client["reaped"])
+        # Read only immediately available trailing bytes, never await a descendant.
+        for name, pipe in (("stdout", proc.stdout), ("stderr", proc.stderr)):
+            if not pipe.closed:
+                while True:
+                    try:
+                        chunk = os.read(pipe.fileno(), 65536)
+                    except BlockingIOError:
+                        break
+                    if not chunk:
+                        captures[name]["complete"] = True
+                        break
+                    capture = captures[name]
+                    room = EVIDENCE_LIMIT - len(capture["data"])
+                    capture["data"].extend(chunk[:room])
+                    capture["truncated"] |= len(chunk) > room
+                    if not room:
+                        break
+        selector.close()
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+            pipe.close()
+    return status
+
+
 def run_probe(skill, agent, model, evidence_root, timeout, role=None, inference=None, server=None, checkpoint=None):
-    """Send one skill's cases to a fresh agent and score its answer; returns the exit status."""
+    """Send one skill's cases to a fresh agent and retain its terminal receipt."""
+    if agent not in ("claude", "codex") or not model or not skill or timeout <= 0:
+        raise ValueError("a probe requires a named skill, claude or codex, a model and a positive timeout")
     rows = cases(skill)
     root = Path(evidence_root).resolve()
     if root == SOURCE or SOURCE in root.parents:
         raise ValueError("the evidence directory is inside the repository; keep run evidence outside it")
-    run = root / (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{skill}-{os.getpid()}")
-    run.mkdir(parents=True)
-    text = prompt(rows)
-    if agent == "codex":
-        text = with_sources(text, skill)
-    record = {
-        "commit": source_commit(), "agent": agent, "model": model, "skill": skill,
-        "cases": len(rows), "prompt": text,
-        "declared_context": {key: value for key, value in {
-            "role": role, "inference": inference, "server": server, "checkpoint": checkpoint,
-        }.items() if value is not None},
-        "runtime_observed": {"cli_agent": agent, "model_argument": model, "served_model_identity": None},
+    root.mkdir(parents=True, exist_ok=True)
+    prefix = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{skill}-{os.getpid()}-"
+    run = Path(tempfile.mkdtemp(prefix=prefix, dir=root))
+    receipt = {
+        "schema_version": 1, "stage": "setup", "outcome": "runner_failure", "exit_code": 2,
+        "requested": {"agent": agent, "model": model},
+        "client": {"started": False, "pid": None, "returncode": None, "reaped": False,
+                   "stopped": False, "stop_requested": False, "descendant_cleanup": "unverified"},
+        "scoring": {"ran": False},
+        "runtime_observed": {"served_model_identity": None, "effective_effort": None,
+                             "provider_usage": "unverified"},
+        "diagnostics": {name: {"path": name + ".log", "truncated": False, "capture_complete": False}
+                        for name in ("stdout", "stderr")},
     }
-    (run / "run.json").write_text(json.dumps(record, indent=2) + "\n")
-    print(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}", flush=True)
+    captures = {name: {"data": bytearray(), "truncated": False, "complete": False}
+                for name in ("stdout", "stderr")}
     output = run / "last-message.txt"
+    interrupted = [False]
+    previous_sigint = signal.signal(signal.SIGINT, lambda _signum, _frame: interrupted.__setitem__(0, True))
+    message = None
     try:
+        # Allocate diagnostic and receipt files before fallible setup or spawn.
+        for name in ("stdout.log", "stderr.log", "execution.json"):
+            private_write(run / name, "")
+        text = prompt(rows)
+        if agent == "codex":
+            text = with_sources(text, skill)
+        record = {
+            "commit": source_commit(), "agent": agent, "model": model, "skill": skill,
+            "cases": len(rows), "prompt": text,
+            "declared_context": {key: value for key, value in {
+                "role": role, "inference": inference, "server": server, "checkpoint": checkpoint,
+            }.items() if value is not None},
+            "runtime_observed": {"cli_agent": agent, "model_argument": model, "served_model_identity": None},
+        }
+        private_write(run / "run.json", json.dumps(record, indent=2) + "\n")
+        print(redact(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}"), flush=True)
         with tempfile.TemporaryDirectory(prefix="probe-work-") as work:
-            done = subprocess.run(agent_command(agent, model, work, output), input=text, capture_output=True,
-                                  text=True, cwd=work, timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise ValueError(f"the {agent} run did not finish: {error}") from None
-    if done.returncode != 0:
-        raise ValueError(f"the {agent} run failed (exit {done.returncode}): {done.stderr.strip()[-300:]}")
-    response = output.read_text() if agent == "codex" and output.is_file() and output.stat().st_size else done.stdout
-    output.unlink(missing_ok=True)
-    (run / "response.txt").write_text(response)
-    try:
+            if interrupted[0]:
+                raise KeyboardInterrupt
+            private_write(output, "")
+            receipt["stage"] = "client"
+            status = capture_client(agent_command(agent, model, work, output), text, work, timeout,
+                                    receipt, captures, interrupted)
+        if interrupted[0] or status == "interrupted":
+            raise KeyboardInterrupt
+        if status == "timeout":
+            receipt["outcome"] = "timeout"
+            message = f"the {agent} run timed out; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
+            return 2
+        if receipt["client"]["returncode"] != 0:
+            message = f"the {agent} run failed (exit {receipt['client']['returncode']})"
+            return 2
+        receipt["stage"] = "answer"
+        # Codex's -o file is authoritative when nonempty. Keep only a bounded,
+        # scrubbed answer and remove the temporary output on every exit.
+        from_file = agent == "codex" and output.is_file() and output.stat().st_size > 0
+        if from_file:
+            with output.open("rb") as handle:
+                raw = handle.read(EVIDENCE_LIMIT + 1)
+            truncated = len(raw) > EVIDENCE_LIMIT
+            complete = True
+        else:
+            raw = bytes(captures["stdout"]["data"])
+            truncated = captures["stdout"]["truncated"]
+            complete = captures["stdout"]["complete"]
+        truncated |= len(redact(raw.decode("utf-8", errors="replace")).encode("utf-8")) > EVIDENCE_LIMIT
+        response = bounded_text(raw)
+        private_write(run / "response.txt", response)
+        receipt["answer"] = {"path": "response.txt", "truncated": truncated, "capture_complete": complete}
+        if truncated or not complete:
+            raise ValueError("the answer is truncated or its capture is incomplete")
+        try:
+            raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ValueError("the answer is not valid UTF-8") from None
         outcomes = extract_outcomes(response)
-    except ValueError as error:
-        (run / "score.txt").write_text(f"unusable: {error}\n")
-        raise
-    (run / "outcomes.json").write_text(json.dumps(outcomes, indent=2) + "\n")
-    errors = check(rows, outcomes)
-    failed = {error.split(":")[0] for error in errors if ": " in error}
-    passed = len(rows) - len(failed) if not errors or failed else 0
-    summary = f"passed: {passed}/{len(rows)}"
-    (run / "score.txt").write_text("\n".join([summary, *errors]) + "\n")
-    print(f"Evidence directory: {run}")
-    print(summary)
-    for error in errors:
-        print(error, file=sys.stderr)
-    return 1 if errors else 0
+        private_write(run / "outcomes.json", json.dumps(outcomes, indent=2) + "\n")
+        receipt["stage"] = "scoring"
+        receipt["scoring"]["ran"] = True
+        errors = check(rows, outcomes)
+        failed = {error.split(":")[0] for error in errors if ": " in error}
+        passed = len(rows) - len(failed) if not errors or failed else 0
+        summary = f"passed: {passed}/{len(rows)}"
+        private_write(run / "score.txt", "\n".join([summary, *errors]) + "\n")
+        receipt["scoring"].update(passed=passed, total=len(rows))
+        receipt.update(outcome="scored_failure" if errors else "pass", exit_code=1 if errors else 0)
+        print(redact(f"Evidence directory: {run}"))
+        print(summary)
+        for error in errors:
+            print(redact(error), file=sys.stderr)
+        return receipt["exit_code"]
+    except KeyboardInterrupt:
+        receipt.update(outcome="interrupted", exit_code=130)
+        message = f"the {agent} run was interrupted; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
+        return 130
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
+        receipt.update(outcome="runner_failure", exit_code=2)
+        if receipt["stage"] == "answer":
+            receipt["outcome"] = "unusable"
+            private_write(run / "score.txt", f"unusable: {error_summary(error)}\n")
+        receipt["error_summary"] = error_summary(error)
+        message = f"the {agent} run did not finish: {error_summary(error)}"
+        return 2
+    finally:
+        try:
+            output.unlink(missing_ok=True)
+            for name in ("stdout", "stderr"):
+                capture = captures[name]
+                data = bytes(capture["data"])
+                capture["truncated"] |= len(redact(data.decode("utf-8", errors="replace")).encode("utf-8")) > EVIDENCE_LIMIT
+                private_write(run / (name + ".log"), bounded_text(data))
+                receipt["diagnostics"][name].update(truncated=capture["truncated"], capture_complete=capture["complete"])
+            private_write(run / "execution.json", json.dumps(receipt, indent=2) + "\n")
+            if message:
+                print(redact(f"Probe run: {message}; evidence in {run}"), file=sys.stderr)
+        finally:
+            signal.signal(signal.SIGINT, previous_sigint)
 
 
 def main():
@@ -310,7 +514,7 @@ def main():
                 return 1
             print(f"Decision probe passed: {len(rows)} scenarios")
     except (OSError, ValueError, KeyError, TypeError) as error:
-        print(f"Probe run: {error}" if args.mode == "run" else "Invalid or unreadable probe input", file=sys.stderr)
+        print(redact(f"Probe run: {error}") if args.mode == "run" else "Invalid or unreadable probe input", file=sys.stderr)
         return 2
     return 0
 
