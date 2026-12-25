@@ -96,7 +96,7 @@ per head and the authoring-session marker are declared, not checked.[^principles
 The [order of checks](../guardrails/gates.md) shows where the merge sits among
 the other gates.
 
-[^principles]: Agentic Operating Principles, P6 and R4, `docs/agentic-operating-principles.md`.
+[^principles]: Agentic Operating Principles, P6 and R4, `docs/agentic-operating-principles.md`, and R4's status, `docs/operating-rules-status.md`.
 [^grab]: grab, step 6, `skills/grab/SKILL.md`.
 [^rmq]: review-merge-queue, steps 3 to 5, `skills/review-merge-queue/SKILL.md`.
 [^brief]: Briefing a reviewer, `skills/review-merge-queue/BRIEF.md`.

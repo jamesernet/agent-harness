@@ -102,7 +102,7 @@ promise that every agent tool enforces the same rules.
 | Managed skill copies | default and registered accounts | default and registered Codex accounts |
 | Managed subagent definitions | installed per account | reviewer and scout rendered as native Codex agents |
 | Account routing and session notices | managed account/environment checks and notices | trusted environment startup notice and explicit CLI preflight; routing remains machine-owned |
-| Covered destructive actions and protected pushes | policy-controlled Claude gates | trusted managed hook for irreversible checks and protected-push refusal; [R8 limits](docs/agentic-operating-principles.md#part-ii--operating-rules) apply |
+| Covered destructive actions and protected pushes | policy-controlled Claude gates | trusted managed hook for irreversible checks and protected-push refusal; [R8 limits](docs/operating-rules-status.md#rules) apply |
 | Outward-write authorization | outward gate and branch grants | shared authorization rules; no general outward gate |
 | Git pre-commit backstop | applies to commits in a repository where installed | the same Git hook, independent of the agent |
 
