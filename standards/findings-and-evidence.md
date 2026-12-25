@@ -207,8 +207,8 @@ they were promised? Then it is Minor or Polish. Anything between is Major: a
 wrong amount in some cases that a refund puts right, or a promise broken but
 recoverable, such as a late delivery.
 
-**Hard to undo.** The harms the Blocking row names are Blocking as listed. For
-any other harm, hard to undo means the owner cannot put it right by ordinary
+**Hard to undo.** The harms the Blocking row names count as hard to undo as
+listed. For any other harm, it means the owner cannot put it right by ordinary
 means once it has happened: data gone with no copy, a secret seen by others,
 money paid out that cannot be recovered, a statement others have already relied
 on. A duplicate that can be closed, a publication that was early but correct,
@@ -220,9 +220,8 @@ and a red CI run that a rerun fixes are not hard to undo.
   correctly; for documentation, leading its reader to the right action.
 - **When an uncertain fact leaves a finding between two levels, take the
   higher,** name the fact and say what would lower it: "Blocking unless a
-  backup exists". Answer the two questions first. Wording that seems not to
-  settle the level is not a tie: use the Blocking row and the definition above
-  (section 11).
+  backup exists". Wording that seems not to settle the level does not count:
+  answer the two boundary questions (section 11).
 - **Judge by consequence, not by how visible the defect is or how easy the fix
   is.** Effort goes in the worklist, not in the severity.
 - **Rate the condition as it stands.** A worse outcome that needs something else
@@ -241,9 +240,9 @@ and a red CI run that a rerun fixes are not hard to undo.
   before doing it: a command a tool prints for the owner to run, a draft the
   owner reviews before publishing. It does not hold where the person acts
   without seeing it, such as a default they never review. Nor does it lower
-  instructions or a deliverable the Blocking row names, where acting on them is
-  the point. Where the control rule above also applies, apply its cap first,
-  then lower by one.
+  instructions or a deliverable the Blocking row names when they are the thing
+  reviewed, where acting on them is the point. Where the control rule above
+  also applies, apply its cap first, then lower by one.
 - **Rate a defect that is not established by its consequence if true,** and
   print its certainty beside the severity: "Major, probable", "Minor,
   unverified".
