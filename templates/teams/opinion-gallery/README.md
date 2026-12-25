@@ -207,6 +207,11 @@ leaves the existing issue pointing at the story, rather than filing it twice.
 Each record says which kind it is, so this does not depend on how a key is
 spelled.
 
+The same holds across days. A story with an issue from an earlier day is not
+selected again, even after its seen date expires, so it costs no model call and
+cannot be filed twice. Only a filed issue does this: a piece written to disk with
+issues off leaves the story under the ordinary `skip_seen_days` window.
+
 ## Model providers
 
 The same personas, prompts, threshold and local JSON validation apply to all
