@@ -1171,6 +1171,10 @@ def test_a_saved_day_is_refused_when_a_saved_story_has_since_gained_an_issue_fro
 
     with pytest.raises(StoreError, match="unfinished " + refusal):
         recover()
+    # A normal cycle later that day is the path a retry of the failed morning takes.
+    with pytest.raises(StoreError, match="unfinished " + refusal):
+        cloud_cycle(private_contract, store, request_id="retry", now=NOW + timedelta(hours=1), fetch=file_fetch,
+                    llm_factory=lambda *args:pytest.fail("a refused cycle must not reach the model"))
     assert unfinished_days(store) == ["2026-11-03"]
     # The listing still reads the day, and abandoning it does not let the recovery or a same-day cycle through.
     assert [d["day"] for d in aws_worker.list_unfinished(private_contract, store)["unfinished"]] == ["2026-11-03"]
