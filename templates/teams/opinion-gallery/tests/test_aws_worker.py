@@ -190,6 +190,10 @@ def test_abandoning_newest_unfinished_day_allows_older_manual_recovery_without_l
                     fetch=no_work, llm_factory=no_work)
 
     aws_worker.abandon_day(private_contract, store, day="2026-11-04", request_id="give-up")
+    with pytest.raises(StoreError, match="2026-11-03.*2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="older-ordinary-after-abandon", now=NOW,
+                    fetch=no_work, llm_factory=no_work)
+
     cached = FakeLLM({})
     recovered = cloud_cycle(private_contract, store, request_id="older-manual", now=NOW + timedelta(days=1),
                             resume_day="2026-11-03", llm_factory=lambda *args:cached)
@@ -199,6 +203,9 @@ def test_abandoning_newest_unfinished_day_allows_older_manual_recovery_without_l
     assert not cached.calls
     assert status["latest_day"] == "2026-11-04"
     assert status["unfinished"] == []
+    with pytest.raises(StoreError, match="2026-11-03.*2026-11-04"):
+        cloud_cycle(private_contract, store, request_id="older-ordinary-after-manual", now=NOW,
+                    fetch=no_work, llm_factory=no_work)
 
 
 def test_feed_failure_records_latest_day_without_an_unfinished_marker_and_retries(
