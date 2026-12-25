@@ -261,6 +261,8 @@ def parse_config(raw: Mapping[str, Any]) -> Config:
     o = _section(raw, "output")
     gh = o.get("github") or {}
     raw_repo = gh.get("repo")
+    if "repo" in gh and raw_repo is None:
+        raw_repo = ""
     output = OutputConfig(
         drafts_dir=str(o.get("drafts_dir", "drafts")),
         disclosure=str(o.get("disclosure", "")),

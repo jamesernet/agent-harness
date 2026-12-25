@@ -67,7 +67,7 @@ output:
   disclosure: "AI-drafted by {display_name}, an AI persona, on behalf of {org}. Unreviewed. Not {org}'s position until a reviewer approves it."
   github:
     # OPINION_GALLERY_GITHUB_REPO fills an unset/placeholder repo or overrides a named one.
-    repo: << org/repo >> # one issue per piece; "" disables issues, even with the env override
+    repo: << org/repo >> # one issue per piece; "" or null disables issues, even with the env override
     labels: [opinion-gallery, unreviewed]
     assignees: [<< reviewer-handle >>]
 

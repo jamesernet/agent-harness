@@ -6,9 +6,9 @@ debate once when two or more flag the same story, and hand everything to a
 person. It never posts to the org's own channels — but note that opening a
 GitHub Issue is itself a write to a third party, and it happens automatically
 with no human gate, so on a public repo an unreviewed draft is visible to
-anyone the moment it is written. Set `output.github.repo` to `""` to disable
-issues even when the workflow supplies a repository, or pass `--report-only`
-to avoid all writes.
+anyone the moment it is written. Set `output.github.repo` to `""` or leave its
+YAML value empty to disable issues even when the workflow supplies a
+repository, or pass `--report-only` to avoid all writes.
 
 The shape borrows from two places: the human-written reviewer contracts in
 [agent-review-crew](https://github.com/kbennett2000/agent-review-crew) and the
@@ -306,9 +306,10 @@ commits the drafts and state, and opens issues with the runner's own token.
 copies to adapt, not files the runtime reads.
 
 The Actions workflow sets `OPINION_GALLERY_GITHUB_REPO` to its repository.
-An explicit `repo: ""` in the contract disables issues even with that variable
-set. The starter placeholder, an omitted setting or `null` lets the environment
-supply the repository; the variable also overrides a named repository.
+An explicit `repo: ""` or bare `repo:` (YAML null) in the contract disables
+issues even with that variable set. The starter placeholder or an omitted
+setting lets the environment supply the repository; the variable also
+overrides a named repository.
 
 The package depends on no cloud. A scheduler for a particular platform lives
 under `scheduling/<platform>/` and calls `run_cycle` with what that platform

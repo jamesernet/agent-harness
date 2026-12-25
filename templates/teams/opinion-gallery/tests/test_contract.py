@@ -146,9 +146,9 @@ def test_github_repo_config_and_environment_precedence(configured, env_repo, exp
     ({}, None, ""),
     ({}, "actions/repo", "actions/repo"),
     ({"repo": None}, None, ""),
-    ({"repo": None}, "actions/repo", "actions/repo"),
+    ({"repo": None}, "actions/repo", ""),
 ])
-def test_unset_github_repo_remains_environment_driven(github, env_repo, expected):
+def test_missing_and_null_github_repo_precedence(github, env_repo, expected):
     raw = _raw()
     raw["output"]["github"] = github
     env = {} if env_repo is None else {"OPINION_GALLERY_GITHUB_REPO": env_repo}
