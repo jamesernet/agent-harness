@@ -450,6 +450,57 @@ class RunnerTests(unittest.TestCase):
                         retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
                         self.assertFalse(marker in retained, "a reviewed credential form survived redaction")
 
+    def test_joined_quoted_values_and_literal_separator_whitespace(self):
+        self.echoing_stub()
+        samples = ((r'curl -d "password="fixture-joined', "fixture-joined"),
+                   (r'curl -H "Authorization: "fixture-header', "fixture-header"),
+                   (r'\n"api_key"\t=fixture-gap', "fixture-gap"),
+                   (r'\napi_\u006bey\t=fixture-encodedgap', "fixture-encodedgap"),
+                   (r'curl -d "password="!fixture-bang', "fixture-bang"),
+                   (r'password=""fixture-emptyjoin', "fixture-emptyjoin"),
+                   (r'api_key="",fixture-comma', "fixture-comma"),
+                   (r"password=''fixture-single", "fixture-single"))
+        for reason, marker in samples:
+            answers = {key: dict(value) for key, value in self.answers.items()}
+            answers[self.rows[0]["id"]]["reason"] = reason
+            self.respond(json.dumps(answers))
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                for client_exit, wrapper_exit in (("0", 0), ("3", 2)):
+                    with self.subTest(reason=reason, agent=agent, client_exit=client_exit):
+                        before = set(self.runs())
+                        result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": client_exit})
+                        self.assertEqual(result.returncode, wrapper_exit, result.stderr)
+                        (run,) = set(self.runs()) - before
+                        self.execution(run)
+                        retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                        self.assertFalse(marker in retained, "a reviewed credential form survived redaction")
+
+    def test_balanced_escaped_prose_labels_are_preserved(self):
+        self.echoing_stub()
+        reasons = (r'The \"password:\" label is only a prompt.',
+                   r"The \'api_key:\' label is only a prompt.",
+                   r'The \\\"Authorization:\\\" label is only a prompt.')
+        for reason in reasons:
+            answers = {key: dict(value) for key, value in self.answers.items()}
+            answers[self.rows[0]["id"]]["reason"] = reason
+            response = json.dumps(answers, indent=2) + "\n"
+            self.respond(response)
+            for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                for client_exit, wrapper_exit in (("0", 0), ("3", 2)):
+                    with self.subTest(reason=reason, agent=agent, client_exit=client_exit):
+                        before = set(self.runs())
+                        result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": client_exit})
+                        self.assertEqual(result.returncode, wrapper_exit, result.stderr)
+                        (run,) = set(self.runs()) - before
+                        self.execution(run)
+                        for name in ("stdout.log", "stderr.log"):
+                            self.assertTrue((run / name).read_text() == response,
+                                            "an ordinary escaped label was rewritten")
+                        if client_exit == "0":
+                            self.assertTrue((run / "response.txt").read_text() == response,
+                                            "an ordinary escaped label was rewritten")
+                            self.assertEqual(json.loads((run / "outcomes.json").read_text()), answers)
+
     def test_interrupt_after_reap_does_not_claim_a_client_stop(self):
         self.respond(json.dumps(self.answers))
         self.python_stub('''

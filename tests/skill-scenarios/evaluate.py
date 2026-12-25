@@ -226,13 +226,14 @@ EVIDENCE_LIMIT = 1024 * 1024
 
 # Match each word/hyphen run once, including quoted keys. Re-starting after
 # every hyphen makes long ordinary diagnostics quadratic.
-ASSIGNMENT = re.compile(r'''(?:(?<![\w-])|(?<=\\[nrt]))(?:(?<!\\)\\*["'](?P<quoted>[\w-]+)\\*["']|(?P<bare>[\w-]+))\s*[:=]\s*''')
+ASSIGNMENT = re.compile(r'''(?:(?<![\w-])|(?<=\\[nrt]))(?:(?<!\\)\\*["'](?P<quoted>[\w-]+)\\*["']|(?<!\\)(?P<bare>[\w-]+))(?:\s|\\[nrt])*[:=](?:\s|\\[nrt])*''')
 CREDENTIAL_NAME = re.compile(r"api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential", re.IGNORECASE)
 PROVIDER_KEY = re.compile(r"\b(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
 VALUE_QUOTE = re.compile(r'''\\*["']''')
+TEXT_GAP = re.compile(r"$|\s|\\[nrt]")
 RAW_UNICODE = re.compile(r"\\u[0-9a-fA-F]{4}")
 # Anchor the whole name run so a failed long escape run is scanned only once.
-ENCODED_KEY_ASSIGNMENT = re.compile(r'''(?:(?<![\w\\-])|(?<=\\[nrt]))(?:[\w-]|\\u[0-9a-fA-F]{4})+(?:\\*["'])?\s*[:=]''')
+ENCODED_KEY_ASSIGNMENT = re.compile(r'''(?:(?<![\w\\-])|(?<=\\[nrt]))(?:[\w-]|\\u[0-9a-fA-F]{4})+(?:\\*["'])?(?:\s|\\[nrt])*[:=]''')
 
 
 def credential_key(name):
@@ -250,26 +251,28 @@ def credential_line(text, start=0, end=None):
             break
     for match in ASSIGNMENT.finditer(text, start, end):
         name = match["quoted"] or match["bare"]
-        # A literal JSON newline can directly precede an unquoted header name.
-        if match.start() and text[match.start() - 1] == "\\" and name[:1] in "nrt":
-            name = name[1:]
         if not credential_key(name):
             continue
         value_start = match.end()
         while value_start < len(text) and text[value_start].isspace():
             value_start += 1
         quote = VALUE_QUOTE.match(text, value_start)
-        # In prose, a quoted label includes its colon: "password:". This is
-        # different from a quoted key followed by a separator: "password":.
-        if (match["bare"] and match.start() and text[match.start() - 1] in "\"'"
-                and quote and quote[0] == text[match.start() - 1]):
-            continue
+        # A prose label has matching quote escape runs and a following gap.
+        # A different escape run or immediately joined text supplies a value.
+        opener_start = match.start() - 1
+        if match["bare"] and opener_start >= 0 and text[opener_start] in "\"'":
+            while opener_start and text[opener_start - 1] == "\\":
+                opener_start -= 1
+            if (quote and quote[0] == text[opener_start:match.start()]
+                    and TEXT_GAP.match(text, quote.end())):
+                continue
         if quote:
             value_start = quote.end()
         if value_start == len(text):
             continue
         if quote:
-            if text[value_start] == quote[0][-1]:
+            if (text[value_start] == quote[0][-1]
+                    and TEXT_GAP.match(text, value_start + 1)):
                 continue
         line = max(start, text.rfind("\n", start, match.start()) + 1)
         return line if opaque_line is None else min(line, opaque_line)
