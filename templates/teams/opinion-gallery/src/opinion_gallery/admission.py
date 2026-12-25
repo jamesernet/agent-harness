@@ -159,7 +159,8 @@ def _triage_persona(llm: LLM, contract: Contract, persona: Persona, stories: lis
         # After the weight cap, so a stance the runtime lowered carries no direction either.
         # A missing or unrecognised word is unknown; a label never fails a persona's triage.
         direction = row.get("direction") if stance >= prompts.OPINION_STANCE else None
-        # Compared without case: some models under structured outputs do not keep an enum value's capitalisation.
+        # Compared without case, as a precaution: Anthropic's structured-outputs documentation says
+        # enum capitalisation is not kept on every model.
         direction = direction.strip().lower() if isinstance(direction, str) else None
         if direction not in prompts.DIRECTIONS:
             direction = None

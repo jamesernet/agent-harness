@@ -11,7 +11,7 @@ from .feeds import Story
 # Which way an opinion points: for the action, decision or claim an item is about, against it, or
 # both. Not for or against the report itself: a persona can side with a sceptical report and still
 # object to the claim it covers. Stance says how strongly a persona feels and never which way:
-# a 5 is as often strong agreement as strong objection.
+# strong agreement earns a 5 as readily as strong objection.
 DIRECTIONS = ("agrees", "objects", "mixed")
 # The lowest stance that is an opinion. 3 is "no settled opinion", so it has no direction.
 OPINION_STANCE = 4
@@ -32,12 +32,13 @@ TRIAGE_SCHEMA = {
                     "section": {"type": "string"},
                     "stance": {"type": "integer", "minimum": 0, "maximum": 5},
                     "reason": {"type": "string"},
-                    # Last on purpose: under Anthropic's structured outputs some models write properties
-                    # in schema order and cannot return to an optional one they skipped.
+                    # Last on purpose: Anthropic's structured-outputs documentation says some models write
+                    # properties in schema order and cannot return to an optional one they skipped.
                     # The prompt asks for the key to be left out below an opinion; null is accepted
                     # from a model that writes it anyway. A nullable enum is `anyOf` with a null
-                    # branch, the form those docs give. The local validator does not read `anyOf`,
-                    # so admission checks the word itself and treats any other value as unknown.
+                    # branch, the form those docs give; no call to the API has confirmed it.
+                    # The local validator does not read `anyOf`, so admission checks the word
+                    # itself and treats any other value as unknown.
                     "direction": {"anyOf": [{"type": "string", "enum": list(DIRECTIONS)}, {"type": "null"}]},
                 },
             },

@@ -158,6 +158,20 @@ def test_triage_records_which_way_a_persona_feels(contract, stories):
     assert "Below stance 4, leave `direction` out." in fake.calls[0].user
 
 
+@pytest.mark.parametrize("threshold", [3, 5])
+def test_a_direction_follows_the_stance_and_not_the_draft_threshold(contract, stories, threshold):
+    # Both shipped contracts draft at 5. A stance of 4 is still an opinion there, and a 3 never is.
+    contract.config.personas.draft_threshold = threshold
+    skeptic = contract.personas["skeptic"]
+    rows = [
+        {"id": stories[0].id, "section": "SCIENCE", "stance": 4, "direction": "agrees", "reason": "r"},
+        {"id": stories[1].id, "section": "SCIENCE", "stance": 3, "direction": "mixed", "reason": "r"},
+    ]
+    fake = FakeLLM({"triage": [json.dumps({"stories": rows})]})
+    out = admission.admit(fake, contract, [skeptic], stories[:2], cap=0).triages
+    assert [(t.stance, t.direction) for t in out] == [(4, "agrees"), (3, None)]
+
+
 def test_a_missing_direction_is_unknown_and_never_fails_triage(contract, stories):
     skeptic = contract.personas["skeptic"]
     rows = [
@@ -175,7 +189,7 @@ def test_a_direction_outside_the_three_words_reads_as_unknown(contract, stories)
     rows = [
         {"id": stories[0].id, "section": "SCIENCE", "stance": 5, "direction": "furious", "reason": "r"},
         {"id": stories[1].id, "section": "SCIENCE", "stance": 5, "direction": 7, "reason": "r"},
-        # Some models under structured outputs do not keep an enum value's capitalisation, so case is not a mismatch.
+        # A precaution: Anthropic's structured-outputs documentation says enum capitalisation is not kept on every model.
         {"id": stories[2].id, "section": "SCIENCE", "stance": 5, "direction": " Objects ", "reason": "r"},
     ]
     fake = FakeLLM({"triage": [json.dumps({"stories": rows})]})
@@ -184,15 +198,16 @@ def test_a_direction_outside_the_three_words_reads_as_unknown(contract, stories)
     assert all(t.flagged for t in out) and len(fake.calls) == 1
 
 
-def test_the_schema_writes_a_nullable_direction_the_way_structured_outputs_accept():
+def test_the_schema_declares_direction_as_a_nullable_enum_listed_last_and_not_required():
     from opinion_gallery import prompts
 
-    # A type list beside `enum` is not the documented form for a nullable enum; `anyOf` with a null branch is.
+    # Anthropic's structured-outputs documentation gives `anyOf` with a null branch as the form for a nullable enum.
+    # No call to the API was made to confirm it; this pins the form, not its acceptance.
     direction = prompts.TRIAGE_SCHEMA["properties"]["stories"]["items"]["properties"]["direction"]
     assert direction == {"anyOf": [{"type": "string", "enum": ["agrees", "objects", "mixed"]}, {"type": "null"}]}
     item = prompts.TRIAGE_SCHEMA["properties"]["stories"]["items"]
     assert "direction" not in item["required"]
-    # Some models cannot return to an optional property they skipped, so it is listed after every required one.
+    # The same documentation says to list an optional property after every required one.
     assert list(item["properties"])[-1] == "direction"
 
 
