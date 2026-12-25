@@ -110,7 +110,7 @@ def run_cycle(
     if force:
         ledger.forget_redoable()
 
-    selected = _select(cfg, st, fetch, now, report, input_stories)
+    selected = _select(cfg, st, fetch, now, report, input_stories, filed=ledger.filed_on_an_earlier_day())
     if not selected:
         return report
 
@@ -144,19 +144,30 @@ def run_cycle(
     return report
 
 
-def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: RunReport, input_stories: list[Story] | None = None) -> list[Story]:
-    """Every story worth reading today: recent, not recently seen, newest first.
+def _select(
+    cfg,
+    st: state_mod.State,
+    fetch: Fetcher,
+    now: datetime,
+    report: RunReport,
+    input_stories: list[Story] | None = None,
+    *,
+    filed: frozenset[str] = frozenset(),
+) -> list[Story]:
+    """Every story worth reading today: recent, not recently seen, never filed
+    as an issue on an earlier day (#643), newest first.
 
     Stories a scheduler hands in were selected when it saved them. They keep
     their order and are not held to the lookback or the cap again: a retry's
     later clock would drop the ones that have since aged past the lookback.
-    Only the seen rule is applied again, because the state may since have
-    recorded a story as judged on an earlier day.
+    Only the seen rule and the filed rule are applied again, because the state
+    may since have recorded a story as judged, or filed, on an earlier day.
     """
     if input_stories is not None:
         report.stories = [
             s for s in input_stories
             if not feeds.seen_on_an_earlier_day(s, st.seen, report.day, cfg.feed.skip_seen_days)
+            and s.id not in filed
         ]
         return report.stories
     stories, report.feed_errors = feeds.fetch_all(cfg.feed.sources, fetch=fetch, summary_chars=cfg.feed.summary_chars)
@@ -168,6 +179,7 @@ def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: Run
         skip_seen_days=cfg.feed.skip_seen_days,
         max_stories=cfg.feed.max_stories,
         selection_day=report.day,
+        filed=filed,
     )
     return report.stories
 
@@ -254,7 +266,8 @@ def _publish(
     gh_runner: delivery.Runner,
     env: Mapping[str, str],
 ) -> None:
-    """The piece to disk, and at most one issue per piece, ever."""
+    """The piece to disk, and at most one issue per piece, ever: today's key stops
+    a rerun filing twice, and selection keeps out a story filed on an earlier day."""
     cfg = contract.config
     outcome = result.outcome
     text = delivery.render(contract, story, outcome, now)
