@@ -40,7 +40,7 @@ the names used here follow
 - Why did a setting resolve the way it did? [Policy resolution](guardrails/policy-resolution.md)
 - Which skills does a project get, and why not all of them? [Bundles](skills/bundles.md)
 - What should a new skill be called? [Naming a skill](skills/naming-rule.md)
-- How should a chart or a diagram be made, whatever draws it? [Deliverable standard](language/deliverable-standard.md)
+- Which shared standards apply to code, documents and visuals? [Deliverable standard](language/deliverable-standard.md)
 - A word here means something specific. Which meaning? [Words that are always qualified](language/qualified-words.md)
 - What does a term like claim, verdict, grant or brief mean here? [Terms A–Z, in Language](language/index.md)
 - Who holds this ticket, and how does a session take one? [Claim](language/claim.md)
