@@ -3,6 +3,9 @@
 import argparse
 import json
 import os
+import re
+import selectors
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -216,55 +219,408 @@ def default_evidence_dir():
     return Path(os.environ.get("PROBE_EVIDENCE_DIR") or Path(state) / "agent-harness" / "probes")
 
 
+# Retained diagnostic streams and answers each have this byte ceiling. The
+# client's temporary Codex output is read with the same bound, then removed.
+EVIDENCE_LIMIT = 1024 * 1024
+
+
+# Match each word/hyphen run once, including quoted keys. Re-starting after
+# every hyphen makes long ordinary diagnostics quadratic. Bare names need two
+# characters to skip lone escaped whitespace letters; recognized names are longer.
+ASSIGNMENT = re.compile(r'''(?:(?<!\\)\\*["'](?P<quoted>[\w-]+)\\*["']|(?:(?<![\w-])|(?<=\\[nrt]))(?P<bare>[\w-]{2,}))(?:\s|\\[nrt])*[:=](?:\s|\\[nrt])*''')
+CREDENTIAL_NAME = re.compile(r"api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential", re.IGNORECASE)
+PROVIDER_KEY = re.compile(r"\b(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
+VALUE_QUOTE = re.compile(r'''\\*["']''')
+TEXT_GAP = re.compile(r"$|\s|\\[nrt]")
+RAW_UNICODE = re.compile(r"\\u[0-9a-fA-F]{4}")
+# Anchor the whole name run so a failed long escape run is scanned only once.
+ENCODED_KEY_ASSIGNMENT = re.compile(r'''(?:(?<![\w\\-])|(?<=\\[nrt]))(?:[\w-]|\\u[0-9a-fA-F]{4})+(?:\\*["'])?(?:\s|\\[nrt])*[:=]''')
+
+
+def credential_key(name):
+    return (CREDENTIAL_NAME.search(name) or name.lower() == "authorization"
+            or name.lower().endswith("-authorization"))
+
+
+def credential_line(text, start=0, end=None):
+    """First supplied/opaque assignment line; text after end is value context."""
+    end = len(text) if end is None else end
+    opaque_line = None
+    for match in ENCODED_KEY_ASSIGNMENT.finditer(text, start, end):
+        if RAW_UNICODE.search(text, match.start(), match.end()):
+            opaque_line = max(start, text.rfind("\n", start, match.start()) + 1)
+            break
+    for match in ASSIGNMENT.finditer(text, start, end):
+        name = match["quoted"] or match["bare"]
+        # A literal whitespace escape may adjoin an unquoted header name.
+        if (match["bare"] and match.start() and text[match.start() - 1] == "\\"
+                and name[:1] in "nrt"):
+            name = name[1:]
+        if not credential_key(name):
+            continue
+        value_start = match.end()
+        while value_start < len(text) and text[value_start].isspace():
+            value_start += 1
+        quote = VALUE_QUOTE.match(text, value_start)
+        # A prose label has matching quote escape runs and a following gap.
+        # A different escape run or immediately joined text supplies a value.
+        opener_start = match.start() - 1
+        if match["bare"] and opener_start >= 0 and text[opener_start] in "\"'":
+            while opener_start and text[opener_start - 1] == "\\":
+                opener_start -= 1
+            if (quote and quote[0] == text[opener_start:match.start()]
+                    and TEXT_GAP.match(text, quote.end())):
+                continue
+        if quote:
+            value_start = quote.end()
+        if value_start == len(text):
+            continue
+        if quote:
+            if (text[value_start] == quote[0][-1]
+                    and TEXT_GAP.match(text, value_start + 1)):
+                continue
+        line = max(start, text.rfind("\n", start, match.start()) + 1)
+        return line if opaque_line is None else min(line, opaque_line)
+    return opaque_line
+
+
+def redact_text(text):
+    """Keep only the diagnostic prefix before an ambiguous assignment line."""
+    line = credential_line(text)
+    if line is not None:
+        text = text[:line] + "[REDACTED]"
+    return PROVIDER_KEY.sub("[REDACTED]", text)
+
+
+def raw_credential_line(text, start=0, end=None):
+    """Unparsed Unicode escapes are opaque; do not decode malformed names."""
+    line = credential_line(text, start, end)
+    opaque = RAW_UNICODE.search(text, start, len(text) if end is None else end)
+    if opaque:
+        opaque_line = max(start, text.rfind("\n", start, opaque.start()) + 1)
+        line = opaque_line if line is None else min(line, opaque_line)
+    return line
+
+
+def redact_raw(text):
+    line = raw_credential_line(text)
+    if line is not None:
+        text = text[:line] + "[REDACTED]"
+    return PROVIDER_KEY.sub("[REDACTED]", text)
+
+
+def redact_values(value):
+    """Scrub decoded structure; free-text values never use a quote lexer."""
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, list):
+        return [redact_values(item) for item in value]
+    if isinstance(value, dict):
+        return {redact_text(key): "[REDACTED]" if credential_key(key) else redact_values(item)
+                for key, item in value.items()}
+    return value
+
+
+def redact(text):
+    """Scrub complete JSON as values, preserving unchanged representation.
+
+    Object spans allow prose/fence wrappers and successive diagnostic objects.
+    Once parsing fails, scrub the whole remaining diagnostic conservatively;
+    never retry its nested object starts against the same malformed prefix.
+    """
+    decoder = json.JSONDecoder(object_pairs_hook=unique_object)
+    parts, position = [], 0
+    first = len(text) - len(text.lstrip())
+    if text[first:first + 1] in ("[", '"'):
+        try:
+            value, end = decoder.raw_decode(text, first)
+            scrubbed = redact_values(value)
+        except json.JSONDecodeError as error:
+            # A bracketed prose prefix such as [note] fails before reaching
+            # any object. No long invalid object prefix has been consumed.
+            object_start = text.find("{", first)
+            if object_start < 0:
+                return redact_raw(text)
+            if error.pos >= object_start:
+                return PROVIDER_KEY.sub("[REDACTED]", text[:first]) + "[REDACTED]"
+        except (ValueError, RecursionError):
+            return PROVIDER_KEY.sub("[REDACTED]", text[:first]) + "[REDACTED]"
+        else:
+            # A quoted raw key followed by = or : is an assignment, not a
+            # standalone JSON string followed by an unrelated diagnostic.
+            if isinstance(value, str) and text[end:].strip():
+                return redact_raw(text)
+            parts.append(text[:first])
+            parts.append(text[first:end] if scrubbed == value else json.dumps(scrubbed))
+            position = end
+    while (start := text.find("{", position)) >= 0:
+        line = raw_credential_line(text, position, start)
+        if line is not None:
+            parts.extend((text[position:line], "[REDACTED]"))
+            return PROVIDER_KEY.sub("[REDACTED]", "".join(parts))
+        try:
+            value, end = decoder.raw_decode(text, start)
+            scrubbed = redact_values(value)
+        except (ValueError, RecursionError):
+            # A failed JSON fragment may hide escaped credential names or a
+            # discarded duplicate value. Its whole affected line is opaque.
+            line = max(position, text.rfind("\n", position, start) + 1)
+            parts.extend((redact_raw(text[position:line]), "[REDACTED]"))
+            break
+        parts.append(PROVIDER_KEY.sub("[REDACTED]", text[position:start]))
+        parts.append(text[start:end] if scrubbed == value else json.dumps(scrubbed))
+        position = end
+    else:
+        parts.append(redact_raw(text[position:]))
+    return "".join(parts)
+
+
+def error_summary(error):
+    return redact(str(error)).encode("utf-8")[:1024].decode("utf-8", errors="ignore")
+
+
+def private_write(path, text):
+    # Callers pass scrubbed text. Creation must not depend on the caller's umask.
+    with open(path, "w", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600)) as handle:
+        handle.write(text)
+
+
+def bounded_text(data):
+    encoded = redact(data.decode("utf-8", errors="replace")).encode("utf-8")
+    return encoded[:EVIDENCE_LIMIT].decode("utf-8", errors="ignore"), len(encoded) > EVIDENCE_LIMIT
+
+
+def capture_client(argv, text, work, timeout, receipt, captures, interrupted):
+    """Drain bounded pipe captures while supervising only the direct client."""
+    client = receipt["client"]
+    selector = selectors.DefaultSelector()
+    try:
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work)
+    except OSError:
+        selector.close()
+        raise
+    client.update(started=True, pid=proc.pid)
+    started = time.monotonic()
+    pending = memoryview(text.encode("utf-8"))
+    reaped_at = None
+    status = None
+    try:
+        for name, pipe in (("stdin", proc.stdin), ("stdout", proc.stdout), ("stderr", proc.stderr)):
+            os.set_blocking(pipe.fileno(), False)
+            selector.register(pipe, selectors.EVENT_WRITE if name == "stdin" else selectors.EVENT_READ, name)
+        while selector.get_map() or proc.poll() is None:
+            if interrupted[0]:
+                status = "interrupted"
+            elif proc.poll() is None and time.monotonic() - started >= timeout:
+                status = "timeout"
+            if status:
+                break
+            if proc.poll() is not None:
+                if reaped_at is None:
+                    reaped_at = time.monotonic()
+                # A descendant may still hold a pipe. Do not wait for or signal it.
+                if time.monotonic() - reaped_at >= 0.2:
+                    break
+            for key, _ in selector.select(0.05):
+                pipe, name = key.fileobj, key.data
+                if name == "stdin":
+                    try:
+                        sent = os.write(pipe.fileno(), pending[:65536]) if pending else 0
+                        pending = pending[sent:]
+                    except BrokenPipeError:
+                        pending = memoryview(b"")
+                    if not pending:
+                        selector.unregister(pipe)
+                        pipe.close()
+                else:
+                    chunk = os.read(pipe.fileno(), 65536)
+                    if not chunk:
+                        captures[name]["complete"] = True
+                        selector.unregister(pipe)
+                        pipe.close()
+                    else:
+                        capture = captures[name]
+                        room = EVIDENCE_LIMIT - len(capture["data"])
+                        capture["data"].extend(chunk[:room])
+                        capture["truncated"] |= len(chunk) > room
+    finally:
+        if proc.poll() is None:
+            if not client["stop_requested"]:
+                client["stop_requested"] = status or "runner_failure"
+            proc.terminate()
+            try:
+                proc.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+        client["returncode"] = proc.poll()
+        client["reaped"] = proc.returncode is not None
+        client["stopped"] = bool(client["stop_requested"] and client["reaped"])
+        # Read only immediately available trailing bytes, never await a descendant.
+        for name, pipe in (("stdout", proc.stdout), ("stderr", proc.stderr)):
+            if not pipe.closed:
+                while True:
+                    try:
+                        chunk = os.read(pipe.fileno(), 65536)
+                    except BlockingIOError:
+                        break
+                    if not chunk:
+                        captures[name]["complete"] = True
+                        break
+                    capture = captures[name]
+                    room = EVIDENCE_LIMIT - len(capture["data"])
+                    capture["data"].extend(chunk[:room])
+                    capture["truncated"] |= len(chunk) > room
+                    if not room:
+                        break
+        selector.close()
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+            pipe.close()
+    return status
+
+
 def run_probe(skill, agent, model, evidence_root, timeout, role=None, inference=None, server=None, checkpoint=None):
-    """Send one skill's cases to a fresh agent and score its answer; returns the exit status."""
+    """Send one skill's cases to a fresh agent and retain its terminal receipt."""
+    if agent not in ("claude", "codex") or not model or not skill or timeout <= 0:
+        raise ValueError("a probe requires a named skill, claude or codex, a model and a positive timeout")
     rows = cases(skill)
     root = Path(evidence_root).resolve()
     if root == SOURCE or SOURCE in root.parents:
         raise ValueError("the evidence directory is inside the repository; keep run evidence outside it")
-    run = root / (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{skill}-{os.getpid()}")
-    run.mkdir(parents=True)
-    text = prompt(rows)
-    if agent == "codex":
-        text = with_sources(text, skill)
-    record = {
-        "commit": source_commit(), "agent": agent, "model": model, "skill": skill,
-        "cases": len(rows), "prompt": text,
-        "declared_context": {key: value for key, value in {
-            "role": role, "inference": inference, "server": server, "checkpoint": checkpoint,
-        }.items() if value is not None},
-        "runtime_observed": {"cli_agent": agent, "model_argument": model, "served_model_identity": None},
+    root.mkdir(parents=True, exist_ok=True)
+    prefix = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{skill}-{os.getpid()}-"
+    run = Path(tempfile.mkdtemp(prefix=prefix, dir=root))
+    receipt = {
+        "schema_version": 1, "stage": "setup", "outcome": "runner_failure", "exit_code": 2,
+        "requested": {"agent": agent, "model": model},
+        "client": {"started": False, "pid": None, "returncode": None, "reaped": False,
+                   "stopped": False, "stop_requested": False, "descendant_cleanup": "unverified"},
+        "scoring": {"ran": False},
+        "runtime_observed": {"served_model_identity": None, "effective_effort": None,
+                             "provider_usage": "unverified"},
+        "diagnostics": {name: {"path": name + ".log", "truncated": False, "capture_complete": False}
+                        for name in ("stdout", "stderr")},
     }
-    (run / "run.json").write_text(json.dumps(record, indent=2) + "\n")
-    print(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}", flush=True)
+    captures = {name: {"data": bytearray(), "truncated": False, "complete": False}
+                for name in ("stdout", "stderr")}
     output = run / "last-message.txt"
+    interrupted = [False]
+    previous_sigint = signal.signal(signal.SIGINT, lambda _signum, _frame: interrupted.__setitem__(0, True))
+    message = None
     try:
+        # Allocate diagnostic and receipt files before fallible setup or spawn.
+        for name in ("stdout.log", "stderr.log", "execution.json"):
+            private_write(run / name, "")
+        text = prompt(rows)
+        if agent == "codex":
+            text = with_sources(text, skill)
+        record = {
+            "commit": source_commit(), "agent": agent, "model": model, "skill": skill,
+            "cases": len(rows), "prompt": text,
+            "declared_context": {key: value for key, value in {
+                "role": role, "inference": inference, "server": server, "checkpoint": checkpoint,
+            }.items() if value is not None},
+            "runtime_observed": {"cli_agent": agent, "model_argument": model, "served_model_identity": None},
+        }
+        private_write(run / "run.json", json.dumps(redact_values(record), indent=2) + "\n")
+        if interrupted[0]:
+            raise KeyboardInterrupt
+        print(redact(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}"), flush=True)
         with tempfile.TemporaryDirectory(prefix="probe-work-") as work:
-            done = subprocess.run(agent_command(agent, model, work, output), input=text, capture_output=True,
-                                  text=True, cwd=work, timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise ValueError(f"the {agent} run did not finish: {error}") from None
-    if done.returncode != 0:
-        raise ValueError(f"the {agent} run failed (exit {done.returncode}): {done.stderr.strip()[-300:]}")
-    response = output.read_text() if agent == "codex" and output.is_file() and output.stat().st_size else done.stdout
-    output.unlink(missing_ok=True)
-    (run / "response.txt").write_text(response)
-    try:
-        outcomes = extract_outcomes(response)
-    except ValueError as error:
-        (run / "score.txt").write_text(f"unusable: {error}\n")
-        raise
-    (run / "outcomes.json").write_text(json.dumps(outcomes, indent=2) + "\n")
-    errors = check(rows, outcomes)
-    failed = {error.split(":")[0] for error in errors if ": " in error}
-    passed = len(rows) - len(failed) if not errors or failed else 0
-    summary = f"passed: {passed}/{len(rows)}"
-    (run / "score.txt").write_text("\n".join([summary, *errors]) + "\n")
-    print(f"Evidence directory: {run}")
-    print(summary)
-    for error in errors:
-        print(error, file=sys.stderr)
-    return 1 if errors else 0
+            if interrupted[0]:
+                raise KeyboardInterrupt
+            private_write(output, "")
+            receipt["stage"] = "client"
+            status = capture_client(agent_command(agent, model, work, output), text, work, timeout,
+                                    receipt, captures, interrupted)
+        if interrupted[0] or status == "interrupted":
+            raise KeyboardInterrupt
+        if status == "timeout":
+            receipt["outcome"] = "timeout"
+            message = f"the {agent} run timed out; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
+        elif receipt["client"]["returncode"] != 0:
+            message = f"the {agent} run failed (exit {receipt['client']['returncode']})"
+        else:
+            receipt["stage"] = "answer"
+            # Codex's -o file is authoritative when nonempty. Keep only a bounded,
+            # scrubbed answer and remove the temporary output on every exit.
+            from_file = agent == "codex" and output.is_file() and output.stat().st_size > 0
+            if from_file:
+                with output.open("rb") as handle:
+                    raw = handle.read(EVIDENCE_LIMIT + 1)
+                truncated = len(raw) > EVIDENCE_LIMIT
+                complete = True
+            else:
+                raw = bytes(captures["stdout"]["data"])
+                truncated = captures["stdout"]["truncated"]
+                complete = captures["stdout"]["complete"]
+            response, representation_truncated = bounded_text(raw)
+            truncated |= representation_truncated
+            private_write(run / "response.txt", response)
+            if interrupted[0]:
+                raise KeyboardInterrupt
+            receipt["answer"] = {"path": "response.txt", "truncated": truncated, "capture_complete": complete}
+            if truncated or not complete:
+                raise ValueError("the answer is truncated or its capture is incomplete")
+            try:
+                original = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                raise ValueError("the answer is not valid UTF-8") from None
+            outcomes = extract_outcomes(original)
+            private_write(run / "outcomes.json", json.dumps(redact_values(outcomes), indent=2) + "\n")
+            if interrupted[0]:
+                raise KeyboardInterrupt
+            receipt["stage"] = "scoring"
+            receipt["scoring"]["ran"] = True
+            errors = check(rows, outcomes)
+            failed = {error.split(":")[0] for error in errors if ": " in error}
+            passed = len(rows) - len(failed) if not errors or failed else 0
+            summary = f"passed: {passed}/{len(rows)}"
+            private_write(run / "score.txt", redact("\n".join([summary, *errors]) + "\n"))
+            if interrupted[0]:
+                raise KeyboardInterrupt
+            receipt["scoring"].update(passed=passed, total=len(rows))
+            receipt.update(outcome="scored_failure" if errors else "pass", exit_code=1 if errors else 0)
+            print(redact(f"Evidence directory: {run}"))
+            print(summary)
+            for error in errors:
+                print(redact(error), file=sys.stderr)
+    except KeyboardInterrupt:
+        receipt.update(outcome="interrupted", exit_code=130)
+        message = f"the {agent} run was interrupted; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
+        receipt.update(outcome="runner_failure", exit_code=2)
+        if receipt["stage"] == "answer":
+            receipt["outcome"] = "unusable"
+            private_write(run / "score.txt", f"unusable: {error_summary(error)}\n")
+        receipt["error_summary"] = error_summary(error)
+        message = f"the {agent} run did not finish: {receipt['error_summary']}"
+    finally:
+        try:
+            output.unlink(missing_ok=True)
+            for name in ("stdout", "stderr"):
+                capture = captures[name]
+                data = bytes(capture["data"])
+                retained, representation_truncated = bounded_text(data)
+                capture["truncated"] |= representation_truncated
+                private_write(run / (name + ".log"), retained)
+                receipt["diagnostics"][name].update(truncated=capture["truncated"], capture_complete=capture["complete"])
+            if interrupted[0]:
+                receipt.update(outcome="interrupted", exit_code=130)
+                message = f"the {agent} run was interrupted; direct client stopped={receipt['client']['stopped']}; descendant cleanup unverified"
+            private_write(run / "execution.json", json.dumps(redact_values(receipt), indent=2) + "\n")
+            if message:
+                print(redact(f"Probe run: {message}; evidence in {run}"), file=sys.stderr)
+            # Reconcile even a signal raised while printing the terminal error.
+            if interrupted[0] and receipt["exit_code"] != 130:
+                receipt.update(outcome="interrupted", exit_code=130)
+                private_write(run / "execution.json", json.dumps(redact_values(receipt), indent=2) + "\n")
+        finally:
+            signal.signal(signal.SIGINT, previous_sigint)
+    return receipt["exit_code"]
 
 
 def main():
@@ -310,7 +666,7 @@ def main():
                 return 1
             print(f"Decision probe passed: {len(rows)} scenarios")
     except (OSError, ValueError, KeyError, TypeError) as error:
-        print(f"Probe run: {error}" if args.mode == "run" else "Invalid or unreadable probe input", file=sys.stderr)
+        print(redact(f"Probe run: {error}") if args.mode == "run" else "Invalid or unreadable probe input", file=sys.stderr)
         return 2
     return 0
 

@@ -92,15 +92,49 @@ just probe review-merge-queue --agent codex --model gpt-6.1-sol
 - It keeps one directory per run outside the repository, under
   `$PROBE_EVIDENCE_DIR`, else `$XDG_STATE_HOME/agent-harness/probes` (default
   `~/.local/state/agent-harness/probes`), or `--evidence-dir`, and prints that
-  path. A directory inside the repository is refused. It holds `run.json` (the
-  source commit, with `+dirty` if the tree had changes, the agent, the model,
-  the case count and the prompt), `response.txt` (the unedited response),
-  `outcomes.json` (the JSON extracted from it) and `score.txt` (the scorer's
-  output, or why the response was unusable).
-- The exit status is the scorer's: 0 when every case passes, 1 when cases
-  fail (their ids are printed and kept in `score.txt`), 2 for unusable input:
-  a failed or missing agent, a response with no JSON object or with more than
-  one, or a `{` that does not start valid JSON.
+  path. A directory inside the repository is refused. New run directories use
+  mode 0700 and evidence files use 0600. `run.json` records the source commit
+  (with `+dirty` if the tree changed), requested agent/model, case count,
+  prompt and declared qualification context.
+- After allocation, `execution.json` is the version 1 terminal receipt for
+  setup, client execution, answer parsing or scoring. It names the stage
+  reached, outcome, wrapper exit code, direct-client start/return/stop/reap
+  facts, diagnostic paths and whether scoring ran. Setup and launch failures
+  leave a receipt without inventing a response or a failed decision case.
+  Requested model/context remain separate from runtime observations: served
+  model and effective effort are not exposed, and provider usage is unverified.
+  Starting a client establishes neither a provider request nor zero cost.
+- `stdout.log` and `stderr.log` each retain at most 1 MiB. The receipt marks
+  truncation and whether capture reached end-of-stream. A usable answer also
+  leaves `response.txt`, `outcomes.json` and `score.txt`; an unusable answer
+  leaves its bounded response and explanation without outcomes. Codex's
+  nonempty `-o` answer takes precedence over stdout diagnostics, and its
+  temporary output is removed. The bound applies to retained evidence, not
+  the client's temporary output while it runs.
+- Complete JSON is scrubbed as decoded data. Recognized credential-named fields
+  and Authorization/Proxy-Authorization values are replaced with `[REDACTED]`.
+  Ordinary JSON and supported prose/fence wrappers keep their original text
+  when nothing needs redaction. Scoring always validates the original answer.
+- Free-text assignments and incomplete diagnostics use a conservative rule:
+  retain the prefix before the credential-bearing line, then replace that line
+  and its ambiguous remainder with `[REDACTED]`. This can remove later ordinary
+  diagnostics too; the runner does not reconstruct quoted or multiline values.
+  Malformed object fragments and JSON Unicode escapes in unparsed text use the
+  same opaque fallback, so raw Unicode-example diagnostics may also be omitted.
+  Assignments with JSON Unicode escapes in their field names are opaque inside
+  free text. Ordinary Unicode value examples in decoded JSON remain intact.
+  Recognized provider-key prefixes are also redacted. Byte-limit truncation is
+  recorded separately from the redaction markers in the retained text.
+- Redaction is not a general secret detector. Keep evidence private, inspect
+  it before sharing, and delete runs when no longer needed. The runner does not
+  dump authentication settings or environment values and does not automatically
+  expire evidence.
+- Exit codes remain 0 when every decision case passes, 1 for scored failures
+  (case ids appear in `score.txt`), and 2 for setup/client failures, timeout or
+  unusable answers. Truncated, incomplete or invalid UTF-8 answers cannot pass.
+  SIGINT exits 130. Timeout/interruption stop and reap the direct client before
+  the receipt claims it stopped; descendant cleanup stays unverified. There is
+  no process-group supervision or automatic retry.
 - A response wrapped in prose or a code fence is read when it holds exactly one
   top-level JSON object. Anything else is unusable, never a pass.
 
