@@ -110,9 +110,8 @@ time: the worker refuses a daily event older than that as stale. After the
 hour, run the day with a manual event that carries no scheduled time,
 `{"kind": "manual"}`, while it is still that day in the contract's timezone.
 On a later day, recover it with `resume_day` if the listing below shows it
-unfinished; a day the listing does not show left no unfinished work to
-recover. Never remove an unexpired lease to start a second worker. This works
-on accounts whose low Lambda concurrency quota cannot support reserved
+unfinished. Never remove an unexpired lease to start a second worker. This
+works on accounts whose low Lambda concurrency quota cannot support reserved
 concurrency.
 
 If a normal cycle finds any other unfinished day, it fails visibly and names
@@ -206,7 +205,7 @@ morning's scheduled event, which can arrive up to an hour after it. A seen
 date abandoning kept because it had not expired stops them: each is refused
 for changed seen dates, as recovery was. An issue record a saved story has
 since gained from an earlier day stops them the same way. Where a day can
-still run, abandon it only after its own retries are over, which is an hour
+still run, abandon it only once none of its retries can still start, an hour
 after its scheduled time. Pausing the schedule first does not replace that
 wait: it stops later mornings, and is not known to cancel a retry already
 queued. Once the contract or release has changed, a cycle on that same day
