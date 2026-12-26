@@ -94,8 +94,8 @@ flowchart TB
     F -->|"None or several"| X
 ```
 
-*How `msg` finds a session, as built at `83f290a` (`bin/agent-msg.sh`); draft,
-for review, 16 Dec 2026. Every edge is solid: each step was read in the code.
+*How `msg` finds a session, as built; draft, for review, 16 Dec 2026. Baseline:
+`83f290a`, `bin/agent-msg.sh`. Every edge is solid: each step was read in the code.
 Not shown: a Claude list that cannot be read, which stops the send before Codex
 is tried, and what each session does with the message. Rendered with Mermaid in
 Chrome at 880 px; not yet looked at on GitHub.*

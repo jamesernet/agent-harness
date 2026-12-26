@@ -33,7 +33,7 @@ flowchart LR
     G3["Reviewable changes"] -->|"Uses"| M3["Isolated work and review"]
 ```
 
-*Design intent, for review, 23 Dec 2026; baseline `8dbf316`,
+*Design intent, for review, 23 Dec 2026. Baseline: `8dbf316`,
 [principles 1–5](agentic-operating-principles.md#part-i--principles) and the
 [Git workflow](../rules/git-workflow.md) for isolated work.
 This maps goals to mechanisms, not measured productivity or complete enforcement.*
