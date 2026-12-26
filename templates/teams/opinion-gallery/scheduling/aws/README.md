@@ -114,6 +114,13 @@ unfinished. Never remove an unexpired lease to start a second worker. This
 works on accounts whose low Lambda concurrency quota cannot support reserved
 concurrency.
 
+Send every manual event in this section as a synchronous invocation, from a
+client that waits longer than the function's timeout and makes one attempt,
+as `deploy.py` does. Lambda delivers a failed asynchronous invocation again,
+and a client that times out can send the event again. A manual event carries
+no scheduled time, so the worker cannot refuse a second delivery as stale:
+one that arrives after the day was abandoned can run that day.
+
 If a normal cycle finds any other unfinished day, it fails visibly and names
 that day before fetching new inputs or starting model work. This also blocks
 a delayed invocation whose clock falls before an unfinished cycle. It does
