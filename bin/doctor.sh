@@ -1015,6 +1015,8 @@ if [[ -n "$accounts" ]]; then
   if [[ "$model_accounts" -gt 1 ]]; then
     if [[ -n "$model_unread" ]]; then
       add_check claude-model-agreement PASS "accounts not compared: settings.json could not be read for $model_unread" ""
+    elif [[ "$model_same" -eq 1 && "$model_first" == "no settings.json" ]]; then
+      add_check claude-model-agreement PASS "$model_accounts accounts have no settings.json, so none declares a model or effort" ""
     elif [[ "$model_same" -eq 1 ]]; then
       add_check claude-model-agreement PASS "$model_accounts accounts' settings files declare the same model and effort" ""
     else

@@ -660,6 +660,9 @@ mkdir -p "$nb_home/.claude" "$nb_home/.claude-acme"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
 [[ "$(model_of claude-model)" == "PASS no settings.json at $nb_home/.claude/settings.json, so it declares no model or effort; what a session runs is not verified" ]] ||
   fail "an account without settings.json was not reported as setting nothing: $(model_of claude-model)"
+# Two accounts without a file agree without being said to have files (#647).
+[[ "$(model_of claude-model-agreement)" == "PASS 2 accounts have no settings.json, so none declares a model or effort" ]] ||
+  fail "accounts without settings.json were reported as having files that agree: $(model_of claude-model-agreement)"
 printf '%s\n' '{"model":"opus","effortLevel":"high"}' >"$nb_home/.claude/settings.json"
 printf '%s\n' '{"model":"sonnet","availableModels":["opus","sonnet"],"maxEffortLevel":"high"}' \
   >"$nb_home/.claude-acme/settings.json"
