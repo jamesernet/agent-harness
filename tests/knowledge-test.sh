@@ -41,28 +41,38 @@ done < <(grep -r -E '^[[:space:]]+resource: https://github\.com/[^/]+/agent-harn
 [[ "$cited" -gt 0 ]] || fail "no cited repository paths were found; the source format has changed"
 
 # --- every diagram caption cites repository paths that exist ------------------
-# A diagram (a Mermaid block or an SVG image) in the README, CONTRIBUTING or
-# docs/ is followed by an italic caption: a "Baseline:" commit, then the
-# diagram's sources as repository paths, written as links relative to the page
-# or as code spans relative to the repository root. A source that is renamed or
-# removed leaves the diagram pointing at nothing, so it fails here as a concept
-# source does above. Whether the diagram still matches its sources is a
-# re-check against the code, which no test makes (#569).
+# A diagram in the README, CONTRIBUTING or docs/ is a Mermaid block (a fence of
+# backticks or tildes opened with "mermaid") or an SVG image written as
+# ![alt](file.svg). It is followed by an italic caption: a "Baseline:" commit,
+# then the diagram's sources as repository paths, written as links relative to
+# the page or as code spans relative to the repository root. A source that is
+# renamed or removed leaves the diagram pointing at nothing, so it fails here as
+# a concept source does above. Whether the diagram still matches its sources is
+# a re-check against the code, which no test makes (#569).
 # shellcheck disable=SC2016 # the backticks below are Markdown, not commands
 captions() {
   awk '
     function flush() { if (want) print path "\t" at "\t" cap; want = 0; cap = "" }
-    FNR == 1 { flush(); fence = 0; path = FILENAME }
-    fence {
-      if ($0 ~ /^```[[:space:]]*$/) { fence = 0; if (mermaid) { want = 1; cap = "" } }
+    function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+    BEGIN { opener = "^[[:space:]]*(```|~~~)"; image = "!\\[.*\\]\\([^)]*\\.svg[^)]*\\)" }
+    FNR == 1 { flush(); fence = ""; path = FILENAME }
+    fence != "" {
+      # A fence closes only on a line of its own character, at least as long.
+      t = trim($0)
+      run = (substr(fence, 1, 1) == "`") ? (t ~ /^`+$/) : (t ~ /^~+$/)
+      if (run && length(t) >= length(fence)) { fence = ""; if (mermaid) { want = 1; cap = "" } }
       next
     }
     want && cap == "" && $0 ~ /^[[:space:]]*$/ { next }
-    want && cap == "" && $0 ~ /^\*[^*[:space:]]/ { cap = $0; next }
-    want && cap != "" && $0 !~ /^[[:space:]]*$/ { cap = cap " " $0; next }
+    want && cap == "" && $0 ~ /^[[:space:]]*\*[^*[:space:]]/ { cap = trim($0); next }
+    want && cap != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ opener && $0 !~ image { cap = cap " " $0; next }
     want { flush() }
-    /^```/ { fence = 1; mermaid = ($0 ~ /^```mermaid/); at = FNR; next }
-    /!\[.*\]\([^)]*\.svg\)/ { want = 1; at = FNR; cap = "" }
+    $0 ~ opener {
+      t = trim($0); match(t, /^(`+|~+)/)
+      fence = substr(t, 1, RLENGTH); mermaid = (trim(substr(t, RLENGTH + 1)) ~ /^mermaid/); at = FNR
+      next
+    }
+    $0 ~ image { want = 1; at = FNR; cap = "" }
     END { flush() }
   ' "$@"
 }
@@ -85,7 +95,8 @@ while IFS=$'\t' read -r file line caption; do
     sources=$((sources + 1))
   done < <(grep -oE '\]\([^)]+\)' <<<"$caption" | sed -e 's/^](//' -e 's/)$//' || true)
   while IFS= read -r span; do
-    case "$span" in *[[:space:]]*) continue ;; */* | *.[A-Za-z]*) ;; *) continue ;; esac
+    # A branch, a glob, a home path or a URL in a code span is not a source path.
+    case "$span" in *[[:space:]]* | *'*'* | '~'* | *://* | origin/*) continue ;; */* | *.[A-Za-z]*) ;; *) continue ;; esac
     [[ -e "$SRC/$span" ]] || fail "$where: the caption cites $span, which is not in the tree; update the caption"
     sources=$((sources + 1))
   done < <(grep -oE '`[^`]+`' <<<"$caption" | tr -d '`' || true)
