@@ -234,6 +234,32 @@ def test_the_snapshot_and_the_cycle_keep_to_the_story_cap(store, private_contrac
     assert (result["status"], result["stories"], len(saved)) == ("ok", 2, 2)
 
 
+def test_a_story_filed_before_the_move_to_aws_does_not_take_a_capped_slot(store, private_contract, fake_replies):
+    """#655: a state seeded from a local gallery (`deploy.py --seed-state`) can hold
+    issue records. The worker never files, but a story filed on an earlier day must
+    still be kept out before the cap, or it takes the slot and the runner-up is lost."""
+    cfg = private_contract.config.feed
+    stories, _ = feeds.fetch_all(cfg.sources, fetch=file_fetch, summary_chars=cfg.summary_chars)
+    newest, runner_up = feeds.select(stories, now=NOW, lookback_hours=cfg.lookback_hours, seen={},
+                                     skip_seen_days=cfg.skip_seen_days, max_stories=2)
+    filed_key = f"issue-{newest.id}-single-skeptic-2026-10-01"
+    store.put_json("state.json", {
+        "version": 1, "seen": {newest.id: "2026-10-01"},
+        "keys": {filed_key: {"v": 1, "day": "2026-10-01", "external": True,
+                             "value": {"number": 7, "url": "https://github.com/example/repo/issues/7"}}},
+    }, create=True)
+    cfg.max_stories = 1
+    llm = model(fake_replies)
+
+    result = cloud_cycle(private_contract, store, request_id="seeded", now=NOW,
+                         fetch=file_fetch, llm_factory=lambda *args:llm)
+
+    assert saved_ids(store, "2026-11-03") == {runner_up.id}
+    assert (result["status"], result["stories"]) == ("ok", 1)
+    assert not any(newest.title in call.user for call in llm.calls), "the filed story causes no model work"
+    assert filed_key in json.loads(store.client.objects["state.json"])["keys"], "the imported record is kept"
+
+
 def test_next_day_remembers_stories_seen_yesterday(store, private_contract, fake_replies):
     cloud_cycle(private_contract, store, request_id="first-day", now=NOW,
                 fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
