@@ -958,19 +958,23 @@ fi
 # missing is visibility: two accounts on one machine had drifted to different
 # defaults by hand and no command said so. `context apply` writes the ceiling
 # keys; `model` and `effortLevel` are the person's own.
-# The report covers the account's settings.json and nothing else: an environment
-# variable, a project setting or /model can still change what a session runs.
-# Accounts are compared only when every one of them was read.
+# The report covers the account's settings.json and nothing else: each line says
+# what that file declares, and that what a session runs is not verified. The
+# launching shell's environment, a project or local setting, a flag or /model can
+# still change it, and none of them is read here (#647). Accounts are compared
+# only when every one of them was read, and only by what their files declare, so
+# the same declaration in two locations is not a difference.
 model_accounts=0
 model_unread=""
 model_first=""
 model_same=1
 model_listing=""
 check_account_model() { # <settings file> <check id> <account name>
-  local settings="$1" id="$2" name="$3" summary
+  local settings="$1" id="$2" name="$3" declared detail
   if [[ ! -f "$settings" ]]; then
-    summary="no settings.json, so it sets no model or effort"
-  elif ! summary="$(jq -rs '
+    declared="no settings.json"
+    detail="no settings.json at $settings, so it declares no model or effort; what a session runs is not verified"
+  elif declared="$(jq -rs '
       def shown(absent): if . == null then absent else tostring | gsub("[[:cntrl:]]"; " ") end;
       if length != 1 or (.[0] | type) != "object" then error("not one object") else .[0] end
       | "model=" + (.model | shown("unset"))
@@ -978,20 +982,26 @@ check_account_model() { # <settings file> <check id> <account name>
       + ", allowed=" + (.availableModels
           | if type == "array" then map(shown("null")) | join(",") else shown("any") end)
       + ", max effort=" + (.maxEffortLevel | shown("none"))
-      + ", subagent model=" + ((.env | if type == "object" then .CLAUDE_CODE_SUBAGENT_MODEL else null end)
-          | shown("unset"))
+      + ", subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)="
+      + ((.env | if type == "object" then .CLAUDE_CODE_SUBAGENT_MODEL else null end) | shown("unset"))
     ' "$settings" 2>/dev/null)"; then
-    summary="settings.json could not be read as one JSON object; model not reported"
+    detail="$settings declares $declared; what a session runs is not verified"
+  else
+    detail="$settings could not be read as one JSON object; model not reported"
     model_unread="$model_unread${model_unread:+, }$name"
   fi
-  add_check "$id" PASS "$summary" ""
+  add_check "$id" PASS "$detail" ""
   model_accounts=$((model_accounts + 1))
   if [[ "$model_accounts" -eq 1 ]]; then
-    model_first="$summary"
-  elif [[ "$summary" != "$model_first" ]]; then
+    model_first="$declared"
+  elif [[ "$declared" != "$model_first" ]]; then
     model_same=0
   fi
-  model_listing="$model_listing${model_listing:+; }$name has $summary"
+  if [[ "$declared" == "no settings.json" ]]; then
+    model_listing="$model_listing${model_listing:+; }$name has no settings.json"
+  else
+    model_listing="$model_listing${model_listing:+; }$name declares $declared"
+  fi
 }
 if [[ -n "$accounts" ]]; then
   while IFS=$'\t' read -r account_name account_dir; do
@@ -1006,9 +1016,9 @@ if [[ -n "$accounts" ]]; then
     if [[ -n "$model_unread" ]]; then
       add_check claude-model-agreement PASS "accounts not compared: settings.json could not be read for $model_unread" ""
     elif [[ "$model_same" -eq 1 ]]; then
-      add_check claude-model-agreement PASS "$model_accounts accounts share one model and effort setting" ""
+      add_check claude-model-agreement PASS "$model_accounts accounts' settings files declare the same model and effort" ""
     else
-      add_check claude-model-agreement PASS "accounts differ, which may be deliberate: $model_listing" ""
+      add_check claude-model-agreement PASS "the accounts' settings files differ, which may be deliberate: $model_listing" ""
     fi
   fi
 fi

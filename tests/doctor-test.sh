@@ -658,39 +658,55 @@ HOME="$nb_home" "$copy/bin/agent-harness" account remove --provider codex acme >
 model_of() { jq -r --arg id "$1" '.checks[] | select(.id == $id) | .status + " " + .detail' "$tmp/models.json"; }
 mkdir -p "$nb_home/.claude" "$nb_home/.claude-acme"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
-[[ "$(model_of claude-model)" == "PASS no settings.json, so it sets no model or effort" ]] ||
+[[ "$(model_of claude-model)" == "PASS no settings.json at $nb_home/.claude/settings.json, so it declares no model or effort; what a session runs is not verified" ]] ||
   fail "an account without settings.json was not reported as setting nothing: $(model_of claude-model)"
 printf '%s\n' '{"model":"opus","effortLevel":"high"}' >"$nb_home/.claude/settings.json"
 printf '%s\n' '{"model":"sonnet","availableModels":["opus","sonnet"],"maxEffortLevel":"high"}' \
   >"$nb_home/.claude-acme/settings.json"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
-[[ "$(model_of claude-model)" == "PASS model=opus, effort=high, allowed=any, max effort=none, subagent model=unset" ]] ||
+[[ "$(model_of claude-model)" == "PASS $nb_home/.claude/settings.json declares model=opus, effort=high, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
   fail "the default account's model was not reported: $(model_of claude-model)"
-[[ "$(model_of 'claude-model[acme]')" == "PASS model=sonnet, effort=unset, allowed=opus,sonnet, max effort=high, subagent model=unset" ]] ||
+[[ "$(model_of 'claude-model[acme]')" == "PASS $nb_home/.claude-acme/settings.json declares model=sonnet, effort=unset, allowed=opus,sonnet, max effort=high, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
   fail "a second account's model and ceiling were not reported: $(model_of 'claude-model[acme]')"
-[[ "$(model_of claude-model-agreement)" == "PASS accounts differ, which may be deliberate: default has model=opus"*"; acme has model=sonnet"* ]] ||
+[[ "$(model_of claude-model-agreement)" == "PASS the accounts' settings files differ, which may be deliberate: default declares model=opus"*"; acme declares model=sonnet"* ]] ||
   fail "differing accounts were not named: $(model_of claude-model-agreement)"
 printf '%s\n' '{"model":"opus","effortLevel":"high"}' >"$nb_home/.claude-acme/settings.json"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
-[[ "$(model_of claude-model-agreement)" == "PASS 2 accounts share one model and effort setting" ]] ||
+[[ "$(model_of claude-model-agreement)" == "PASS 2 accounts' settings files declare the same model and effort" ]] ||
   fail "matching accounts were not reported as agreeing: $(model_of claude-model-agreement)"
+# Each line names its own file, and the agreement compares only what the files
+# declare, so identical declarations in two locations still agree (#647).
+[[ "$(model_of claude-model)" == "PASS $nb_home/.claude/settings.json declares model=opus"* &&
+"$(model_of 'claude-model[acme]')" == "PASS $nb_home/.claude-acme/settings.json declares model=opus"* ]] ||
+  fail "matching accounts did not each name their own settings file: $(model_of claude-model) / $(model_of 'claude-model[acme]')"
+# A model chosen in the launching shell is not what the file declares: it neither
+# replaces the inspected value nor appears as what a session runs (#647).
+CLAUDE_CODE_SUBAGENT_MODEL=haiku ANTHROPIC_MODEL=haiku ANTHROPIC_SMALL_FAST_MODEL=haiku \
+  HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+[[ "$(model_of claude-model)" == "PASS $nb_home/.claude/settings.json declares model=opus, effort=high, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
+  fail "an ambient model variable changed the inspected declaration: $(model_of claude-model)"
+[[ "$(model_of claude-model-agreement)" == "PASS 2 accounts' settings files declare the same model and effort" ]] ||
+  fail "an ambient model variable changed the account comparison: $(model_of claude-model-agreement)"
+jq -e '[.checks[] | select(.id | startswith("claude-model")) | .detail | contains("haiku")] | any | not' \
+  "$tmp/models.json" >/dev/null ||
+  fail "an ambient model variable reached the model report"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
 [[ -z "$(model_of claude-model-agreement)" ]] || fail "a single-account run compared accounts"
 # A value holding a newline is one account, not two, and stays on one line.
 printf '%s\n' '{"model":"a\nb;c\td"}' >"$nb_home/.claude-acme/settings.json"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
 [[ -z "$(model_of claude-model-agreement)" ]] || fail "a newline in a model value was counted as a second account"
-[[ "$(model_of 'claude-model[acme]')" == "PASS model=a b;c d, effort=unset, allowed=any, max effort=none, subagent model=unset" ]] ||
+[[ "$(model_of 'claude-model[acme]')" == "PASS $nb_home/.claude-acme/settings.json declares model=a b;c d, effort=unset, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
   fail "control characters in a model value reached the report: $(model_of 'claude-model[acme]')"
 # The default model for a subagent launched without a role is the account's
 # CLAUDE_CODE_SUBAGENT_MODEL (#533); an env that is not an object sets none.
 printf '%s\n' '{"model":"opus","env":{"CLAUDE_CODE_SUBAGENT_MODEL":"sonnet"}}' >"$nb_home/.claude-acme/settings.json"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
-[[ "$(model_of 'claude-model[acme]')" == "PASS model=opus, effort=unset, allowed=any, max effort=none, subagent model=sonnet" ]] ||
+[[ "$(model_of 'claude-model[acme]')" == "PASS $nb_home/.claude-acme/settings.json declares model=opus, effort=unset, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=sonnet; what a session runs is not verified" ]] ||
   fail "the account's default subagent model was not reported: $(model_of 'claude-model[acme]')"
 printf '%s\n' '{"env":"sonnet"}' >"$nb_home/.claude-acme/settings.json"
 HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
-[[ "$(model_of 'claude-model[acme]')" == "PASS model=unset, effort=unset, allowed=any, max effort=none, subagent model=unset" ]] ||
+[[ "$(model_of 'claude-model[acme]')" == "PASS $nb_home/.claude-acme/settings.json declares model=unset, effort=unset, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
   fail "an env that is not an object was read as setting a subagent model: $(model_of 'claude-model[acme]')"
 # Settings that could not be read are never compared: two empty files are not a
 # difference and two broken ones are not an agreement.
@@ -698,7 +714,7 @@ for unreadable in '' '{bad' '[]' '{} {}'; do
   printf '%s' "$unreadable" >"$nb_home/.claude/settings.json"
   printf '%s' "$unreadable" >"$nb_home/.claude-acme/settings.json"
   HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
-  [[ "$(model_of claude-model)" == "PASS settings.json could not be read as one JSON object; model not reported" ]] ||
+  [[ "$(model_of claude-model)" == "PASS $nb_home/.claude/settings.json could not be read as one JSON object; model not reported" ]] ||
     fail "unreadable settings ($unreadable) were reported as a setting: $(model_of claude-model)"
   [[ "$(model_of claude-model-agreement)" == "PASS accounts not compared: settings.json could not be read for default, acme" ]] ||
     fail "unreadable settings ($unreadable) were compared: $(model_of claude-model-agreement)"

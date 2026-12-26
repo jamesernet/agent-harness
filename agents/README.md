@@ -55,8 +55,9 @@ them:
 - **The session itself**, including planning, runs on whatever the person
   chose for that account with `/model`. That is machine-local on purpose; a
   managed default would fight a per-session choice. `agent-harness doctor` reports
-  each account's model, effort and any ceiling (`claude-model`), and says when
-  two accounts differ.
+  what each account's `settings.json` declares for model, effort, any ceiling
+  and the default subagent model (`claude-model`), and says when two accounts
+  differ. It does not verify what a session runs.
 - **A ceiling**, where one applies, is written per account by
   `agent-harness context apply` (`availableModels`, `maxEffortLevel`).
 - **A subagent launched without a role**, such as the built-in
