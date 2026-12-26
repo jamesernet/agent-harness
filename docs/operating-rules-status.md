@@ -116,13 +116,17 @@ outward gate, with grants held in `branch.<branch>.llmctxGrant`. The outward
 gate judges `git push`, `gh pr` and `gh issue` writes and a `gh api` call that
 writes ([gates](knowledge/guardrails/gates.md)). Other `gh` writes, such as
 `gh release create` and `gh repo delete`, and API writes from any other
-client are not judged. No grant covers `gh issue create` or a `gh api` write,
-so those always get the policy ([repository policy](repository-policy.md)).
+client are not judged. No grant covers `gh issue create`, `gh pr revert`,
+`gh issue delete|transfer|develop` or a `gh api` write, so those always get
+the policy ([repository policy](repository-policy.md)).
 Rebase and amend rely on the shared confirmation rule; neither hook judges them. Both ask
-under their default policy, `ask`. Under `deny` they refuse instead, except
-that the outward gate still asks before a change to its own grants or
-settings, since that prompt is the owner's yes
-([repository policy](repository-policy.md) lists them). Under `off` the
+under their default policy, `ask`. Under `deny` the irreversible gate refuses,
+and the outward gate refuses what no grant covers. A granted action still
+passes, except a merge under a standing merge hold, or one the gate could not
+check for holds, which asks. The outward
+gate also still asks before a change to its own grants or settings, since that
+prompt is the owner's yes ([repository policy](repository-policy.md) lists
+them). Under `off` the
 irreversible gate does not check, and the outward gate asks only where it
 cannot tell which policy applies. An invalid effective irreversible policy asks
 for a covered action and names the bad value and source.
