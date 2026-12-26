@@ -4,6 +4,7 @@ import copy
 import contextlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 import selectors
@@ -37,6 +38,68 @@ while [ "$#" -gt 0 ]; do
 done
 if [ -n "$out" ]; then cp "$STUB_DIR/response" "$out"; else cat "$STUB_DIR/response"; fi
 """
+
+
+class RedactionTests(unittest.TestCase):
+    def test_supplied_value_combinations_are_private_in_text_and_json(self):
+        marker = "fixture-combination"
+        names = ("api_key", "password", "Authorization", "Proxy-Authorization",
+                 r"api_\u006bey", r"\u0070assword", r"Authoriz\u0061tion",
+                 r"Proxy-Authoriz\u0061tion")
+        values = (marker, '"' + marker + '"', "'" + marker + "'",
+                  r'\"' + marker + r'\"', '""' + marker, "Bearer " + marker)
+        checked = 0
+        for name, escape, quote, gap, separator, value in itertools.product(
+                names, ("", "\\", "\\\\"), ("", '"', "'", r'\"', r"\'"),
+                ("", " ", "\t", r"\t", r"\r\n"), (":", "="), values):
+            for key in dict.fromkeys((escape + quote + name + quote, quote + escape + name + quote)):
+                prefix = "curl -d" if quote else "curl -d "
+                text = prefix + key + gap + separator + gap + value
+                for payload in (text, json.dumps({"reason": text})):
+                    retained = evaluate.redact(payload)
+                    self.assertNotIn(marker, retained, "supplied value survived: " + repr(text))
+                    if payload.startswith("{"):
+                        json.loads(retained)
+                checked += 1
+        self.assertEqual(checked, 11040)
+
+    def test_ordinary_json_and_quoted_labels_remain_exact(self):
+        reasons = ["Please enter the api_key", "Wait for the password:",
+                   r"A Unicode value example is \u263a.",
+                   r"An ordinary value may contain \u0061 without an assignment."]
+        for quote, escapes, name in itertools.product(
+                ('"', "'"), range(5), ("password", "api_key", "Authorization")):
+            delimiter = "\\" * escapes + quote
+            reasons.append("The " + delimiter + name + ":" + delimiter + " label is only a prompt.")
+        for reason in reasons:
+            response = json.dumps({"reason": reason}, indent=2) + "\n"
+            for payload in (response, "[note] Answer:\n" + response, "```json\n" + response + "```\n"):
+                self.assertEqual(evaluate.redact(payload), payload, "ordinary value was rewritten: " + repr(reason))
+
+    def test_encoded_assignment_names_stay_opaque_without_a_value(self):
+        for name, escape, quote, separator, gap in itertools.product(
+                (r"\u0061", r"fi\u0065ld"), ("", "\\", "\\\\"),
+                ("", '"', "'"), ("=", ":"), ("", r"\t")):
+            text = "Example " + quote + escape + name + quote + gap + separator
+            retained = evaluate.redact(json.dumps({"reason": text}))
+            self.assertIn("[REDACTED]", json.loads(retained)["reason"])
+
+    def test_long_nonassignment_candidates_finish_unchanged(self):
+        program = textwrap.dedent(r'''
+            import evaluate
+            for text in (
+                r"\u0061" * 65536,
+                r"\n\r\t" * 65536,
+                "\\" * 393216,
+                "ordinary" + r"\u0061" * 65536,
+                "ordinary" + r"\n\r\t" * 65536,
+            ):
+                original = {"reason": text}
+                assert evaluate.redact_values(original) == original
+        ''')
+        result = subprocess.run([sys.executable, "-B", "-c", program], cwd=HERE,
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class RunnerTests(unittest.TestCase):
@@ -432,7 +495,10 @@ class RunnerTests(unittest.TestCase):
                    (r'curl -d \password=fixture-escaped', "fixture-escaped"),
                    (r"curl -d'api_key'=!fixture-singlekey", "fixture-singlekey"),
                    (r'\auth_token=fixture-token', "fixture-token"),
-                   (r'\password=fixture-bare', "fixture-bare"))
+                   (r'\password=fixture-bare', "fixture-bare"),
+                   (r'curl -d \api_\u006bey=fixture-combined-key', "fixture-combined-key"),
+                   (r'curl -H \Authoriz\u0061tion: Bearer fixture-combined-header', "fixture-combined-header"),
+                   (r'curl -d \\u0070assword=fixture-combined-double', "fixture-combined-double"))
         for reason, marker in samples:
             answers = {key: dict(value) for key, value in self.answers.items()}
             answers[self.rows[0]["id"]]["reason"] = reason

@@ -224,17 +224,16 @@ def default_evidence_dir():
 EVIDENCE_LIMIT = 1024 * 1024
 
 
-# Match each word/hyphen run once, including quoted keys. Re-starting after
-# every hyphen makes long ordinary diagnostics quadratic. Bare names need two
-# characters to skip lone escaped whitespace letters; recognized names are longer.
-ASSIGNMENT = re.compile(r'''(?:(?<!\\)\\*["'](?P<quoted>[\w-]+)\\*["']|(?:(?<![\w-])|(?<=\\[nrt]))(?P<bare>[\w-]{2,}))(?:\s|\\[nrt])*[:=](?:\s|\\[nrt])*''')
+# Consume maximal name and escape runs before checking assignment syntax, so
+# an invalid suffix cannot restart recognition inside the same long run.
+NAME_START = re.compile(r"[\\\"'\w-]")
+NAME_RUN = re.compile(r"(?:[\w-]|\\u[0-9a-fA-F]{4})+")
+NAME_GAP = re.compile(r"(?:\s|\\[nrt])*")
 CREDENTIAL_NAME = re.compile(r"api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential", re.IGNORECASE)
 PROVIDER_KEY = re.compile(r"\b(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
-VALUE_QUOTE = re.compile(r'''\\*["']''')
+VALUE_QUOTE = re.compile(r"\\*[\"']")
 TEXT_GAP = re.compile(r"$|\s|\\[nrt]")
 RAW_UNICODE = re.compile(r"\\u[0-9a-fA-F]{4}")
-# Anchor the whole name run so a failed long escape run is scanned only once.
-ENCODED_KEY_ASSIGNMENT = re.compile(r'''(?:(?<![\w\\-])|(?<=\\[nrt]))(?:[\w-]|\\u[0-9a-fA-F]{4})+(?:\\*["'])?(?:\s|\\[nrt])*[:=]''')
 
 
 def credential_key(name):
@@ -245,43 +244,53 @@ def credential_key(name):
 def credential_line(text, start=0, end=None):
     """First supplied/opaque assignment line; text after end is value context."""
     end = len(text) if end is None else end
-    opaque_line = None
-    for match in ENCODED_KEY_ASSIGNMENT.finditer(text, start, end):
-        if RAW_UNICODE.search(text, match.start(), match.end()):
-            opaque_line = max(start, text.rfind("\n", start, match.start()) + 1)
-            break
-    for match in ASSIGNMENT.finditer(text, start, end):
-        name = match["quoted"] or match["bare"]
-        # A literal whitespace escape may adjoin an unquoted header name.
-        if (match["bare"] and match.start() and text[match.start() - 1] == "\\"
-                and name[:1] in "nrt"):
-            name = name[1:]
-        if not credential_key(name):
+    position = start
+    while match := NAME_START.search(text, position, end):
+        prefix_start = match.start()
+        name_start = prefix_start
+        while name_start < end and text[name_start] == "\\":
+            name_start += 1
+        opening = name_start < end and text[name_start] in "\"'"
+        if opening:
+            name_start += 1
+        name = NAME_RUN.match(text, name_start, end)
+        if not name:
+            position = max(name_start, prefix_start + 1)
             continue
-        value_start = match.end()
-        while value_start < len(text) and text[value_start].isspace():
-            value_start += 1
+        position = name.end()
+        closing = VALUE_QUOTE.match(text, position, end)
+        after_name = closing.end() if closing else position
+        separator = NAME_GAP.match(text, after_name, end).end()
+        if separator == end or text[separator] not in ":=":
+            # Preserve a possible opening quote for the next name. Gaps can
+            # be skipped outright; their escaped letters are not name starts.
+            if not closing:
+                position = separator
+            continue
+        value_start = NAME_GAP.match(text, separator + 1).end()
+        position = value_start
+        # Include the prefix: it may own the slash of a leading Unicode unit.
+        if RAW_UNICODE.search(text, prefix_start, name.end()):
+            return max(start, text.rfind("\n", start, prefix_start) + 1)
+        key = name[0]
+        if not opening and name_start > prefix_start and key[:1] in "nrt":
+            key = key[1:]
+        if not credential_key(key):
+            continue
         quote = VALUE_QUOTE.match(text, value_start)
-        # A prose label has matching quote escape runs and a following gap.
-        # A different escape run or immediately joined text supplies a value.
-        opener_start = match.start() - 1
-        if match["bare"] and opener_start >= 0 and text[opener_start] in "\"'":
-            while opener_start and text[opener_start - 1] == "\\":
-                opener_start -= 1
-            if (quote and quote[0] == text[opener_start:match.start()]
-                    and TEXT_GAP.match(text, quote.end())):
-                continue
+        if (opening and not closing and quote
+                and quote[0] == text[prefix_start:name_start]
+                and TEXT_GAP.match(text, quote.end())):
+            continue
         if quote:
             value_start = quote.end()
         if value_start == len(text):
             continue
-        if quote:
-            if (text[value_start] == quote[0][-1]
-                    and TEXT_GAP.match(text, value_start + 1)):
-                continue
-        line = max(start, text.rfind("\n", start, match.start()) + 1)
-        return line if opaque_line is None else min(line, opaque_line)
-    return opaque_line
+        if (quote and text[value_start] == quote[0][-1]
+                and TEXT_GAP.match(text, value_start + 1)):
+            continue
+        return max(start, text.rfind("\n", start, prefix_start) + 1)
+    return None
 
 
 def redact_text(text):
