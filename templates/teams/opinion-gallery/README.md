@@ -40,6 +40,23 @@ confirm lane, materiality, factual support and added value before a candidate
 can become a draft. A failed or negative check prevents drafting. Existing
 contracts that omit this key retain their previous single-call triage.
 
+**Direction** is which way a stance of 4 or 5 points: `agrees` when the
+persona is for the action, decision or claim the item is about, `objects` when
+it is against it, and `mixed` when both. It is not for or against the report:
+a persona that sides with a sceptical write-up of a vendor's claim `objects`.
+Stance alone does not say, because strong agreement earns a
+5 as readily as strong objection. It appears in the stance table, in the
+`bench` lines, in `triage --json`, in each triage row of the AWS worker's run
+report and in a draft's frontmatter (`direction`, or `directions` by persona
+on a two-views piece). A dash in the table and the
+`bench` lines, or `null` elsewhere, means unknown: the stance is below 4, the
+model left the word out or wrote something other than the three words, or the
+row was cached before the gallery asked. The direction is the model's label
+for its own triage reason; nothing checks the finished draft against it.
+A same-day rerun that selects a story the earlier run did not have triages
+again and keeps the drafts already written, so the table can then show a stance, reason or
+direction that differs from the one in a draft's frontmatter.
+
 **Flagged** means the stance reached the threshold; **admitted** means gets a
 draft after the cap and editorial check.
 
@@ -129,7 +146,7 @@ Before the first run under the new paths:
   drafts.
 
 `opinion-gallery bench --persona skeptic --stories fixtures/stories.json` triages one
-persona against a fixed story set and prints its stances and reasons, for
+persona against a fixed story set and prints its stances, directions and reasons, for
 tuning a persona file without a live feed.
 
 ## Calibrate the silence before scheduling

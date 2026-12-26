@@ -311,13 +311,13 @@ def format_report(report: RunReport, contract: Contract) -> str:
         lines += ["", "Steps that failed:"] + [f"- {e}" for e in report.failures]
     by_id = {s.id: s for s in report.stories}
     if report.triages:
-        lines += ["", "| persona | stance | section | story | reason |", "|---|---|---|---|---|"]
+        lines += ["", "| persona | stance | direction | section | story | reason |", "|---|---|---|---|---|---|"]
         for t in sorted(report.triages, key=lambda t: (-t.stance, t.persona)):
             if t.stance == 0:
                 continue
             title = by_id[t.story_id].title if t.story_id in by_id else t.story_id
             reason = t.error or ("editorial check: " + t.admission_reason if t.outcome == "declined" else t.reason)
-            lines.append(f"| {t.persona} | {t.stance} | {t.section} | {title[:60]} | {reason[:80]} |")
+            lines.append(f"| {t.persona} | {t.stance} | {t.direction or '-'} | {t.section} | {title[:60]} | {reason[:80]} |")
     if report.results:
         lines += ["", "Pieces:"]
         for r in report.results:

@@ -62,7 +62,7 @@ def render_single(contract: Contract, story: Story, outcome: Outcome, run_at: da
     d = outcome.drafts[0]
     name = contract.personas[d.persona].display_name
     headline, body = split_headline(d.body, story.title)
-    fm = {"kind": "draft", "persona": d.persona, "display_name": name, **_common(contract, story, run_at), "stance": d.stance, "reason": d.reason}
+    fm = {"kind": "draft", "persona": d.persona, "display_name": name, **_common(contract, story, run_at), "stance": d.stance, "direction": d.direction, "reason": d.reason}
     return f"{_frontmatter(fm)}\n> {disclosure(contract, name)}\n\n# {headline}\n\n{body}\n\n{_source_line(story)}"
 
 
@@ -73,6 +73,7 @@ def render_two_views(contract: Contract, story: Story, outcome: Outcome, run_at:
         "personas": [d.persona for d in outcome.drafts],
         **_common(contract, story, run_at),
         "stances": {d.persona: d.stance for d in outcome.drafts},
+        "directions": {d.persona: d.direction for d in outcome.drafts},
         "withdrew": list(outcome.withdrew),
     }
     sections = []
@@ -101,6 +102,7 @@ def render_merged(contract: Contract, story: Story, outcome: Outcome, run_at: da
         "merged_after_debate_with": list(outcome.withdrew),
         **_common(contract, story, run_at),
         "stance": d.stance,
+        "direction": d.direction,
     }
     note = f"\n\n---\nMerged after a debate with {', '.join(others)}, who withdrew.\n" if others else "\n"
     return f"{_frontmatter(fm)}\n> {disclosure(contract, name)}\n\n# {headline}\n\n{body}{note}\n{_source_line(story)}"
