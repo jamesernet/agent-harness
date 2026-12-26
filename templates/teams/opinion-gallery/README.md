@@ -52,8 +52,8 @@ on a two-views piece). A dash in the table and the
 model left the word out or wrote something other than the three words, or the
 row was cached before the gallery asked. The direction is the model's label
 for its own triage reason; nothing checks the finished draft against it.
-A same-day rerun that reads a changed set of stories triages again and keeps
-the drafts already written, so the table can then show a stance, reason or
+A same-day rerun that selects a story the earlier run did not have triages
+again and keeps the drafts already written, so the table can then show a stance, reason or
 direction that differs from the one in a draft's frontmatter.
 
 **Flagged** means the stance reached the threshold; **admitted** means gets a
@@ -145,7 +145,7 @@ Before the first run under the new paths:
   drafts.
 
 `opinion-gallery bench --persona skeptic --stories fixtures/stories.json` triages one
-persona against a fixed story set and prints its stances and reasons, for
+persona against a fixed story set and prints its stances, directions and reasons, for
 tuning a persona file without a live feed.
 
 ## Calibrate the silence before scheduling
