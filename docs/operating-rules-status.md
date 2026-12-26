@@ -122,7 +122,8 @@ the policy ([repository policy](repository-policy.md)).
 Rebase and amend rely on the shared confirmation rule; neither hook judges them. Both ask
 under their default policy, `ask`. Under `deny` the irreversible gate refuses,
 and the outward gate refuses what no grant covers. A granted action still
-passes, except a merge under a standing merge hold, which asks. The outward
+passes, except a merge under a standing merge hold, or one the gate could not
+check for holds, which asks. The outward
 gate also still asks before a change to its own grants or settings, since that
 prompt is the owner's yes ([repository policy](repository-policy.md) lists
 them). Under `off` the
