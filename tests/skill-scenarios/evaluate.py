@@ -225,8 +225,9 @@ EVIDENCE_LIMIT = 1024 * 1024
 
 
 # Match each word/hyphen run once, including quoted keys. Re-starting after
-# every hyphen makes long ordinary diagnostics quadratic.
-ASSIGNMENT = re.compile(r'''(?:(?<![\w-])|(?<=\\[nrt]))(?:(?<!\\)\\*["'](?P<quoted>[\w-]+)\\*["']|(?<!\\)(?P<bare>[\w-]+))(?:\s|\\[nrt])*[:=](?:\s|\\[nrt])*''')
+# every hyphen makes long ordinary diagnostics quadratic. Bare names need two
+# characters to skip lone escaped whitespace letters; recognized names are longer.
+ASSIGNMENT = re.compile(r'''(?:(?<!\\)\\*["'](?P<quoted>[\w-]+)\\*["']|(?:(?<![\w-])|(?<=\\[nrt]))(?P<bare>[\w-]{2,}))(?:\s|\\[nrt])*[:=](?:\s|\\[nrt])*''')
 CREDENTIAL_NAME = re.compile(r"api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential", re.IGNORECASE)
 PROVIDER_KEY = re.compile(r"\b(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
 VALUE_QUOTE = re.compile(r'''\\*["']''')
@@ -251,6 +252,10 @@ def credential_line(text, start=0, end=None):
             break
     for match in ASSIGNMENT.finditer(text, start, end):
         name = match["quoted"] or match["bare"]
+        # A literal whitespace escape may adjoin an unquoted header name.
+        if (match["bare"] and match.start() and text[match.start() - 1] == "\\"
+                and name[:1] in "nrt"):
+            name = name[1:]
         if not credential_key(name):
             continue
         value_start = match.end()

@@ -425,6 +425,31 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(receipt["scoring"]["ran"])
         self.assertFalse((self.runs()[0] / "outcomes.json").exists())
 
+    def test_joined_option_keys_and_backslash_prefixed_names_are_redacted(self):
+        self.echoing_stub()
+        samples = ((r'curl -d"password"=fixture-key', "fixture-key"),
+                   (r'curl -H"Authorization":fixture-header', "fixture-header"),
+                   (r'curl -d \password=fixture-escaped', "fixture-escaped"),
+                   (r"curl -d'api_key'=!fixture-singlekey", "fixture-singlekey"),
+                   (r'\auth_token=fixture-token', "fixture-token"),
+                   (r'\password=fixture-bare', "fixture-bare"))
+        for reason, marker in samples:
+            answers = {key: dict(value) for key, value in self.answers.items()}
+            answers[self.rows[0]["id"]]["reason"] = reason
+            structured = json.dumps(answers)
+            for response, client_exit in ((structured, "0"), (structured, "3"), (reason + "\n", "3")):
+                self.respond(response)
+                for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+                    with self.subTest(reason=reason, agent=agent, client_exit=client_exit,
+                                      structured=response == structured):
+                        before = set(self.runs())
+                        result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": client_exit})
+                        self.assertEqual(result.returncode, 0 if client_exit == "0" else 2, result.stderr)
+                        (run,) = set(self.runs()) - before
+                        self.execution(run)
+                        retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
+                        self.assertFalse(marker in retained, "a reviewed credential form survived redaction")
+
     def test_review_credential_variants(self):
         self.echoing_stub()
         samples = ((r'api_\u006bey=fixture-encoded', "fixture-encoded"),
