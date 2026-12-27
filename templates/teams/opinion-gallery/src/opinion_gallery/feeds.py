@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
-from typing import Callable, Mapping
+from typing import Callable, Collection, Mapping
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import feedparser
@@ -136,8 +136,9 @@ def select(
     skip_seen_days: int,
     max_stories: int,
     selection_day: date | None = None,
+    filed: Collection[str] = frozenset(),
 ) -> list[Story]:
-    """Recent, not recently seen, newest first, capped."""
+    """Recent, not recently seen, never filed before, newest first, capped."""
     cutoff = now - timedelta(hours=lookback_hours)
     today = selection_day or now.date()
     out = []
@@ -145,6 +146,8 @@ def select(
         if s.published is not None and s.published < cutoff:
             continue
         if seen_on_an_earlier_day(s, seen, today, skip_seen_days):
+            continue
+        if s.id in filed:
             continue
         out.append(s)
     out.sort(key=lambda s: (s.published or datetime.min.replace(tzinfo=timezone.utc)), reverse=True)

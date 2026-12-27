@@ -177,7 +177,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
         _die(str(e), EXIT_RUNTIME)
     by_id = {s.id: s for s in stories}
     for t in sorted(triages, key=lambda t: -t.stance):
-        print(f"{t.stance}  {t.section:10}  {by_id[t.story_id].title[:60]:60}  {t.reason}")
+        print(f"{t.stance}  {t.direction or '-':7}  {t.section:10}  {by_id[t.story_id].title[:60]:60}  {t.reason}")
     if args.draft:
         if not decision.candidates:
             failed = next((t for t in triages if t.outcome == "check_failed"), None)

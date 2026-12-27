@@ -28,7 +28,8 @@ the names used here follow
 
 ## Start from a question
 
-- Why is the harness shaped this way, and which of its rules are actually enforced? [Agentic Operating Principles](../agentic-operating-principles.md)
+- Why is the harness shaped this way? [Agentic Operating Principles](../agentic-operating-principles.md)
+- Which of its rules are actually enforced? [Operating rules: status](../operating-rules-status.md)
 - What does installing this change on my machine? [Source to installed](install/data-flow.md)
 - What will it never overwrite? [What install owns](install/ownership.md)
 - Something stopped my agent from committing or pushing. What was it? [Gates](guardrails/gates.md)

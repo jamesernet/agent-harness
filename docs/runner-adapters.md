@@ -198,7 +198,7 @@ actual runner and execution surface, and stop the operation if it is absent or
 unverified. Obtain the owner's decision about the limitation before proceeding.
 A notice cannot block, a behavioral instruction is not a sandbox, and model
 qualification is not authorization. Existing gate coverage remains defined by
-the [operating principles](agentic-operating-principles.md) and
+the [operating rules' status](operating-rules-status.md) and
 [unchecked actions](knowledge/guardrails/not-checked.md).
 
 Keep a task's required standards separate from optional procedures and reference

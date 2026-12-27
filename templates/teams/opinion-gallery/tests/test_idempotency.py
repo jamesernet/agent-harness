@@ -77,6 +77,59 @@ def test_a_story_judged_again_after_its_seen_date_expired_is_kept_out_for_the_wi
     assert llm.calls == []
 
 
+def _expire_seen(tmp_path):
+    path = tmp_path / "state.json"
+    data = json.loads(path.read_text())
+    data["seen"] = dict.fromkeys(data["seen"], (NOW - timedelta(days=30)).date().isoformat())
+    path.write_text(json.dumps(data))
+
+
+def test_a_story_filed_on_an_earlier_day_is_never_judged_or_filed_again(contract, fake_replies, tmp_path):
+    """#643: one issue per story, ever. Once its seen date has expired, a story
+    that already has an issue stays out of selection, so it costs no model call
+    and files no second issue. The stories never filed come back as before."""
+    gh = _gh()
+    first = run_cycle(contract, FakeLLM(fake_replies), env=ENV, now=NOW, fetch=file_fetch, gh_runner=gh)
+    filed = {r.story.id for r in first.results if r.issue}
+    assert len(filed) == 3 and len(gh.seen) == 3
+    _expire_seen(tmp_path)
+
+    later = run_cycle(
+        contract, FakeLLM(fake_replies), env=ENV, now=NOW + timedelta(days=1), fetch=file_fetch, gh_runner=gh
+    )
+
+    assert {s.id for s in later.stories} == {s.id for s in first.stories} - filed
+    assert len(gh.seen) == 3, "a story already filed must not be filed again on a later day"
+
+
+def test_a_story_a_scheduler_hands_in_is_kept_out_once_filed_on_an_earlier_day(contract, fake_replies, tmp_path):
+    """#643: saved stories a scheduler hands back are held to the same rule."""
+    first = run_cycle(contract, FakeLLM(fake_replies), env=ENV, now=NOW, fetch=file_fetch, gh_runner=_gh())
+    filed = {r.story.id for r in first.results if r.issue}
+    _expire_seen(tmp_path)
+
+    later = run_cycle(
+        contract, FakeLLM(fake_replies), env=ENV, now=NOW + timedelta(days=1), fetch=file_fetch,
+        gh_runner=_gh(), input_stories=first.stories, report_only=True,
+    )
+
+    assert filed and {s.id for s in later.stories} == {s.id for s in first.stories} - filed
+
+
+def test_a_story_drafted_with_issues_off_comes_back_after_its_seen_window(contract, fake_replies, tmp_path):
+    """#643: only a filed issue keeps a story out. A piece written to disk alone
+    leaves the story under the ordinary seen window."""
+    first = run_cycle(contract, FakeLLM(fake_replies), env=ENV, now=NOW, fetch=file_fetch, issues=False)
+    assert first.results and not any(r.issue for r in first.results)
+    _expire_seen(tmp_path)
+
+    later = run_cycle(
+        contract, FakeLLM(fake_replies), env=ENV, now=NOW + timedelta(days=1), fetch=file_fetch, report_only=True
+    )
+
+    assert {s.id for s in later.stories} == {s.id for s in first.stories}
+
+
 def test_a_record_the_loader_cannot_read_is_redone_not_raised(contract, fake_replies, tmp_path):
     """A state file written by an older shape of this package must not stop a run."""
     run_cycle(contract, FakeLLM(fake_replies), env=ENV, now=NOW, fetch=file_fetch, gh_runner=_gh())
