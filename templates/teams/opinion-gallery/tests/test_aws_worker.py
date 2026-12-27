@@ -137,6 +137,17 @@ def test_positive_cycle_has_durable_queue_and_zero_call_replay(store, private_co
     assert json.loads(store.client.objects["runs/2026-11-03/replay.json"])["status"] == "ok"
 
 
+def test_the_run_report_says_which_way_each_opinion_points(store, private_contract, fake_replies):
+    cloud_cycle(private_contract, store, request_id="first", now=NOW,
+                fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    rows = json.loads(store.client.objects["runs/2026-11-03/first.json"])["triages"]
+    assert len(rows) == 6 and all("direction" in row for row in rows)
+    assert sorted((row["stance"], row["direction"]) for row in rows if row["stance"] >= 4) == [
+        (4, "objects"), (5, "agrees")]
+    assert all(row["direction"] is None for row in rows if row["stance"] < 4)
+    assert "| skeptic | 5 | agrees |" in store.client.objects["runs/2026-11-03/first.md"].decode()
+
+
 def test_veto_is_a_successful_quiet_cycle(store, private_contract, fake_replies):
     fake = model(fake_replies, veto=True)
     result = cloud_cycle(private_contract, store, request_id="veto", now=NOW,
