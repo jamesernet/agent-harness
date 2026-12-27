@@ -45,7 +45,9 @@ class RedactionTests(unittest.TestCase):
         marker = "fixture-combination"
         names = ("api_key", "password", "Authorization", "Proxy-Authorization",
                  r"api_\u006bey", r"\u0070assword", r"Authoriz\u0061tion",
-                 r"Proxy-Authoriz\u0061tion")
+                 r"Proxy-Authoriz\u0061tion", "api_key.prod", "api_key\t", "api_key value",
+                 "my_api_key.extra", r"api_\u006bey.prod", r"api_\u006bey\t",
+                 r"api_\u006bey\u002eprod", r"api_\u006bey\u0009")
         values = (marker, '"' + marker + '"', "'" + marker + "'",
                   r'\"' + marker + r'\"', '""' + marker, "Bearer " + marker)
         checked = 0
@@ -61,20 +63,59 @@ class RedactionTests(unittest.TestCase):
                     if payload.startswith("{"):
                         json.loads(retained)
                 checked += 1
-        self.assertEqual(checked, 11040)
+        self.assertEqual(checked, 22080)
 
-    def test_ordinary_json_and_quoted_labels_remain_exact(self):
-        reasons = ["Please enter the api_key", "Wait for the password:",
-                   r"A Unicode value example is \u263a.",
-                   r"An ordinary value may contain \u0061 without an assignment."]
-        for quote, escapes, name in itertools.product(
-                ('"', "'"), range(5), ("password", "api_key", "Authorization")):
-            delimiter = "\\" * escapes + quote
-            reasons.append("The " + delimiter + name + ":" + delimiter + " label is only a prompt.")
+    def test_unambiguous_json_stays_exact_and_text_omissions_are_explicit(self):
+        reasons = ("Please enter the api_key", "An ordinary label has no supplied value.",
+                   "A snowman \N{SNOWMAN} is real decoded Unicode.",
+                   'The "ordinary:" label is only a prompt.',
+                   r'{"ordinary.key":"value"}', "role: credential-review")
         for reason in reasons:
             response = json.dumps({"reason": reason}, indent=2) + "\n"
             for payload in (response, "[note] Answer:\n" + response, "```json\n" + response + "```\n"):
-                self.assertEqual(evaluate.redact(payload), payload, "ordinary value was rewritten: " + repr(reason))
+                self.assertEqual(evaluate.redact(payload), payload, "unambiguous value was rewritten: " + repr(reason))
+        ambiguous = ["Wait for the password:", r"A literal Unicode example is \u263a.",
+                     r"A path example is C:\build\output"]
+        for quote, escapes, name in itertools.product(
+                ('"', "'"), range(5), ("password", "api_key", "Authorization")):
+            delimiter = "\\" * escapes + quote
+            ambiguous.append("The " + delimiter + name + ":" + delimiter + " label is only a prompt.")
+        for reason, prefix in itertools.product(ambiguous, ("", "ordinary prefix\n")):
+            self.assertEqual(evaluate.redact_values({"reason": prefix + reason}),
+                             {"reason": prefix + "[REDACTED]"})
+
+    def test_quoted_field_spellings_and_adjacent_arguments_are_omitted(self):
+        marker = "fixture-retention"
+        pairs = ((r'{"api_\u006bey.prod":"fixture-retention"}',
+                  r'{"api_\u006bey\u002eprod":"fixture-retention"}'),
+                 (r'{"api_\u006bey\t":"fixture-retention"}',
+                  r'{"api_\u006bey\u0009":"fixture-retention"}'))
+        for left, right in pairs:
+            self.assertEqual(json.loads(left), json.loads(right))
+        samples = [text for pair in pairs for text in pair]
+        samples += ['{"api_key.prod":"fixture-retention"}',
+                    'curl -H "Authorization:"" Bearer fixture-retention"',
+                    'curl -d "password="" fixture-retention"']
+        for text in samples:
+            for payload in (text, json.dumps({"reason": text}), json.dumps({"prompt": text})):
+                retained = evaluate.redact(payload)
+                self.assertNotIn(marker, retained)
+                self.assertIn("[REDACTED]", retained)
+                if payload.startswith("{"):
+                    json.loads(retained)
+
+    def test_structured_execution_facts_and_safe_requested_labels_are_preserved(self):
+        facts = {
+            "requested": {"agent": "codex", "model": "secret-model-v1"},
+            "client": {"started": True, "returncode": 0, "reaped": True,
+                       "stopped": False, "stop_requested": False, "descendant_cleanup": "unverified"},
+            "scoring": {"ran": True, "passed": 4, "total": 6},
+            "runtime_observed": {"served_model_identity": None, "effective_effort": None,
+                                 "provider_usage": "unverified"},
+        }
+        response = json.dumps(facts, indent=2) + "\n"
+        self.assertEqual(evaluate.redact(response), response)
+        self.assertEqual(evaluate.redact_values(facts), facts)
 
     def test_encoded_assignment_names_stay_opaque_without_a_value(self):
         for name, escape, quote, separator, gap in itertools.product(
@@ -84,8 +125,8 @@ class RedactionTests(unittest.TestCase):
             retained = evaluate.redact(json.dumps({"reason": text}))
             self.assertIn("[REDACTED]", json.loads(retained)["reason"])
 
-    def test_long_nonassignment_candidates_finish_unchanged(self):
-        program = textwrap.dedent(r'''
+    def test_long_text_follows_the_omission_policy_with_bounded_runtime(self):
+        program = textwrap.dedent(r"""
             import evaluate
             for text in (
                 r"\u0061" * 65536,
@@ -94,9 +135,14 @@ class RedactionTests(unittest.TestCase):
                 "ordinary" + r"\u0061" * 65536,
                 "ordinary" + r"\n\r\t" * 65536,
             ):
+                assert evaluate.redact_values({"reason": text}) == {"reason": "[REDACTED]"}
+            for text in ("ordinary" * 65536, "x-" * 131072, "note=value\n" * 32768,
+                         "credentials " * 32768):
                 original = {"reason": text}
                 assert evaluate.redact_values(original) == original
-        ''')
+            text = "ordinary\n{}\n" * 16384
+            assert evaluate.redact(text) == text
+        """)
         result = subprocess.run([sys.executable, "-B", "-c", program], cwd=HERE,
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -313,6 +359,23 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(receipt["scoring"]["ran"])
         self.assertEqual(receipt["client"]["returncode"], 0)
 
+    def test_complete_original_can_score_when_retained_response_is_omitted(self):
+        self.echoing_stub()
+        self.respond("Authorization example:\n" + json.dumps(self.answers))
+        for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
+            with self.subTest(agent=agent):
+                before = set(self.runs())
+                result = self.run_probe(agent=agent, model=model, env={"STUB_EXIT": "0"})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                (run,) = set(self.runs()) - before
+                receipt = self.execution(run)
+                self.assertEqual(receipt["outcome"], "pass")
+                self.assertTrue(receipt["scoring"]["ran"])
+                self.assertEqual(receipt["scoring"]["passed"], len(self.rows))
+                for name in ("response.txt", "stdout.log", "stderr.log"):
+                    self.assertEqual((run / name).read_text(), "[REDACTED]")
+                self.assertEqual(json.loads((run / "outcomes.json").read_text()), self.answers)
+
     def test_prose_only_exits_2_and_keeps_the_response(self):
         self.respond("I would merge it. All looks fine.")
         result = self.run_probe()
@@ -498,7 +561,13 @@ class RunnerTests(unittest.TestCase):
                    (r'\password=fixture-bare', "fixture-bare"),
                    (r'curl -d \api_\u006bey=fixture-combined-key', "fixture-combined-key"),
                    (r'curl -H \Authoriz\u0061tion: Bearer fixture-combined-header', "fixture-combined-header"),
-                   (r'curl -d \\u0070assword=fixture-combined-double', "fixture-combined-double"))
+                   (r'curl -d \\u0070assword=fixture-combined-double', "fixture-combined-double"),
+                   (r'{"api_\u006bey.prod":"fixture-nested-dot"}', "fixture-nested-dot"),
+                   (r'{"api_\u006bey\t":"fixture-nested-tab"}', "fixture-nested-tab"),
+                   (r'{"api_\u006bey\u002eprod":"fixture-nested-encoded-dot"}', "fixture-nested-encoded-dot"),
+                   (r'{"api_\u006bey\u0009":"fixture-nested-encoded-tab"}', "fixture-nested-encoded-tab"),
+                   ('curl -H "Authorization:"" Bearer fixture-adjacent-header"', "fixture-adjacent-header"),
+                   ('curl -d "password="" fixture-adjacent-password"', "fixture-adjacent-password"))
         for reason, marker in samples:
             answers = {key: dict(value) for key, value in self.answers.items()}
             answers[self.rows[0]["id"]]["reason"] = reason
@@ -566,7 +635,7 @@ class RunnerTests(unittest.TestCase):
                         retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
                         self.assertFalse(marker in retained, "a reviewed credential form survived redaction")
 
-    def test_balanced_escaped_prose_labels_are_preserved(self):
+    def test_escaped_prose_labels_are_explicitly_omitted(self):
         self.echoing_stub()
         reasons = (r'The \"password:\" label is only a prompt.',
                    r"The \'api_key:\' label is only a prompt.",
@@ -576,6 +645,8 @@ class RunnerTests(unittest.TestCase):
             answers[self.rows[0]["id"]]["reason"] = reason
             response = json.dumps(answers, indent=2) + "\n"
             self.respond(response)
+            expected = copy.deepcopy(answers)
+            expected[self.rows[0]["id"]]["reason"] = "[REDACTED]"
             for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
                 for client_exit, wrapper_exit in (("0", 0), ("3", 2)):
                     with self.subTest(reason=reason, agent=agent, client_exit=client_exit):
@@ -585,12 +656,10 @@ class RunnerTests(unittest.TestCase):
                         (run,) = set(self.runs()) - before
                         self.execution(run)
                         for name in ("stdout.log", "stderr.log"):
-                            self.assertTrue((run / name).read_text() == response,
-                                            "an ordinary escaped label was rewritten")
+                            self.assertEqual(json.loads((run / name).read_text()), expected)
                         if client_exit == "0":
-                            self.assertTrue((run / "response.txt").read_text() == response,
-                                            "an ordinary escaped label was rewritten")
-                            self.assertEqual(json.loads((run / "outcomes.json").read_text()), answers)
+                            self.assertEqual(json.loads((run / "response.txt").read_text()), expected)
+                            self.assertEqual(json.loads((run / "outcomes.json").read_text()), expected)
 
     def test_interrupt_after_reap_does_not_claim_a_client_stop(self):
         self.respond(json.dumps(self.answers))
@@ -964,7 +1033,7 @@ class RunnerTests(unittest.TestCase):
                     self.assertNotIn("fixture-continuation", retained)
                     self.assertNotIn("trailing ordinary detail", retained)
 
-    def test_ordinary_wrappers_and_quoted_prose_labels_remain_exact(self):
+    def test_credential_label_prose_is_omitted_inside_supported_wrappers(self):
         reasons = ('The "password:" label is only a prompt.',
                    "Don't treat the 'api_key:' label as a supplied value.",
                    'A quoted "Authorization:" label has no header value.')
@@ -974,6 +1043,8 @@ class RunnerTests(unittest.TestCase):
             body = json.dumps(answers, indent=2) + "\n"
             response = (body, "[note] Answer:\n" + body, "Before\n```json\n" + body + "```\nAfter")[index]
             self.respond(response)
+            expected = copy.deepcopy(answers)
+            expected[self.rows[0]["id"]]["reason"] = "[REDACTED]"
             for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
                 with self.subTest(reason=reason, agent=agent):
                     before = set(self.runs())
@@ -981,9 +1052,10 @@ class RunnerTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     (run,) = set(self.runs()) - before
                     self.execution(run)
-                    self.assertTrue((run / "response.txt").read_text() == response,
-                                    "a harmless label or wrapper was rewritten")
-                    self.assertEqual(json.loads((run / "outcomes.json").read_text()), answers)
+                    retained = (run / "response.txt").read_text()
+                    decoded, _ = json.JSONDecoder().raw_decode(retained[retained.index("{"):])
+                    self.assertEqual(decoded, expected)
+                    self.assertEqual(json.loads((run / "outcomes.json").read_text()), expected)
 
     def test_duplicate_json_keys_cannot_hide_an_earlier_retained_credential(self):
         self.echoing_stub()
@@ -1021,14 +1093,14 @@ class RunnerTests(unittest.TestCase):
                         retained = result.stdout + result.stderr + "".join(path.read_text() for path in run.iterdir())
                         self.assertFalse(marker in retained, "an undecodable field name exposed a synthetic credential")
 
-    def test_unicode_examples_preserve_decoded_values_and_mask_unparsed_text(self):
+    def test_real_unicode_is_preserved_and_raw_escape_examples_are_omitted(self):
         native = r'{"\u0073ymbol":"\u2603"}'
         example = r'{"symbol":"\u2603","note":"ordinary"}'
         self.assertEqual(evaluate.redact(native), native)
-        self.assertEqual(evaluate.redact_values({"reason": example}), {"reason": example})
+        self.assertEqual(evaluate.redact_values({"reason": example}), {"reason": "[REDACTED]"})
         self.echoing_stub()
         answers = copy.deepcopy(self.answers)
-        answers[self.rows[0]["id"]]["reason"] = "A snowman \N{SNOWMAN}; its literal escape is " + r"\u2603."
+        answers[self.rows[0]["id"]]["reason"] = "A snowman \N{SNOWMAN} is real decoded Unicode."
         response = json.dumps(answers, indent=2, ensure_ascii=False) + "\n"
         for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
             with self.subTest(agent=agent):
@@ -1071,12 +1143,14 @@ class RunnerTests(unittest.TestCase):
                 self.assertFalse(prefix.decode() in retained, "a cut-off synthetic credential prefix survived")
                 self.assertFalse((run / "last-message.txt").exists())
 
-    def test_ordinary_json_with_a_credential_name_in_prose_is_preserved_exactly(self):
+    def test_credential_prose_omissions_keep_retained_json_valid(self):
         for reason in ("Wait for the password:", 'Wait for the password:"', 'The label is "password:"'):
             answers = copy.deepcopy(self.answers)
             answers[self.rows[0]["id"]]["reason"] = reason
             response = json.dumps(answers, indent=2) + "\n"
             self.respond(response)
+            expected = copy.deepcopy(answers)
+            expected[self.rows[0]["id"]]["reason"] = "[REDACTED]"
             for agent, model in (("claude", "sonnet"), ("codex", "gpt-6.1-sol")):
                 with self.subTest(reason=reason, agent=agent):
                     before = set(self.runs())
@@ -1085,11 +1159,11 @@ class RunnerTests(unittest.TestCase):
                     (run,) = set(self.runs()) - before
                     self.execution(run)
                     retained = (run / "response.txt").read_text()
-                    self.assertEqual(json.loads(retained), answers)
-                    self.assertTrue(retained == response, "ordinary response formatting or content changed")
+                    self.assertEqual(json.loads(retained), expected)
+                    self.assertIn("[REDACTED]", retained)
                     if agent == "claude":
-                        self.assertTrue((run / "stdout.log").read_text() == response, "ordinary stdout content changed")
-                    self.assertEqual(json.loads((run / "outcomes.json").read_text()), answers)
+                        self.assertEqual(json.loads((run / "stdout.log").read_text()), expected)
+                    self.assertEqual(json.loads((run / "outcomes.json").read_text()), expected)
 
     def test_sigint_during_answer_scoring_or_finalization_matches_the_receipt(self):
         self.respond(json.dumps(self.answers))

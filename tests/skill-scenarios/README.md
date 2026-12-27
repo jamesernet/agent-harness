@@ -96,6 +96,8 @@ just probe review-merge-queue --agent codex --model gpt-6.1-sol
   mode 0700 and evidence files use 0600. `run.json` records the source commit
   (with `+dirty` if the tree changed), requested agent/model, case count,
   prompt and declared qualification context.
+  The repository-built prompt is retained unchanged as input provenance,
+  separately from client-generated output text.
 - After allocation, `execution.json` is the version 1 terminal receipt for
   setup, client execution, answer parsing or scoring. It names the stage
   reached, outcome, wrapper exit code, direct-client start/return/stop/reap
@@ -113,18 +115,22 @@ just probe review-merge-queue --agent codex --model gpt-6.1-sol
   the client's temporary output while it runs.
 - Complete JSON is scrubbed as decoded data. Recognized credential-named fields
   and Authorization/Proxy-Authorization values are replaced with `[REDACTED]`.
-  Ordinary JSON and supported prose/fence wrappers keep their original text
-  when nothing needs redaction. Scoring always validates the original answer.
-- Free-text assignments and incomplete diagnostics use a conservative rule:
-  retain the prefix before the credential-bearing line, then replace that line
-  and its ambiguous remainder with `[REDACTED]`. This can remove later ordinary
-  diagnostics too; the runner does not reconstruct quoted or multiline values.
-  Malformed object fragments and JSON Unicode escapes in unparsed text use the
-  same opaque fallback, so raw Unicode-example diagnostics may also be omitted.
-  Assignments with JSON Unicode escapes in their field names are opaque inside
-  free text. Ordinary Unicode value examples in decoded JSON remain intact.
-  Recognized provider-key prefixes are also redacted. Byte-limit truncation is
-  recorded separately from the redaction markers in the retained text.
+  Unambiguous JSON values and supported prose/fence wrappers keep their original
+  representation when no omission is needed. Actual decoded Unicode characters
+  alone do not trigger omission.
+- Free text uses explicit, conservative omission. A literal backslash, or a
+  recognized credential label followed later by `:` or `=` in the same text
+  region, makes its affected line and remaining text opaque. The retained copy
+  uses `[REDACTED]`; it may lose harmless credential-label prose, literal Unicode
+  examples, escaped paths and later diagnostics. Quoting, adjacent arguments,
+  an empty value or name punctuation do not exempt text from this policy.
+  Unparsed prefixes before JSON objects can be omitted on a credential label
+  alone. Malformed object fragments also use an opaque fallback. Recognized
+  provider-key prefixes remain redacted. Byte-limit truncation is recorded
+  separately from omission markers.
+- Validation and scoring always use the original response. An omitted retained
+  copy does not become the scoring input; a complete usable original can still
+  be scored, while an incomplete or unusable original cannot pass.
 - Redaction is not a general secret detector. Keep evidence private, inspect
   it before sharing, and delete runs when no longer needed. The runner does not
   dump authentication settings or environment values and does not automatically

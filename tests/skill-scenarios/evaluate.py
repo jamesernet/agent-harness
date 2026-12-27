@@ -224,16 +224,9 @@ def default_evidence_dir():
 EVIDENCE_LIMIT = 1024 * 1024
 
 
-# Consume maximal name and escape runs before checking assignment syntax, so
-# an invalid suffix cannot restart recognition inside the same long run.
-NAME_START = re.compile(r"[\\\"'\w-]")
-NAME_RUN = re.compile(r"(?:[\w-]|\\u[0-9a-fA-F]{4})+")
-NAME_GAP = re.compile(r"(?:\s|\\[nrt])*")
 CREDENTIAL_NAME = re.compile(r"api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|credential", re.IGNORECASE)
+CREDENTIAL_TEXT = re.compile(CREDENTIAL_NAME.pattern + "|authorization", re.IGNORECASE)
 PROVIDER_KEY = re.compile(r"\b(?:sk-[a-z0-9_-]+|gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]+)", re.IGNORECASE)
-VALUE_QUOTE = re.compile(r"\\*[\"']")
-TEXT_GAP = re.compile(r"$|\s|\\[nrt]")
-RAW_UNICODE = re.compile(r"\\u[0-9a-fA-F]{4}")
 
 
 def credential_key(name):
@@ -241,78 +234,25 @@ def credential_key(name):
             or name.lower().endswith("-authorization"))
 
 
-def credential_line(text, start=0, end=None):
-    """First supplied/opaque assignment line; text after end is value context."""
+def omission_line(text, start=0, end=None, assignment_required=True):
+    """First opaque line in this bounded region; omitted text is not parsed."""
     end = len(text) if end is None else end
-    position = start
-    while match := NAME_START.search(text, position, end):
-        prefix_start = match.start()
-        name_start = prefix_start
-        while name_start < end and text[name_start] == "\\":
-            name_start += 1
-        opening = name_start < end and text[name_start] in "\"'"
-        if opening:
-            name_start += 1
-        name = NAME_RUN.match(text, name_start, end)
-        if not name:
-            position = max(name_start, prefix_start + 1)
-            continue
-        position = name.end()
-        closing = VALUE_QUOTE.match(text, position, end)
-        after_name = closing.end() if closing else position
-        separator = NAME_GAP.match(text, after_name, end).end()
-        if separator == end or text[separator] not in ":=":
-            # Preserve a possible opening quote for the next name. Gaps can
-            # be skipped outright; their escaped letters are not name starts.
-            if not closing:
-                position = separator
-            continue
-        value_start = NAME_GAP.match(text, separator + 1).end()
-        position = value_start
-        # Include the prefix: it may own the slash of a leading Unicode unit.
-        if RAW_UNICODE.search(text, prefix_start, name.end()):
-            return max(start, text.rfind("\n", start, prefix_start) + 1)
-        key = name[0]
-        if not opening and name_start > prefix_start and key[:1] in "nrt":
-            key = key[1:]
-        if not credential_key(key):
-            continue
-        quote = VALUE_QUOTE.match(text, value_start)
-        if (opening and not closing and quote
-                and quote[0] == text[prefix_start:name_start]
-                and TEXT_GAP.match(text, quote.end())):
-            continue
-        if quote:
-            value_start = quote.end()
-        if value_start == len(text):
-            continue
-        if (quote and text[value_start] == quote[0][-1]
-                and TEXT_GAP.match(text, value_start + 1)):
-            continue
-        return max(start, text.rfind("\n", start, prefix_start) + 1)
+    escaped = text.find("\\", start, end)
+    label_end = end
+    if assignment_required:
+        label_end = max(text.rfind(":", start, end), text.rfind("=", start, end))
+    label = CREDENTIAL_TEXT.search(text, start, label_end) if label_end >= start else None
+    first = label.start() if label else -1
+    if escaped >= 0:
+        first = escaped if first < 0 else min(first, escaped)
+    if first >= 0:
+        return max(start, text.rfind("\n", start, first) + 1)
     return None
 
 
 def redact_text(text):
-    """Keep only the diagnostic prefix before an ambiguous assignment line."""
-    line = credential_line(text)
-    if line is not None:
-        text = text[:line] + "[REDACTED]"
-    return PROVIDER_KEY.sub("[REDACTED]", text)
-
-
-def raw_credential_line(text, start=0, end=None):
-    """Unparsed Unicode escapes are opaque; do not decode malformed names."""
-    line = credential_line(text, start, end)
-    opaque = RAW_UNICODE.search(text, start, len(text) if end is None else end)
-    if opaque:
-        opaque_line = max(start, text.rfind("\n", start, opaque.start()) + 1)
-        line = opaque_line if line is None else min(line, opaque_line)
-    return line
-
-
-def redact_raw(text):
-    line = raw_credential_line(text)
+    """Explicitly omit ambiguous escapes or credential-looking assignments."""
+    line = omission_line(text)
     if line is not None:
         text = text[:line] + "[REDACTED]"
     return PROVIDER_KEY.sub("[REDACTED]", text)
@@ -349,7 +289,7 @@ def redact(text):
             # any object. No long invalid object prefix has been consumed.
             object_start = text.find("{", first)
             if object_start < 0:
-                return redact_raw(text)
+                return redact_text(text)
             if error.pos >= object_start:
                 return PROVIDER_KEY.sub("[REDACTED]", text[:first]) + "[REDACTED]"
         except (ValueError, RecursionError):
@@ -358,12 +298,12 @@ def redact(text):
             # A quoted raw key followed by = or : is an assignment, not a
             # standalone JSON string followed by an unrelated diagnostic.
             if isinstance(value, str) and text[end:].strip():
-                return redact_raw(text)
+                return redact_text(text)
             parts.append(text[:first])
             parts.append(text[first:end] if scrubbed == value else json.dumps(scrubbed))
             position = end
     while (start := text.find("{", position)) >= 0:
-        line = raw_credential_line(text, position, start)
+        line = omission_line(text, position, start, assignment_required=False)
         if line is not None:
             parts.extend((text[position:line], "[REDACTED]"))
             return PROVIDER_KEY.sub("[REDACTED]", "".join(parts))
@@ -374,13 +314,13 @@ def redact(text):
             # A failed JSON fragment may hide escaped credential names or a
             # discarded duplicate value. Its whole affected line is opaque.
             line = max(position, text.rfind("\n", position, start) + 1)
-            parts.extend((redact_raw(text[position:line]), "[REDACTED]"))
+            parts.extend((redact_text(text[position:line]), "[REDACTED]"))
             break
         parts.append(PROVIDER_KEY.sub("[REDACTED]", text[position:start]))
         parts.append(text[start:end] if scrubbed == value else json.dumps(scrubbed))
         position = end
     else:
-        parts.append(redact_raw(text[position:]))
+        parts.append(redact_text(text[position:]))
     return "".join(parts)
 
 
@@ -528,13 +468,16 @@ def run_probe(skill, agent, model, evidence_root, timeout, role=None, inference=
             text = with_sources(text, skill)
         record = {
             "commit": source_commit(), "agent": agent, "model": model, "skill": skill,
-            "cases": len(rows), "prompt": text,
+            "cases": len(rows), "prompt": "",
             "declared_context": {key: value for key, value in {
                 "role": role, "inference": inference, "server": server, "checkpoint": checkpoint,
             }.items() if value is not None},
             "runtime_observed": {"cli_agent": agent, "model_argument": model, "served_model_identity": None},
         }
-        private_write(run / "run.json", json.dumps(redact_values(record), indent=2) + "\n")
+        record = redact_values(record)
+        # This repository-built prompt is the exact stdin, not model-provided text.
+        record["prompt"] = text
+        private_write(run / "run.json", json.dumps(record, indent=2) + "\n")
         if interrupted[0]:
             raise KeyboardInterrupt
         print(redact(f"Sending {len(rows)} cases for {skill} to {agent} ({model}); evidence in {run}"), flush=True)

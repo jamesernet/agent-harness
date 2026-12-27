@@ -246,9 +246,12 @@ The automated Claude/Codex probe also retains `execution.json` version 1,
 separating setup, client execution, answer parsing and scoring. Its private
 evidence directory holds bounded, redacted stdout/stderr logs even when no
 answer arrives. Complete JSON is scrubbed structurally; an ambiguous credential
-assignment in incomplete text masks the affected line and remaining text, which
-can omit later diagnostics. Malformed object fragments and raw JSON Unicode
-escapes also use an opaque fallback. The original answer alone is scored.
+assignment or literal backslash in free text masks the affected line and
+remaining text with an explicit omission marker. Harmless credential-label prose
+and literal Unicode examples can therefore be omitted too; actual decoded
+Unicode alone does not trigger omission. Malformed fragments and unparsed
+credential-looking prefixes also use an opaque fallback. The original answer
+alone is validated and scored, even when its retained copy is omitted.
 A client start is not evidence of provider usage, observed model identity or
 effective effort. Timeout/SIGINT receipts distinguish stopping
 and reaping the direct client from unverified descendant cleanup. These offline
