@@ -160,8 +160,9 @@ session per worktree.
 
 6. **When you are asked to publish the work** — and not before, because
    nothing pushes or opens a pull request without being asked — honor approval
-   already given in this session; do not ask again for the same actions and
-   targets. Activation and deployment remain separate unless also requested.
+   already given in this session; do not ask again for the same actions,
+   targets and effects (the behavioral guidelines' Approvals rule says when to
+   ask again). Activation and deployment remain separate unless also requested.
    What happens
    next is the repository's call, not yours. Resolve it: run
    `explain mergePolicy` with the agent-harness command named in your tool
