@@ -465,16 +465,36 @@ set -e
 # accepts, or adding a target reintroduces the gap above as a CONFLICT. Round
 # trip: take the key the checker hints, declare it, and the checker (and the
 # validator it runs first) must accept the declaration as satisfying the name.
+#
+# The hint is read from the checker's stdout alone. On macOS a printf in the
+# checker once failed with EINTR, and bash's "write error" line on stderr
+# landed between a MISSING row and its fix: line (#674). So in the run that
+# gives the hint, a printf wrapper loaded through BASH_ENV writes a line to
+# stderr just before each fix: line.
+cat >"$tmp/interleave.bash" <<'BASH'
+printf() {
+  [[ "${1-}" == '%*s fix: %s\n' ]] && echo "stderr between a row and its fix: line (#674)" >&2
+  builtin printf "$@"
+}
+BASH
+hints() { # dir -> stdout alone in $output, stderr in $tmp/stderr
+  set +e
+  output="$(CI='' HOME="$tmp/home" BASH_ENV="$tmp/interleave.bash" "$CHECK" check "$1" 2>"$tmp/stderr")"
+  set -e
+}
 for conf in "$SRC"/targets/*.conf; do
   name="$(basename "$conf" .conf)"
   required="$(sed -n 's/^requires_env=//p' "$conf" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;/^$/d')"
   [[ -n "$required" ]] || continue
   d="$(repo "requires-$name" "{\"schemaVersion\":1,\"environment\":{\"target\":\"$name\"}}")"
-  run "$d"
+  hints "$d"
+  grep -q '(#674)$' "$tmp/stderr" ||
+    fail "$name: no stderr line was written before a fix: line, so the round trip no longer covers #674 (has the fix: format in bin/env-check.sh changed?)"
   cloud='{}'
   while IFS= read -r want; do
     key="$(sed -n "/^MISSING  env:$want /{n;s/^ *fix: add \"\([^\"]*\)\" to \.environment\.cloud in \.llmctx\.json\$/\1/p;}" <<<"$output")"
-    [[ -n "$key" ]] || fail "$name requires $want, and the checker hints no cloud key for it: $output"
+    [[ -n "$key" ]] || fail "$name requires $want, and the checker hints no cloud key for it: $output
+stderr: $(cat "$tmp/stderr")"
     cloud="$(jq -c --arg key "$key" '. + {($key): "x"}' <<<"$cloud")"
   done <<<"$required"
   d="$(repo "declares-$name" "$(jq -nc --arg target "$name" --argjson cloud "$cloud" '{schemaVersion: 1, environment: {target: $target, cloud: $cloud}}')")"
