@@ -164,3 +164,34 @@ def test_failed_merge_keeps_the_debate_round(contract, fake_replies, tmp_path):
     report = run_cycle(contract, second, env=ENV, now=NOW, fetch=file_fetch, gh_runner=_gh())
     assert len(second.calls) == 1 and "task=merge" in second.calls[0].system
     assert report.failures == [] and {r.outcome.kind for r in report.results} == {"two-views", "single", "merged"}
+
+
+def test_the_fixture_run_carries_direction_into_the_table_the_json_and_the_drafts(contract, llm, tmp_path):
+    report = run_cycle(contract, llm, env=ENV, now=NOW, fetch=file_fetch, gh_runner=_gh())
+    text = format_report(report, contract)
+    assert "| persona | stance | direction | section | story | reason |" in text
+    assert "| skeptic | 5 | agrees |" in text
+    # A story below an opinion has no direction, and the table says so with a dash, not a blank cell.
+    assert "| operator | 3 | - |" in text
+    rows = [t.__dict__ for t in report.triages]
+    assert all((row["direction"] in ("agrees", "objects", "mixed")) == (row["stance"] >= 4) for row in rows)
+    import yaml
+
+    drafts = [p for p in (tmp_path / "drafts" / "2026-11-03").iterdir() if p.name.endswith("-operator.md")]
+    fm = yaml.safe_load(drafts[0].read_text().split("---\n")[1])
+    assert fm["direction"] == "objects"
+
+
+def test_a_same_day_rerun_reads_direction_back_from_the_ledger(contract, fake_replies, tmp_path):
+    gh = _gh()
+    first = run_cycle(contract, FakeLLM(fake_replies), env=ENV, now=NOW, fetch=file_fetch, gh_runner=gh)
+    day = tmp_path / "drafts" / "2026-11-03"
+    before = {p.name: p.read_text() for p in day.iterdir()}
+    second = FakeLLM(fake_replies)
+    report = run_cycle(contract, second, env=ENV, now=NOW, fetch=file_fetch, gh_runner=gh)
+    # Nothing was asked again, so every direction below came out of the stored records.
+    assert len(second.calls) == 0
+    directions = {(t.persona, t.story_id): t.direction for t in report.triages}
+    assert directions == {(t.persona, t.story_id): t.direction for t in first.triages}
+    assert sorted(d for d in directions.values() if d) == ["agrees", "agrees", "mixed", "objects", "objects"]
+    assert {p.name: p.read_text() for p in day.iterdir()} == before

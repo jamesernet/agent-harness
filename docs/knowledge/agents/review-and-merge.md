@@ -68,7 +68,8 @@ sequenceDiagram
 
 *The path under the `review-and-merge` merge policy, as designed in `grab`
 step 6 and `review-merge-queue` steps 3 to 5; draft, for review, 18 Dec 2026.
-Baseline: `d7dce78`, with the merged-tree check added for issue 441. A solid arrow is an action and a dashed arrow is a reply,
+Baseline: `d7dce78`, `skills/grab/SKILL.md` and `skills/review-merge-queue/SKILL.md`,
+with the merged-tree check added for issue 441. A solid arrow is an action and a dashed arrow is a reply,
 in sequence-diagram notation. Under `hold` the session stops once the pull
 request is ready and the owner merges; under `queue` the merge belongs to
 whoever runs the queue. Not shown: the merge queue's own review of a pull
@@ -96,7 +97,7 @@ per head and the authoring-session marker are declared, not checked.[^principles
 The [order of checks](../guardrails/gates.md) shows where the merge sits among
 the other gates.
 
-[^principles]: Agentic Operating Principles, P6 and R4, `docs/agentic-operating-principles.md`.
+[^principles]: Agentic Operating Principles, P6 and R4, `docs/agentic-operating-principles.md`, and R4's status, `docs/operating-rules-status.md`.
 [^grab]: grab, step 6, `skills/grab/SKILL.md`.
 [^rmq]: review-merge-queue, steps 3 to 5, `skills/review-merge-queue/SKILL.md`.
 [^brief]: Briefing a reviewer, `skills/review-merge-queue/BRIEF.md`.

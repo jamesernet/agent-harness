@@ -137,6 +137,17 @@ def test_positive_cycle_has_durable_queue_and_zero_call_replay(store, private_co
     assert json.loads(store.client.objects["runs/2026-11-03/replay.json"])["status"] == "ok"
 
 
+def test_the_run_report_says_which_way_each_opinion_points(store, private_contract, fake_replies):
+    cloud_cycle(private_contract, store, request_id="first", now=NOW,
+                fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
+    rows = json.loads(store.client.objects["runs/2026-11-03/first.json"])["triages"]
+    assert len(rows) == 6 and all("direction" in row for row in rows)
+    assert sorted((row["stance"], row["direction"]) for row in rows if row["stance"] >= 4) == [
+        (4, "objects"), (5, "agrees")]
+    assert all(row["direction"] is None for row in rows if row["stance"] < 4)
+    assert "| skeptic | 5 | agrees |" in store.client.objects["runs/2026-11-03/first.md"].decode()
+
+
 def test_veto_is_a_successful_quiet_cycle(store, private_contract, fake_replies):
     fake = model(fake_replies, veto=True)
     result = cloud_cycle(private_contract, store, request_id="veto", now=NOW,
@@ -232,6 +243,32 @@ def test_the_snapshot_and_the_cycle_keep_to_the_story_cap(store, private_contrac
                          fetch=file_fetch, llm_factory=lambda *args:model(fake_replies))
     saved = json.loads(store.client.objects["snapshots/2026-11-03.json"])["stories"]
     assert (result["status"], result["stories"], len(saved)) == ("ok", 2, 2)
+
+
+def test_a_story_filed_before_the_move_to_aws_does_not_take_a_capped_slot(store, private_contract, fake_replies):
+    """#655: a state seeded from a local gallery (`deploy.py --seed-state`) can hold
+    issue records. The worker never files, but a story filed on an earlier day must
+    still be kept out before the cap, or it takes the slot and the runner-up is lost."""
+    cfg = private_contract.config.feed
+    stories, _ = feeds.fetch_all(cfg.sources, fetch=file_fetch, summary_chars=cfg.summary_chars)
+    newest, runner_up = feeds.select(stories, now=NOW, lookback_hours=cfg.lookback_hours, seen={},
+                                     skip_seen_days=cfg.skip_seen_days, max_stories=2)
+    filed_key = f"issue-{newest.id}-single-skeptic-2026-10-01"
+    store.put_json("state.json", {
+        "version": 1, "seen": {newest.id: "2026-10-01"},
+        "keys": {filed_key: {"v": 1, "day": "2026-10-01", "external": True,
+                             "value": {"number": 7, "url": "https://github.com/example/repo/issues/7"}}},
+    }, create=True)
+    cfg.max_stories = 1
+    llm = model(fake_replies)
+
+    result = cloud_cycle(private_contract, store, request_id="seeded", now=NOW,
+                         fetch=file_fetch, llm_factory=lambda *args:llm)
+
+    assert saved_ids(store, "2026-11-03") == {runner_up.id}
+    assert (result["status"], result["stories"]) == ("ok", 1)
+    assert not any(newest.title in call.user for call in llm.calls), "the filed story causes no model work"
+    assert filed_key in json.loads(store.client.objects["state.json"])["keys"], "the imported record is kept"
 
 
 def test_next_day_remembers_stories_seen_yesterday(store, private_contract, fake_replies):
@@ -991,17 +1028,18 @@ def test_abandoning_refreshes_a_seen_date_that_had_expired_so_the_story_stays_ou
 def test_abandoning_moves_only_a_seen_date_that_has_expired(store, private_contract, fake_replies, monkeypatch):
     leave_unfinished(store, private_contract, fake_replies, monkeypatch)
     state, etag = store.get_json("state.json")
-    later, long_ago, just_expired, in_window, compact, *_ = sorted(saved_ids(store, "2026-11-03"))
+    later, long_ago, just_expired, in_window, compact, old_compact, *_ = sorted(saved_ids(store, "2026-11-03"))
     # skip_seen_days is 3: a date three days back no longer keeps a story out, two days back still does.
     assert private_contract.config.feed.skip_seen_days == 3
     # The compact form is one the state loader accepts, so abandon has to read it as the loader does.
+    # As text a compact date sorts after every dashed one, so the expired one fails a comparison of text.
     state["seen"].update({later: "2026-11-05", long_ago: "2026-10-01", just_expired: "2026-10-31",
-                          in_window: "2026-11-01", compact: "20261101"})
+                          in_window: "2026-11-01", compact: "20261101", old_compact: "20261001"})
     store.put_json("state.json", state, etag=etag)
     aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
     seen = json.loads(store.client.objects["state.json"])["seen"]
-    assert [seen[i] for i in (later, long_ago, just_expired, in_window, compact)] == [
-        "2026-11-05", "2026-11-03", "2026-11-03", "2026-11-01", "20261101"]
+    assert [seen[i] for i in (later, long_ago, just_expired, in_window, compact, old_compact)] == [
+        "2026-11-05", "2026-11-03", "2026-11-03", "2026-11-01", "20261101", "2026-11-03"]
 
 
 @pytest.mark.parametrize("skip_seen_days, dates", [
@@ -1144,6 +1182,78 @@ def test_abandoning_does_not_let_a_recovery_run_that_changed_seen_dates_had_refu
     assert json.loads(store.client.objects["state.json"])["seen"][one] == "2026-11-02"
     with pytest.raises(StoreError, match="excluded by changed seen dates"):
         recover()
+
+
+def issue_record(day):
+    """What the ledger holds for an issue a gallery filed on `day`. The worker files none itself."""
+    return {"v": 1, "day": day, "external": True, "value": {"number": 1, "url": "u"}}
+
+
+@pytest.mark.parametrize("how_many", ["one", "every"])
+def test_a_saved_day_is_refused_when_a_saved_story_has_since_gained_an_issue_from_an_earlier_day(
+    store, private_contract, fake_replies, monkeypatch, no_new_work, how_many,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    state, etag = store.get_json("state.json")
+    ids = sorted(saved_ids(store, "2026-11-03"))
+    # The run drops a story filed on an earlier day, so reusing the day would drop its paid work and report ok.
+    for i in ids if how_many == "every" else ids[:1]:
+        state["keys"][f"issue-{i}-2026-10-01"] = issue_record("2026-10-01")
+    store.put_json("state.json", state, etag=etag)
+    refusal = "cycle 2026-11-03 has saved stories excluded by an issue filed on an earlier day"
+
+    def recover():
+        return cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1), resume_day="2026-11-03",
+                           llm_factory=lambda *args:pytest.fail("a refused recovery must not reach the model"))
+
+    with pytest.raises(StoreError, match="unfinished " + refusal):
+        recover()
+    # A normal cycle later that day is the path a retry of the failed morning takes.
+    with pytest.raises(StoreError, match="unfinished " + refusal):
+        cloud_cycle(private_contract, store, request_id="retry", now=NOW + timedelta(hours=1), fetch=file_fetch,
+                    llm_factory=lambda *args:pytest.fail("a refused cycle must not reach the model"))
+    assert unfinished_days(store) == ["2026-11-03"]
+    # The listing still reads the day, and abandoning it does not let the recovery or a same-day cycle through.
+    assert [d["day"] for d in aws_worker.list_unfinished(private_contract, store)["unfinished"]] == ["2026-11-03"]
+    aws_worker.abandon_day(private_contract, store, day="2026-11-03", request_id="give-up")
+    with pytest.raises(StoreError, match="saved " + refusal):
+        recover()
+    with pytest.raises(StoreError, match="saved " + refusal):
+        cloud_cycle(private_contract, store, request_id="same-day", now=NOW + timedelta(hours=1), fetch=file_fetch,
+                    llm_factory=lambda *args:pytest.fail("a refused cycle must not reach the model"))
+    assert not [k for k in store.client.objects if k.startswith("drafts/") and not k.endswith("README.md")]
+
+
+def test_an_issue_record_from_the_saved_day_itself_does_not_stop_its_recovery(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    state, etag = store.get_json("state.json")
+    for i in saved_ids(store, "2026-11-03"):
+        state["keys"][f"issue-{i}-2026-11-03"] = issue_record("2026-11-03")  # the filed rule leaves a day's own issues in
+    store.put_json("state.json", state, etag=etag)
+    cached = model({})
+    result = cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1),
+                         resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    assert (result["status"], result["stories"], len(result["drafts"]), cached.calls) == ("ok", 6, 1, [])
+
+
+def test_a_new_cycle_does_not_save_a_story_with_an_issue_from_an_earlier_day_so_its_recovery_is_not_refused(
+    store, private_contract, fake_replies, monkeypatch,
+):
+    stories, errors = feeds.fetch_all(private_contract.config.feed.sources, fetch=file_fetch,
+                                      summary_chars=private_contract.config.feed.summary_chars)
+    filed = sorted(s.id for s in stories)[0]
+    store.put_json("state.json", {"version": 1, "seen": {}, "keys": {f"issue-{filed}-2026-10-01": issue_record("2026-10-01")}},
+                   create=True)
+    leave_unfinished(store, private_contract, fake_replies, monkeypatch)
+    # Selection keeps the filed story out of the snapshot, as it keeps out a seen one, so nothing saved is dropped later.
+    saved = saved_ids(store, "2026-11-03")
+    assert not errors and filed not in saved and len(saved) == 5
+    cached = model({})
+    result = cloud_cycle(private_contract, store, request_id="resume", now=NOW + timedelta(days=1),
+                         resume_day="2026-11-03", llm_factory=lambda *args:cached)
+    assert (result["status"], result["stories"], cached.calls) == ("ok", 5, [])
 
 
 def test_a_same_day_retry_does_not_need_the_capture_time_a_recovery_checks(

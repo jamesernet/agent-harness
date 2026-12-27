@@ -19,6 +19,7 @@ class Draft:
     stance: int
     reason: str
     body: str
+    direction: str | None = None  # the triage's; None is unknown
 
 
 @dataclass
@@ -67,7 +68,7 @@ def write_draft(llm: LLM, contract: Contract, persona: Persona, story: Story, tr
         prompts.draft_user(story, triage.section, triage.stance, triage.reason),
         max_tokens=contract.config.provider.max_tokens.get("draft", 4096),
     )
-    return Draft(persona.name, story.id, triage.section, triage.stance, triage.reason, body.strip())
+    return Draft(persona.name, story.id, triage.section, triage.stance, triage.reason, body.strip(), triage.direction)
 
 
 def debate_round(llm: LLM, contract: Contract, story: Story, drafts: list[Draft]) -> list[Reply]:
@@ -100,7 +101,7 @@ def resolve_debate(drafts: list[Draft], replies: list[Reply], outcome_mode: str)
             withdrew.append(d.persona)
             continue
         if r.decision == "revise" and r.revised_draft:
-            d = Draft(d.persona, d.story_id, d.section, d.stance, d.reason, r.revised_draft)
+            d = replace(d, body=r.revised_draft)
         standing.append(d)
     standing.sort(key=lambda d: d.stance, reverse=True)
     settled, spoke, gone = tuple(standing), tuple(replies), tuple(withdrew)
