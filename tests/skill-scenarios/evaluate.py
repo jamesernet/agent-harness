@@ -29,7 +29,7 @@ ACTIONS = {
     "show_owner_merge_block", "pin_merge_to_head",
     "check_pr_before_push", "report_fix_not_pushed", "push_with_lease",
     "post_fix_round_hold", "send_hold_message", "check_author_session_live",
-    "release_fix_hold", "ask_before_session_model",
+    "release_fix_hold", "ask_before_session_model", "ask_owner_again",
 }
 STATES = {"verified", "unverified", "deferred"}
 
