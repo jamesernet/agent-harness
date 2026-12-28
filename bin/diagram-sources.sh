@@ -15,6 +15,9 @@ root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   echo 'error: not inside a git repository' >&2
   exit 1
 }
+# The report decides how a path is matched: a pathspec setting in the caller's
+# environment would make git refuse --literal-pathspecs, or drop pages.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 # shellcheck source=bin/lib/diagram-captions.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/diagram-captions.sh"
 cd "$root"

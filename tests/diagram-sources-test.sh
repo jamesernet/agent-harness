@@ -161,4 +161,74 @@ run
 listed "error: a page could not be read" || fail "an unreadable page is not named as the reason"
 listed "of 0 diagrams" && fail "an unreadable page still prints a summary"
 
+# --- the review of #682: quotes that end, settings, and case -----------------
+repo="$work/round"
+git init -q -b main "$repo"
+mkdir -p "$repo/src" "$repo/docs"
+for name in one two three four five six seven eight nine; do echo one >"$repo/src/$name.sh"; done
+base="$(commit 'Sources as drawn')"
+# shellcheck disable=SC2016
+{
+  # A quote, and a fence opened in it, end at the first line outside the quote.
+  printf '> ```mermaid\n> flowchart LR\n\nProse.\n\n```mermaid\nflowchart LR\n```\n\n'
+  printf '*Baseline: `%s`, `src/one.sh`.*\n\n' "$base"
+  printf '<IMG SRC="flow.SVG">\n\n*Baseline: `%s`, `src/two.sh`.*\n' "$base"
+  # A caption ends where the next diagram starts, even without a blank line.
+  printf '<img src="flow.svg">\n\n*Baseline: `%s`, `src/three.sh`.*\n' "$base"
+  printf '![Next][Flow]\n\n*Baseline: `%s`, `src/four.sh`.*\n\n' "$base"
+  printf '![flow][]\n\n*Baseline: `%s`, `src/five.sh`.*\n\n' "$base"
+  printf '![Spaced][spaced]\n\n*Baseline: `%s`, `src/six.sh`.*\n\n' "$base"
+  printf '![Upper][upper]\n\n*Baseline: `%s`, `src/eight.sh`.*\n\n' "$base"
+  printf '![photo][]\n\n*Baseline: `%s`, `src/nine.sh`.*\n\n' "$base"
+  printf '[FLOW]: flow.svg\n[spaced]: <a flow.svg>\n[upper]: flow.SVG\n[photo]: photo.png\n'
+} >"$repo/docs/round.md"
+# shellcheck disable=SC2016
+printf '![Elsewhere][flow]\n\n*Baseline: `%s`, `src/seven.sh`.*\n' "$base" >"$repo/docs/zz-other.md"
+touch "$repo/docs/flow.svg" "$repo/docs/a flow.svg"
+commit 'Diagrams the review found' >/dev/null
+for name in one two three four five six seven eight nine; do echo two >"$repo/src/$name.sh"; done
+commit 'Change sources' >/dev/null
+
+expect_round() {
+  [[ "$rc" -eq 0 ]] || fail "the report exited $rc $1"
+  listed "docs/round.md:1: no caption follows it, or its fence is never closed" || fail "a fence left open where its quote ends is not closed there $1"
+  listed "docs/round.md:6: baseline $base" || fail "a diagram after a quote that ended is swallowed $1"
+  listed "docs/round.md:12: baseline $base" || fail "an upper-case HTML img of an SVG is not seen $1"
+  listed "docs/round.md:15: baseline $base" || fail "a diagram right after a caption is swallowed by it $1"
+  listed "docs/round.md:18: baseline $base" || fail "a reference-style label is matched by case $1"
+  listed "docs/round.md:22: baseline $base" || fail "a collapsed reference-style image is not seen $1"
+  listed "docs/round.md:26: baseline $base" || fail "a definition in angle brackets is not read $1"
+  listed "docs/round.md:30: baseline $base" || fail "a definition of an upper-case .SVG is not read $1"
+  listed "docs/round.md:34:" && fail "a collapsed reference-style image that is not an SVG is read as a diagram $1"
+  listed "docs/zz-other.md" && fail "a definition on one page is read on another $1"
+  listed "7 of 8 diagrams cite a path changed since their baseline; 1 cannot be checked" || fail "the round summary miscounts $1"
+}
+run
+expect_round ""
+# The caller's pathspec settings do not change which pages are read, or how a
+# cited path is matched.
+for setting in GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS; do
+  rc=0
+  (cd "$repo" && env "$setting=1" bash "$REPORT") >"$work/out" 2>&1 || rc=$?
+  expect_round "under $setting=1"
+done
+
+# The caption reader's own page list, which the knowledge test reads without
+# the report's settings, does not depend on them either.
+# shellcheck source=bin/lib/diagram-captions.sh
+source "$SCRIPT_DIR/../bin/lib/diagram-captions.sh"
+plain="$(cd "$repo" && diagram_pages)"
+[[ "$plain" == *docs/round.md* ]] || fail "the page list misses a page in docs/"
+for setting in GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS; do
+  [[ "$(cd "$repo" && env "$setting=1" bash -c 'source "$1" && diagram_pages' _ "$SCRIPT_DIR/../bin/lib/diagram-captions.sh")" == "$plain" ]] ||
+    fail "the page list changes under $setting=1"
+done
+
+# A tracked page that is now a directory cannot be read as a page.
+rm "$repo/docs/zz-other.md"
+mkdir "$repo/docs/zz-other.md"
+run
+[[ "$rc" -ne 0 ]] || fail "the report exits 0 when a page is a directory"
+listed "error: a page could not be read" || fail "a page that is a directory is not named as the reason"
+
 echo "diagram sources tests: passed"

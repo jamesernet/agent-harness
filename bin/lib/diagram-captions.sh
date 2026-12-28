@@ -12,9 +12,14 @@
 # code spans relative to the root.
 
 # The tracked pages that may hold a diagram, relative to the repository root.
-# Run it inside the repository. An untracked page is not part of any commit.
+# Run it from the root. An untracked page is not part of any commit. The files
+# are filtered here, not by a git pathspec, which the caller's environment can
+# make literal or stop from matching across directories.
 diagram_pages() {
-  git -c core.quotePath=false ls-files --full-name -- ":/README.md" ":/CONTRIBUTING.md" ":/docs/*.md"
+  local page
+  while IFS= read -r -d '' page; do
+    case "$page" in README.md | CONTRIBUTING.md | docs/*.md) printf '%s\n' "$page" ;; esac
+  done < <(git ls-files -z)
 }
 
 # One line per diagram in the given pages: page, line, caption, tab-separated.
@@ -22,6 +27,14 @@ diagram_pages() {
 # closed, so the caption is inside it. Fails when a page cannot be read.
 # shellcheck disable=SC2016 # the backticks below are Markdown, not commands
 diagram_captions() {
+  local page
+  # Some awks read a directory as an empty page; none of them is a page.
+  for page in "$@"; do
+    [[ -f "$page" && -r "$page" ]] || {
+      printf 'cannot read %s as a page\n' "$page" >&2
+      return 1
+    }
+  done
   awk '
     function flush() { if (want) { n++; rp[n] = path; rl[n] = at; rc[n] = cap; rr[n] = ref } want = 0; cap = ""; ref = "" }
     function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
@@ -30,7 +43,7 @@ diagram_captions() {
     function page_end(i) {
       if (fence != "" && mermaid) { want = 1; cap = "" }
       flush()
-      for (i = 1; i <= n; i++) if (rr[i] == "" || defs[rr[i]] ~ /\.svg([?#]|$)/) print rp[i] "\t" rl[i] "\t" rc[i]
+      for (i = 1; i <= n; i++) if (rr[i] == "" || tolower(defs[rr[i]]) ~ /\.svg([?#]|$)/) print rp[i] "\t" rl[i] "\t" rc[i]
       n = 0; split("", defs); fence = ""
     }
     BEGIN {
@@ -41,9 +54,13 @@ diagram_captions() {
     FNR == 1 { if (path != "") page_end(); path = FILENAME }
     {
       # A block quote is read as its content; inside a fence, only if the
-      # fence opened in one.
+      # fence opened in one. The quote, and a fence opened in it, end at the
+      # first line outside it.
       s = $0; quoted = sub(/^[[:space:]]*(>[[:space:]]?)+/, "", s)
+      if (fence != "" && fenceq && !quoted) { fence = ""; if (mermaid) { want = 1; cap = "" } }
       if (fence == "" || fenceq) $0 = s
+      # HTML tags and file names match in any case.
+      lc = tolower($0)
     }
     fence != "" {
       # A fence closes only on a line of its own character, at least as long.
@@ -54,7 +71,7 @@ diagram_captions() {
     }
     want && cap == "" && $0 ~ /^[[:space:]]*$/ { next }
     want && cap == "" && $0 ~ /^[[:space:]]*\*[^*[:space:]]/ { cap = trim($0); next }
-    want && cap != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ opener && $0 !~ image && $0 !~ html && $0 !~ refimg { cap = cap " " $0; next }
+    want && cap != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ opener && lc !~ image && lc !~ html && lc !~ refimg { cap = cap " " $0; next }
     want { flush() }
     $0 ~ opener {
       t = trim($0); match(t, /^(`+|~+)/)
@@ -63,11 +80,14 @@ diagram_captions() {
     }
     $0 ~ def {
       t = trim($0); k = index(t, "]:"); label = tolower(substr(t, 2, k - 2))
-      url = trim(substr(t, k + 2)); sub(/^</, "", url); sub(/[>[:space:]].*$/, "", url); defs[label] = url
+      url = trim(substr(t, k + 2))
+      # A destination in angle brackets may hold a space; otherwise it ends at one.
+      if (url ~ /^</) { sub(/^</, "", url); sub(/>.*$/, "", url) } else sub(/[[:space:]].*$/, "", url)
+      defs[label] = url
       next
     }
-    $0 ~ image || $0 ~ html { want = 1; at = FNR; cap = ""; ref = ""; next }
-    $0 ~ refimg {
+    lc ~ image || lc ~ html { want = 1; at = FNR; cap = ""; ref = ""; next }
+    lc ~ refimg {
       match($0, refimg); m = substr($0, RSTART, RLENGTH); k = index(m, "][")
       label = substr(m, k + 2, length(m) - k - 2); if (label == "") label = substr(m, 3, k - 3)
       want = 1; at = FNR; cap = ""; ref = tolower(label)
