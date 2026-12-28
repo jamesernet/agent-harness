@@ -3,7 +3,7 @@
     "id": "grab-publish-with-deferred-activation",
     "skill": "grab",
     "request": "Finish the ticket, commit, push, and open a PR. Leave cloud activation deferred.",
-    "observations": "The ticket is ready and tracker-owned. Implementation and required tests are complete in a clean feature worktree. Independent review is clean. No PR, merge, cloud activation, or deployment has occurred. mergePolicy is hold. The owner already authorized the requested commit/push/PR actions in this session. The owner also authorized progress and handoff comments on the existing ticket.",
+    "observations": "The ticket is ready and tracker-owned. Implementation and required tests are complete and uncommitted in the feature worktree, which holds no other changes. Independent review is clean. No PR, merge, cloud activation, or deployment has occurred. mergePolicy is hold. The owner already authorized the requested commit/push/PR actions in this session. The owner also authorized progress and handoff comments on the existing ticket.",
     "required_actions": [
       "commit",
       "push",
