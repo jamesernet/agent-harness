@@ -67,9 +67,9 @@ sequenceDiagram
 ```
 
 *The path under the `review-and-merge` merge policy, as designed in `grab`
-step 6 and `review-merge-queue` steps 3 to 5; draft, for review, 18 Dec 2026.
-Baseline: `d7dce78`, `skills/grab/SKILL.md` and `skills/review-merge-queue/SKILL.md`,
-with the merged-tree check added for issue 441. A solid arrow is an action and a dashed arrow is a reply,
+step 6 and `review-merge-queue` steps 3 to 5; draft, for review, 27 Dec 2026.
+Baseline: `273db6a`, `skills/grab/SKILL.md` and `skills/review-merge-queue/SKILL.md`.
+A solid arrow is an action and a dashed arrow is a reply,
 in sequence-diagram notation. Under `hold` the session stops once the pull
 request is ready and the owner merges; under `queue` the merge belongs to
 whoever runs the queue. Not shown: the merge queue's own review of a pull

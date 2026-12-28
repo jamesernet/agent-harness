@@ -33,7 +33,7 @@ flowchart LR
     G3["Reviewable changes"] -->|"Uses"| M3["Isolated work and review"]
 ```
 
-*Design intent, for review, 23 Dec 2026. Baseline: `8dbf316`,
+*Design intent, for review, 27 Dec 2026. Baseline: `273db6a`,
 [principles 1–5](agentic-operating-principles.md#part-i--principles) and the
 [Git workflow](../rules/git-workflow.md) for isolated work.
 This maps goals to mechanisms, not measured productivity or complete enforcement.*
@@ -62,7 +62,7 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path, as designed; for review, 23 Dec 2026. Baseline: `8dbf316`,
+*Successful adoption path, as designed; for review, 27 Dec 2026. Baseline: `273db6a`,
 [installation entry point](../install.sh) and [diagnostics](operations.md#install-and-verify).
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*

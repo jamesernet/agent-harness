@@ -67,7 +67,7 @@ flowchart TB
 ```
 
 *The lifecycle as designed in `triage`, `grab` and the handoff rule; draft,
-for review, 18 Dec 2026. Baseline: `d7dce78`, `skills/triage/SKILL.md`,
+for review, 27 Dec 2026. Baseline: `273db6a`, `skills/triage/SKILL.md`,
 `skills/grab/SKILL.md` and `rules/handoff-and-briefs.md`. Each edge label names the record
 the step leaves. Every edge is a step forward; the three ways back, from needs
 info, from a stopped session and from a `DO-NOT-MERGE`, are written in the
