@@ -51,19 +51,23 @@ done < <(grep -r -E '^[[:space:]]+resource: https://github\.com/[^/]+/agent-harn
 source "$SRC/bin/lib/diagram-captions.sh"
 pages=()
 while IFS= read -r page; do pages+=("$page"); done < <(cd "$SRC" && diagram_pages)
+captions="$(cd "$SRC" && diagram_captions "${pages[@]}" </dev/null)" || fail "a page could not be read, so its diagrams were not checked"
 diagrams=0
 while IFS=$'\t' read -r file line caption; do
   where="$file:$line"
-  [[ -n "$caption" ]] || fail "$where: the diagram has no caption; follow it with an italic caption giving a Baseline: commit and its sources as repository paths"
+  [[ -n "$caption" ]] || fail "$where: the diagram has no caption, or its fence is never closed; follow it with an italic caption giving a Baseline: commit and its sources as repository paths"
   [[ -n "$(caption_baseline "$caption")" ]] || fail "$where: the caption has no Baseline: label with a commit"
   sources=0
   while IFS= read -r source; do
     [[ -e "$SRC/$source" ]] || fail "$where: the caption cites $source, which is not in the tree; update the caption"
     sources=$((sources + 1))
   done < <(caption_sources "$file" "$caption")
+  while IFS= read -r span; do
+    [[ ! -e "$SRC/$span" ]] || fail "$where: the caption cites $span in a code span, which is not read as a source; cite it as a link with the path in angle brackets"
+  done < <(caption_spaced_spans "$caption")
   [[ "$sources" -gt 0 ]] || fail "$where: the caption names no repository path as a source"
   diagrams=$((diagrams + 1))
-done < <(cd "$SRC" && diagram_captions "${pages[@]}")
+done < <([[ -z "$captions" ]] || printf '%s\n' "$captions")
 [[ "$diagrams" -gt 0 ]] || fail "no diagrams were found; the diagram format has changed"
 
 # --- the library is valid under the repo-knowledge profile -------------------
