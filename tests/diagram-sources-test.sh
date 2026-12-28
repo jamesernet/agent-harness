@@ -165,7 +165,7 @@ listed "of 0 diagrams" && fail "an unreadable page still prints a summary"
 repo="$work/round"
 git init -q -b main "$repo"
 mkdir -p "$repo/src" "$repo/docs"
-for name in one two three four five six seven eight nine; do echo one >"$repo/src/$name.sh"; done
+for name in one two three four five six seven eight nine ten; do echo one >"$repo/src/$name.sh"; done
 base="$(commit 'Sources as drawn')"
 # shellcheck disable=SC2016
 {
@@ -175,7 +175,8 @@ base="$(commit 'Sources as drawn')"
   printf '<IMG SRC="flow.SVG">\n\n*Baseline: `%s`, `src/two.sh`.*\n' "$base"
   # A caption ends where the next diagram starts, even without a blank line.
   printf '<img src="flow.svg">\n\n*Baseline: `%s`, `src/three.sh`.*\n' "$base"
-  printf '![Next][Flow]\n\n*Baseline: `%s`, `src/four.sh`.*\n\n' "$base"
+  printf '![Next][Flow]\n\n*Baseline: `%s`, `src/four.sh`.*\n' "$base"
+  printf '![Inline](flow.svg)\n\n*Baseline: `%s`, `src/ten.sh`.*\n\n' "$base"
   printf '![flow][]\n\n*Baseline: `%s`, `src/five.sh`.*\n\n' "$base"
   printf '![Spaced][spaced]\n\n*Baseline: `%s`, `src/six.sh`.*\n\n' "$base"
   printf '![Upper][upper]\n\n*Baseline: `%s`, `src/eight.sh`.*\n\n' "$base"
@@ -186,7 +187,7 @@ base="$(commit 'Sources as drawn')"
 printf '![Elsewhere][flow]\n\n*Baseline: `%s`, `src/seven.sh`.*\n' "$base" >"$repo/docs/zz-other.md"
 touch "$repo/docs/flow.svg" "$repo/docs/a flow.svg"
 commit 'Diagrams the review found' >/dev/null
-for name in one two three four five six seven eight nine; do echo two >"$repo/src/$name.sh"; done
+for name in one two three four five six seven eight nine ten; do echo two >"$repo/src/$name.sh"; done
 commit 'Change sources' >/dev/null
 
 expect_round() {
@@ -196,12 +197,13 @@ expect_round() {
   listed "docs/round.md:12: baseline $base" || fail "an upper-case HTML img of an SVG is not seen $1"
   listed "docs/round.md:15: baseline $base" || fail "a diagram right after a caption is swallowed by it $1"
   listed "docs/round.md:18: baseline $base" || fail "a reference-style label is matched by case $1"
-  listed "docs/round.md:22: baseline $base" || fail "a collapsed reference-style image is not seen $1"
-  listed "docs/round.md:26: baseline $base" || fail "a definition in angle brackets is not read $1"
-  listed "docs/round.md:30: baseline $base" || fail "a definition of an upper-case .SVG is not read $1"
-  listed "docs/round.md:34:" && fail "a collapsed reference-style image that is not an SVG is read as a diagram $1"
+  listed "docs/round.md:21: baseline $base" || fail "a caption swallows the inline SVG image after it $1"
+  listed "docs/round.md:25: baseline $base" || fail "a collapsed reference-style image is not seen $1"
+  listed "docs/round.md:29: baseline $base" || fail "a definition in angle brackets is not read $1"
+  listed "docs/round.md:33: baseline $base" || fail "a definition of an upper-case .SVG is not read $1"
+  listed "docs/round.md:37:" && fail "a collapsed reference-style image that is not an SVG is read as a diagram $1"
   listed "docs/zz-other.md" && fail "a definition on one page is read on another $1"
-  listed "7 of 8 diagrams cite a path changed since their baseline; 1 cannot be checked" || fail "the round summary miscounts $1"
+  listed "8 of 9 diagrams cite a path changed since their baseline; 1 cannot be checked" || fail "the round summary miscounts $1"
 }
 run
 expect_round ""
@@ -230,5 +232,44 @@ mkdir "$repo/docs/zz-other.md"
 run
 [[ "$rc" -ne 0 ]] || fail "the report exits 0 when a page is a directory"
 listed "error: a page could not be read" || fail "a page that is a directory is not named as the reason"
+
+# A page whose name holds a tab would split the reader's tab-separated rows, so
+# its links would resolve from the wrong directory. It is refused instead.
+rm -rf "$repo/docs/zz-other.md"
+g checkout -q -- docs
+mkdir -p "$repo/docs/a	b"
+# shellcheck disable=SC2016
+printf '![T](t.svg)\n\n*Baseline: `%s`, [one](../../src/one.sh).*\n' "$base" >"$repo/docs/a	b/page.md"
+commit 'A page with a tab in its path' >/dev/null
+run
+[[ "$rc" -ne 0 ]] || fail "the report exits 0 on a page with a tab in its path"
+listed "error: a page could not be read" || fail "a page with a tab in its path is not named as the reason"
+
+# --- the knowledge test fails on a page it cannot read, or a spaced source ----
+# The knowledge test reads only its own tree, so it runs here from a copy that
+# holds what its caption check needs, in a repository of its own.
+kt="$work/knowledge"
+mkdir -p "$kt/tests" "$kt/bin/lib" "$kt/docs/knowledge"
+cp "$SCRIPT_DIR/knowledge-test.sh" "$kt/tests/"
+cp "$SCRIPT_DIR/../bin/lib/diagram-captions.sh" "$kt/bin/lib/"
+printf -- '---\nsources:\n  - id: readme\n    resource: https://github.com/fixture/agent-harness/blob/0000000/README.md\n---\n' >"$kt/docs/knowledge/index.md"
+git init -q -b main "$kt"
+# shellcheck disable=SC2016
+printf '# Fixture\n\n![F](docs/f.svg)\n\n*Baseline: `0000000`, [readme](README.md).*\n' >"$kt/README.md"
+touch "$kt/docs/f.svg"
+ln -s nowhere "$kt/docs/0-broken.md"
+git -C "$kt" add -A
+rc=0
+bash "$kt/tests/knowledge-test.sh" >"$work/out" 2>&1 || rc=$?
+[[ "$rc" -ne 0 ]] || fail "the knowledge test passes when a page cannot be read"
+listed "knowledge test failed: a page could not be read" || fail "the knowledge test does not say a page could not be read"
+git -C "$kt" rm -q --cached docs/0-broken.md && rm "$kt/docs/0-broken.md"
+touch "$kt/docs/with space.md"
+# shellcheck disable=SC2016
+printf '# Fixture\n\n![F](docs/f.svg)\n\n*Baseline: `0000000`, [readme](README.md), `docs/with space.md`.*\n' >"$kt/README.md"
+rc=0
+bash "$kt/tests/knowledge-test.sh" >"$work/out" 2>&1 || rc=$?
+[[ "$rc" -ne 0 ]] || fail "the knowledge test passes a code span with a space that names a path"
+listed "README.md:3: the caption cites docs/with space.md in a code span" || fail "the knowledge test does not name the spaced source"
 
 echo "diagram sources tests: passed"

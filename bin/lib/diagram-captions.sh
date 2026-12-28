@@ -28,10 +28,12 @@ diagram_pages() {
 # shellcheck disable=SC2016 # the backticks below are Markdown, not commands
 diagram_captions() {
   local page
-  # Some awks read a directory as an empty page; none of them is a page.
+  # Some awks read a directory as an empty page; none of them is a page. A tab
+  # or a newline in a name would split the rows below, and the page's links
+  # would resolve from the wrong directory.
   for page in "$@"; do
-    [[ -f "$page" && -r "$page" ]] || {
-      printf 'cannot read %s as a page\n' "$page" >&2
+    [[ -f "$page" && -r "$page" && "$page" != *$'\t'* && "$page" != *$'\n'* ]] || {
+      printf 'cannot read %q as a page\n' "$page" >&2
       return 1
     }
   done
