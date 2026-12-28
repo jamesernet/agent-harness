@@ -29,7 +29,7 @@ stateDiagram-v2
     PR --> Merged: Clean review, CI and merge permission
 ```
 
-*Maintainer workflow as designed, for review, 23 Dec 2026. Baseline: `8dbf316`,
+*Maintainer workflow as designed, for review, 27 Dec 2026. Baseline: `273db6a`,
 [grab](skills/grab/SKILL.md), [review queue](skills/review-merge-queue/SKILL.md)
 and [Git workflow](rules/git-workflow.md). This is a working procedure, not a
 claim that GitHub enforces every step.*

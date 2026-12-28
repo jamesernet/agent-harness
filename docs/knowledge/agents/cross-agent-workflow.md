@@ -47,11 +47,12 @@ flowchart TB
     B -->|"Reads before acting"| T
 ```
 
-*Routes as shipped in v0.27.0; draft, for review, 16 Dec 2026. Baseline:
-`83f290a`, `bin/agent-msg.sh`, `bin/agent-delegate.sh` and
-`rules/handoff-and-briefs.md`. Either agent can be session A or B. Not shown: B's
-replies, which take the same `msg` route back, and the hooks and gates inside
-each session. Every edge is solid: each route was checked against the code.
+*Routes as built at `273db6a`; draft, for review, 27 Dec 2026. Baseline:
+`273db6a`, `bin/agent-msg.sh`, `bin/agent-delegate.sh`,
+`rules/handoff-and-briefs.md` and `rules/session-messages.md`. Either agent can
+be session A or B. Not shown: B's replies, which take the same `msg` route back,
+the report the delegate helper prints beside the patch, and the hooks and gates
+inside each session. Every edge is solid: each route was checked against the code.
 Rendered with Mermaid in Chrome at 880 px; not yet looked at on GitHub.*
 
 The ticket or PR carries everything that has to last: the claim, the verdict, a
