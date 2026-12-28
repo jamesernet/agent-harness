@@ -2,7 +2,8 @@
 # Read-only report, run before a release: which diagrams cite a path that
 # changed between the caption's Baseline: commit and HEAD, and the commits that
 # changed it. A changed source is a prompt to re-check the diagram, not a
-# defect, so the report exits 0 whatever it lists (#632).
+# defect, so the report exits 0 whatever it lists (#632). It exits 1 only when
+# it could not read what it reports on (#681).
 set -euo pipefail
 
 usage() { echo 'usage: bin/diagram-sources.sh  (run inside the repository to report on)' >&2; }
@@ -21,20 +22,41 @@ cd "$root"
 head="$(git rev-parse --short HEAD)"
 pages=()
 while IFS= read -r page; do pages+=("$page"); done < <(diagram_pages)
+# Read every page before reporting on any: a summary of the pages that were
+# read would say nothing about one that was not.
+captions="$(diagram_captions ${pages[@]+"${pages[@]}"} </dev/null)" || {
+  echo 'error: a page could not be read; the report would leave out its diagrams' >&2
+  exit 1
+}
 total=0 changed=0 unchecked=0
 report=""
 while IFS=$'\t' read -r file line caption; do
   total=$((total + 1))
   where="$file:$line"
   baseline="$(caption_baseline "$caption")"
+  if [[ -z "$caption" ]]; then
+    unchecked=$((unchecked + 1))
+    report+="$where: no caption follows it, or its fence is never closed; re-check it and caption it"$'\n'
+    continue
+  fi
   if [[ -z "$baseline" ]]; then
     unchecked=$((unchecked + 1))
     report+="$where: no Baseline: commit in its caption; re-check it and give it one"$'\n'
     continue
   fi
-  if ! git rev-parse --quiet --verify "$baseline^{commit}" >/dev/null; then
+  # A prefix that names no commit, or more than one, is refused alike.
+  if ! git rev-parse --quiet --verify "$baseline^{commit}" >/dev/null 2>&1; then
     unchecked=$((unchecked + 1))
-    report+="$where: baseline $baseline is not a commit in this repository; re-check it and move its baseline"$'\n'
+    report+="$where: baseline $baseline does not name exactly one commit in this repository; re-check it and move its baseline"$'\n'
+    continue
+  fi
+  spaced=""
+  while IFS= read -r span; do
+    [[ ! -e "$span" ]] || spaced="${spaced:+$spaced, }$span"
+  done < <(caption_spaced_spans "$caption")
+  if [[ -n "$spaced" ]]; then
+    unchecked=$((unchecked + 1))
+    report+="$where: its caption cites $spaced in a code span, which is not read as a source; cite it as a link with the path in angle brackets"$'\n'
     continue
   fi
   sources=()
@@ -46,7 +68,8 @@ while IFS=$'\t' read -r file line caption; do
   }
   # Content, not history, decides: a change that was reverted leaves nothing to
   # re-check. The commits are listed so the re-check can start from them.
-  if ! paths="$(git diff --name-only "$baseline" HEAD -- "${sources[@]}" 2>/dev/null)"; then
+  # A cited path is a path, not a pattern: a [ in it matches only a [.
+  if ! paths="$(git --literal-pathspecs diff --name-only "$baseline" HEAD -- "${sources[@]}" 2>/dev/null)"; then
     unchecked=$((unchecked + 1))
     report+="$where: git cannot compare its sources (${sources[*]}); check that each is a path in this repository"$'\n'
     continue
@@ -59,8 +82,8 @@ while IFS=$'\t' read -r file line caption; do
   report+="  changed: $(tr '\n' ' ' <<<"$paths" | sed 's/ $//')"$'\n'
   while IFS= read -r commit; do
     report+="    $commit"$'\n'
-  done < <(git log --format='%h %s' "$baseline..HEAD" -- "${sources[@]}")
-done < <(diagram_captions ${pages[@]+"${pages[@]}"} </dev/null)
+  done < <(git --literal-pathspecs log --format='%h %s' "$baseline..HEAD" -- "${sources[@]}")
+done < <([[ -z "$captions" ]] || printf '%s\n' "$captions")
 
 echo "diagram sources at $head: $changed of $total diagrams cite a path changed since their baseline; $unchecked cannot be checked"
 printf '%s' "$report"

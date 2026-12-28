@@ -4,30 +4,47 @@
 # so the two cannot disagree on what a diagram cites.
 #
 # A diagram in the README, CONTRIBUTING or docs/ is a Mermaid block (a fence of
-# backticks or tildes opened with "mermaid") or an SVG image, written as an
-# image link to a .svg file. It is followed by an italic caption: a
-# "Baseline:" commit, then the diagram's sources as repository paths, written
-# as links relative to the page or as code spans relative to the root.
+# backticks or tildes opened with "mermaid", in a block quote or not) or an SVG
+# image: an inline image link to a .svg file, a reference-style one whose
+# definition on the page names a .svg file, or an HTML img whose src does. It
+# is followed by an italic caption: a "Baseline:" commit, then the diagram's
+# sources as repository paths, written as links relative to the page or as
+# code spans relative to the root.
 
-# The pages that may hold a diagram, relative to the repository root. Run it
-# from the root.
+# The tracked pages that may hold a diagram, relative to the repository root.
+# Run it inside the repository. An untracked page is not part of any commit.
 diagram_pages() {
-  local page
-  for page in README.md CONTRIBUTING.md; do
-    [[ ! -f "$page" ]] || printf '%s\n' "$page"
-  done
-  [[ ! -d docs ]] || find docs -name '*.md' | LC_ALL=C sort
+  git -c core.quotePath=false ls-files --full-name -- ":/README.md" ":/CONTRIBUTING.md" ":/docs/*.md"
 }
 
 # One line per diagram in the given pages: page, line, caption, tab-separated.
-# The caption is empty when the diagram has none.
+# The caption is empty when the diagram has none, or when its fence is never
+# closed, so the caption is inside it. Fails when a page cannot be read.
 # shellcheck disable=SC2016 # the backticks below are Markdown, not commands
 diagram_captions() {
   awk '
-    function flush() { if (want) print path "\t" at "\t" cap; want = 0; cap = "" }
+    function flush() { if (want) { n++; rp[n] = path; rl[n] = at; rc[n] = cap; rr[n] = ref } want = 0; cap = ""; ref = "" }
     function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-    BEGIN { opener = "^[[:space:]]*(```|~~~)"; image = "!\\[.*\\]\\([^)]*\\.svg[^)]*\\)" }
-    FNR == 1 { flush(); fence = ""; path = FILENAME }
+    # A page is printed once it is read, since a reference-style image is a
+    # diagram only if its definition, anywhere on the page, names an SVG.
+    function page_end(i) {
+      if (fence != "" && mermaid) { want = 1; cap = "" }
+      flush()
+      for (i = 1; i <= n; i++) if (rr[i] == "" || defs[rr[i]] ~ /\.svg([?#]|$)/) print rp[i] "\t" rl[i] "\t" rc[i]
+      n = 0; split("", defs); fence = ""
+    }
+    BEGIN {
+      opener = "^[[:space:]]*(```|~~~)"; image = "!\\[.*\\]\\([^)]*\\.svg[^)]*\\)"
+      html = "<img[^>]*src=[\"\047]?[^\"\047 >]*\\.svg"; refimg = "!\\[[^]]*\\]\\[[^]]*\\]"
+      def = "^[[:space:]]*\\[[^]]+\\]:"
+    }
+    FNR == 1 { if (path != "") page_end(); path = FILENAME }
+    {
+      # A block quote is read as its content; inside a fence, only if the
+      # fence opened in one.
+      s = $0; quoted = sub(/^[[:space:]]*(>[[:space:]]?)+/, "", s)
+      if (fence == "" || fenceq) $0 = s
+    }
     fence != "" {
       # A fence closes only on a line of its own character, at least as long.
       t = trim($0)
@@ -37,15 +54,25 @@ diagram_captions() {
     }
     want && cap == "" && $0 ~ /^[[:space:]]*$/ { next }
     want && cap == "" && $0 ~ /^[[:space:]]*\*[^*[:space:]]/ { cap = trim($0); next }
-    want && cap != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ opener && $0 !~ image { cap = cap " " $0; next }
+    want && cap != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ opener && $0 !~ image && $0 !~ html && $0 !~ refimg { cap = cap " " $0; next }
     want { flush() }
     $0 ~ opener {
       t = trim($0); match(t, /^(`+|~+)/)
-      fence = substr(t, 1, RLENGTH); mermaid = (trim(substr(t, RLENGTH + 1)) ~ /^mermaid/); at = FNR
+      fence = substr(t, 1, RLENGTH); mermaid = (trim(substr(t, RLENGTH + 1)) ~ /^mermaid/); at = FNR; fenceq = quoted
       next
     }
-    $0 ~ image { want = 1; at = FNR; cap = "" }
-    END { flush() }
+    $0 ~ def {
+      t = trim($0); k = index(t, "]:"); label = tolower(substr(t, 2, k - 2))
+      url = trim(substr(t, k + 2)); sub(/^</, "", url); sub(/[>[:space:]].*$/, "", url); defs[label] = url
+      next
+    }
+    $0 ~ image || $0 ~ html { want = 1; at = FNR; cap = ""; ref = ""; next }
+    $0 ~ refimg {
+      match($0, refimg); m = substr($0, RSTART, RLENGTH); k = index(m, "][")
+      label = substr(m, k + 2, length(m) - k - 2); if (label == "") label = substr(m, 3, k - 3)
+      want = 1; at = FNR; cap = ""; ref = tolower(label)
+    }
+    END { if (path != "") page_end() }
   ' "$@"
 }
 
@@ -81,6 +108,7 @@ normalize_path() {
 caption_sources() {
   local page="$1" caption="$2" target span
   while IFS= read -r target; do
+    target="${target#<}" target="${target%>}" # a destination with a space is <bracketed>
     target="${target%%#*}"
     case "$target" in '' | *://* | mailto:*) continue ;; esac
     normalize_path "$(dirname "$page")/$target"
@@ -89,4 +117,15 @@ caption_sources() {
     case "$span" in *[[:space:]]* | *'*'* | '~'* | *://* | origin/*) continue ;; */* | *.[A-Za-z]*) ;; *) continue ;; esac
     normalize_path "$span"
   done < <(grep -oE '`[^`]+`' <<<"$caption" | tr -d '`' || true)
+}
+
+# The caption's code spans that hold a space. caption_sources skips them, since
+# a span with a space is usually a command; one that names a path is a source
+# nobody reads, so callers refuse it.
+# shellcheck disable=SC2016
+caption_spaced_spans() {
+  local span
+  while IFS= read -r span; do
+    case "$span" in *[[:space:]]*) printf '%s\n' "$span" ;; esac
+  done < <(grep -oE '`[^`]+`' <<<"$1" | tr -d '`' || true)
 }

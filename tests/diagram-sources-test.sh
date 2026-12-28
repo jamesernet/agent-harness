@@ -73,7 +73,7 @@ listed "changed: src/removed.sh" || fail "a link is not resolved from its page"
 listed "Remove a cited source" || fail "the commit that removed the source is not listed"
 listed "docs/guide/page.md:3:" && fail "a diagram whose sources did not change, or changed and reverted, is listed"
 listed "Change an uncited file" && fail "a commit to an uncited file is listed"
-listed "docs/guide/page.md:14: baseline deadbeef is not a commit" || fail "an unknown baseline is not reported"
+listed "docs/guide/page.md:14: baseline deadbeef does not name exactly one commit in this repository" || fail "an unknown baseline is not reported"
 listed "re-check each diagram listed" || fail "the report gives no next step"
 
 # From a subdirectory, the report reads the whole repository.
@@ -84,10 +84,11 @@ listed "README.md:3: baseline $base" || fail "the report depends on the working 
 # and still exits 0.
 # shellcheck disable=SC2016
 printf '![Out](guide/flow.svg)\n\n*Baseline: `%s`, [outside](../../outside.sh).*\n' "$base" >"$repo/docs/out.md"
+g add docs/out.md # a page is read once git tracks it
 run
 [[ "$rc" -eq 0 ]] || fail "the report exited $rc on a source outside the repository"
 listed "docs/out.md:1: git cannot compare its sources (../outside.sh)" || fail "a source outside the repository is not reported"
-rm "$repo/docs/out.md"
+g rm -q -f docs/out.md
 
 # Nothing changed: nothing is listed and no next step is given.
 g rm -q docs/guide/page.md
@@ -101,5 +102,63 @@ listed "re-check" && fail "a clean report asks for a re-check"
 
 (cd "$repo" && bash "$REPORT" extra) >"$work/out" 2>&1 && fail "an argument is accepted"
 (cd "$work" && bash "$REPORT") >"$work/out" 2>&1 && fail "a directory outside git is accepted"
+
+# --- every diagram form is seen, and paths are read literally (#681) ---------
+repo="$work/forms"
+git init -q -b main "$repo"
+mkdir -p "$repo/src" "$repo/docs"
+for name in quoted html ref spaced 'with space' 'a[1]' a1 'b[1]' b1 steady; do echo one >"$repo/src/$name.sh"; done
+base="$(commit 'Sources as drawn')"
+# shellcheck disable=SC2016
+{
+  printf '# Forms\n\n> ```mermaid\n> flowchart LR\n>   a --> b\n> ```\n>\n'
+  printf '> *Baseline: `%s`, `src/quoted.sh`.*\n\n' "$base"
+  printf '<img src="flow.svg" alt="Flow">\n\n*Baseline: `%s`, `src/html.sh`.*\n\n' "$base"
+  printf '![Flow][flow]\n\n*Baseline: `%s`, `src/ref.sh`.*\n\n' "$base"
+  printf '![Photo][photo]\n\n*Baseline: `%s`, `src/ref.sh`.*\n\n' "$base"
+  printf '[flow]: flow.svg\n[photo]: photo.png\n'
+} >"$repo/docs/forms.md"
+# shellcheck disable=SC2016
+{
+  printf '# Paths\n\n![A](flow.svg)\n\n*Baseline: `%s`, `src/spaced.sh`, `src/with space.sh`.*\n\n' "$base"
+  printf '![B](flow.svg)\n\n*Baseline: `%s`, [linked](<../src/with space.sh>).*\n\n' "$base"
+  printf '![C](flow.svg)\n\n*Baseline: `%s`, [bracketed](../src/a[1].sh).*\n\n' "$base"
+  printf '![D](flow.svg)\n\n*Baseline: `%s`, [bracketed](../src/b[1].sh).*\n\n' "$base"
+  printf '```mermaid\nflowchart LR\n  open --> end\n\n*Baseline: `%s`, `src/steady.sh`.*\n' "$base"
+} >"$repo/docs/paths.md"
+touch "$repo/docs/flow.svg" "$repo/docs/photo.png"
+commit 'Diagrams in every form' >/dev/null
+for name in quoted html ref 'with space' a1 'b[1]'; do echo two >"$repo/src/$name.sh"; done
+commit 'Change sources' >/dev/null
+echo two >"$repo/src/b1.sh"
+commit 'Change b1 only' >/dev/null
+# shellcheck disable=SC2016
+printf '![Untracked](flow.svg)\n\n*Baseline: `%s`, `src/quoted.sh`.*\n' "$base" >"$repo/docs/untracked.md"
+
+run
+[[ "$rc" -eq 0 ]] || fail "the report exited $rc on the diagram forms"
+listed "docs/forms.md:3: baseline $base" || fail "a Mermaid block inside a blockquote is not seen"
+listed "docs/forms.md:10: baseline $base" || fail "an HTML img of an SVG is not seen"
+listed "docs/forms.md:14: baseline $base" || fail "a reference-style SVG image is not seen"
+listed "docs/forms.md:18:" && fail "a reference-style image that is not an SVG is read as a diagram"
+listed "docs/paths.md:3: its caption cites src/with space.sh in a code span" || fail "a code span with a space that names a path is dropped silently"
+listed "docs/paths.md:7: baseline $base" || fail "a link in angle brackets is not read"
+listed "changed: src/with space.sh" || fail "a source with a space is not named"
+listed "docs/paths.md:11:" && fail "a bracket in a cited path is read as a pattern"
+listed "docs/paths.md:15: baseline $base" || fail "a changed source with a bracket is not listed"
+listed "Change b1 only" && fail "a bracket in a cited path is read as a pattern in the commit list"
+listed "docs/paths.md:19: no caption follows it, or its fence is never closed" || fail "an unclosed Mermaid fence is not reported"
+listed "docs/untracked.md" && fail "an untracked page is read"
+listed "5 of 8 diagrams cite a path changed since their baseline; 2 cannot be checked" || fail "the forms summary miscounts"
+rm "$repo/docs/untracked.md"
+
+# A page that cannot be read fails the report: a summary of the pages that were
+# read would say nothing about the one that was not.
+ln -s nowhere "$repo/docs/0-broken.md"
+commit 'A page that cannot be read' >/dev/null
+run
+[[ "$rc" -ne 0 ]] || fail "the report exits 0 when a page cannot be read"
+listed "error: a page could not be read" || fail "an unreadable page is not named as the reason"
+listed "of 0 diagrams" && fail "an unreadable page still prints a summary"
 
 echo "diagram sources tests: passed"

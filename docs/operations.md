@@ -784,11 +784,12 @@ release-based sync examples. Publication is separate from installation.
 
 1. Run `bin/diagram-sources.sh` on the commit to be released. It lists each
    diagram whose caption cites a path that changed after the caption's
-   `Baseline:` commit, with the commits that changed it, and exits 0 whatever
-   it lists. Re-check each listed diagram against its sources, node by node.
-   Then fix it, or move its baseline to the commit checked and say in the
-   caption that it still holds. Land those changes before step 2, so the
-   tagged commit carries the re-check.
+   `Baseline:` commit, with the commits that changed it. It exits 0 whatever
+   it lists, and 1 only when it cannot read a page. Re-check each listed
+   diagram against its sources, node by node. Then fix it, or move its
+   baseline to the commit checked and say in the caption that it still holds.
+   Land those changes before step 2, so the tagged commit carries the
+   re-check.
 2. Run `bin/lint-skills.sh`, `bin/vendor-check.sh`, and `tests/run.sh`.
 3. Run `pre-commit run --all-files`.
 4. Merge the reviewed change to `main`.
