@@ -769,7 +769,7 @@ here — see [ADR-001](https://github.com/jamesernet/agent-harness/issues/21) an
 
 ## Update
 
-Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Then run `bin/install-git-hooks.sh` with no arguments, on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 7 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
+Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Then run `bin/install-git-hooks.sh` with no arguments, on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 8 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
 
 ## Develop skills
 
@@ -782,10 +782,17 @@ release-based sync examples. Publication is separate from installation.
 
 ## Release
 
-1. Run `bin/lint-skills.sh`, `bin/vendor-check.sh`, and `tests/run.sh`.
-2. Run `pre-commit run --all-files`.
-3. Merge the reviewed change to `main`.
-4. Create a signed `vMAJOR.MINOR.PATCH` tag on that exact tested commit.
+1. Run `bin/diagram-sources.sh` on the commit to be released. It lists each
+   diagram whose caption cites a path that changed after the caption's
+   `Baseline:` commit, with the commits that changed it, and exits 0 whatever
+   it lists. Re-check each listed diagram against its sources, node by node.
+   Then fix it, or move its baseline to the commit checked and say in the
+   caption that it still holds. Land those changes before step 2, so the
+   tagged commit carries the re-check.
+2. Run `bin/lint-skills.sh`, `bin/vendor-check.sh`, and `tests/run.sh`.
+3. Run `pre-commit run --all-files`.
+4. Merge the reviewed change to `main`.
+5. Create a signed `vMAJOR.MINOR.PATCH` tag on that exact tested commit.
    - Before creating it, fetch tags and run `git tag --contains <commit>`. With
      several sessions at work another may already have released that commit,
      and a second tag would release nothing new.
@@ -796,11 +803,11 @@ release-based sync examples. Publication is separate from installation.
      documentation change a patch.
    - A pushed tag is never replaced. A machine that already fetched it refuses
      the new object, so a wrong subject stays as it is.
-   - Create it only once `main` is on the remote, just before step 5's tag
+   - Create it only once `main` is on the remote, just before step 6's tag
      push, and not while that push waits for the owner. Until the tag is
      pushed, any push from any worktree of this repository can publish it,
      the releaser's own push of `main` included (see `push.followTags` below).
-5. Push `main` first, then the explicit tag ref, and verify both remote refs.
+6. Push `main` first, then the explicit tag ref, and verify both remote refs.
    Push `main` before the tag exists. A `main` push after it, even one that
    is already up to date, carries the tag where `push.followTags` is set, so
    the tag goes out under the approval for `main`. In a Claude Code session
@@ -810,8 +817,8 @@ release-based sync examples. Publication is separate from installation.
    `git rev-parse refs/tags/vX.Y.Z` prints. `Everything up-to-date` from the
    tag push means something else already published it, so check that it is
    this object.
-6. Let tag CI verify the tag and portable suite before workstation automation adopts it.
-7. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
+7. Let tag CI verify the tag and portable suite before workstation automation adopts it.
+8. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
    with no arguments walks the built-in repositories and every `llmctx.repo`
    registration and prints `current`, `refreshed` or `installed` per repository
    with a summary. The hook and its policy library live in `.git/`, which is
@@ -828,7 +835,7 @@ or from a ref the remote already has. Once the release commit is on `main`,
 that is the new release tag, whatever the pushed branch is based on. Every
 worktree of a repository shares its tags, so the push need not be the
 releaser's: another session's push of a source branch publishes the tag before
-step 5's tag push, and the owner's answer to that push changes nothing. That is how v0.37.0 was
+step 6's tag push, and the owner's answer to that push changes nothing. That is how v0.37.0 was
 published (#625). The outward gate does not read this configuration; its limits
 list configuration that makes a push carry more than the branch.
 
