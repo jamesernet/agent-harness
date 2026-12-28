@@ -60,5 +60,5 @@
 <text x="40" y="848" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#142B49" text-anchor="start">Dashed arrow: comes from outside this repository; not checked here.</text>
 <text x="40" y="884" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Shows the design, not an installation. The Gemini and Grok adapters link the rule the same way and are</text>
 <text x="40" y="904" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">not drawn. A release reaches a machine once it is pinned and installed.</text>
-<text x="40" y="926" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Baseline: agent-harness 273db6a, 27 Dec 2026. Status: for review.</text>
+<text x="40" y="926" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Baseline: agent-harness 273db6a, 27 Dec 2026. Status: draft, for review.</text>
 </svg>
