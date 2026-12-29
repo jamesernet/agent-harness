@@ -3,30 +3,61 @@
 # Shared publication definitions. Importing this library does not sync files.
 # The executable owns argument parsing and calls these helpers explicitly.
 
-# The GitHub org is emergent-possibilities, but both machines deliberately use
-# the stable local brand path ~/repos/github.com/emergentlabs/. Git remotes own
-# the org mapping; publication, Git includeIf rules, and other path-based tools
-# need the local path to remain consistent across machines.
-#
+# Live destinations are consumer-owned data, read only when publication runs.
 # source | consumer repo root | target path relative to consumer root
-# shellcheck disable=SC2034 # read by the executable and fixture tests
-# Jamesernet owns its author/site voice. Only the organization voice is
-# published from brand/voice-and-style.md, to the Emergent Labs consumer.
-SYNC_MAP=(
-  "brand/about-me.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|docs/knowledge/profile/about-me.md"
-  "brand/about-me.md|$HOME/repos/github.com/emergentlabs/emergentlabs.xyz|docs/context/about-me.md"
-  "brand/voice-and-style.md|$HOME/repos/github.com/emergentlabs/emergentlabs.xyz|docs/context/voice-and-style.md"
-  "brand/about-me.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/personal-context.md"
-  "rules/behavioral-guidelines.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-behavioral.md"
-  "rules/communication-style.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-communication.md"
-  "rules/handoff-and-briefs.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-handoff.md"
-  "rules/session-messages.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-session-messages.md"
-  "rules/subagent-models.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agent-rules-subagent-models.md"
-  "docs/agentic-operating-principles.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/agentic-operating-principles.md"
-  "standards/written-deliverables.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/written-deliverables.md"
-  "standards/findings-and-evidence.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/findings-and-evidence.md"
-  "standards/security.md|$HOME/repos/github.com/emergentlabs/jamesernet.com|lib/security.md"
-)
+# shellcheck disable=SC2034 # read by the executable
+SYNC_MAP=()
+
+publish_relative_path() {
+  case "/$1/" in
+    '//'*) return 1 ;;
+    *'/../'* | *'/./'* | *'//'*) return 1 ;;
+    *'|'*) return 1 ;;
+  esac
+}
+
+# Symlinks below either configured root could redirect a relative path. Root
+# aliases themselves are allowed; their physical path is the selected root.
+publish_contained_path() {
+  local current="$1" rest="$2" part
+  while [[ -n "$rest" ]]; do
+    part="${rest%%/*}"
+    current="$current/$part"
+    case "$part" in .[gG][iI][tT]) return 1 ;; esac
+    [[ ! -L "$current" ]] || return 1
+    [[ "$rest" == */* ]] || break
+    rest="${rest#*/}"
+  done
+}
+
+load_publish_map() {
+  local config status=0 entry source_rel repo_root target_rel record=0
+  SYNC_MAP=()
+  config="$(mktemp "${TMPDIR:-/tmp}/publish-map.XXXXXX")" || return 2
+  # NUL separators preserve embedded newlines, which are invalid map data.
+  git config --global --includes --null --get-all llmctx.publish >"$config" || status=$?
+  if [[ "$status" != 0 ]]; then
+    rm -f "$config"
+    if [[ "$status" == 1 ]]; then return 0; fi
+    echo "cannot read global llmctx.publish configuration" >&2
+    return 2
+  fi
+  while IFS= read -r -d '' entry; do
+    record=$((record + 1))
+    IFS='|' read -r source_rel repo_root target_rel <<<"$entry"
+    # shellcheck disable=SC2088 # a literal ~/ is expanded by this loader
+    case "$repo_root" in '~/'*) repo_root="$HOME/${repo_root#\~/}" ;; esac
+    if [[ "$entry" == *$'\n'* || "$entry" == *$'\r'* || "$repo_root" != /* ]] ||
+      ! publish_relative_path "$source_rel" || ! publish_relative_path "$target_rel"; then
+      echo "invalid llmctx.publish entry $record: expected relative-source|absolute-root|relative-target" >&2
+      status=2
+      break
+    fi
+    SYNC_MAP+=("$source_rel|$repo_root|$target_rel")
+  done <"$config"
+  rm -f "$config"
+  return "$status"
+}
 
 extract_block() {
   awk '/llmctx:begin/{f=1;next} /llmctx:end/{f=0} f' "$1"
