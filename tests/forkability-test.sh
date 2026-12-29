@@ -56,12 +56,10 @@ allow=(
   "docs/command-execution.md"                                     # upstream parser/workstation issue references: a fork keeps provenance or replaces its tracking
   "skills/README.md"                                              # clone URL: a fork edits it
   "skills/review-shopify-storefront/scripts/storefront-prices.sh" # the User-Agent names the repository: a fork renames it
-  "skills/tech-due-diligence/SKILL.md"                            # points at the owner's website repository for playbook templates: a fork edits or drops it
   "rules/git-workflow.md"                                         # public squash-stack reproduction citation: a fork may keep it or substitute its own evidence
   "standards/README.md"                                           # links to the issues that track candidate standards: a fork retargets or drops them
   "standards/accessibility.md"                                    # public evidence for the screen-reader pass recorded as its first use on real work: a fork keeps the citation or substitutes its own evidence
   "standards/written-deliverables.md"                             # public evidence for the upstream trial and owner calibration: a fork keeps the citations or substitutes its own evidence
-  "targets/cloudflare-pages.conf"                                 # "modelled on" note: a fork may leave it
   "templates/prompts/worked-examples.md"                          # historical public harness cases: a fork keeps their source citations or substitutes its own examples
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
   "tests/forkability-test.sh"                                     # this file

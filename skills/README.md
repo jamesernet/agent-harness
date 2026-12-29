@@ -191,19 +191,16 @@ For an organization that keeps approved files in a materials repo, as
 
 Everything else is self-contained.
 
-- **site-visual-baseline** prefers the Site Snapshot Explorer, an Emergent Labs
-  tool, for the crawl and the contact sheet. Without it, the skill says how to
-  drive Playwright to the same result; the traps are properties of the web, not
-  of the tool.
+- **site-visual-baseline** uses a suitable project-supplied capture tool or
+  Playwright for the crawl and contact sheet. Its settle sequence applies to
+  either.
 - **review-prose** reads the applicable author or organization voice guide
   supplied by the project or task. Keep personal voice and brand voice
   distinct; without the right guide reviewers can propose the wrong register.
-- **tech-due-diligence** names scoping and deliverable playbooks that live in a
-  private repository. The procedure stands without them.
+- **tech-due-diligence** can use scoping and deliverable playbooks supplied by
+  the project or engagement owner. The procedure stands without them.
 - **review-shopify-storefront** hands the machine layer to Site Scan, another
   Emergent Labs tool. `audit-metadata` and `web-perf` cover the same ground.
-- **tech-due-diligence** also names the repository those playbooks live in; the
-  name is the owner's own site, not a client.
 - **setup-org-profile** needs `gh` with access to the org, and works in the
   org's materials repo; where there is none, it asks whether to create a
   minimal one. It also reads `rules/materials-flow.md` and
