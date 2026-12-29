@@ -77,6 +77,20 @@ while IFS=$'\t' read -r file line caption; do
     report+="$where: git cannot compare its sources (${sources[*]}); check that each is a path in this repository"$'\n'
     continue
   fi
+  # A path in neither commit compares as unchanged, so a typo would read as a
+  # diagram that still holds (#684). One removed since the baseline is a change.
+  missing=""
+  for source in "${sources[@]}"; do
+    object="${source%/}"
+    [[ "$object" != . ]] || object=""
+    git cat-file -e "HEAD:$object" 2>/dev/null || git cat-file -e "$baseline:$object" 2>/dev/null ||
+      missing="${missing:+$missing, }$source"
+  done
+  if [[ -n "$missing" ]]; then
+    unchecked=$((unchecked + 1))
+    report+="$where: its caption cites $missing, which is in neither HEAD nor baseline $baseline; correct the path, or cite one that exists"$'\n'
+    continue
+  fi
   [[ -n "$paths" ]] || continue
   changed=$((changed + 1))
   note=""

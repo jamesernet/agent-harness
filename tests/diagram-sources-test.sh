@@ -245,6 +245,53 @@ run
 [[ "$rc" -ne 0 ]] || fail "the report exits 0 on a page with a tab in its path"
 listed "error: a page could not be read" || fail "a page with a tab in its path is not named as the reason"
 
+# --- a source that does not exist, and a shortcut reference image (#684) -----
+repo="$work/missing"
+git init -q -b main "$repo"
+mkdir -p "$repo/src" "$repo/lib" "$repo/docs"
+for name in kept changed gone old; do echo one >"$repo/src/$name.sh"; done
+echo one >"$repo/lib/stable.sh"
+commit 'Sources' >/dev/null
+g rm -q src/old.sh
+base="$(commit 'Remove a source before the baseline')"
+# shellcheck disable=SC2016
+{
+  printf '![A](a.svg)\n\n*Baseline: `%s`, [typo](../src/kpet.sh).*\n\n' "$base"
+  printf '![B](a.svg)\n\n*Baseline: `%s`, [kept](../src/kept.sh "Kept").*\n\n' "$base"
+  printf '![C](a.svg)\n\n*Baseline: `%s`, `src/old.sh`.*\n\n' "$base"
+  printf '![D](a.svg)\n\n*Baseline: `%s`, `src/changed.sh`, `src/kpet.sh`.*\n\n' "$base"
+  printf '![E](a.svg)\n\n*Baseline: `%s`, `src/gone.sh`.*\n\n' "$base"
+  printf '![F](a.svg)\n\n*Baseline: `%s`, `src/new.sh`.*\n\n' "$base"
+  printf '![G](a.svg)\n\n*Baseline: `%s`, `lib/`, [kept](../src/kept.sh).*\n\n' "$base"
+  printf '![Flow]\n\n*Baseline: `%s`, `src/changed.sh`.*\n![Next]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base" "$base"
+  printf '![Photo]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
+  printf '![Nothing]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
+  printf '![H](a.svg)\n\n*Baseline: `%s`, [root](../).*\n\n' "$base"
+  printf '[flow]: a.svg\n[NEXT]: <a.svg>\n[photo]: photo.png\n'
+} >"$repo/docs/missing.md"
+touch "$repo/docs/a.svg"
+commit 'Diagrams' >/dev/null
+echo two >"$repo/src/changed.sh"
+echo one >"$repo/src/new.sh"
+g rm -q src/gone.sh
+commit 'Change, add and remove sources' >/dev/null
+run
+[[ "$rc" -eq 0 ]] || fail "the report exited $rc on sources that do not exist"
+listed "docs/missing.md:1: its caption cites src/kpet.sh, which is in neither HEAD nor baseline $base" || fail "a mistyped source reads as unchanged"
+listed "docs/missing.md:5: its caption cites src/kept.sh \"Kept\", which is in neither HEAD nor baseline $base" || fail "a link with a title reads as unchanged"
+listed "docs/missing.md:9: its caption cites src/old.sh, which is in neither HEAD nor baseline $base" || fail "a source removed before the baseline reads as unchanged"
+listed "docs/missing.md:13: its caption cites src/kpet.sh, which" || fail "a missing source beside a changed one is not named"
+listed "docs/missing.md:13: baseline" && fail "a diagram with a missing source is counted as changed"
+listed "docs/missing.md:17: baseline $base" || fail "a source removed since the baseline is not a change"
+listed "docs/missing.md:21: baseline $base" || fail "a source added since the baseline is not a change"
+listed "docs/missing.md:25:" && fail "an unchanged directory source is listed"
+listed "docs/missing.md:29: baseline $base" || fail "a shortcut reference SVG image is not seen"
+listed "docs/missing.md:32: baseline $base" || fail "a shortcut reference SVG image right after a caption is not seen"
+listed "docs/missing.md:36:" && fail "a shortcut reference image that is not an SVG is read as a diagram"
+listed "docs/missing.md:40:" && fail "a shortcut reference with no definition is read as a diagram"
+listed "docs/missing.md:44: baseline $base" || fail "a diagram citing the repository root is not a change"
+listed "5 of 10 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
+
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that
 # holds what its caption check needs, in a repository of its own.
