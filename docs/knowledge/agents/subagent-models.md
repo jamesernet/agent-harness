@@ -12,12 +12,6 @@ sources:
   - id: agents
     resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/agents/README.md
     title: "Agents reference"
-  - id: overlay
-    resource: https://github.com/jamesernet/workstation/issues/77
-    title: "Codex subagent defaults"
-  - id: config
-    resource: https://github.com/jamesernet/workstation-config/pull/166
-    title: "Codex subagents that name no model default to gpt-6-luna at medium effort"
   - id: codex-pin
     resource: https://github.com/jamesernet/agent-harness/issues/427
     title: "Subagent models page cites the merged overlay value, and the pin-mismatch case is checked on Codex"
@@ -80,7 +74,9 @@ The rule reaches both tools through their [tool adapters](../language/tool-adapt
 The managed agents carry the per-role models for both tools. A Codex role pins
 its model with `codex-model:`, written into the rendered TOML.[^agents] Codex
 also applies a default to any subagent that names no model. That default is a
-person's choice, so it lives in their workstation overlay, not here.[^overlay][^config]
+person's choice, so it lives in their workstation overlay, not here. The owner's
+overlay sets `gpt-6-luna` at medium effort; it is private, so this page does not
+link it.
 
 ![Where each setting is defined and installed, as designed at agent-harness 273db6a: build-adapters writes a link to rules/subagent-models.md into Claude's CLAUDE.md and Codex's AGENTS.md, read when work is delegated; agents install copies agents/*.md to Claude as Markdown and renders only reviewer and scout as TOML for Codex, where reviewer pins gpt-6.1-sol at high effort and scout pins gpt-6-luna; a personal overlay outside this repository sets Codex's [agents] default for a subagent that names no model, not checked here. The agent-harness pieces reach a machine only after a release is pinned and installed.](subagent-models-placement.svg)
 
@@ -93,7 +89,7 @@ arrow is dashed. Rendered in Chrome at 920 px and at twice that.*
 `scout` pins `gpt-6-luna`. `reviewer` pins the owner's Codex session model and
 `high` effort, so a configured default cannot replace the review that gates a merge; that pin has
 to follow the session model when it changes.[^agents] The overlay's `[agents]`
-default is applied by workstation's `codex-settings.py`.[^overlay] Codex model
+default is applied by workstation's `codex-settings.py`. Codex model
 names carry a version, and the rule ranks them by version, not by a published
 size.[^rule]
 
@@ -102,10 +98,6 @@ size.[^rule]
     its role, carried out in #570.
 [^agents]: Agents reference, `agents/README.md`.
 [^cross]: Issue #379, the model option for a run of the other coding agent.
-[^overlay]: Codex subagent defaults, workstation #77: the mechanism, merged in
-    workstation #78. The value that issue gives is not the one merged.
 [^codex-pin]: Issue #427, four Codex 0.178.0 runs in its `multi_agent` mode (not
     `multi_agent_v2`) on 21 Dec 2026: a role's pin
     wins over a model passed at launch, in both directions.
-[^config]: workstation-config #166, the owner's value: `gpt-6-luna` at medium
-    effort.

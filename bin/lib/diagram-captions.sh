@@ -5,11 +5,11 @@
 #
 # A diagram in the README, CONTRIBUTING or docs/ is a Mermaid block (a fence of
 # backticks or tildes opened with "mermaid", in a block quote or not) or an SVG
-# image: an inline image link to a .svg file, a reference-style one whose
-# definition on the page names a .svg file, or an HTML img whose src does. It
-# is followed by an italic caption: a "Baseline:" commit, then the diagram's
-# sources as repository paths, written as links relative to the page or as
-# code spans relative to the root.
+# image: an inline image link to a .svg file, a reference image (full,
+# collapsed or shortcut) whose definition on the page names a .svg file, or an
+# HTML img whose src does. It is followed by an italic caption: a "Baseline:"
+# commit, then the diagram's sources as repository paths, written as links
+# relative to the page or as code spans relative to the root.
 
 # The tracked pages that may hold a diagram, relative to the repository root.
 # Run it from the root. An untracked page is not part of any commit. The files
@@ -38,62 +38,89 @@ diagram_captions() {
     }
   done
   awk '
-    function flush() { if (want) { n++; rp[n] = path; rl[n] = at; rc[n] = cap; rr[n] = ref } want = 0; cap = ""; ref = "" }
     function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-    # A page is printed once it is read, since a reference-style image is a
-    # diagram only if its definition, anywhere on the page, names an SVG.
-    function page_end(i) {
-      if (fence != "" && mermaid) { want = 1; cap = "" }
+    function flush() { if (want) print path "\t" at "\t" cap; want = 0; cap = "" }
+    # Reads one line past the fences. A block quote is read as its content;
+    # inside a fence, only if the fence opened in one. The quote, and a fence
+    # opened in it, end at the first line outside it. Leaves the line as read
+    # in cur, and in lc in lower case, since HTML tags and file names match in
+    # any case. Sets ended when a Mermaid fence ends here, and returns 1 when
+    # the line is inside a fence or closes it.
+    function step(raw,   s, t, run) {
+      ended = 0
+      s = raw; quoted = sub(/^[[:space:]]*(>[[:space:]]?)+/, "", s)
+      if (fence != "" && fenceq && !quoted) { fence = ""; ended = mermaid }
+      cur = (fence == "" || fenceq) ? s : raw
+      lc = tolower(cur)
+      if (fence == "") return 0
+      # A fence closes only on a line of its own character, at least as long.
+      t = trim(cur)
+      run = (substr(fence, 1, 1) == "`") ? (t ~ /^`+$/) : (t ~ /^~+$/)
+      if (run && length(t) >= length(fence)) { fence = ""; ended = mermaid }
+      return 1
+    }
+    function open_fence(i,   t) {
+      t = trim(cur); match(t, /^(`+|~+)/)
+      fence = substr(t, 1, RLENGTH); mermaid = (trim(substr(t, RLENGTH + 1)) ~ /^mermaid/); opened = i; fenceq = quoted
+    }
+    # Whether the line holds a reference image that is a diagram: full
+    # ![a][label], collapsed ![label][] or shortcut ![label], where the
+    # definition of the label names an SVG. An inline image ![a](file) is not
+    # one. Any on the line counts, as an inline SVG image does, so an ![x] in
+    # the prose before a diagram does not hide it.
+    function svg_ref(s,   label) {
+      while (match(s, bang)) {
+        label = substr(s, RSTART + 2, RLENGTH - 3); s = substr(s, RSTART + RLENGTH)
+        if (s ~ /^\(/) continue
+        if (match(s, second) && RLENGTH > 2) label = substr(s, 2, RLENGTH - 2)
+        if (tolower(defs[tolower(label)]) ~ /\.svg([?#]|$)/) return 1
+      }
+      return 0
+    }
+    # A page is read once it is whole: first for its reference definitions,
+    # which may follow the images that use them, then for its diagrams. An
+    # image is judged with every definition known, so one that is not a
+    # diagram takes no caption and hides no line.
+    function page_end(i, t, k, label, url, inside, starts) {
+      split("", defs); fence = ""
+      for (i = 1; i <= nl; i++) {
+        if (step(line[i])) continue
+        if (cur ~ opener) { open_fence(i); continue }
+        if (cur !~ def) continue
+        t = trim(cur); k = index(t, "]:"); label = tolower(substr(t, 2, k - 2))
+        url = trim(substr(t, k + 2))
+        # A destination in angle brackets may hold a space; otherwise it ends at one.
+        if (url ~ /^</) { sub(/^</, "", url); sub(/>.*$/, "", url) } else sub(/[[:space:]].*$/, "", url)
+        # The first definition of a label is the one Markdown uses.
+        if (!(label in defs)) defs[label] = url
+      }
+      fence = ""; want = 0; cap = ""
+      for (i = 1; i <= nl; i++) {
+        inside = step(line[i])
+        if (ended) { want = 1; at = opened; cap = "" }
+        if (inside) continue
+        if (want && cap == "" && cur ~ /^[[:space:]]*$/) continue
+        if (want && cap == "" && cur ~ /^[[:space:]]*\*[^*[:space:]]/) { cap = trim(cur); continue }
+        starts = (lc ~ image || lc ~ html || svg_ref(cur))
+        # A caption runs to a blank line, a fence or the next diagram.
+        if (want && cap != "" && cur !~ /^[[:space:]]*$/ && cur !~ opener && !starts) { cap = cap " " cur; continue }
+        flush()
+        if (cur ~ opener) { open_fence(i); continue }
+        if (cur ~ def) continue
+        if (starts) { want = 1; at = i; cap = "" }
+      }
+      if (fence != "" && mermaid) { want = 1; at = opened; cap = "" }
       flush()
-      for (i = 1; i <= n; i++) if (rr[i] == "" || tolower(defs[rr[i]]) ~ /\.svg([?#]|$)/) print rp[i] "\t" rl[i] "\t" rc[i]
-      n = 0; split("", defs); fence = ""
+      nl = 0; fence = ""
     }
     BEGIN {
       opener = "^[[:space:]]*(```|~~~)"; image = "!\\[.*\\]\\([^)]*\\.svg[^)]*\\)"
-      html = "<img[^>]*src=[\"\047]?[^\"\047 >]*\\.svg"; refimg = "!\\[[^]]*\\]\\[[^]]*\\]"
+      html = "<img[^>]*src=[\"\047]?[^\"\047 >]*\\.svg"
+      bang = "!\\[[^]]*\\]"; second = "^\\[[^]]*\\]"
       def = "^[[:space:]]*\\[[^]]+\\]:"
     }
     FNR == 1 { if (path != "") page_end(); path = FILENAME }
-    {
-      # A block quote is read as its content; inside a fence, only if the
-      # fence opened in one. The quote, and a fence opened in it, end at the
-      # first line outside it.
-      s = $0; quoted = sub(/^[[:space:]]*(>[[:space:]]?)+/, "", s)
-      if (fence != "" && fenceq && !quoted) { fence = ""; if (mermaid) { want = 1; cap = "" } }
-      if (fence == "" || fenceq) $0 = s
-      # HTML tags and file names match in any case.
-      lc = tolower($0)
-    }
-    fence != "" {
-      # A fence closes only on a line of its own character, at least as long.
-      t = trim($0)
-      run = (substr(fence, 1, 1) == "`") ? (t ~ /^`+$/) : (t ~ /^~+$/)
-      if (run && length(t) >= length(fence)) { fence = ""; if (mermaid) { want = 1; cap = "" } }
-      next
-    }
-    want && cap == "" && $0 ~ /^[[:space:]]*$/ { next }
-    want && cap == "" && $0 ~ /^[[:space:]]*\*[^*[:space:]]/ { cap = trim($0); next }
-    want && cap != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ opener && lc !~ image && lc !~ html && lc !~ refimg { cap = cap " " $0; next }
-    want { flush() }
-    $0 ~ opener {
-      t = trim($0); match(t, /^(`+|~+)/)
-      fence = substr(t, 1, RLENGTH); mermaid = (trim(substr(t, RLENGTH + 1)) ~ /^mermaid/); at = FNR; fenceq = quoted
-      next
-    }
-    $0 ~ def {
-      t = trim($0); k = index(t, "]:"); label = tolower(substr(t, 2, k - 2))
-      url = trim(substr(t, k + 2))
-      # A destination in angle brackets may hold a space; otherwise it ends at one.
-      if (url ~ /^</) { sub(/^</, "", url); sub(/>.*$/, "", url) } else sub(/[[:space:]].*$/, "", url)
-      defs[label] = url
-      next
-    }
-    lc ~ image || lc ~ html { want = 1; at = FNR; cap = ""; ref = ""; next }
-    lc ~ refimg {
-      match($0, refimg); m = substr($0, RSTART, RLENGTH); k = index(m, "][")
-      label = substr(m, k + 2, length(m) - k - 2); if (label == "") label = substr(m, 3, k - 3)
-      want = 1; at = FNR; cap = ""; ref = tolower(label)
-    }
+    { line[++nl] = $0 }
     END { if (path != "") page_end() }
   ' "$@"
 }

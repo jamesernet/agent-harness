@@ -30,8 +30,9 @@ flowchart LR
     W["Private workstation"] -->|"Bindings"| A
 ```
 
-*Ownership model, as designed; for review, 27 Dec 2026. Baseline: `273db6a`,
-[project instructions](AGENTS.md) and [work contexts](docs/operations.md#work-contexts).
+*Ownership model, as designed; for review, 29 Dec 2026. Baseline: `6c748b0`,
+[project instructions](AGENTS.md) and [work contexts](docs/operations.md#work-contexts);
+re-checked after #682 changed only the release steps, and it still holds.
 Arrows describe inputs, not an authentication or isolation guarantee.*
 
 | Owner | Keeps |

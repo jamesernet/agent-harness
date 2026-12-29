@@ -232,6 +232,35 @@ jq -e 'any(.checks[]; .id == "codex-global-guidance" and (.detail | contains("is
 defaults_of() { jq -r '.checks[] | select(.id == "codex-subagent-defaults") | .status + " " + .detail' "$tmp/subagent-defaults.json"; }
 codex_config="$test_home/.codex/config.toml"
 [[ ! -e "$codex_config" ]] || cp -p "$codex_config" "$tmp/config.toml.saved"
+# Run the real embedded Python with only tomllib made unavailable. A shim
+# that merely returned an exit code would never exercise the ImportError path.
+python_bin="$(command -v python3)"
+mkdir -p "$tmp/no-tomllib/bin" "$tmp/no-tomllib/modules"
+printf '%s\n' 'raise ImportError("tomllib is unavailable in this test")' >"$tmp/no-tomllib/modules/tomllib.py"
+cat >"$tmp/no-tomllib/bin/python3" <<'SH'
+#!/bin/bash
+exec "$DOCTOR_TEST_PYTHON" "$@"
+SH
+chmod +x "$tmp/no-tomllib/bin/python3"
+printf '%s\n' '[agents]' 'default_subagent_model = "configured-model"' >"$codex_config"
+HOME="$test_home" PATH="$tmp/no-tomllib/bin:$PATH" PYTHONPATH="$tmp/no-tomllib/modules" \
+  DOCTOR_TEST_PYTHON="$python_bin" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" || true
+[[ "$(defaults_of)" == "NOT_VERIFIED this python3 has no tomllib, which needs Python 3.11 or later; default subagent model and effort not reported" ]] ||
+  fail "no-tomllib fallback did not report NOT_VERIFIED: $(defaults_of)"
+
+# Keep doctor's shell dependencies available while leaving python3 off PATH.
+mkdir -p "$tmp/no-python"
+for dependency in awk basename bash cat chmod cmp cp cut date diff dirname find git grep head jq ln mkdir mktemp mv perl readlink rm sed sh shasum sha256sum sleep sort tail tar tr uniq wc xargs; do
+  dependency_bin="$(command -v "$dependency" || true)"
+  [[ -z "$dependency_bin" ]] || ln -s "$dependency_bin" "$tmp/no-python/$dependency"
+done
+if PATH="$tmp/no-python" command -v python3 >/dev/null 2>&1; then
+  fail "no-python3 fallback fixture still finds python3"
+fi
+HOME="$test_home" PATH="$tmp/no-python" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" || true
+[[ "$(defaults_of)" == "NOT_VERIFIED python3 is not available to read $codex_config; default subagent model and effort not reported" ]] ||
+  fail "no-python3 fallback did not report NOT_VERIFIED: $(defaults_of)"
+
 if python3 -c 'import tomllib' 2>/dev/null; then
   rm -f "$codex_config"
   HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" ||
@@ -253,6 +282,11 @@ if python3 -c 'import tomllib' 2>/dev/null; then
     fail "a malformed config.toml made doctor fail"
   [[ "$(defaults_of)" == "NOT_VERIFIED $codex_config could not be read (TOMLDecodeError)"* ]] ||
     fail "a malformed config.toml was not marked not verified: $(defaults_of)"
+  printf '\377' >"$codex_config"
+  HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" ||
+    fail "an invalid-UTF-8 config.toml made doctor fail"
+  [[ "$(defaults_of)" == "NOT_VERIFIED $codex_config could not be read (UnicodeDecodeError)"* ]] ||
+    fail "invalid-UTF-8 config.toml did not name UnicodeDecodeError: $(defaults_of)"
   if [[ "$(id -u)" != 0 ]]; then
     printf '%s\n' '[agents]' 'default_subagent_model = "gpt-6-luna"' >"$codex_config"
     chmod 000 "$codex_config"
@@ -262,9 +296,6 @@ if python3 -c 'import tomllib' 2>/dev/null; then
       fail "an unreadable config.toml was reported instead of not verified: $(defaults_of)"
   fi
 else
-  HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" || true
-  [[ "$(defaults_of)" == "NOT_VERIFIED "*"tomllib"* ]] ||
-    fail "a python3 without tomllib did not leave the defaults not verified: $(defaults_of)"
   echo "doctor test: skipped the config.toml cases, python3 has no tomllib" >&2
 fi
 rm -f "$codex_config"

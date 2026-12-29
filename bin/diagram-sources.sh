@@ -63,7 +63,9 @@ while IFS=$'\t' read -r file line caption; do
     continue
   fi
   sources=()
-  while IFS= read -r source; do sources+=("$source"); done < <(caption_sources "$file" "$caption" | awk '!seen[$0]++')
+  # Without its trailing slash, a cited path is compared as the file, directory
+  # or submodule it names: git diff matches no file by "file/" (#688).
+  while IFS= read -r source; do sources+=("$source"); done < <(caption_sources "$file" "$caption" | sed 's|/$||' | awk '!seen[$0]++')
   [[ "${#sources[@]}" -gt 0 ]] || {
     unchecked=$((unchecked + 1))
     report+="$where: its caption names no source path; re-check it and name its sources"$'\n'
@@ -75,6 +77,21 @@ while IFS=$'\t' read -r file line caption; do
   if ! paths="$(git --literal-pathspecs diff --name-only "$baseline" HEAD -- "${sources[@]}" 2>/dev/null)"; then
     unchecked=$((unchecked + 1))
     report+="$where: git cannot compare its sources (${sources[*]}); check that each is a path in this repository"$'\n'
+    continue
+  fi
+  # A path in neither commit compares as unchanged, so a typo would read as a
+  # diagram that still holds (#684). One removed since the baseline is a change.
+  missing=""
+  for source in "${sources[@]}"; do
+    object="$source"
+    [[ "$object" != . ]] || object=""
+    # rev-parse, not cat-file: a submodule's commit is not in this repository.
+    git rev-parse --quiet --verify "HEAD:$object" >/dev/null || git rev-parse --quiet --verify "$baseline:$object" >/dev/null ||
+      missing="${missing:+$missing, }$source"
+  done
+  if [[ -n "$missing" ]]; then
+    unchecked=$((unchecked + 1))
+    report+="$where: its caption cites $missing, which is in neither HEAD nor baseline $baseline; correct the path, or cite one that exists"$'\n'
     continue
   fi
   [[ -n "$paths" ]] || continue
