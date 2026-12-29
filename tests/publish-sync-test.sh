@@ -234,6 +234,27 @@ run_sync --ref HEAD --consumer "$consumer" --root "$at_head" >/dev/null ||
 diff -r -x .git "$plain" "$at_head" >/dev/null ||
   fail "--ref HEAD wrote something other than a plain sync"
 
+# Executable files are regular sources too, including at a pinned ref.
+printf '#!/usr/bin/env bash\nprintf "public fixture\\n"\n' >"$harness/executable-source.sh"
+chmod +x "$harness/executable-source.sh"
+fixture_git -C "$harness" add executable-source.sh
+fixture_git -C "$harness" commit -q -m "executable source"
+executable_config="$tmp/executable.gitconfig"
+git config --file "$executable_config" --add llmctx.publish \
+  "executable-source.sh|$tmp/executable.example|lib/source.sh"
+executable_plain="$(new_site executable-plain)"
+executable_ref="$(new_site executable-ref)"
+out="$(GIT_CONFIG_GLOBAL="$executable_config" run_sync --consumer executable.example --root "$executable_plain")" ||
+  fail "an executable source did not sync from the working tree: $out"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$executable_config" run_sync --consumer executable.example --root "$executable_ref" --ref HEAD 2>&1)" || status=$?
+[[ "$status" == 0 ]] ||
+  fail "an executable source did not sync from --ref (exit $status): $out"
+cmp "$executable_plain/lib/source.sh" "$executable_ref/lib/source.sh" >/dev/null ||
+  fail "an executable source differed between plain sync and --ref"
+out="$(GIT_CONFIG_GLOBAL="$executable_config" run_sync --check --consumer executable.example --root "$executable_ref" --ref HEAD)" ||
+  fail "--check rejected the synced executable source: $out"
+
 # 4f. --ref reads the committed source, not an uncommitted edit, and --check
 #     compares against the same ref.
 #     The consumer and its first target both come from the map's first entry.
@@ -449,6 +470,80 @@ status=0
 out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync --consumer demo --root "$preflight_site" 2>&1)" || status=$?
 [[ "$status" == 2 && ! -e "$preflight_site/same.md" ]] ||
   fail "--root hid conflicting destinations (exit $status): $out"
+
+# Git metadata can live below a consumer under a name other than .git.
+# Reject it before an earlier valid destination is changed.
+metadata_site="$tmp/metadata-site"
+metadata_dir="$metadata_site/git-admin"
+mkdir -p "$metadata_site"
+fixture_git init -q --separate-git-dir="$metadata_dir" "$metadata_site"
+printf 'keep the first destination\n' >"$metadata_site/first.md"
+cp "$metadata_site/first.md" "$tmp/metadata-first.before"
+cp "$metadata_dir/config" "$tmp/metadata-config.before"
+for metadata_target in git-admin/config GIT-ADMIN/config git-admin/hooks/new-hook; do
+  git config --file "$preflight_config" --unset-all llmctx.publish
+  git config --file "$preflight_config" --add llmctx.publish "$edited_source|$metadata_site|first.md"
+  git config --file "$preflight_config" --add llmctx.publish "$other_source|$metadata_site|$metadata_target"
+  status=0
+  out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+  [[ "$status" == 2 ]] &&
+    cmp "$metadata_site/first.md" "$tmp/metadata-first.before" >/dev/null &&
+    cmp "$metadata_dir/config" "$tmp/metadata-config.before" >/dev/null &&
+    [[ ! -e "$metadata_dir/hooks/new-hook" ]] ||
+    fail "publication into a separate Git directory did not fail before writes (exit $status): $out"
+done
+
+# A similar prefix outside the metadata directory is still a valid target.
+git config --file "$preflight_config" --unset-all llmctx.publish
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$metadata_site|git-admin-copy/config"
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync)"
+[[ -f "$metadata_site/git-admin-copy/config" ]] ||
+  fail "a non-metadata sibling target was rejected: $out"
+
+# A linked worktree's common directory can be inside the consumer while its
+# own Git directory is only one subdirectory of that common directory.
+common_primary="$(new_site metadata-primary)"
+fixture_git -C "$common_primary" commit -q --allow-empty -m "worktree seed"
+common_linked="$tmp/metadata-linked"
+fixture_git -C "$common_primary" worktree add -q -b metadata-linked "$common_linked"
+linked_git_dir="$(fixture_git -C "$common_linked" rev-parse --git-dir)"
+linked_git_name="$(basename "$linked_git_dir")"
+common_store="$common_linked/git-common"
+mv "$common_primary/.git" "$common_store"
+printf 'gitdir: %s\n' "$common_store" >"$common_primary/.git"
+printf 'gitdir: %s/worktrees/%s\n' "$common_store" "$linked_git_name" >"$common_linked/.git"
+fixture_git -C "$common_linked" rev-parse --show-toplevel >/dev/null
+printf 'keep the linked destination\n' >"$common_linked/first.md"
+cp "$common_linked/first.md" "$tmp/common-first.before"
+cp "$common_store/config" "$tmp/common-config.before"
+git config --file "$preflight_config" --unset-all llmctx.publish
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$common_linked|first.md"
+git config --file "$preflight_config" --add llmctx.publish "$other_source|$common_linked|git-common/config"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+[[ "$status" == 2 ]] &&
+  cmp "$common_linked/first.md" "$tmp/common-first.before" >/dev/null &&
+  cmp "$common_store/config" "$tmp/common-config.before" >/dev/null ||
+  fail "publication into a worktree common directory did not fail before writes (exit $status): $out"
+
+# Existing non-directory parents invalidate the map before any sync.
+file_parent_site="$(new_site file-parent-site)"
+printf 'keep the earlier destination\n' >"$file_parent_site/first.md"
+cp "$file_parent_site/first.md" "$tmp/file-parent-first.before"
+mkdir -p "$file_parent_site/nested"
+for file_parent in blocker nested/blocker; do
+  printf 'keep the parent file\n' >"$file_parent_site/$file_parent"
+  cp "$file_parent_site/$file_parent" "$tmp/file-parent.before"
+  git config --file "$preflight_config" --unset-all llmctx.publish
+  git config --file "$preflight_config" --add llmctx.publish "$edited_source|$file_parent_site|first.md"
+  git config --file "$preflight_config" --add llmctx.publish "$other_source|$file_parent_site|$file_parent/child.md"
+  status=0
+  out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+  [[ "$status" == 2 ]] &&
+    cmp "$file_parent_site/first.md" "$tmp/file-parent-first.before" >/dev/null &&
+    cmp "$file_parent_site/$file_parent" "$tmp/file-parent.before" >/dev/null ||
+    fail "a non-directory parent did not fail before writes (exit $status): $out"
+done
 
 # Ancestor/descendant file targets conflict in either registration order.
 for order in parent-first child-first; do

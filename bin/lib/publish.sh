@@ -16,8 +16,8 @@ publish_relative_path() {
   esac
 }
 
-# Symlinks below either configured root could redirect a relative path. Root
-# aliases themselves are allowed; their physical path is the selected root.
+# Symlinks and existing non-directory parents below either root are rejected.
+# Root aliases are allowed; their physical path is the selected root.
 publish_contained_path() {
   local current="$1" rest="$2" part
   while [[ -n "$rest" ]]; do
@@ -25,6 +25,9 @@ publish_contained_path() {
     current="$current/$part"
     case "$part" in .[gG][iI][tT]) return 1 ;; esac
     [[ ! -L "$current" ]] || return 1
+    if [[ "$rest" == */* && -e "$current" && ! -d "$current" ]]; then
+      return 1
+    fi
     [[ "$rest" == */* ]] || break
     rest="${rest#*/}"
   done
