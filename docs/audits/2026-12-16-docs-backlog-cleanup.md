@@ -75,8 +75,8 @@ waiting on an owner check, or explicitly deferred.
 
 The reconciliation targets the existing indexes #224 and #331, plus the
 remaining manual check in #347. Shipped work moves out of the pending lists;
-active work keeps its own issue and owner. #327 and workstation#43 already
-have session-pause notes. No new implementation, runtime adoption or broad
+active work keeps its own issue and owner. #327 and an issue in the owner's
+private workstation repository already have session-pause notes. No new implementation, runtime adoption or broad
 backlog closure is part of this pass.
 
 ## Proposed patch set

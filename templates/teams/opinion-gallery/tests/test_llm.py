@@ -168,3 +168,40 @@ def test_anthropic_omits_api_key_so_the_sdk_resolves_its_own(monkeypatch):
     assert "api_key" not in seen and seen["timeout"] == 120
     AnthropicLLM("k", "claude-opus-5", base_url="https://proxy.test")
     assert seen["api_key"] == "k" and seen["base_url"] == "https://proxy.test"
+
+
+# Keywords Anthropic's structured outputs accept in a schema the gallery sends
+# (build-with-claude/structured-outputs/schema-rules). Numerical constraints such
+# as minimum and maximum return a 400, and every object must set
+# additionalProperties to false.
+_ACCEPTED_KEYWORDS = {"type", "properties", "required", "items", "enum", "anyOf", "additionalProperties", "description"}
+
+
+def _schema_problems(schema, path="$"):
+    problems = [f"{path}: `{k}` is not accepted" for k in schema if k not in _ACCEPTED_KEYWORDS]
+    if schema.get("type") == "object" and schema.get("additionalProperties") is not False:
+        problems.append(f"{path}: an object must set additionalProperties to false")
+    for key, sub in schema.get("properties", {}).items():
+        problems += _schema_problems(sub, f"{path}.{key}")
+    if "items" in schema:
+        problems += _schema_problems(schema["items"], f"{path}[]")
+    for i, branch in enumerate(schema.get("anyOf", [])):
+        problems += _schema_problems(branch, f"{path}|{i}")
+    return problems
+
+
+@pytest.mark.parametrize("name", ["TRIAGE_SCHEMA", "DEBATE_SCHEMA", "QUALIFICATION_SCHEMA"])
+def test_sent_schemas_use_only_what_anthropic_structured_outputs_accept(name):
+    from opinion_gallery import prompts
+
+    assert _schema_problems(getattr(prompts, name)) == []
+
+
+def test_triage_stance_stays_bounded_without_numerical_constraints():
+    from opinion_gallery import prompts
+
+    row = {"id": "s1", "section": "TECH", "stance": 3, "reason": "r"}
+    validate({"stories": [row]}, prompts.TRIAGE_SCHEMA)
+    for bad in (-1, 6):
+        with pytest.raises(LLMJsonError):
+            validate({"stories": [{**row, "stance": bad}]}, prompts.TRIAGE_SCHEMA)
