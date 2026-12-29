@@ -83,11 +83,11 @@ enough, so the lint refuses every other spelling instead of guessing which
 ones Codex or Claude Code accepts. It does not see a key spelled with a YAML
 escape.
 
-Five skills pin an `effort` level. It is an override, not a floor: the skill
+Six skills pin an `effort` level. It is an override, not a floor: the skill
 runs at that level whatever the session is set to, up or down. `threat-model`,
-`tech-due-diligence`, `review-money-movement` and `review-shopify-storefront`
-pin `xhigh`; `site-visual-baseline` pins `medium`, deliberately cheaper than
-most sessions. Two name a managed subagent for their fan-out work so the model
+`tech-due-diligence`, `review-money-movement`, `review-shopify-storefront`
+and `orchestrate` pin `xhigh`; `site-visual-baseline` pins `medium`, deliberately
+cheaper than most sessions. Two name a managed subagent for their fan-out work so the model
 and turn budget of that work has a default that travels with the skill:
 `review-prose` and `improve-codebase-architecture`. The agents live in
 [`../agents/`](../agents/README.md).
@@ -117,7 +117,8 @@ the source-backed library, and audit-docs-drift checks the docs the others read.
 
 ### Intake pipeline
 
-Session start → issue → triage → slices → worktree → implementation → review → handoff. All slash-only.
+Session start → issue → triage → slices → worktree → implementation → review → handoff.
+These skills are slash-only except `orchestrate`, which also loads implicitly.
 Run `/setup-skills` once per repo; the others read the `docs/agents/*.md` it
 writes, so they never hardcode where a repo keeps its tracker, labels or briefs.
 
@@ -126,6 +127,7 @@ writes, so they never hardcode where a repo keeps its tracker, labels or briefs.
 | [setup-skills](setup-skills/) | `/setup-skills` | per-repo config: tracker, label vocabulary, domain-doc layout, where briefs and handoffs go, worktree helper, merge proof | reports what the repo already answers instead of asking cold; refuses to recreate a briefs directory a repo has retired |
 | [triage](triage/) | `/triage` | issue and PR state machine | verifies the claim before the interview; writes agent-ready briefs; keeps a knowledge base of rejected requests; supporting [AGENT-BRIEF](triage/AGENT-BRIEF.md), [OUT-OF-SCOPE](triage/OUT-OF-SCOPE.md) |
 | [to-issues](to-issues/) | `/to-issues` | a plan into tracer-bullet vertical-slice issues | writes the parent PRD issue from the conversation first when none exists, without interviewing |
+| [orchestrate](orchestrate/) | `/orchestrate` · auto | plan coordination from a parent issue ledger | one durable comment, active-holder resumption, reports instead of transcripts, and the handoff to a fresh main-session orchestrator; the sole procedure for its duties and limits |
 | [grab](grab/) | `/grab` | issue → worktree → brief → implement → handoff in one motion | built for several sessions in parallel; verifies each acceptance criterion with evidence, not claims; signs its claim, PR body and comments with an `Agent:` line; before any merge it re-reads the comments, and under a merge hold or an open DO-NOT-MERGE it shows the owner and waits for a yes |
 | [handoff](handoff/) | `/handoff` | compact the session for the next agent | puts the handoff where this repo keeps them, which differs per repo; redacts; points at artifacts rather than copying them |
 | [close-out](close-out/) | `/close-out` | inspect worktrees before sessions close | preserves authorized commits and ticket handoffs, lists what the current session learned that is recorded nowhere and proposes one home for each, exposes unknown session state, and leaves worktree/branch cleanup to its own workflow |
@@ -231,6 +233,12 @@ to persist a choice or use `--bundle` for one invocation.
 | `platform` | a backend other things depend on | core + threat-model, review-data-privacy |
 | `fintech` | somewhere money moves (additive) | the payments and fintech family |
 | `metered` | willing to spend on a third-party API (additive) | the motion family; `all` excludes these, so they arrive only when the bundle is named. Name it persistently — `git config --global llmctx.skillBundle webapp,metered` — because `--bundle` is one-shot and the next plain install returns to the configured selection or `default` |
+
+`orchestrate` belongs to opt-in `core` and is also selected by `all`. The
+[orchestrator agent](../agents/README.md#launch-the-orchestrator-as-the-main-session)
+is installed independently by `agents install`; explicitly select `core` or
+`all` before launching it so its preloaded skill is available. This does not
+widen the three-skill `default` bundle.
 
 Every skill in this directory must appear in at least one bundle;
 `bin/lint-skills.sh` enforces it.

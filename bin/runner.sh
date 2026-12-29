@@ -63,8 +63,11 @@ case "$operation" in
       exit 2
     }
     protected=behavioral outward=behavioral preflight=manual managed=false
-    instruction=AGENTS.md
+    instruction=AGENTS.md runner_limit=
     case "$runner" in
+      grok)
+        runner_limit=" Grok's Claude compatibility reads ~/.claude whatever CLAUDE_CONFIG_DIR names, so in a tree routed to another Claude account it discovers the default account's entry instruction file, hooks, skills, agents and permission rules (observed on Grok 1.0.122, #692)."
+        ;;
       claude)
         instruction=CLAUDE.md managed=true
         protected=policy-hook outward=policy-hook preflight=session-hook
@@ -79,12 +82,12 @@ case "$operation" in
     esac
     jq -n --arg runner "$runner" --arg instruction "$instruction" \
       --arg protected "$protected" --arg outward "$outward" --arg preflight "$preflight" \
-      --argjson managed "$managed" '{
+      --arg runner_limit "$runner_limit" --argjson managed "$managed" '{
         schemaVersion: 1, runner: $runner, instructionFile: $instruction,
         managedInstall: $managed, runtimeVerified: false,
         inference: "configured separately by the runner and private work context",
         controls: {protectedPush: $protected, outwardWrites: $outward, preflight: $preflight},
-        limits: "Implementation coverage only. Hook trust, active policy, sandbox, credentials, connector permissions and model capability require live verification."
+        limits: ("Implementation coverage only. Hook trust, active policy, sandbox, credentials, connector permissions and model capability require live verification." + $runner_limit)
       }'
     ;;
   *) usage ;;

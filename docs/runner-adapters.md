@@ -196,6 +196,24 @@ platform; they are not a sandbox guarantee.
   `~/.claude/CLAUDE.md` as instructions, the hooks from
   `~/.claude/settings.json` with `waitsForFolderTrust: true`, and the
   permission rules there, allow rules included.
+  - On this release it is the default account's. With `CLAUDE_CONFIG_DIR` set
+    to a second installed account's directory, the instruction file, hooks,
+    skills, agents, permission source and loaded-rule count were identical.
+    Every path stayed under `~/.claude`, and the second directory was never
+    mentioned (#692). The two accounts differ in skills and hooks, so the
+    comparison could have told them apart; their agents are identical, so for
+    agents it shows only the paths. A tree routed to another Claude account
+    therefore gets the default account's set under Grok. `runner describe
+    grok` names this in `limits`.
+  - `~/.claude/CLAUDE.md` loads, but the rule files it `@`-imports do not. A
+    one-shot run with no file tools answered from the entry file and not from
+    an imported rule file (#692). One of the three imported files was probed,
+    from the model's answers, not from a dump of its context.
+  - Not checked: a project's own `.claude/` directory, inherited hooks in a
+    one-shot run in a folder never trusted, and what the account gate does
+    under Grok. By reading `bin/claude-hooks/account-gate.sh`, it acts only on
+    Claude Code's tool names, so it would not act on Grok's; no run has
+    shown this.
 - **Inherited hooks** run. In a trusted throwaway folder, the branch, account,
   irreversible and outward gates each ran on Grok's tool calls and logged
   `hook allowed`; an edit on `main` and a `git push` went ahead (#692). Grok
@@ -203,6 +221,21 @@ platform; they are not a sandbox guarantee.
   `search_replace` and `run_terminal_command`, which the gates do not
   recognize, so they return nothing. With only the tool name changed to
   `Edit` or `Bash`, the branch and outward gates answer `ask` (#698).
+- **Since #698** the gates judge Grok's names as the Claude tools they stand
+  for: `run_terminal_command` and `Shell` as Bash; `search_replace`,
+  `hashline_edit` and `StrReplace` as Edit; `EditNotebook` as NotebookEdit.
+  `run_terminal_command` and `search_replace` were captured live; the rest come
+  from Grok's guide (`10-hooks.md`). `llmctx_target_tool` in
+  `bin/lib/target.sh` holds the list. A tool name they do not know asks,
+  naming the tool, even where the gate's policy is `off` and outside any
+  repository, because the gate cannot tell what the call changes. The account
+  gate asks only where account routes are configured.
+- **A hook's `ask` holds.** A probe hook that answered `ask` for
+  `search_replace` and `run_terminal_command` brought up a prompt naming it in
+  `auto-review`, `--permission-mode default` and `--always-approve`; the
+  prompt offers "Always allow", so a person can approve past it. A one-shot
+  `-p --always-approve` run refused the call and still exited 0 (#698). This
+  was a probe hook, not the fixed gates.
 - **Plan mode** stopped a file write only because the model followed its
   instruction; no tool was refused. Its instructions also permit writes to a
   plan file. In a one-shot run it does not run a shell command that needs

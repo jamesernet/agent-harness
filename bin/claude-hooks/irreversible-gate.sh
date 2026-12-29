@@ -141,7 +141,16 @@ tool="$(printf '%s' "$input" | jq -r '.tool_name // ""' 2>/dev/null)"
 # claude/settings.json is re-checked here rather than trusted, for the reason
 # branch-gate.sh gives: a hook that depends on its registration being right
 # is a hook that silently stops working when the registration drifts.
-[[ "$tool" == "Bash" ]] || exit 0
+# Another runner's name for the shell is judged as Bash, and a name nobody
+# knows asks (#698); bin/lib/target.sh says why.
+llmctx_target_tool "$tool"
+if [[ "$LLMCTX_TOOL" == unknown ]]; then
+  llmctx_target_unknown_tool_reason irreversible-gate.sh "$tool"
+  jq -nc --arg r "$LLMCTX_TOOL_REASON" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $r}}'
+  exit 0
+fi
+[[ "$LLMCTX_TOOL" == "Bash" ]] || exit 0
 
 cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // ""' 2>/dev/null)"
 [[ -n "$cmd" ]] || exit 0
