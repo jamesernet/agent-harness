@@ -794,7 +794,7 @@ here — see [ADR-001](https://github.com/jamesernet/agent-harness/issues/21) an
 
 ## Update
 
-Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Then run `bin/install-git-hooks.sh` with no arguments, on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 8 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
+Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Register intended refresh targets in private global Git configuration, then run `bin/install-git-hooks.sh` with no arguments on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 8 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
 
 ## Develop skills
 
@@ -845,8 +845,8 @@ release-based sync examples. Publication is separate from installation.
    this object.
 7. Let tag CI verify the tag and portable suite before workstation automation adopts it.
 8. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
-   with no arguments walks the built-in repositories and every `llmctx.repo`
-   registration and prints `current`, `refreshed` or `installed` per repository
+   with no arguments walks only global `llmctx.repo` registrations, including
+   private Git includes, and prints `current`, `refreshed` or `installed` per repository
    with a summary. The hook and its policy library live in `.git/`, which is
    never cloned, so a release that changes either leaves every repository's
    guard behind until this runs; a `refreshed` line is one that had.
