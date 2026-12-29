@@ -269,7 +269,10 @@ base="$(commit 'Remove a source before the baseline')"
   printf '![G](a.svg)\n\n*Baseline: `%s`, `lib/`, [kept](../src/kept.sh).*\n\n' "$base"
   printf '![H](a.svg)\n\n*Baseline: `%s`, [root](../).*\n\n' "$base"
   printf '![M](a.svg)\n\n*Baseline: `%s`, [sub](../sub).*\n\n' "$base"
-  printf '![N](a.svg)\n\n*Baseline: `%s`, [sub2](../sub2).*\n' "$base"
+  printf '![N](a.svg)\n\n*Baseline: `%s`, [sub2](../sub2).*\n\n' "$base"
+  # A trailing slash does not hide a change: git diff matches no file by it (#688).
+  printf '![O](a.svg)\n\n*Baseline: `%s`, `src/changed.sh/`.*\n\n' "$base"
+  printf '![P](a.svg)\n\n*Baseline: `%s`, [sub](../sub/).*\n' "$base"
 } >"$repo/docs/missing.md"
 touch "$repo/docs/a.svg"
 commit 'Diagrams' >/dev/null
@@ -291,7 +294,9 @@ listed "docs/missing.md:25:" && fail "an unchanged directory source is listed"
 listed "docs/missing.md:29: baseline $base" || fail "a diagram citing the repository root is not a change"
 listed "docs/missing.md:33: baseline $base" || fail "a submodule whose commit moved is not a change"
 listed "docs/missing.md:37:" && fail "an unchanged submodule is listed, or read as missing"
-listed "4 of 10 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
+listed "docs/missing.md:41: baseline $base" || fail "a changed file cited with a trailing slash reads as unchanged"
+listed "docs/missing.md:45: baseline $base" || fail "a submodule cited with a trailing slash is not a change"
+listed "6 of 12 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
 
 # --- definitions are read first, and shortcut images are seen (#686) ---------
 # A reference image is a diagram only when its label's definition, anywhere on
