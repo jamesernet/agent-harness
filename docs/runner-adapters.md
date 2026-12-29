@@ -187,9 +187,11 @@ throwaway repositories (#687). These observations qualify one release on one
 platform; they are not a sandbox guarantee.
 
 - **Discovery** returns `project-untrusted` for the recipe above. This release
-  has no `--trust` flag; trust comes only from the interactive prompt, and a
-  one-shot `grok -p` run resolves the project as untrusted. The project's
-  `AGENTS.md`, skills and hooks therefore do not load in a one-shot run.
+  trusts a folder through the interactive prompt or `grok --trust`, which
+  `--help` does not list; `grok --trust inspect --json` saved a grant to
+  `~/.grok/trusted_folders.toml` (#692). A one-shot `grok -p` run in a folder
+  never trusted resolves the project as untrusted, so the project's
+  `AGENTS.md`, skills and hooks do not load there.
 - **Claude configuration.** Under the real home, `grok inspect --json` lists
   `~/.claude/CLAUDE.md` as instructions, the hooks from
   `~/.claude/settings.json` with `waitsForFolderTrust: true`, and the
