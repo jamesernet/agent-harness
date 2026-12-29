@@ -194,6 +194,11 @@ platform; they are not a sandbox guarantee.
   `~/.claude/CLAUDE.md` as instructions, the hooks from
   `~/.claude/settings.json` with `waitsForFolderTrust: true`, and the
   permission rules there, allow rules included.
+- **Inherited hooks** run. In a trusted throwaway folder, the branch, account,
+  irreversible and outward gates each ran on Grok's tool calls and logged
+  `hook allowed`; an edit on `main` and a `git push` went ahead. Given the same
+  actions directly, the branch and outward gates answer `ask`, and Grok's hook
+  interface offers only `deny` and `block` (#692).
 - **Plan mode** stopped a file write only because the model followed its
   instruction; no tool was refused. Its instructions also permit writes to a
   plan file. In a one-shot run it does not run a shell command that needs

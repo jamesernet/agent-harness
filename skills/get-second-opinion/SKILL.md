@@ -88,7 +88,7 @@ The `read-only` sandbox is what keeps Grok out of the repository; plan mode only
 - The checkout comparison is a tripwire for writes to the checkout, not a proof that nothing was written. It covers tracked files, untracked files that are not ignored, which ignored files exist (not what they contain), the git config and regular files under the hooks folder. It does not see edits to existing ignored files, such as `.claude/settings.local.json`, symlinked hooks, refs, or files outside the checkout. If `ask_grok` withholds the answer, tell the user the checkout changed during the run, show `git status`, and do not use the answer.
 - On macOS the sandbox limits a command's network through proxy settings, not at the system level. A command an inherited allow rule covers may run, inside the sandbox, without approval.
 
-`grok inspect --json` also lists Claude Code's user configuration as Grok's: `~/.claude/CLAUDE.md`, its hooks and its permission rules. It reports each of those hooks as waiting for folder trust, and a one-shot run trusts no folder, so do not count on the harness gates there.
+`grok inspect --json` also lists Claude Code's user configuration as Grok's: `~/.claude/CLAUDE.md`, its hooks and its permission rules. Those hooks run under Grok, the harness gates among them: seen in a trusted folder, and Grok's hooks guide says a one-shot run runs your own hooks in any folder. Do not count on the gates: Grok's hooks can only deny or block, so a gate that asks does not stop the call (#692).
 
 Any of these calls can take minutes. Run it in the background where your tools allow.
 
