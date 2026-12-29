@@ -919,7 +919,7 @@ try:
         data = tomllib.load(stream)
 except FileNotFoundError:
     sys.exit(3)
-except (OSError, tomllib.TOMLDecodeError) as exc:
+except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
     print(type(exc).__name__)
     sys.exit(4)
 agents = data.get("agents")

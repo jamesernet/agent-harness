@@ -1,15 +1,17 @@
 ---
 name: get-second-opinion
-description: Ask the other coding agent on this machine (Codex from Claude Code, Claude Code from Codex) for an independent, read-only second opinion on a diff, a design or a diagnosis, then report where the two agree and disagree. Use when the user asks for a second opinion or a cross-check, says "ask Codex", "ask Claude", or "what would Codex/Claude say", or wants another model to review a change before it ships. Not for handing work to another agent (delegate-to-other-agent hands it one slice; a whole ticket is a handoff on the ticket), and never a way to make changes through the other agent.
+description: Ask the other coding agent on this machine (Codex from Claude Code, Claude Code from Codex, or Grok when the user names it) for an independent, read-only second opinion on a diff, a design or a diagnosis, then report where the two agree and disagree. Use when the user asks for a second opinion or a cross-check, says "ask Codex", "ask Claude", "ask Grok", or "what would Codex/Claude/Grok say", or wants another model to review a change before it ships. Not for handing work to another agent (delegate-to-other-agent hands it one slice; a whole ticket is a handoff on the ticket), and never a way to make changes through the other agent.
 ---
 
 # Get a second opinion
 
-The other agent reads and answers; it never writes. Everything below keeps it that way.
+The other agent reads and answers; it never changes the repository. Everything below keeps it that way.
 
 ## 1. Which agent is the other one
 
-From Claude Code, ask Codex. From Codex, ask Claude Code. If the other CLI is not on `PATH` (`command -v codex`, `command -v claude`), say so and stop. Do not install it.
+From Claude Code, ask Codex. From Codex, ask Claude Code. Ask Grok only when the user names it. If the CLI is not on `PATH` (`command -v codex`, `command -v claude`, `command -v grok`), say so and stop. Do not install it.
+
+Before asking Grok, run `git config --get llmctx.contextProfile` in the repository. If it names a work-context file whose `[ai] allow_code_egress` is `false`, stop. If it names one at all, ask the user before sending this repository's content to xAI.
 
 ## 2. Write the brief
 
@@ -17,7 +19,9 @@ The brief is all the other agent knows. Include:
 
 - **The question**, in one sentence.
 - **What to read:** paths, a base branch or commit, the issue URL.
-- **What is already ruled out**, and where the repository's rules live (its `AGENTS.md` or `CLAUDE.md`).
+- **What is already ruled out**, and where the repository's rules live (its `AGENTS.md` or `CLAUDE.md`). Grok in a one-shot run does not load them itself, so tell it to read them.
+
+Grok in plan mode does not run a shell command that needs approval in a one-shot run, because it cannot ask, so expect no `git diff` or `git log` from it. Write what it needs to a file outside the repository (`diff="$(mktemp)"; git diff origin/main...HEAD > "$diff"`, or plain `git diff` for uncommitted work), name that file in the brief, and tell it to read files only.
 
 Leave out your own conclusion. An agent handed a hypothesis tends to return it confirmed. Ask for findings with `file:line` evidence, each marked verified or inferred, and a one-line verdict.
 
@@ -25,7 +29,7 @@ Leave out your own conclusion. An agent handed a hypothesis tends to return it c
 
 Run from the repository root. Where the repository's login is routed by direnv, prefix the command with `direnv exec .` so the call uses the same account as this session.
 
-Name the other agent's model, never its account default. Pick the smallest model that can judge this question, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session the largest you may pick without asking is a gpt-6.1 model such as `gpt-6.1-sol`; from a gpt-6.2 session, `sonnet`. Ask the user before a model in your tier or above.
+Name the other agent's model, never its account default. Pick the smallest model that can judge this question, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session the largest you may pick without asking is a gpt-6.1 model such as `gpt-6.1-sol`; from a gpt-6.2 session, `sonnet`. Ask the user before a model in your tier or above. The rule pairs no Grok model with a tier, so none can be shown smaller than yours: name the Grok model to the user (`grok models` lists them) and ask before running it.
 
 **From Claude Code, ask Codex:**
 
@@ -47,9 +51,48 @@ claude -p --model <model> --permission-mode plan "<brief>"
 
 In plan mode, Claude can read files and run read-only commands such as `git log`, but it refuses edits and writes. Inside Codex's sandbox, `claude` cannot reach its sign-in and answers "Not logged in". So run this one command outside the sandbox and approve it when Codex asks; plan mode is what keeps it read-only.
 
-Either call can take minutes. Run it in the background where your tools allow.
+**Ask Grok:**
 
-Never pass `--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox`, a writable sandbox, or another permission mode. If the answer says the other agent needed to change something to check it, report that as a finding rather than widening its access.
+First run `grok --version` and `uname -s`. These limits were seen on Grok 1.0.122 on macOS (`Darwin`) (#687). On another release or platform they are unchecked: tell the user so, and ask before going on. From Codex, ask the user first too: this was checked from Claude Code only, and Grok probably cannot reach its sign-in inside Codex's sandbox, as with `claude` above.
+
+```sh
+snap() { { git status --porcelain --untracked-files=all --ignored
+           git diff --binary HEAD 2>/dev/null || git diff --binary --cached
+           git ls-files -z --others --exclude-standard | xargs -0 cat
+           cat "$(git rev-parse --git-path config)"
+           find "$(git rev-parse --git-path hooks)" -type f -exec shasum {} + 2>/dev/null
+         } | shasum; }
+ask_grok() {
+  case "$(pwd -P)" in
+    /tmp | /tmp/* | /private/tmp | /private/tmp/*)
+      echo "repository under /tmp: stop" >&2; return 1 ;;
+  esac
+  local before out err rc=0
+  before="$(snap)"; out="$(mktemp)"; err="$(mktemp)"
+  grok -p --sandbox read-only --permission-mode plan --disable-web-search \
+    --no-memory --no-subagents -m "$model" "$brief" >"$out" 2>"$err"
+  # the error output comes first: read it before the answer
+  cat "$err"
+  if [ "$(snap)" = "$before" ]; then cat "$out"; else
+    echo "checkout changed: answer withheld" >&2; rc=1
+  fi
+  rm -f "$out" "$err"; return "$rc"
+}
+model=<model> brief="<brief>" ask_grok
+```
+
+The `read-only` sandbox is what keeps Grok out of the repository; plan mode only asks the model not to write.
+
+- The sandbox does not stop writes under `/tmp`, which is `/private/tmp` on macOS, from any repository, nor in `~/.grok/`. `ask_grok` refuses a repository under `/tmp`.
+- xAI documents that Grok warns and runs without the sandbox when it cannot apply one. A warning in the error output that the sandbox was not applied voids the run: report it and stop.
+- The checkout comparison is a tripwire for writes to the checkout, not a proof that nothing was written. It covers tracked files, untracked files that are not ignored, which ignored files exist (not what they contain), the git config and regular files under the hooks folder. It does not see edits to existing ignored files, such as `.claude/settings.local.json`, symlinked hooks, refs, other files under `.git`, or files outside the checkout. If `ask_grok` withholds the answer, tell the user the checkout changed during the run, show `git status`, and do not use the answer.
+- On macOS the sandbox limits a command's network through proxy settings, not at the system level. A command an inherited allow rule covers may run, inside the sandbox, without approval.
+
+`grok inspect --json` also lists Claude Code's user configuration as Grok's: `~/.claude/CLAUDE.md`, its hooks and its permission rules. Those hooks run under Grok, the harness gates among them: seen in a trusted folder, and Grok's hooks guide says a one-shot run runs your own hooks in any folder. Do not count on the gates: Grok sends its own tool names, such as `search_replace` and `run_terminal_command`, which the gates do not recognize: an edit on a protected branch and a push both went ahead (#698).
+
+Any of these calls can take minutes. Run it in the background where your tools allow.
+
+Never pass `--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox`, `--always-approve`, a writable sandbox or another sandbox profile, or another permission mode. If the answer says the other agent needed to change something to check it, report that as a finding rather than widening its access.
 
 ## 4. Report
 
