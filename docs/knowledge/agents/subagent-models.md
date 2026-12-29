@@ -24,6 +24,9 @@ sources:
   - id: cross
     resource: https://github.com/jamesernet/agent-harness/issues/379
     title: "agent-harness delegate and get-second-opinion can name the child's model"
+  - id: approvals
+    resource: https://github.com/jamesernet/agent-harness/blob/47fb465522ca890433ef1b1f3911926dcee681f9/rules/behavioral-guidelines.md
+    title: "Behavioral guidelines, the Approvals rule"
 ---
 
 # Subagent models
@@ -52,8 +55,9 @@ Work no role covers runs on the smallest model that can do it, named
 explicitly and smaller than the launcher's own, ranked by the order the rule
 gives. Before launching it on an equal or larger model, the agent asks the
 user, giving the task, why a smaller model will not do, the model and the
-number of agents. An approval covers only that scope. A machine's default
-subagent model only supplies a model when a launch names none.[^rule]
+number of agents. That approval, like any other, covers only the action and
+the effects the agent described.[^approvals] A machine's default subagent model
+only supplies a model when a launch names none.[^rule]
 
 ![Decision tree, as of #570, #532 and #427: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours and comparing the other agent's models by tier, or asks the user when none can be named.](subagent-models-decision.svg)
 
@@ -100,6 +104,8 @@ size.[^rule]
 [^decision]: Issue #530, the owner's decision of 23 Dec 2026 to size a subagent by
     its role, carried out in #570.
 [^agents]: Agents reference, `agents/README.md`.
+[^approvals]: Behavioral guidelines, `rules/behavioral-guidelines.md`, the Approvals
+    rule.
 [^cross]: Issue #379, the model option for a run of the other coding agent.
 [^codex-pin]: Issue #427, four Codex 0.178.0 runs in its `multi_agent` mode (not
     `multi_agent_v2`) on 21 Dec 2026: a role's pin
