@@ -298,6 +298,76 @@ listed "docs/missing.md:41: baseline $base" || fail "a changed file cited with a
 listed "docs/missing.md:45: baseline $base" || fail "a submodule cited with a trailing slash is not a change"
 listed "6 of 12 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
 
+# --- definitions are read first, and shortcut images are seen (#686) ---------
+# A reference image is a diagram only when its label's definition, anywhere on
+# the page, names an SVG. Any other image takes no caption and hides no line.
+repo="$work/defs"
+git init -q -b main "$repo"
+mkdir -p "$repo/src" "$repo/docs"
+for name in one two three four five six seven eight nine ten; do echo one >"$repo/src/$name.sh"; done
+base="$(commit 'Sources as drawn')"
+# A shortcut image, defined before it in another case or after it in brackets.
+# shellcheck disable=SC2016
+{
+  printf '[early]: flow.svg\n\n![Early]\n\n*Baseline: `%s`, `src/one.sh`.*\n\n' "$base"
+  printf '![late]\n\n*Baseline: `%s`, `src/two.sh`.*\n\n[late]: <a flow.svg>\n' "$base"
+} >"$repo/docs/shortcut.md"
+# A caption keeps the sources on its later lines when a line holds an image
+# that is not a diagram, whatever the lines before it end with.
+# shellcheck disable=SC2016
+{
+  printf '![D](flow.svg)\n\n*Baseline: `%s`. It is **bold**\n' "$base"
+  printf '%s\n' 'and escaped \*' 'and 2 *' '![x] in prose, then' 'a line holding ![y] and `![z]`, then `src/three.sh`.*' ''
+  printf '![E](flow.svg)\n\n*Baseline: `%s`.\nA photo, ![p][photo], then `src/four.sh`.*\n\n[photo]: photo.png\n' "$base"
+} >"$repo/docs/wrap.md"
+# An image that is not a diagram, with an italic line and the definitions
+# directly under it, hides neither the definitions nor the diagram after them.
+n=0
+for form in '![photo]' '![nothing]' '![Photo][photo]' '![photo][]'; do
+  n=$((n + 1))
+  # shellcheck disable=SC2016
+  {
+    printf '%s\n*A photo of the team.*\n[photo]: photo.png\n[flow]: flow.svg\n\n' "$form"
+    printf '![The flow][flow]\n\n*Baseline: `%s`, `src/five.sh`.*\n' "$base"
+  } >"$repo/docs/hide-$n.md"
+done
+# An inline image is not a shortcut, a reference image of an SVG is seen
+# whatever stands before it on its line, and a definition inside a code block
+# is not one.
+# shellcheck disable=SC2016
+{
+  printf '![flow](x.png)\n\n*Baseline: `%s`, `src/six.sh`.*\n\n' "$base"
+  printf '![A][flow] and ![photo]\n\n*Baseline: `%s`, `src/seven.sh`.*\n\n' "$base"
+  printf '![boxed]\n\n*Baseline: `%s`, `src/eight.sh`.*\n\n' "$base"
+  printf 'Compare ![old] and ![logo][photo] with ![B][flow]\n\n*Baseline: `%s`, `src/nine.sh`.*\n\n' "$base"
+  printf '[flow]: a.svg\n[photo]: photo.png\n\n```markdown\n[boxed]: flow.svg\n```\n'
+} >"$repo/docs/first.md"
+# The first definition of a label is the one that counts, wherever a later one
+# sits.
+# shellcheck disable=SC2016
+printf '[flow]: a.svg\n\n![Twice][flow]\n*Baseline: `%s`, `src/ten.sh`.*\n[flow]: photo.png\n' "$base" >"$repo/docs/twice.md"
+touch "$repo/docs/flow.svg" "$repo/docs/a flow.svg" "$repo/docs/a.svg" "$repo/docs/photo.png"
+commit 'Reference images of every kind' >/dev/null
+for name in one two three four five six seven eight nine ten; do echo two >"$repo/src/$name.sh"; done
+commit 'Change sources' >/dev/null
+run
+[[ "$rc" -eq 0 ]] || fail "the report exited $rc on the reference images"
+listed "docs/shortcut.md:3: baseline $base" || fail "a shortcut image defined above it is not seen"
+listed "docs/shortcut.md:7: baseline $base" || fail "a shortcut image defined below it is not seen"
+listed "changed: src/three.sh" || fail "a caption line holding a shortcut image that is not a diagram ends the caption"
+listed "docs/wrap.md:9: baseline $base" || fail "a caption line holding a reference image that is not an SVG ends the caption"
+for n in 6 7 12; do listed "docs/wrap.md:$n:" && fail "an image in a caption that is not a diagram starts one (line $n)"; done
+for n in 1 2 3 4; do
+  listed "docs/hide-$n.md:6: baseline $base" || fail "an image that is not a diagram hides the diagram after it (form $n)"
+  listed "docs/hide-$n.md:1:" && fail "an image that is not an SVG is read as a diagram (form $n)"
+done
+listed "docs/first.md:1:" && fail "an inline image is read as a shortcut to a definition of the same name"
+listed "docs/first.md:5: baseline $base" || fail "a full reference before a shortcut on one line is not read as the full reference"
+listed "docs/first.md:9:" && fail "a definition inside a code block is read as one"
+listed "docs/first.md:13: baseline $base" || fail "an image that is not a diagram hides the SVG reference image after it on its line"
+listed "docs/twice.md:3: baseline $base" || fail "a second definition of a label replaces the first"
+listed "11 of 11 diagrams cite a path changed since their baseline; 0 cannot be checked" || fail "the reference-image summary miscounts"
+
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that
 # holds what its caption check needs, in a repository of its own.
@@ -324,5 +394,11 @@ rc=0
 bash "$kt/tests/knowledge-test.sh" >"$work/out" 2>&1 || rc=$?
 [[ "$rc" -ne 0 ]] || fail "the knowledge test passes a code span with a space that names a path"
 listed "README.md:3: the caption cites docs/with space.md in a code span" || fail "the knowledge test does not name the spaced source"
+# A shortcut image of an SVG is a diagram to the knowledge test too (#686).
+printf '# Fixture\n\n![F]\n\nNo caption.\n\n[f]: docs/f.svg\n' >"$kt/README.md"
+rc=0
+bash "$kt/tests/knowledge-test.sh" >"$work/out" 2>&1 || rc=$?
+[[ "$rc" -ne 0 ]] || fail "the knowledge test passes a shortcut SVG image with no caption"
+listed "README.md:3: the diagram has no caption" || fail "the knowledge test does not see a shortcut SVG image"
 
 echo "diagram sources tests: passed"
