@@ -16,9 +16,8 @@ depth, audience, and tone — state which one applies before starting:
 - **Situation review** — pre-engagement or new-CTO onboarding. Audience:
   the founder. Emphasis: what to fix first, what to deliberately leave alone.
 
-Playbook templates for scoping and deliverables live in the jamesernet.com
-repo under `docs/knowledge/playbooks/` (fractional-cto-engagement,
-engagement-products).
+Use scoping and deliverable playbooks supplied by the project or engagement
+owner when available. The procedure below can be used on its own.
 
 ## 1. Scope and inputs
 
