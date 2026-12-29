@@ -516,7 +516,8 @@ tool="" cwd="" cmd="" file=""
 if ! {
   IFS= read -r -d '' tool && IFS= read -r -d '' cwd &&
     IFS= read -r -d '' cmd && IFS= read -r -d '' file
-} < <(jq -j '[.tool_name, .cwd, .tool_input.command, .tool_input.file_path]
+} < <(jq -j '[.tool_name, .cwd, .tool_input.command,
+    (.tool_input.file_path // .tool_input.path // .tool_input.target_notebook)]
     | map(if type == "string" then gsub("\u0000"; "") else "" end)
     | join("\u0000") + "\u0000"' 2>/dev/null <<<"$input"); then
   # Not a payload jq can read. It is not a tool call either, but if it names a
@@ -543,7 +544,23 @@ load_libraries() {
 }
 
 # The tool is re-checked here rather than trusted to the matcher in
-# claude/settings.json, as in the other gates.
+# claude/settings.json, as in the other gates. Another runner's name for a
+# tool is judged as the Claude tool it stands for, and a name nobody knows
+# asks (#698); bin/lib/target.sh says why. Claude Code's own names do not
+# load the libraries for it.
+case "$tool" in
+  Bash | Edit | Write | MultiEdit) ;;
+  *)
+    load_libraries || exit 0
+    llmctx_target_tool "$tool"
+    if [[ "$LLMCTX_TOOL" == unknown ]]; then
+      llmctx_target_unknown_tool_reason outward-gate.sh "$tool"
+      emit ask "$LLMCTX_TOOL_REASON"
+      exit 0
+    fi
+    tool="$LLMCTX_TOOL"
+    ;;
+esac
 case "$tool" in
   Bash) ;;
   Edit | Write | MultiEdit)
