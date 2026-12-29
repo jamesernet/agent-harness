@@ -203,6 +203,15 @@ platform; they are not a sandbox guarantee.
   `search_replace` and `run_terminal_command`, which the gates do not
   recognize, so they return nothing. With only the tool name changed to
   `Edit` or `Bash`, the branch and outward gates answer `ask` (#698).
+- **Since #698** the gates judge Grok's names as the Claude tools they stand
+  for: `run_terminal_command` and `Shell` as Bash; `search_replace`,
+  `hashline_edit` and `StrReplace` as Edit; `EditNotebook` as NotebookEdit.
+  `run_terminal_command` and `search_replace` were captured live; the rest come
+  from Grok's guide (`10-hooks.md`). A tool name they do not know asks,
+  naming the tool. `llmctx_target_tool` in `bin/lib/target.sh` holds the list.
+  Whether Grok shows a prompt for a gate's `ask` has not been observed, so the
+  inherited gates are not a control under Grok until that check is recorded
+  on #698.
 - **Plan mode** stopped a file write only because the model followed its
   instruction; no tool was refused. Its instructions also permit writes to a
   plan file. In a one-shot run it does not run a shell command that needs
