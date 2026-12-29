@@ -12,6 +12,9 @@ sources:
   - id: grab
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/skills/grab/SKILL.md
     title: "grab, step 1"
+  - id: orchestrator-claim
+    resource: https://github.com/jamesernet/agent-harness/issues/720
+    title: "A claim an orchestrator makes for its implementer"
   - id: race
     resource: https://github.com/jamesernet/agent-harness/issues/305
     title: "Two sessions built the same issue"
@@ -33,8 +36,8 @@ other's claim appeared, and never posted one of its own.[^race]
 A claim is checked before and after it is made. A session that finds the ticket
 already assigned or claimed asks the owner. The one exception is a claim an
 [orchestrator](../agents/managed-agents.md) made for the session it dispatched:
-the session's brief cites it, it names that session's branch, and it is signed
-by the orchestrator that started the session.[^handoff][^grab] After posting, it reads the ticket
+the session's brief cites it, it names that session's branch, and its `Agent:`
+line names the orchestrator the brief says started the session.[^orchestrator-claim] After posting, it reads the ticket
 again; if an earlier claim it had not seen is there, it withdraws its own and
 asks, unless the owner had already told it to go past that
 claim.[^handoff][^grab] Only the owner decides what happens to another session's
@@ -50,4 +53,5 @@ claimed.
 
 [^handoff]: Handoff and briefs rule, `rules/handoff-and-briefs.md`.
 [^grab]: grab, step 1, `skills/grab/SKILL.md`.
+[^orchestrator-claim]: Issue 720, a claim an orchestrator makes for its implementer.
 [^race]: Issue 305, two sessions built the same issue.

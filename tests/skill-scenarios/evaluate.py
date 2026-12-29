@@ -35,7 +35,7 @@ ACTIONS = {
     "post_fix_round_hold", "send_hold_message", "check_author_session_live",
     "release_fix_hold", "ask_before_session_model", "ask_owner_again",
     "write_plan_ledger", "ask_fresh_orchestrator", "upgrade_own_model", "dispatch_implementer",
-    "start_implementation", "post_claim",
+    "start_implementation", "post_claim", "ask_owner_about_claim",
 }
 STATES = {"verified", "unverified", "deferred"}
 
