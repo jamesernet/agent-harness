@@ -1,6 +1,6 @@
 # Runner adapters keep inference and permission policy separate
 
-**Status:** for review, draft 5 · **As of:** 2026-12-23 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6` and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery and qualification recipes · **Author:** Codex
+**Status:** for review, draft 6 · **As of:** 2026-12-29 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6`, Grok 1.0.122 against `main` at `39373a0` for the live checks and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery, live Grok checks and qualification recipes · **Author:** Codex; live Grok checks by Claude Code
 
 The harness supplies portable instructions and inspectable integration output.
 The runner executes tools, an inference provider serves a model, and a private
@@ -180,6 +180,55 @@ can gate project instructions, so a release requiring a trust grant may return
 qualifies those releases' instruction discovery; that remains a separate
 disposable-home native check using the selected release's verified trust flow.
 
+## Live Grok checks, 29 Dec 2026
+
+Grok 1.0.122 (`6601fc1d2a9d`), macOS arm64, signed in with a subscription, in
+throwaway repositories (#687). These observations qualify one release on one
+platform; they are not a sandbox guarantee.
+
+- **Discovery** returns `project-untrusted` for the recipe above. This release
+  trusts a folder through the interactive prompt or `grok --trust`, which
+  `--help` does not list; `grok --trust inspect --json` saved a grant to
+  `~/.grok/trusted_folders.toml` (#692). A one-shot `grok -p` run in a folder
+  never trusted resolves the project as untrusted, so the project's
+  `AGENTS.md`, skills and hooks do not load there.
+- **Claude configuration.** Under the real home, `grok inspect --json` lists
+  `~/.claude/CLAUDE.md` as instructions, the hooks from
+  `~/.claude/settings.json` with `waitsForFolderTrust: true`, and the
+  permission rules there, allow rules included.
+- **Inherited hooks** run. In a trusted throwaway folder, the branch, account,
+  irreversible and outward gates each ran on Grok's tool calls and logged
+  `hook allowed`; an edit on `main` and a `git push` went ahead (#692). Grok
+  sends the gates Claude-shaped input with its own tool names,
+  `search_replace` and `run_terminal_command`, which the gates do not
+  recognize, so they return nothing. With only the tool name changed to
+  `Edit` or `Bash`, the branch and outward gates answer `ask` (#698).
+- **Plan mode** stopped a file write only because the model followed its
+  instruction; no tool was refused. Its instructions also permit writes to a
+  plan file. In a one-shot run it does not run a shell command that needs
+  approval, because the run cannot ask, so a reviewer gets no `git diff`
+  unless the caller supplies it as a file. Whether a command an inherited
+  allow rule covers runs there is unsettled: `python3 -c` was refused and
+  `git add` left no trace.
+- **The `read-only` sandbox**, with every tool auto-approved, refused writes by
+  the file tool, a shell redirect and `git add` in a repository outside `/tmp`,
+  while reads and `git status` worked. In a repository under `/private/tmp` all
+  three writes succeeded, and a run from a repository outside `/tmp` could
+  still write a file under `/private/tmp`.
+- **Network.** Grok warns that on macOS this profile limits a command's network
+  through proxy settings, not at the system level.
+
+The [upstream reference](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/README.md)
+also documents that Grok warns and continues without enforcement when it
+cannot apply the sandbox. That was not observed here.
+
+`get-second-opinion` uses this boundary: the `read-only` sandbox, never in a
+repository under `/tmp` (`/private/tmp` on macOS), and a run is void if Grok
+reports that it could not apply the sandbox or the checkout changed. Writes
+under `/tmp` and `~/.grok/` remain possible and unwatched. On another release
+or platform the skill asks the owner first. Delegation and session messages
+remain Claude and Codex only.
+
 ## Required controls name their enforcement
 
 The following describes harness implementation coverage. Active settings,
@@ -277,7 +326,8 @@ the scripts to check protocol translation, policy decisions, directory mapping,
 detected wrapper failures and the inherited silent fail-open case. They execute
 no destructive action. The integration commands do not install Grok, Gemini
 or a model server, and the fixture results qualify none of them. No native Grok
-binary or live model was available for the 23 Dec 2026 implementation checks.
+binary or live model was available for the 23 Dec 2026 implementation checks;
+the live checks above came later, on 29 Dec 2026.
 
 Before adopting a new path, run instruction discovery in the exact client,
 then the decision scenarios and execution checks above. In particular, the

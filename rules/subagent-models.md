@@ -30,9 +30,9 @@ at launch, and never let one inherit your model silently.
   smaller, ask. Do not fall back to your own model. A machine's default
   subagent model only supplies a model when a launch names none; the launch
   is still measured against yours.
-- An approval covers only the scope you stated, as the behavioral guidelines'
-  Approvals rule says of every approval. A missing tool or browser access is
-  not a reason to upgrade the model without asking.
+- An approval covers only the action and the effects you described, as the
+  behavioral guidelines' Approvals rule says of every approval. A missing tool
+  or browser access is not a reason to upgrade the model without asking.
 - A role is a definition in agent-harness's `agents/` with a row in its routing
   table, or one of the gating roles above. Nothing qualifies by declaring
   itself one.
