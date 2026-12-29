@@ -80,7 +80,7 @@ required approvals.
 
 Known parser gaps remain tracked in [#209](https://github.com/jamesernet/agent-harness/issues/209)
 and [#210](https://github.com/jamesernet/agent-harness/issues/210). Inherited Bash
-options are a separate [workstation issue](https://github.com/jamesernet/workstation/issues/21).
+options are a separate issue, tracked in the owner's private workstation repository.
 This execution convention does not fix those issues.
 
 If Git reports `fsmonitor_ipc__send_query` only inside an agent sandbox, retry the
