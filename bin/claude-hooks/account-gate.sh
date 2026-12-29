@@ -86,10 +86,20 @@ active_dir="$(llmctx_routes_active_dir)"
 
 input="$(cat)"
 tool="$(printf '%s' "$input" | jq -r '.tool_name // ""')"
-case "$tool" in
+# Another runner's name for a tool is judged as the Claude tool it stands for,
+# and a name nobody knows asks (#698); bin/lib/target.sh says why.
+llmctx_target_tool "$tool"
+case "$LLMCTX_TOOL" in
   Edit | Write | NotebookEdit | Bash) ;;
+  unknown)
+    llmctx_target_unknown_tool_reason account-gate.sh "$tool"
+    jq -n --arg r "$LLMCTX_TOOL_REASON" \
+      '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r}}'
+    exit 0
+    ;;
   *) exit 0 ;;
 esac
+tool="$LLMCTX_TOOL"
 
 # Judge the TARGET, not the session cwd, for the reason branch-gate.sh gives.
 # For Bash that means the directory a `git -C` names or the last
@@ -98,7 +108,7 @@ esac
 # edit` pass from a personal directory and denied `direnv allow` — the very
 # fix the denial prints — from inside the client tree.
 cwd="$(printf '%s' "$input" | jq -r '.cwd // "."')"
-target="$(printf '%s' "$input" | jq -r '.tool_input.file_path // ""')"
+target="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.path // .tool_input.target_notebook // ""')"
 if [[ -z "$target" && "$tool" == "Bash" ]]; then
   cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // ""')"
   # The remediation this hook prints is `touch <account>/.allow-cross-account`,
