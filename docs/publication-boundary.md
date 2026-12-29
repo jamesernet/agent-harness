@@ -7,32 +7,49 @@ for client or workstation secrets.
 
 ## Data flow and trust boundaries
 
-Public contributors and upstream projects feed the agent-harness source. A
-tagged release of that source installs into the local agent configuration,
-which also takes in a private workstation overlay and project-local
-instructions. Explicit publication sends content from the source to public
-websites. The diagram below shows the same flow.
+Public contributors and upstream projects feed the same portable harness
+source. A tested release installs into local agent configuration, alongside
+consumer-owned overlays and project instructions. Two separate commands use
+private global Git configuration: `publish sync` reads `llmctx.publish` to
+select website files, and hook refresh reads `llmctx.repo` to select repository
+hooks. Those keys select destinations; their private configuration is not
+publication content. With neither list configured, publication writes nothing
+and a registry-wide hook refresh visits no repository. Bootstrap still installs
+its own checkout's backstop explicitly.
 
 ```text
-public contributors/upstreams
-            |
-            v
-      agent-harness source ---- tagged release ----> local agent configuration
-            |                                            ^
-            | explicit publication                       |
-            v                                            |
-      public websites                         private workstation overlay
-                                                 + project-local instructions
+Public source -- tested-tag install --> Local agent configuration
+                                                ^
+                                                | local inputs
+                                  Private overlay + project rules
+
+Public text ---- publish sync ------> Configured website files
+                       ^
+                       | target map: llmctx.publish
+                Private Git config
+                       | registry: llmctx.repo
+                       v
+Public hook code -- hook refresh ---> Registered repository hooks
 ```
 
-The important crossings are untrusted contribution to executable agent
-instructions, public source to a privileged local installation, and private
-overlays merged with public defaults.
+*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `b025e6fdfb516399c3771c9523467f724560b088`;
+sources: `bin/bootstrap.sh`, `bin/build-adapters.sh`, `bin/lib/publish.sh`,
+`bin/publish-sync.sh` and `bin/install-git-hooks.sh`. The figure describes
+ownership and explicit operations, not an observed installation or publication.*
+
+The important crossings are untrusted contribution to executable guidance,
+public source to a privileged local installation, and consumer-owned target
+configuration selecting where an explicit command may write. A configured
+publisher validates records before consumer writes and checks selected sources
+and destinations together. Local path checks do not establish that a consumer
+repository or its content is public; the operator owns that publication choice.
 
 ## Rules
 
 - Personal permissions, credentials, account identifiers, work-context files, and
-  private repository names stay in `workstation` or project-local configuration.
+  private repository names stay in a private personal overlay, machine-local Git
+  configuration or private project-local configuration. Shared workstation machinery
+  holds no person's data, as [ADR-006](https://github.com/jamesernet/agent-harness/issues/418) records.
 - `rules/`, `standards/`, `brand/`, examples, tests, and documentation are public by design.
 - `claude/settings.json` declares only portable safety settings. Its installer
   preserves keys supplied by a private machine overlay.
@@ -96,6 +113,7 @@ unverified source.
 - Enable private vulnerability reporting.
 - Enable branch protection or a repository ruleset requiring the portable and
   quality CI jobs on `main`.
-- Confirm `workstation` remains private and pinned to a tested release.
+- Confirm private consumer configuration stays private and installation is pinned
+  to a tested release.
 - Change repository visibility, then update the website copy that describes it
   as private.
