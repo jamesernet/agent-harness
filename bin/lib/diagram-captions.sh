@@ -5,11 +5,11 @@
 #
 # A diagram in the README, CONTRIBUTING or docs/ is a Mermaid block (a fence of
 # backticks or tildes opened with "mermaid", in a block quote or not) or an SVG
-# image: an inline image link to a .svg file, a reference-style one (full,
-# collapsed or shortcut) whose definition on the page names a .svg file, or an
-# HTML img whose src does. It is followed by an italic caption: a "Baseline:"
-# commit, then the diagram's sources as repository paths, written as links
-# relative to the page or as code spans relative to the root.
+# image: an inline image link to a .svg file, a reference-style one whose
+# definition on the page names a .svg file, or an HTML img whose src does. It
+# is followed by an italic caption: a "Baseline:" commit, then the diagram's
+# sources as repository paths, written as links relative to the page or as
+# code spans relative to the root.
 
 # The tracked pages that may hold a diagram, relative to the repository root.
 # Run it from the root. An untracked page is not part of any commit. The files
@@ -51,11 +51,6 @@ diagram_captions() {
     BEGIN {
       opener = "^[[:space:]]*(```|~~~)"; image = "!\\[.*\\]\\([^)]*\\.svg[^)]*\\)"
       html = "<img[^>]*src=[\"\047]?[^\"\047 >]*\\.svg"; refimg = "!\\[[^]]*\\]\\[[^]]*\\]"
-      # A shortcut ![x] is one only where no ( or [ follows its label. It does
-      # not end a caption: prose and code spans hold one far more often than a
-      # diagram follows its caption with no blank line, and Markdown renders
-      # an image there inside the paragraph of the caption.
-      shortcut = "!\\[[^]]+\\]([^[(]|$)"
       def = "^[[:space:]]*\\[[^]]+\\]:"
     }
     FNR == 1 { if (path != "") page_end(); path = FILENAME }
@@ -97,11 +92,7 @@ diagram_captions() {
     lc ~ refimg {
       match($0, refimg); m = substr($0, RSTART, RLENGTH); k = index(m, "][")
       label = substr(m, k + 2, length(m) - k - 2); if (label == "") label = substr(m, 3, k - 3)
-      want = 1; at = FNR; cap = ""; ref = tolower(label); next
-    }
-    lc ~ shortcut {
-      match($0, shortcut); m = substr($0, RSTART, RLENGTH); k = index(m, "]")
-      want = 1; at = FNR; cap = ""; ref = tolower(substr(m, 3, k - 3))
+      want = 1; at = FNR; cap = ""; ref = tolower(label)
     }
     END { if (path != "") page_end() }
   ' "$@"

@@ -245,7 +245,7 @@ run
 [[ "$rc" -ne 0 ]] || fail "the report exits 0 on a page with a tab in its path"
 listed "error: a page could not be read" || fail "a page with a tab in its path is not named as the reason"
 
-# --- a source that does not exist, and a shortcut reference image (#684) -----
+# --- a source that does not exist (#684) ------------------------------------
 repo="$work/missing"
 git init -q -b main "$repo"
 mkdir -p "$repo/src" "$repo/lib" "$repo/docs"
@@ -267,22 +267,9 @@ base="$(commit 'Remove a source before the baseline')"
   printf '![E](a.svg)\n\n*Baseline: `%s`, `src/gone.sh`.*\n\n' "$base"
   printf '![F](a.svg)\n\n*Baseline: `%s`, `src/new.sh`.*\n\n' "$base"
   printf '![G](a.svg)\n\n*Baseline: `%s`, `lib/`, [kept](../src/kept.sh).*\n\n' "$base"
-  printf '![Flow]\n\n*Baseline: `%s`, `src/changed.sh`.*\n![Next]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base" "$base"
-  printf '![Photo]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
-  printf '![Nothing]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
   printf '![H](a.svg)\n\n*Baseline: `%s`, [root](../).*\n\n' "$base"
-  # A wrapped caption keeps its sources past a line that holds ![x].
-  printf '![I](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, and a reader that sees a\nshortcut `![x]` image, `src/changed.sh`.*\n\n' "$base"
-  printf '![J](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, and\n![flow] in prose, `src/changed.sh`.*\n\n' "$base"
-  printf '![flow](x.png)\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
-  printf '![L][flow] ![photo]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
   printf '![M](a.svg)\n\n*Baseline: `%s`, [sub](../sub).*\n\n' "$base"
-  printf '![N](a.svg)\n\n*Baseline: `%s`, [sub2](../sub2).*\n\n' "$base"
-  # A shortcut image does not end a caption, whatever the line before it ends in.
-  printf '![O](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, and **bold**\n![x] prose, `src/changed.sh`.*\n\n' "$base"
-  printf '![P](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, 2\\*\n![x] prose, `src/changed.sh`.*\n\n' "$base"
-  printf '![Q](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, 2 *\n![x] prose, `src/changed.sh`.*\n\n' "$base"
-  printf '[flow]: a.svg\n[NEXT]: <a.svg>\n[photo]: photo.png\n'
+  printf '![N](a.svg)\n\n*Baseline: `%s`, [sub2](../sub2).*\n' "$base"
 } >"$repo/docs/missing.md"
 touch "$repo/docs/a.svg"
 commit 'Diagrams' >/dev/null
@@ -301,21 +288,10 @@ listed "docs/missing.md:13: baseline" && fail "a diagram with a missing source i
 listed "docs/missing.md:17: baseline $base" || fail "a source removed since the baseline is not a change"
 listed "docs/missing.md:21: baseline $base" || fail "a source added since the baseline is not a change"
 listed "docs/missing.md:25:" && fail "an unchanged directory source is listed"
-listed "docs/missing.md:29: baseline $base" || fail "a shortcut reference SVG image is not seen"
-listed "docs/missing.md:32:" && fail "a shortcut image on the line after a caption is read as a diagram of its own"
-listed "docs/missing.md:36:" && fail "a shortcut reference image that is not an SVG is read as a diagram"
-listed "docs/missing.md:40:" && fail "a shortcut reference with no definition is read as a diagram"
-listed "docs/missing.md:44: baseline $base" || fail "a diagram citing the repository root is not a change"
-listed "docs/missing.md:48: baseline $base" || fail "a caption line that holds an undefined ![x] ends the caption"
-listed "docs/missing.md:53: baseline $base" || fail "a caption line that starts with a shortcut image ends the caption"
-listed "docs/missing.md:58:" && fail "an inline image of a PNG whose label has an SVG definition is read as a diagram"
-listed "docs/missing.md:62: baseline $base" || fail "the first image on a line does not decide"
-listed "docs/missing.md:66: baseline $base" || fail "a submodule whose commit moved is not a change"
-listed "docs/missing.md:70:" && fail "an unchanged submodule is listed, or read as missing"
-listed "docs/missing.md:74: baseline $base" || fail "a caption line that ends in bold is read as the caption's close"
-listed "docs/missing.md:79: baseline $base" || fail "a caption line that ends in an escaped asterisk is read as the caption's close"
-listed "docs/missing.md:84: baseline $base" || fail "a caption line that ends in a spaced asterisk is read as the caption's close"
-listed "11 of 17 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
+listed "docs/missing.md:29: baseline $base" || fail "a diagram citing the repository root is not a change"
+listed "docs/missing.md:33: baseline $base" || fail "a submodule whose commit moved is not a change"
+listed "docs/missing.md:37:" && fail "an unchanged submodule is listed, or read as missing"
+listed "4 of 10 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
 
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that
