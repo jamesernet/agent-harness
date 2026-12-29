@@ -1,6 +1,6 @@
 # Runner adapters keep inference and permission policy separate
 
-**Status:** for review, draft 6 · **As of:** 2026-12-29 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6`, Grok 1.0.122 for the live checks and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery, live Grok checks and qualification recipes · **Author:** Codex; live Grok checks by Claude Code
+**Status:** for review, draft 6 · **As of:** 2026-12-29 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6`, Grok 1.0.122 against `main` at `39373a0` for the live checks and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery, live Grok checks and qualification recipes · **Author:** Codex; live Grok checks by Claude Code
 
 The harness supplies portable instructions and inspectable integration output.
 The runner executes tools, an inference provider serves a model, and a private
@@ -194,14 +194,18 @@ platform; they are not a sandbox guarantee.
   `~/.claude/CLAUDE.md` as instructions, the hooks from
   `~/.claude/settings.json` with `waitsForFolderTrust: true`, and the
   permission rules there, allow rules included.
-- **Plan mode** stopped a write only because the model followed its
-  instruction. No tool was refused. It also refuses every shell command in a
-  one-shot run, because each needs an approval the run cannot ask for, so a
-  reviewer gets no `git diff` unless the caller supplies it as a file.
+- **Plan mode** stopped a file write only because the model followed its
+  instruction; no tool was refused. Its instructions also permit writes to a
+  plan file. In a one-shot run it does not run a shell command that needs
+  approval, because the run cannot ask, so a reviewer gets no `git diff`
+  unless the caller supplies it as a file. Whether a command an inherited
+  allow rule covers runs there is unsettled: `python3 -c` was refused and
+  `git add` left no trace.
 - **The `read-only` sandbox**, with every tool auto-approved, refused writes by
   the file tool, a shell redirect and `git add` in a repository outside `/tmp`,
   while reads and `git status` worked. In a repository under `/private/tmp` all
-  three writes succeeded.
+  three writes succeeded, and a run from a repository outside `/tmp` could
+  still write a file under `/private/tmp`.
 - **Network.** Grok warns that on macOS this profile limits a command's network
   through proxy settings, not at the system level.
 
@@ -211,7 +215,10 @@ cannot apply the sandbox. That was not observed here.
 
 `get-second-opinion` uses this boundary: the `read-only` sandbox, never in a
 repository under `/tmp` (`/private/tmp` on macOS), and a run is void if Grok
-reports that it could not apply the sandbox or the checkout changed. Delegation and session messages remain Claude and Codex only.
+reports that it could not apply the sandbox or the checkout changed. Writes
+under `/tmp` and `~/.grok/` remain possible and unwatched. On another release
+or platform the skill asks the owner first. Delegation and session messages
+remain Claude and Codex only.
 
 ## Required controls name their enforcement
 
