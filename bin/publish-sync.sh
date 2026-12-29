@@ -12,14 +12,14 @@ set -euo pipefail
 # Options, which combine with each other and with --check:
 #
 #   --consumer <name>  only the entries whose consumer root has this basename,
-#                      e.g. jamesernet.com
+#                      e.g. docs.example
 #   --root <path>      use <path> as that consumer's root, e.g. a worktree;
 #                      needs --consumer, and must be a git work tree
 #   --ref <git-ref>    read every source from that ref of this repository,
 #                      e.g. a release tag, instead of the working tree
 #
-#   bin/publish-sync.sh --consumer jamesernet.com \
-#     --root ~/repos/github.com/emergentlabs/jamesernet.com-worktrees/<slug> --ref v0.18.0
+#   bin/publish-sync.sh --consumer docs.example \
+#     --root ~/sites/docs-worktree --ref v0.18.0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -66,9 +66,15 @@ if [[ -n "$ROOT" && -z "$CONSUMER" ]]; then
   exit 2
 fi
 
+load_publish_map
+if [[ "${#SYNC_MAP[@]}" == 0 && -z "$CONSUMER" ]]; then
+  echo "no publication destinations configured; nothing to sync or check."
+  exit 0
+fi
+
 if [[ -n "$CONSUMER" ]]; then
   known="" found=0
-  for entry in "${SYNC_MAP[@]}"; do
+  for entry in ${SYNC_MAP[@]+"${SYNC_MAP[@]}"}; do
     name="$(consumer_name "$entry")"
     [[ "$name" == "$CONSUMER" ]] && found=1
     [[ " $known " == *" $name "* ]] || known="${known:+$known }$name"
@@ -105,11 +111,11 @@ src_root="$SRC"
 if [[ -n "$REF" ]]; then
   src_root="$ref_dir"
   ref_failed=0
-  for entry in "${SYNC_MAP[@]}"; do
+  for entry in ${SYNC_MAP[@]+"${SYNC_MAP[@]}"}; do
     selected "$entry" || continue
     source_rel="${entry%%|*}"
     mode="$(git -C "$SRC" ls-tree "$REF" -- "$source_rel" | awk '{print $1}')"
-    if [[ -n "$mode" && "$mode" != 100644 ]]; then
+    if [[ -n "$mode" && "$mode" != 100644 && "$mode" != 100755 ]]; then
       echo "not a regular file at $REF: $source_rel (mode $mode)" >&2
       ref_failed=1
       continue
@@ -126,8 +132,57 @@ if [[ -n "$REF" ]]; then
   fi
 fi
 
+# Resolve selected consumer roots before writes, so aliases and --root cannot
+# make two different sources overwrite the same destination.
+checked=()
+for entry in ${SYNC_MAP[@]+"${SYNC_MAP[@]}"}; do
+  selected "$entry" || continue
+  IFS='|' read -r source_rel repo_root target_rel <<<"$entry"
+  if ! publish_contained_path "$src_root" "$source_rel" || [[ ! -f "$src_root/$source_rel" ]] ||
+    { [[ -z "$REF" ]] && ! git --literal-pathspecs -C "$SRC" ls-files --error-unmatch -- "$source_rel" >/dev/null 2>&1; }; then
+    echo "publication source is not a tracked regular file within the harness: $source_rel" >&2
+    exit 2
+  fi
+  repo_root="${ROOT:-$repo_root}"
+  git -C "$repo_root" rev-parse --show-toplevel >/dev/null 2>&1 || continue
+  repo_root="$(cd "$repo_root" && pwd -P)"
+  if ! publish_contained_path "$repo_root" "$target_rel"; then
+    echo "publication target traverses a symlink, Git metadata or a non-directory parent: $target_rel" >&2
+    exit 2
+  fi
+  dest="${repo_root%/}/$target_rel"
+  # A portable map cannot depend on ASCII case-distinct paths.
+  dest_key="$(printf '%s' "$dest" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  for git_metadata_option in --git-dir --git-common-dir; do
+    git_metadata_dir="$(git -C "$repo_root" rev-parse "$git_metadata_option")"
+    case "$git_metadata_dir" in
+      /*) ;;
+      *) git_metadata_dir="$repo_root/$git_metadata_dir" ;;
+    esac
+    git_metadata_dir="$(cd "$git_metadata_dir" && pwd -P)"
+    git_metadata_key="$(printf '%s' "${git_metadata_dir%/}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+    if [[ "$dest_key" == "$git_metadata_key" || "$dest_key" == "$git_metadata_key/"* ]]; then
+      echo "publication target traverses Git metadata: $target_rel" >&2
+      exit 2
+    fi
+  done
+  if [[ -e "$dest" && ! -f "$dest" ]]; then
+    echo "publication target is not a regular file: $dest" >&2
+    exit 2
+  fi
+  for prior in ${checked[@]+"${checked[@]}"}; do
+    prior_dest="${prior#*|}"
+    if [[ ("$prior_dest" == "$dest_key" && "${prior%%|*}" != "$source_rel") ||
+      "$prior_dest" == "$dest_key/"* || "$dest_key" == "$prior_dest/"* ]]; then
+      echo "conflicting publication destination: $dest" >&2
+      exit 2
+    fi
+  done
+  checked+=("$source_rel|$dest_key")
+done
+
 result=0
-for entry in "${SYNC_MAP[@]}"; do
+for entry in ${SYNC_MAP[@]+"${SYNC_MAP[@]}"}; do
   selected "$entry" || continue
   IFS='|' read -r source_rel repo_root target_rel <<<"$entry"
   repo_root="${ROOT:-$repo_root}"

@@ -552,9 +552,12 @@ case "$tool" in
   Bash | Edit | Write | MultiEdit) ;;
   *)
     # Without its libraries it cannot map the name, so it falls back as it
-    # does without jq: a payload that names a covered command asks.
+    # does without jq: a payload that names a covered command asks, and so
+    # does a write to a file named like a git config, as an Edit's does below.
     if ! load_libraries; then
-      if mentions_anything "$input"; then candidate=1; fi
+      if mentions_anything "$input" || [[ "$file" == *[Cc][Oo][Nn][Ff][Ii][Gg]* ]]; then
+        candidate=1
+      fi
       exit 0
     fi
     llmctx_target_tool "$tool"

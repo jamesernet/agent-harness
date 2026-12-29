@@ -35,6 +35,27 @@ fail() {
   exit 1
 }
 
+# A fresh consumer has no implicit publication destinations.
+status=0
+out="$("$BASH" "$SCRIPT_DIR/../bin/publish-sync.sh" --check 2>&1)" || status=$?
+[[ "$status" == 0 && "$out" == 'no publication destinations configured; nothing to sync or check.' ]] ||
+  fail "an unconfigured publisher did not report its empty state (exit $status): $out"
+
+# The consumer owns its map. These invented entries also exercise the
+# former default map's linked-rule pairs through explicit configuration.
+export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
+SYNC_MAP=(
+  "rules/behavioral-guidelines.md|$HOME/sites/demo.example|lib/behavioral.md"
+  "rules/subagent-models.md|$HOME/sites/demo.example|lib/subagent-models.md"
+  "rules/handoff-and-briefs.md|$HOME/sites/demo.example|lib/handoff.md"
+  "rules/session-messages.md|$HOME/sites/demo.example|lib/session-messages.md"
+  "brand/voice-and-style.md|$HOME/sites/other.example|lib/voice.md"
+)
+for entry in "${SYNC_MAP[@]}"; do
+  IFS='|' read -r source_rel repo_root target_rel <<<"$entry"
+  git config --global --add llmctx.publish "$source_rel|~/${repo_root#"$HOME/"}|$target_rel"
+done
+
 src="$tmp/source.md"
 printf 'new body line one\nnew body line two\n' >"$src"
 
@@ -213,6 +234,27 @@ run_sync --ref HEAD --consumer "$consumer" --root "$at_head" >/dev/null ||
 diff -r -x .git "$plain" "$at_head" >/dev/null ||
   fail "--ref HEAD wrote something other than a plain sync"
 
+# Executable files are regular sources too, including at a pinned ref.
+printf '#!/usr/bin/env bash\nprintf "public fixture\\n"\n' >"$harness/executable-source.sh"
+chmod +x "$harness/executable-source.sh"
+fixture_git -C "$harness" add executable-source.sh
+fixture_git -C "$harness" commit -q -m "executable source"
+executable_config="$tmp/executable.gitconfig"
+git config --file "$executable_config" --add llmctx.publish \
+  "executable-source.sh|$tmp/executable.example|lib/source.sh"
+executable_plain="$(new_site executable-plain)"
+executable_ref="$(new_site executable-ref)"
+out="$(GIT_CONFIG_GLOBAL="$executable_config" run_sync --consumer executable.example --root "$executable_plain")" ||
+  fail "an executable source did not sync from the working tree: $out"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$executable_config" run_sync --consumer executable.example --root "$executable_ref" --ref HEAD 2>&1)" || status=$?
+[[ "$status" == 0 ]] ||
+  fail "an executable source did not sync from --ref (exit $status): $out"
+cmp "$executable_plain/lib/source.sh" "$executable_ref/lib/source.sh" >/dev/null ||
+  fail "an executable source differed between plain sync and --ref"
+out="$(GIT_CONFIG_GLOBAL="$executable_config" run_sync --check --consumer executable.example --root "$executable_ref" --ref HEAD)" ||
+  fail "--check rejected the synced executable source: $out"
+
 # 4f. --ref reads the committed source, not an uncommitted edit, and --check
 #     compares against the same ref.
 #     The consumer and its first target both come from the map's first entry.
@@ -337,5 +379,215 @@ for entry in "${SYNC_MAP[@]}"; do
 done
 [[ -n "$behavioral_consumer" && "$models_consumer" == "$behavioral_consumer" ]] ||
   fail "the behavioral rule is synced to ${behavioral_consumer:-no consumer}, but the subagent model rule it points to is synced to ${models_consumer:-no consumer}"
+
+# Validate the complete private map before the first destination write.
+preflight_site="$(new_site map-preflight)"
+preflight_config="$tmp/preflight.gitconfig"
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$preflight_site|first.md"
+git config --file "$preflight_config" --add llmctx.publish 'not-a-map'
+status=0
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+[[ "$status" == 2 && ! -e "$preflight_site/first.md" ]] ||
+  fail "a malformed map did not fail before all writes (exit $status): $out"
+
+# Two different sources cannot target the same file, including with --root.
+git config --file "$preflight_config" --unset-all llmctx.publish
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$preflight_site|first.md"
+git config --file "$preflight_config" --add llmctx.publish "$other_source|$preflight_site|first.md"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+[[ "$status" == 2 && ! -e "$preflight_site/first.md" ]] ||
+  fail "conflicting destinations did not fail before writes (exit $status): $out"
+
+# A destination path cannot follow a consumer symlink outside its root.
+escaped="$tmp/escaped"
+mkdir -p "$escaped"
+ln -s "$escaped" "$preflight_site/outside"
+git config --file "$preflight_config" --unset-all llmctx.publish
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$preflight_site|first.md"
+git config --file "$preflight_config" --add llmctx.publish "$other_source|$preflight_site|outside/escaped.md"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+[[ "$status" == 2 && ! -e "$preflight_site/first.md" && ! -e "$escaped/escaped.md" ]] ||
+  fail "a symlink escape did not fail before writes (exit $status): $out"
+
+# Sources must be tracked regular files within the harness, not private or
+# symlinked files that happen to be reachable from its working directory.
+printf 'private fixture content\n' >"$harness/private.txt"
+ln -s "$harness/$other_source" "$harness/linked.md"
+fixture_git -C "$harness" add linked.md
+for unsafe_source in private.txt linked.md; do
+  git config --file "$preflight_config" --unset-all llmctx.publish
+  git config --file "$preflight_config" --add llmctx.publish "$edited_source|$preflight_site|first.md"
+  git config --file "$preflight_config" --add llmctx.publish "$unsafe_source|$preflight_site|second.md"
+  status=0
+  out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+  [[ "$status" == 2 && ! -e "$preflight_site/first.md" && ! -e "$preflight_site/second.md" ]] ||
+    fail "an unsafe source did not fail before writes (exit $status): $out"
+done
+
+# Reject all malformed path records, even when a previous record is valid.
+for invalid in \
+  "../source.md|$preflight_site|second.md" \
+  "/source.md|$preflight_site|second.md" \
+  "$edited_source|relative-root|second.md" \
+  "$edited_source|$preflight_site|../second.md" \
+  "$edited_source|$preflight_site|/second.md" \
+  "$edited_source|$preflight_site|.git/config" \
+  "$edited_source|$preflight_site|.GIT/config" \
+  "$edited_source|$preflight_site|second.md|extra" \
+  "$edited_source|$preflight_site|" \
+  "$edited_source|$preflight_site|"$'second\nline.md'; do
+  git config --file "$preflight_config" --unset-all llmctx.publish
+  git config --file "$preflight_config" --add llmctx.publish "$edited_source|$preflight_site|first.md"
+  git config --file "$preflight_config" --add llmctx.publish "$invalid"
+  status=0
+  out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+  [[ "$status" == 2 && ! -e "$preflight_site/first.md" ]] ||
+    fail "an invalid path record did not fail before writes (exit $status): $out"
+done
+
+# Private includes work, with spaces in each path field. A repository-local
+# mapping cannot add a destination to the private global configuration.
+included_site="$(new_site 'included site')"
+included_config="$tmp/private included.gitconfig"
+global_config="$tmp/including.gitconfig"
+printf 'a source with spaces\n' >"$harness/source with spaces.md"
+fixture_git -C "$harness" add 'source with spaces.md'
+git config --file "$included_config" --add llmctx.publish "source with spaces.md|$included_site|dir with spaces/target.md"
+git config --file "$global_config" include.path "$included_config"
+fixture_git -C "$harness" config llmctx.publish "$edited_source|$preflight_site|local.md"
+out="$(cd "$harness" && GIT_CONFIG_GLOBAL="$global_config" run_sync)"
+grep -q 'a source with spaces' "$included_site/dir with spaces/target.md" ||
+  fail "an included private mapping with spaces did not sync: $out"
+[[ ! -e "$preflight_site/local.md" ]] || fail "repository-local config redirected publication"
+
+# --root can collapse otherwise distinct roots into a conflicting destination.
+git config --file "$preflight_config" --unset-all llmctx.publish
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$tmp/a/demo|same.md"
+git config --file "$preflight_config" --add llmctx.publish "$other_source|$tmp/b/demo|same.md"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync --consumer demo --root "$preflight_site" 2>&1)" || status=$?
+[[ "$status" == 2 && ! -e "$preflight_site/same.md" ]] ||
+  fail "--root hid conflicting destinations (exit $status): $out"
+
+# Git metadata can live below a consumer under a name other than .git.
+# Reject it before an earlier valid destination is changed.
+metadata_site="$tmp/metadata-site"
+metadata_dir="$metadata_site/git-admin"
+mkdir -p "$metadata_site"
+fixture_git init -q --separate-git-dir="$metadata_dir" "$metadata_site"
+printf 'keep the first destination\n' >"$metadata_site/first.md"
+cp "$metadata_site/first.md" "$tmp/metadata-first.before"
+cp "$metadata_dir/config" "$tmp/metadata-config.before"
+for metadata_target in git-admin/config GIT-ADMIN/config git-admin/hooks/new-hook; do
+  git config --file "$preflight_config" --unset-all llmctx.publish
+  git config --file "$preflight_config" --add llmctx.publish "$edited_source|$metadata_site|first.md"
+  git config --file "$preflight_config" --add llmctx.publish "$other_source|$metadata_site|$metadata_target"
+  status=0
+  out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+  [[ "$status" == 2 ]] &&
+    cmp "$metadata_site/first.md" "$tmp/metadata-first.before" >/dev/null &&
+    cmp "$metadata_dir/config" "$tmp/metadata-config.before" >/dev/null &&
+    [[ ! -e "$metadata_dir/hooks/new-hook" ]] ||
+    fail "publication into a separate Git directory did not fail before writes (exit $status): $out"
+done
+
+# A similar prefix outside the metadata directory is still a valid target.
+git config --file "$preflight_config" --unset-all llmctx.publish
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$metadata_site|git-admin-copy/config"
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync)"
+[[ -f "$metadata_site/git-admin-copy/config" ]] ||
+  fail "a non-metadata sibling target was rejected: $out"
+
+# A linked worktree's common directory can be inside the consumer while its
+# own Git directory is only one subdirectory of that common directory.
+common_primary="$(new_site metadata-primary)"
+fixture_git -C "$common_primary" commit -q --allow-empty -m "worktree seed"
+common_linked="$tmp/metadata-linked"
+fixture_git -C "$common_primary" worktree add -q -b metadata-linked "$common_linked"
+linked_git_dir="$(fixture_git -C "$common_linked" rev-parse --git-dir)"
+linked_git_name="$(basename "$linked_git_dir")"
+common_store="$common_linked/git-common"
+mv "$common_primary/.git" "$common_store"
+printf 'gitdir: %s\n' "$common_store" >"$common_primary/.git"
+printf 'gitdir: %s/worktrees/%s\n' "$common_store" "$linked_git_name" >"$common_linked/.git"
+fixture_git -C "$common_linked" rev-parse --show-toplevel >/dev/null
+printf 'keep the linked destination\n' >"$common_linked/first.md"
+cp "$common_linked/first.md" "$tmp/common-first.before"
+cp "$common_store/config" "$tmp/common-config.before"
+git config --file "$preflight_config" --unset-all llmctx.publish
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$common_linked|first.md"
+git config --file "$preflight_config" --add llmctx.publish "$other_source|$common_linked|git-common/config"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+[[ "$status" == 2 ]] &&
+  cmp "$common_linked/first.md" "$tmp/common-first.before" >/dev/null &&
+  cmp "$common_store/config" "$tmp/common-config.before" >/dev/null ||
+  fail "publication into a worktree common directory did not fail before writes (exit $status): $out"
+
+# Existing non-directory parents invalidate the map before any sync.
+file_parent_site="$(new_site file-parent-site)"
+printf 'keep the earlier destination\n' >"$file_parent_site/first.md"
+cp "$file_parent_site/first.md" "$tmp/file-parent-first.before"
+mkdir -p "$file_parent_site/nested"
+for file_parent in blocker nested/blocker; do
+  printf 'keep the parent file\n' >"$file_parent_site/$file_parent"
+  cp "$file_parent_site/$file_parent" "$tmp/file-parent.before"
+  git config --file "$preflight_config" --unset-all llmctx.publish
+  git config --file "$preflight_config" --add llmctx.publish "$edited_source|$file_parent_site|first.md"
+  git config --file "$preflight_config" --add llmctx.publish "$other_source|$file_parent_site|$file_parent/child.md"
+  status=0
+  out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+  [[ "$status" == 2 ]] &&
+    cmp "$file_parent_site/first.md" "$tmp/file-parent-first.before" >/dev/null &&
+    cmp "$file_parent_site/$file_parent" "$tmp/file-parent.before" >/dev/null ||
+    fail "a non-directory parent did not fail before writes (exit $status): $out"
+done
+
+# Ancestor/descendant file targets conflict in either registration order.
+for order in parent-first child-first; do
+  git config --file "$preflight_config" --unset-all llmctx.publish
+  git config --file "$preflight_config" --add llmctx.publish "$edited_source|$preflight_site|first.md"
+  if [[ "$order" == parent-first ]]; then
+    first=collision second=collision/child.md
+  else
+    first=collision/child.md second=collision
+  fi
+  git config --file "$preflight_config" --add llmctx.publish "$edited_source|$preflight_site|$first"
+  git config --file "$preflight_config" --add llmctx.publish "$other_source|$preflight_site|$second"
+  status=0
+  out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+  [[ "$status" == 2 && ! -e "$preflight_site/first.md" && ! -e "$preflight_site/collision" ]] ||
+    fail "ancestor targets ($order) did not fail before writes (exit $status): $out"
+done
+
+# Existing directories are not file targets: mv must never put a temporary
+# publication file inside one and report that the requested file was synced.
+mkdir -p "$preflight_site/existing-directory"
+git config --file "$preflight_config" --unset-all llmctx.publish
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$preflight_site|first.md"
+git config --file "$preflight_config" --add llmctx.publish "$other_source|$preflight_site|existing-directory"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+[[ "$status" == 2 && ! -e "$preflight_site/first.md" && -z "$(ls -A "$preflight_site/existing-directory")" ]] ||
+  fail "a directory target did not fail before writes (exit $status): $out"
+
+# Case-only destination differences are rejected on every platform, even
+# before either file exists on a case-insensitive volume.
+git config --file "$preflight_config" --unset-all llmctx.publish
+git config --file "$preflight_config" --add llmctx.publish "$edited_source|$preflight_site|Case.md"
+git config --file "$preflight_config" --add llmctx.publish "$other_source|$preflight_site|case.md"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+[[ "$status" == 2 && ! -e "$preflight_site/Case.md" && ! -e "$preflight_site/case.md" ]] ||
+  fail "case-only destination differences did not fail before writes (exit $status): $out"
+
+# A config read error is an error, rather than an empty successful map.
+printf '[broken\n' >"$preflight_config"
+status=0
+out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
+[[ "$status" == 2 && "$out" == *'cannot read global llmctx.publish'* ]] ||
+  fail "a configuration read error was treated as an empty map: $out"
 
 echo "publish-sync tests: passed"
