@@ -5,13 +5,13 @@ description: Ask the other coding agent on this machine (Codex from Claude Code,
 
 # Get a second opinion
 
-The other agent reads and answers; it never writes. Everything below keeps it that way.
+The other agent reads and answers; it never changes the repository. Everything below keeps it that way.
 
 ## 1. Which agent is the other one
 
 From Claude Code, ask Codex. From Codex, ask Claude Code. Ask Grok only when the user names it. If the CLI is not on `PATH` (`command -v codex`, `command -v claude`, `command -v grok`), say so and stop. Do not install it.
 
-Before asking Grok, run `git config --get llmctx.contextProfile` in the repository. If it names a work context, ask the user before sending this repository's content to xAI: a work context says where the work's data may go, and it may not name xAI.
+Before asking Grok, run `git config --get llmctx.contextProfile` in the repository. If it names a work-context file whose `[ai] allow_code_egress` is `false`, stop. If it names one at all, ask the user before sending this repository's content to xAI.
 
 ## 2. Write the brief
 
@@ -21,7 +21,7 @@ The brief is all the other agent knows. Include:
 - **What to read:** paths, a base branch or commit, the issue URL.
 - **What is already ruled out**, and where the repository's rules live (its `AGENTS.md` or `CLAUDE.md`). Grok in a one-shot run does not load them itself, so tell it to read them.
 
-Grok in plan mode cannot run shell commands in a one-shot run: each needs an approval it cannot ask for, so it gets no `git diff` or `git log`. Write what it needs to a file outside the repository (`diff="$(mktemp)"; git diff main > "$diff"`), name that file in the brief, and tell it to read files only.
+Grok in plan mode does not run a shell command that needs approval in a one-shot run, because it cannot ask, so expect no `git diff` or `git log` from it. Write what it needs to a file outside the repository (`diff="$(mktemp)"; git diff origin/main...HEAD > "$diff"`, or plain `git diff` for uncommitted work), name that file in the brief, and tell it to read files only.
 
 Leave out your own conclusion. An agent handed a hypothesis tends to return it confirmed. Ask for findings with `file:line` evidence, each marked verified or inferred, and a one-line verdict.
 
@@ -54,22 +54,36 @@ In plan mode, Claude can read files and run read-only commands such as `git log`
 **Ask Grok:**
 
 ```sh
-grok --version
-before="$(git status --porcelain)"
-out="$(mktemp)"; err="$(mktemp)"
-grok -p --sandbox read-only --permission-mode plan --disable-web-search \
-  --no-memory --no-subagents -m <model> "<brief>" >"$out" 2>"$err"
-cat "$err"                                  # read this first
-[ "$(git status --porcelain)" = "$before" ] && cat "$out"
+grok --version; uname -s   # anything but 1.0.122 on Darwin: ask the user first
+snap() { { git status --porcelain --untracked-files=all --ignored
+           git diff --binary HEAD 2>/dev/null || git diff --binary --cached
+           git ls-files -z --others --exclude-standard | xargs -0 cat
+           cat "$(git rev-parse --git-path config)"
+           ls -la "$(git rev-parse --git-path hooks)"; } | shasum; }
+ask_grok() {
+  case "$(pwd -P)" in
+    /tmp/* | /private/tmp/*) echo "repository under /tmp: stop" >&2; return 1 ;;
+  esac
+  local before out err
+  before="$(snap)"; out="$(mktemp)"; err="$(mktemp)"
+  grok -p --sandbox read-only --permission-mode plan --disable-web-search \
+    --no-memory --no-subagents -m "$model" "$brief" >"$out" 2>"$err"
+  cat "$err"                       # read this first
+  if [ "$(snap)" = "$before" ]; then cat "$out"; else
+    echo "checkout changed: answer withheld" >&2
+    git status --short --untracked-files=all; return 1
+  fi
+}
+model=<model> brief="<brief>" ask_grok
 ```
 
-The `read-only` sandbox is what keeps Grok read-only; plan mode only asks the model not to write. Its limits:
+The `read-only` sandbox is what keeps Grok out of the repository; plan mode only asks the model not to write. These limits were seen on Grok 1.0.122 on macOS (#687). On another release or platform they are unchecked, so tell the user that and ask before running.
 
-- It does not stop writes under `/tmp`, which is `/private/tmp` on macOS. If the repository is under either, stop.
-- xAI documents that Grok warns and runs without the sandbox when it cannot apply one. Read the error output before the answer: a warning that the sandbox was not applied voids the run. Report it and stop. If `git status` changed, report what changed and do not use the answer.
-- On macOS it limits a command's network through proxy settings, not at the system level.
+- It does not stop writes under `/tmp`, which is `/private/tmp` on macOS, from any repository, nor in `~/.grok/`. The checkout comparison sees neither. `ask_grok` refuses a repository under `/tmp`.
+- xAI documents that Grok warns and runs without the sandbox when it cannot apply one. Read the error output before the answer: a warning that the sandbox was not applied voids the run, so report it and stop. If `ask_grok` withholds the answer, report what changed and do not use the answer.
+- On macOS it limits a command's network through proxy settings, not at the system level. A command an inherited allow rule covers may run, inside the sandbox, without approval.
 
-These were checked on Grok 1.0.122 on macOS (#687). If `grok --version` names another release, tell the user they are unchecked for it.
+This was checked from Claude Code only. From Codex, Grok probably cannot reach its sign-in inside Codex's sandbox, as with `claude` above; that is unchecked.
 
 `grok inspect --json` also lists Claude Code's user configuration as Grok's: `~/.claude/CLAUDE.md`, its hooks and its permission rules. It reports each of those hooks as waiting for folder trust, and a one-shot run trusts no folder, so do not count on the harness gates there.
 
