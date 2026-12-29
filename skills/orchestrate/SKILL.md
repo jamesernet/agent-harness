@@ -16,9 +16,15 @@ Use this procedure when the work needs three or more child issues or PRs, or
 more than one implementer running at once. Below that trigger, continue in the
 current session unless resuming an existing ledger.
 
-In an ordinary session, write the ledger on the parent issue **before asking**
-for a fresh session. Record every known child and next action first. Then ask
-in one line, replacing N and X with the slice count and parent issue number:
+The ledger is a comment on the tracker, so it is a publication. Before its
+first write, have the owner's authorization for it. On a tracker you do not
+run, or without that authorization, ask before writing, and say where the
+comment will go and that it is public if the tracker is.
+
+With that authorization, in an ordinary session, write the ledger on the
+parent issue **before asking** for a fresh session. Record every known child
+and next action first. Then ask in one line, replacing N and X with the slice
+count and parent issue number:
 
 > This has become a plan of N slices. The ledger is on #X. Start `claude --agent orchestrator` on #X, or I can carry on at the current model.
 
@@ -57,8 +63,9 @@ before dispatching. The inherited claim rules remain authoritative.
 
 Create one comment on the parent issue and retain its comment URL. Edit that
 same comment at each state change: issue creation, claim, dispatch, report,
-head change, verdict, blocker, merge or handoff. Re-read before editing to
-preserve another holder's updates; read back the saved comment. Do not append
+head change, verdict, blocker, merge or handoff. Only the orchestrating session
+edits the ledger; other holders report to it, and it records their reports.
+Re-read before editing; read back the saved comment. Do not append
 replacement ledgers or leave updates until the end.
 
 Use the heading `Plan ledger` and this table, with one row per child:
@@ -96,9 +103,10 @@ Coordinate through these duties:
 
 1. Break the plan into independently verifiable child issues through
    `/to-issues`, respecting dependencies and existing claims.
-2. Dispatch each ready slice to an implementer with its own worktree, issue
-   brief, acceptance criteria and report contract. Update the ledger before
-   moving to another slice.
+2. Claim each ready child yourself, as [grab](../grab/) step 1 says, then
+   dispatch it to an implementer with its own worktree, issue brief,
+   acceptance criteria and report contract. The implementer does not claim it
+   again. Update the ledger before moving to another slice.
 3. Read implementation and scout reports. Delegate full-diff inspection to
    scouts and reviewers; do not load their diffs or transcripts into the
    coordinating session. Ask a stalled worker for a report on evidence in

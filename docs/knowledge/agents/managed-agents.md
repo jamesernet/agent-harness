@@ -10,7 +10,7 @@ sources:
     resource: https://learn.chatgpt.com/docs/agent-configuration/subagents
     title: "Native Codex agent defaults and inherited permissions"
   - id: agents
-    resource: https://github.com/jamesernet/agent-harness/blob/fbc4d0a7ff08967cef6a5a1fdf0024fcf18d913c/agents/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/00ff82638025e3625f5ff5a15341dd83c14521a3/agents/README.md
     title: "Agents reference"
   - id: ops
     resource: https://github.com/jamesernet/agent-harness/blob/2855fb8631d75306278012a2d8857e80c3a78c77/docs/operations.md
