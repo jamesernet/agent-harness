@@ -21,6 +21,7 @@
 #   llmctx_target_push_words "<the words after push>"   (what a push names, set in LLMCTX_PUSH_*)
 #   llmctx_target_refspec "<refspec>"   (one refspec as git reads it, set in LLMCTX_REF_*)
 #   $LLMCTX_REDIRECT_RE          (an anchored ERE: a redirect word)
+#   llmctx_target_tool "<tool_name>"   (the Claude Code tool a runner's name stands for, set in LLMCTX_TOOL)
 #
 # The two push functions are described under "WHAT A PUSH NAMES" below.
 #
@@ -1003,4 +1004,49 @@ llmctx_target_refspec() { # <refspec>
   else
     LLMCTX_REF_KIND=branch
   fi
+}
+
+# ---------------------------------------------------------------- WHICH TOOL
+#
+# Another runner can run these gates with its own tool names (#698). Grok runs
+# them through its Claude compatibility: it maps Claude's names when it
+# matches a hook (`Bash` matches `run_terminal_command`), and sends its own in
+# the input. A gate that judged only Claude's names saw a call it did not
+# recognise and allowed it, so an edit on main landed and a push ran.
+#
+# llmctx_target_tool sets LLMCTX_TOOL to the Claude Code name the tool stands
+# for (Bash, Edit, Write, NotebookEdit, MultiEdit); to `other` for a Claude
+# Code tool no gate judges, or no name at all; and to `unknown` for anything
+# else. A gate asks on `unknown`, naming the tool: it cannot tell what the call
+# changes, and a prompt shows a rename where an allow hides it (owner's
+# decision on #698). Under Claude Code the shipped matchers never pass a gate
+# an `unknown` name; a matcher widened to a Claude tool missing from the
+# `other` list would make that tool ask, which is a prompt, not a block.
+#
+# Grok's names: search_replace and run_terminal_command were captured from a
+# live Grok Build 1.0.122 run; hashline_edit, and Shell, StrReplace and
+# EditNotebook under its Cursor preset, come from the guide Grok ships
+# (10-hooks.md, "Tool Name Aliases"). Under that preset a path is in
+# tool_input.path or tool_input.target_notebook, which the gates read after
+# tool_input.file_path. tests/runner-tool-names-test.sh holds the cases.
+# shellcheck disable=SC2034 # the gates that call this read what it sets
+llmctx_target_tool() { # <tool_name>
+  case "$1" in
+    Bash | Edit | Write | NotebookEdit | MultiEdit) LLMCTX_TOOL="$1" ;;
+    run_terminal_command | Shell) LLMCTX_TOOL=Bash ;;
+    search_replace | hashline_edit | StrReplace) LLMCTX_TOOL=Edit ;;
+    EditNotebook) LLMCTX_TOOL=NotebookEdit ;;
+    "" | Read | Glob | Grep | LS | NotebookRead | WebFetch | WebSearch | Task | Agent | \
+      TodoWrite | Skill | ToolSearch | mcp__*) LLMCTX_TOOL=other ;;
+    *) LLMCTX_TOOL=unknown ;;
+  esac
+}
+
+# The reason a gate gives when it asks on an unknown tool, set in
+# LLMCTX_TOOL_REASON.
+# shellcheck disable=SC2034 # the gates that call this read what it sets
+llmctx_target_unknown_tool_reason() { # <gate> <tool_name>
+  LLMCTX_TOOL_REASON="$1 does not know the tool \`$2\`, so it cannot tell what this call changes, and asks rather than let it through unjudged.
+
+If the call is what you meant, approve it. If a runner renamed one of its tools, add the name to llmctx_target_tool in bin/lib/target.sh."
 }
