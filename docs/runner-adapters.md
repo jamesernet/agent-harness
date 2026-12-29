@@ -207,11 +207,17 @@ platform; they are not a sandbox guarantee.
   for: `run_terminal_command` and `Shell` as Bash; `search_replace`,
   `hashline_edit` and `StrReplace` as Edit; `EditNotebook` as NotebookEdit.
   `run_terminal_command` and `search_replace` were captured live; the rest come
-  from Grok's guide (`10-hooks.md`). A tool name they do not know asks,
-  naming the tool. `llmctx_target_tool` in `bin/lib/target.sh` holds the list.
-  Whether Grok shows a prompt for a gate's `ask` has not been observed, so the
-  inherited gates are not a control under Grok until that check is recorded
-  on #698.
+  from Grok's guide (`10-hooks.md`). `llmctx_target_tool` in
+  `bin/lib/target.sh` holds the list. A tool name they do not know asks,
+  naming the tool, even where the gate's policy is `off` and outside any
+  repository, because the gate cannot tell what the call changes. The account
+  gate asks only where account routes are configured.
+- **A hook's `ask` holds.** A probe hook that answered `ask` for
+  `search_replace` and `run_terminal_command` brought up a prompt naming it in
+  `auto-review`, `--permission-mode default` and `--always-approve`; the
+  prompt offers "Always allow", so a person can approve past it. A one-shot
+  `-p --always-approve` run refused the call and still exited 0 (#698). This
+  was a probe hook, not the fixed gates.
 - **Plan mode** stopped a file write only because the model followed its
   instruction; no tool was refused. Its instructions also permit writes to a
   plan file. In a one-shot run it does not run a shell command that needs
