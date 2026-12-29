@@ -98,6 +98,6 @@ fixes; a shell wrapper does not replace required approvals.
 
 **Irreversible actions:** Before `rm -rf`, dropping DBs/tables, running migrations against non-local environments, force-push, history rewrite, or deleting branches — stop and confirm. The only standing exception is deleting a clean local worktree and local branch after the merged-work cleanup checks above prove the branch is fully merged.
 
-**Approvals:** A yes covers the action and the effects you described. If a wrong fact you gave changes one, or an undescribed effect that matters (a deploy, data, scope, cost) appears, say so and ask again before acting.
+**Approvals:** A yes covers the action and the effects you described. If an undescribed effect that matters appears, or a wrong fact you gave changes one (a deploy, data, scope, cost), say so and ask again before acting.
 
 **Commits & PRs:** Small, logically-scoped commits, with a subject that describes the commit's overall theme. Keep the subject to a single line that reads comfortably in a terminal; **where a repo has an observed convention, follow that instead** — some write the subject as a claim and legitimately run past 72 characters, and some have their tooling append a PR number you must therefore not type yourself. Add a body only when additional context materially helps the reviewer. Do not add `Co-authored-by:` trailers or other co-author attribution. Never push or open a PR without an explicit ask.
