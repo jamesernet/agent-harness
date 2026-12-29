@@ -3,9 +3,12 @@ type: Concept
 title: What install owns
 description: The files an install may rewrite, and the unmanaged settings, hooks and skills it is built to leave alone.
 tags: [install, ownership]
-generated: { by: process:codex, at: 2026-12-23T09:44:31Z }
+generated: { by: process:codex-portable-setup, at: 2026-12-29T12:30:56Z }
 status: draft
 sources:
+  - id: private-setup
+    resource: https://github.com/jamesernet/agent-harness/issues/418
+    title: "ADR-006, public mechanisms and private consumer setup"
   - id: ops
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/operations.md
     title: "Operations reference"
@@ -74,8 +77,9 @@ Ownership is checked through these mechanisms:
   deletes it.[^readme]
 
 The same boundary holds between repositories: this one owns portable behaviour,
-a project owns its own instructions, and `workstation` owns machine setup and
-private values.[^readme]
+a project owns its own instructions, and workstation tooling owns shared
+machine-setup mechanisms. Personal setup and live destination lists belong to a
+private overlay or machine-local Git configuration.[^private-setup]
 
 See [Source to installed](data-flow.md) for what is written, and
 [Releases and updates](release-and-update.md) for when.
@@ -86,3 +90,5 @@ See [Source to installed](data-flow.md) for what is written, and
 [^ops]: Operations reference, `docs/operations.md`.
 [^readme]: Original README at `fd55406`; now in `docs/operations.md`, Install and verify, Provider accounts and Skills and provenance, and in `README.md`, What this solves.
 [^adr]: ADR-003, naming.
+
+[^private-setup]: ADR-006, consumer-owned configuration.

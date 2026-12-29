@@ -3,11 +3,14 @@ type: Concept
 title: Releases and updates
 description: Machines install a tested, signed tag and never a moving branch; the steps and what follows a release.
 tags: [install, release]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-12-12T09:00:00Z }
+generated: { by: process:codex-portable-setup, at: 2026-12-29T12:30:56Z }
 status: draft
 sources:
+  - id: registry
+    resource: https://github.com/jamesernet/agent-harness/blob/b025e6fdfb516399c3771c9523467f724560b088/bin/install-git-hooks.sh
+    title: "Registry-only Git-hook refresh"
   - id: ops
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/operations.md
+    resource: https://github.com/jamesernet/agent-harness/blob/b025e6fdfb516399c3771c9523467f724560b088/docs/operations.md
     title: "Operations reference, Update and Release"
   - id: boundary
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/docs/publication-boundary.md
@@ -34,8 +37,10 @@ scripts create and push neither tags nor branches.[^ops]
 One thing follows a release, and follows an update on each machine. Git hooks
 installed in other repositories live in `.git/`, which is never cloned, and
 `install.sh` refreshes only the one in its own checkout, so
-`bin/install-git-hooks.sh` is run with no arguments to refresh the
-rest.[^ops][^bootstrap]
+`bin/install-git-hooks.sh` is run with no arguments to refresh repositories
+registered through global `llmctx.repo`, including private includes. An empty
+registry refreshes none. Explicit arguments select exactly those repositories;
+bootstrap passes its own checkout explicitly.[^registry][^bootstrap]
 
 `agent-harness version --json` reports the tag, the full revision and whether the
 checkout is dirty; `bin/version.sh` is the authority for how.[^version]
@@ -48,3 +53,5 @@ repository. This one stays unaware of machine inventory.[^ops] See also
 [^boundary]: Publication boundary, `docs/publication-boundary.md`.
 [^version]: Version report, `bin/version.sh`.
 [^bootstrap]: Bootstrap, which `install.sh` runs, `bin/bootstrap.sh`.
+
+[^registry]: Registered Git-hook refresh targets, `bin/install-git-hooks.sh`.

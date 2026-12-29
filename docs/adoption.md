@@ -144,6 +144,48 @@ can have independent individual overrides.
 See [bundle selection](operations.md#skill-bundles) and the
 [bundle catalogue](../skills/README.md#bundles).
 
+## Configure private consumer destinations
+
+Installation supplies portable mechanisms. Your private global Git configuration,
+including private included files, supplies repository and publication targets.
+There are no built-in website destinations or Git-hook refresh targets.
+
+For a made-up consumer with repositories already cloned at these paths:
+
+```sh
+git config --global --add llmctx.repo ~/repos/acme/app
+git config --global --add llmctx.publish 'rules/communication-style.md|~/sites/docs.example|lib/communication.md'
+```
+
+`llmctx.repo` registers a repository for a later no-argument Git-hook refresh.
+Explicit arguments to `bin/install-git-hooks.sh` select exactly those repositories.
+Bootstrap installs this harness checkout's own hook explicitly, even with no
+registrations. Registering a repository does not install its hook.
+
+`llmctx.publish` maps a public harness source to a file in an existing consumer
+repository. See the [publication interface](operations.md#publishing) for path
+rules, selection and release refs. Review drift with
+`bin/agent-harness publish sync --check`; an initial missing mirror or later
+content drift is reported as a finding. Run `publish sync` explicitly when the
+map and content are ready. Installation never publishes.
+
+Before adopting a release that removes the old built-in lists:
+
+1. Record the old publication map and intended hook-refresh repositories in
+   private configuration. Preserve each source, consumer root and target.
+2. Add the corresponding `llmctx.publish` and `llmctx.repo` entries directly to
+   global Git configuration or its private overlay includes. Do not put live
+   destinations in this public repository. No automatic migration runs.
+3. After installation, inspect the registrations and run the explicit checks
+   above. A publisher with no map succeeds while publishing nothing; a hook
+   refresh with no registrations reports zero targets. Missing registration
+   leaves an existing repository's hook installed but no longer refreshed by
+   the registry-wide command.
+
+Private configuration changes, hook refreshes and publication are separate
+operations performed by the consumer. The setup interview remains deferred
+under [ADR-006](https://github.com/jamesernet/agent-harness/issues/418).
+
 ## Adopt one repository
 
 Start by inspecting the repository from the harness checkout:

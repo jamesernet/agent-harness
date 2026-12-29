@@ -3,11 +3,11 @@ type: Concept
 title: External services
 description: The outside services and tools the skills and hooks reach for, and what each needs from the machine.
 tags: [integrations, skills]
-generated: { by: process:codex-voice-ownership-update, at: 2026-12-16T06:07:36Z }
+generated: { by: process:codex-portable-setup, at: 2026-12-29T12:30:56Z }
 status: draft
 sources:
   - id: catalogue
-    resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/skills/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/6fbc7dc87b5e8f7c5bb677cbdc9f8792775fb3f7/skills/README.md
     title: "Skill catalogue, What depends on things outside this repository"
   - id: motion
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/skills/create-motion/references/setup.md
@@ -35,15 +35,17 @@ outside, and the catalogue keeps the list for skills.[^catalogue]
 |---|---|---|
 | `create-motion` | Google's Gemini API, for video, images and animation code | `GEMINI_API_KEY` in the environment; the video path is paid[^motion] |
 | the intake pipeline | an issue tracker | the `gh` or `glab` command-line client, or local Markdown[^catalogue] |
-| `site-visual-baseline` | a browser | the Site Snapshot Explorer, an Emergent Labs tool, by preference; otherwise Playwright[^catalogue] |
+| `site-visual-baseline` | a browser | a suitable project-supplied capture tool, otherwise Playwright[^catalogue] |
 | `review-product-ux` | a browser | whatever page-driving tool the agent has; in Claude Code, the Chrome extension[^ux] |
 | `web-perf` | Chrome's developer tools | the Chrome DevTools MCP server, which the skill checks for first[^perf] |
 | `review-prose` | the applicable author or organization voice guide | a file supplied with the project or task[^catalogue] |
 | the Git backstop | `gitleaks`, a secret scanner | optional; skipped when absent[^hook] |
 | account routing | `direnv` | it carries the account variable into the session[^readme] |
 
-`site-visual-baseline` and `review-shopify-storefront` each prefer an Emergent
-Labs tool, and each says how to work without it.[^catalogue]
+`site-visual-baseline` works with a suitable project-supplied capture tool or
+Playwright. `tech-due-diligence` can use project or engagement playbooks without
+requiring another repository. `review-shopify-storefront` still prefers Site
+Scan and says how to work without it.[^catalogue]
 
 Nothing here stores a credential. A key is read from the environment by the
 skill that needs it, and a project declares only the *names* of its secrets; see
