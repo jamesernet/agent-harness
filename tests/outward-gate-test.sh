@@ -2640,6 +2640,21 @@ no_grants
 want deny "a standing hold under deny, not granted" "$repo" "$M"
 says "a refused merge under a hold" "$(reason_of "$repo" "$M")" 'Merge hold: fix round by one'
 grant merge:12
+# So does a merge the gate could not check for holds: under deny a granted one
+# asks and says it was not checked, and one no grant covers is refused.
+for mode in fail garbage; do
+  echo "$mode" >"$tmp/gh-mode"
+  want ask "a $mode read under deny, granted" "$repo" "$M"
+  says "a $mode read under deny, granted" "$(reason_of "$repo" "$M")" 'could not check' 'not checked'
+  no_grants
+  want deny "a $mode read under deny, not granted" "$repo" "$M"
+  grant merge:12
+done
+want ask "a merge the gate cannot place under deny, granted" "$repo" "GH_TOKEN=x $M"
+says "a merge the gate cannot place under deny" "$(reason_of "$repo" "GH_TOKEN=x $M")" 'could not check' 'not checked'
+gh_says me "Merge hold: fix round by one
+
+$ONE"
 # Under off the gate makes no read and adds nothing.
 git -C "$repo" config llmctx.outwardPolicy off
 : >"$tmp/gh-calls"
