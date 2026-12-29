@@ -278,9 +278,10 @@ base="$(commit 'Remove a source before the baseline')"
   printf '![L][flow] ![photo]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
   printf '![M](a.svg)\n\n*Baseline: `%s`, [sub](../sub).*\n\n' "$base"
   printf '![N](a.svg)\n\n*Baseline: `%s`, [sub2](../sub2).*\n\n' "$base"
-  # A line that ends in ** or an escaped \* has not closed the caption.
+  # A shortcut image does not end a caption, whatever the line before it ends in.
   printf '![O](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, and **bold**\n![x] prose, `src/changed.sh`.*\n\n' "$base"
   printf '![P](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, 2\\*\n![x] prose, `src/changed.sh`.*\n\n' "$base"
+  printf '![Q](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, 2 *\n![x] prose, `src/changed.sh`.*\n\n' "$base"
   printf '[flow]: a.svg\n[NEXT]: <a.svg>\n[photo]: photo.png\n'
 } >"$repo/docs/missing.md"
 touch "$repo/docs/a.svg"
@@ -301,7 +302,7 @@ listed "docs/missing.md:17: baseline $base" || fail "a source removed since the 
 listed "docs/missing.md:21: baseline $base" || fail "a source added since the baseline is not a change"
 listed "docs/missing.md:25:" && fail "an unchanged directory source is listed"
 listed "docs/missing.md:29: baseline $base" || fail "a shortcut reference SVG image is not seen"
-listed "docs/missing.md:32: baseline $base" || fail "a shortcut reference SVG image right after a caption is not seen"
+listed "docs/missing.md:32:" && fail "a shortcut image on the line after a caption is read as a diagram of its own"
 listed "docs/missing.md:36:" && fail "a shortcut reference image that is not an SVG is read as a diagram"
 listed "docs/missing.md:40:" && fail "a shortcut reference with no definition is read as a diagram"
 listed "docs/missing.md:44: baseline $base" || fail "a diagram citing the repository root is not a change"
@@ -313,6 +314,7 @@ listed "docs/missing.md:66: baseline $base" || fail "a submodule whose commit mo
 listed "docs/missing.md:70:" && fail "an unchanged submodule is listed, or read as missing"
 listed "docs/missing.md:74: baseline $base" || fail "a caption line that ends in bold is read as the caption's close"
 listed "docs/missing.md:79: baseline $base" || fail "a caption line that ends in an escaped asterisk is read as the caption's close"
+listed "docs/missing.md:84: baseline $base" || fail "a caption line that ends in a spaced asterisk is read as the caption's close"
 listed "11 of 17 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
 
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
