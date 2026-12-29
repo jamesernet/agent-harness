@@ -16,21 +16,26 @@ DIRECTIONS = ("agrees", "objects", "mixed")
 # The lowest stance that is an opinion. 3 is "no settled opinion", so it has no direction.
 OPINION_STANCE = 4
 
+# Anthropic's structured outputs return a 400 for numerical constraints such as
+# minimum and maximum, and need additionalProperties false on every object. An
+# enum keeps the stance bound inside the schema the API enforces.
 TRIAGE_SCHEMA = {
     "type": "object",
+    "additionalProperties": False,
     "required": ["stories"],
     "properties": {
         "stories": {
             "type": "array",
             "items": {
                 "type": "object",
+                "additionalProperties": False,
                 # `direction` is not required: a reply without it is still a usable judgement,
                 # and the runtime records the direction as unknown.
                 "required": ["id", "section", "stance", "reason"],
                 "properties": {
                     "id": {"type": "string"},
                     "section": {"type": "string"},
-                    "stance": {"type": "integer", "minimum": 0, "maximum": 5},
+                    "stance": {"type": "integer", "enum": [0, 1, 2, 3, 4, 5]},
                     "reason": {"type": "string"},
                     # Last on purpose: Anthropic's structured-outputs documentation says some models write
                     # properties in schema order and cannot return to an optional one they skipped.
@@ -48,6 +53,7 @@ TRIAGE_SCHEMA = {
 
 DEBATE_SCHEMA = {
     "type": "object",
+    "additionalProperties": False,
     "required": ["decision", "reply"],
     "properties": {
         "decision": {"type": "string", "enum": ["stand", "revise", "withdraw"]},
@@ -58,6 +64,7 @@ DEBATE_SCHEMA = {
 
 QUALIFICATION_SCHEMA = {
     "type": "object",
+    "additionalProperties": False,
     "required": ["in_lane", "material", "supported", "adds_value", "reason"],
     "properties": {
         "in_lane": {"type": "boolean"},
