@@ -103,7 +103,7 @@ same "$G" "an edit on main, as StrReplace with path" \
 same "$G" "a write on main, as Write with path" \
   "$(call Write "$repo" "$(file_in "$note")")" "$(call Write "$repo" "$(path_in "$note")")"
 same "$G" "a notebook edit on main, as EditNotebook" \
-  "$(call NotebookEdit "$repo" "$(file_in "$book")")" \
+  "$(call NotebookEdit "$repo" "$(jq -nc --arg f "$book" '{notebook_path:$f, new_source:"x"}')")" \
   "$(call EditNotebook "$repo" "$(jq -nc --arg f "$book" '{target_notebook:$f}')")"
 same "$G" "a commit on main, as run_terminal_command" \
   "$(call Bash "$repo" "$(cmd_in "$COMMIT")")" "$(call run_terminal_command "$repo" "$(cmd_in "$COMMIT")")"

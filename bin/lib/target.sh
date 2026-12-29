@@ -1026,9 +1026,10 @@ llmctx_target_refspec() { # <refspec>
 # Grok's names: search_replace and run_terminal_command were captured from a
 # live Grok Build 1.0.122 run; hashline_edit, and Shell, StrReplace and
 # EditNotebook under its Cursor preset, come from the guide Grok ships
-# (10-hooks.md, "Tool Name Aliases"). Under that preset a path is in
-# tool_input.path or tool_input.target_notebook, which the gates read after
-# tool_input.file_path. tests/runner-tool-names-test.sh holds the cases.
+# (10-hooks.md, "Tool Name Aliases"). The gates read a call's path from
+# tool_input.file_path, then notebook_path (Claude Code's NotebookEdit, #727),
+# then path and target_notebook (that preset's fields).
+# tests/runner-tool-names-test.sh holds the cases.
 # shellcheck disable=SC2034 # the gates that call this read what it sets
 llmctx_target_tool() { # <tool_name>
   case "$1" in
