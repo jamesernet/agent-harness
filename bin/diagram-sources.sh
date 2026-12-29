@@ -83,7 +83,8 @@ while IFS=$'\t' read -r file line caption; do
   for source in "${sources[@]}"; do
     object="${source%/}"
     [[ "$object" != . ]] || object=""
-    git cat-file -e "HEAD:$object" 2>/dev/null || git cat-file -e "$baseline:$object" 2>/dev/null ||
+    # rev-parse, not cat-file: a submodule's commit is not in this repository.
+    git rev-parse --quiet --verify "HEAD:$object" >/dev/null || git rev-parse --quiet --verify "$baseline:$object" >/dev/null ||
       missing="${missing:+$missing, }$source"
   done
   if [[ -n "$missing" ]]; then

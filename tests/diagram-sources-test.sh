@@ -253,6 +253,10 @@ for name in kept changed gone old; do echo one >"$repo/src/$name.sh"; done
 echo one >"$repo/lib/stable.sh"
 commit 'Sources' >/dev/null
 g rm -q src/old.sh
+# Two submodules, as gitlinks: their commits are not in this repository.
+mkdir "$repo/sub" "$repo/sub2"
+g update-index --add --cacheinfo "160000,$(printf '1%.0s' {1..40}),sub"
+g update-index --add --cacheinfo "160000,$(printf '2%.0s' {1..40}),sub2"
 base="$(commit 'Remove a source before the baseline')"
 # shellcheck disable=SC2016
 {
@@ -267,6 +271,13 @@ base="$(commit 'Remove a source before the baseline')"
   printf '![Photo]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
   printf '![Nothing]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
   printf '![H](a.svg)\n\n*Baseline: `%s`, [root](../).*\n\n' "$base"
+  # A wrapped caption keeps its sources past a line that holds ![x].
+  printf '![I](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, and a reader that sees a\nshortcut `![x]` image, `src/changed.sh`.*\n\n' "$base"
+  printf '![J](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, and\n![flow] in prose, `src/changed.sh`.*\n\n' "$base"
+  printf '![flow](x.png)\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
+  printf '![L][flow] ![photo]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
+  printf '![M](a.svg)\n\n*Baseline: `%s`, [sub](../sub).*\n\n' "$base"
+  printf '![N](a.svg)\n\n*Baseline: `%s`, [sub2](../sub2).*\n\n' "$base"
   printf '[flow]: a.svg\n[NEXT]: <a.svg>\n[photo]: photo.png\n'
 } >"$repo/docs/missing.md"
 touch "$repo/docs/a.svg"
@@ -274,6 +285,7 @@ commit 'Diagrams' >/dev/null
 echo two >"$repo/src/changed.sh"
 echo one >"$repo/src/new.sh"
 g rm -q src/gone.sh
+g update-index --cacheinfo "160000,$(printf '3%.0s' {1..40}),sub"
 commit 'Change, add and remove sources' >/dev/null
 run
 [[ "$rc" -eq 0 ]] || fail "the report exited $rc on sources that do not exist"
@@ -290,7 +302,13 @@ listed "docs/missing.md:32: baseline $base" || fail "a shortcut reference SVG im
 listed "docs/missing.md:36:" && fail "a shortcut reference image that is not an SVG is read as a diagram"
 listed "docs/missing.md:40:" && fail "a shortcut reference with no definition is read as a diagram"
 listed "docs/missing.md:44: baseline $base" || fail "a diagram citing the repository root is not a change"
-listed "5 of 10 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
+listed "docs/missing.md:48: baseline $base" || fail "a caption line that holds an undefined ![x] ends the caption"
+listed "docs/missing.md:53: baseline $base" || fail "a caption line that starts with a shortcut image ends the caption"
+listed "docs/missing.md:58:" && fail "an inline image of a PNG whose label has an SVG definition is read as a diagram"
+listed "docs/missing.md:62: baseline $base" || fail "the first image on a line does not decide"
+listed "docs/missing.md:66: baseline $base" || fail "a submodule whose commit moved is not a change"
+listed "docs/missing.md:70:" && fail "an unchanged submodule is listed, or read as missing"
+listed "9 of 15 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
 
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that
