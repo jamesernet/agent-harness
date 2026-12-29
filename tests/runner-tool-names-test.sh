@@ -51,9 +51,10 @@ PUSH="git"" push origin main"
 RESET="git"" reset --hard"
 COMMIT="git"" commit -m x"
 
-decide() { # <gate> <payload> -> allow|ask|deny
-  local out
-  out="$(printf '%s' "$2" | TMPDIR="$scratch_root" bash "$HOOKS/$1" 2>/dev/null || true)"
+decide() { # <gate, or a path to one> <payload> -> allow|ask|deny
+  local out hook="$1"
+  [[ "$hook" == /* ]] || hook="$HOOKS/$hook"
+  out="$(printf '%s' "$2" | TMPDIR="$scratch_root" bash "$hook" 2>/dev/null || true)"
   if [[ -z "${out//[[:space:]]/}" ]]; then
     echo allow
     return
@@ -108,6 +109,8 @@ same "$G" "a commit on main, as Shell" \
 # not on main, whatever the session's directory is.
 [[ "$(decide "$G" "$(call StrReplace "$repo" "$(path_in "$tmp/elsewhere.txt")")")" == allow ]] ||
   fail "$G judged a StrReplace by the session's directory instead of its path"
+[[ "$(decide "$G" "$(call EditNotebook "$repo" "$(jq -nc --arg f "$tmp/book.ipynb" '{target_notebook:$f}')")")" == allow ]] ||
+  fail "$G judged an EditNotebook by the session's directory instead of its target_notebook"
 
 # -------------------------------------------------------------- outward gate
 G=outward-gate.sh
@@ -124,6 +127,16 @@ same "$G" "an edit to the grants file, as StrReplace with path" \
 same "$G" "a write to the grants file, as Write with path" \
   "$(call Write "$repo" "$(file_in "$repo/.git/config")")" \
   "$(call Write "$repo" "$(path_in "$repo/.git/config")")"
+
+# Copied alone, with no libraries beside it, the outward gate cannot map a
+# name. It still asks on a push under either name, as it does without jq.
+lonely="$tmp/lonely"
+mkdir -p "$lonely"
+cp "$HOOKS/outward-gate.sh" "$lonely/"
+same "$lonely/outward-gate.sh" "a push with no libraries, as run_terminal_command" \
+  "$(call Bash "$repo" "$(cmd_in "$PUSH")")" "$(call run_terminal_command "$repo" "$(cmd_in "$PUSH")")"
+[[ "$(decide "$lonely/outward-gate.sh" "$(call frobnicate "$repo" "$(cmd_in "$PUSH")")")" == ask ]] ||
+  fail "outward-gate.sh with no libraries let an unknown tool's push through"
 
 # ---------------------------------------------------------- irreversible gate
 G=irreversible-gate.sh
@@ -143,6 +156,11 @@ same "$G" "an edit in a routed tree, as StrReplace with path" \
   "$(call Edit "$HOME" "$(file_in "$routed/x.py")")" "$(call StrReplace "$HOME" "$(path_in "$routed/x.py")")"
 same "$G" "a command in a routed tree, as run_terminal_command" \
   "$(call Bash "$routed" "$(cmd_in "make")")" "$(call run_terminal_command "$routed" "$(cmd_in "make")")"
+# The directory a runner's shell command names is the one judged, not the
+# session's.
+same "$G" "a cd into a routed tree from home, as run_terminal_command" \
+  "$(call Bash "$HOME" "$(cmd_in "cd $routed && make")")" \
+  "$(call run_terminal_command "$HOME" "$(cmd_in "cd $routed && make")")"
 
 # ------------------------------------------------------------ unknown names
 # A tool name no gate knows asks, and the reason names it, so a runner that

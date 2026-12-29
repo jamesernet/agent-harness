@@ -551,7 +551,12 @@ load_libraries() {
 case "$tool" in
   Bash | Edit | Write | MultiEdit) ;;
   *)
-    load_libraries || exit 0
+    # Without its libraries it cannot map the name, so it falls back as it
+    # does without jq: a payload that names a covered command asks.
+    if ! load_libraries; then
+      if mentions_anything "$input"; then candidate=1; fi
+      exit 0
+    fi
     llmctx_target_tool "$tool"
     if [[ "$LLMCTX_TOOL" == unknown ]]; then
       llmctx_target_unknown_tool_reason outward-gate.sh "$tool"
