@@ -170,16 +170,22 @@ def test_anthropic_omits_api_key_so_the_sdk_resolves_its_own(monkeypatch):
     assert seen["api_key"] == "k" and seen["base_url"] == "https://proxy.test"
 
 
-# Keywords Anthropic's structured outputs accept in a schema the gallery sends
-# (build-with-claude/structured-outputs/schema-rules). Numerical constraints such
-# as minimum and maximum return a 400, and every object must set
-# additionalProperties to false.
-_ACCEPTED_KEYWORDS = {"type", "properties", "required", "items", "enum", "anyOf", "additionalProperties", "description"}
+# The keywords this test allows in a schema the gallery sends: the ones the
+# gallery uses, all of which Anthropic's structured outputs accept
+# (build-with-claude/structured-outputs/schema-rules). The API accepts more, such
+# as `const`, `pattern` and `$ref`; add one here when a schema needs it.
+# Numerical constraints such as minimum and maximum return a 400, as do `anyOf`
+# beside `type` or `properties` in one object, and an object whose
+# additionalProperties is not false.
+_ALLOWED_KEYWORDS = {"type", "properties", "required", "items", "enum", "anyOf", "additionalProperties", "description"}
 
 
 def _schema_problems(schema, path="$"):
-    problems = [f"{path}: `{k}` is not accepted" for k in schema if k not in _ACCEPTED_KEYWORDS]
-    if schema.get("type") == "object" and schema.get("additionalProperties") is not False:
+    problems = [f"{path}: `{k}` is not in the keywords this test allows" for k in schema if k not in _ALLOWED_KEYWORDS]
+    if "anyOf" in schema and ("type" in schema or "properties" in schema):
+        problems.append(f"{path}: anyOf may not share an object with type or properties")
+    types = schema.get("type")
+    if "object" in (types if isinstance(types, list) else [types]) and schema.get("additionalProperties") is not False:
         problems.append(f"{path}: an object must set additionalProperties to false")
     for key, sub in schema.get("properties", {}).items():
         problems += _schema_problems(sub, f"{path}.{key}")
@@ -195,6 +201,20 @@ def test_sent_schemas_use_only_what_anthropic_structured_outputs_accept(name):
     from opinion_gallery import prompts
 
     assert _schema_problems(getattr(prompts, name)) == []
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"type": "object", "properties": {}},
+        {"type": ["object", "null"], "properties": {}},
+        {"type": "string", "anyOf": [{"type": "string"}, {"type": "null"}]},
+        {"properties": {}, "anyOf": [{"type": "null"}], "additionalProperties": False},
+        {"type": "integer", "minimum": 0},
+    ],
+)
+def test_schema_check_flags_forms_the_api_rejects(schema):
+    assert _schema_problems(schema) != []
 
 
 def test_triage_stance_stays_bounded_without_numerical_constraints():

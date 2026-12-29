@@ -494,9 +494,9 @@ Each skill's levels read as follows.
   fact only, defines hard to undo for harms the Blocking row does not name,
   rates a failed control by what it lets through and how often (an input an
   attacker chooses excepted), and lowers by one where a person must act before
-  any harm (not for instructions or deliverables the row names). It was
-  written after seeing these answers, so these ten are in sample now. A new
-  set is the next test.
+  any harm (not for instructions or deliverables the row names when they are
+  the thing reviewed). It was written after seeing these answers, so these ten
+  are in sample now. A new set is the next test.
 - **House choices, tried only as above:**
   - the three certainty words and the table that derives them from the basis;
   - dropping a separate confidence label;

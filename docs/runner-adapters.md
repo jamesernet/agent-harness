@@ -232,10 +232,11 @@ platform; they are not a sandbox guarantee.
   gate asks only where account routes are configured.
 - **A hook's `ask` holds.** A probe hook that answered `ask` for
   `search_replace` and `run_terminal_command` brought up a prompt naming it in
-  `auto-review`, `--permission-mode default` and `--always-approve`; the
-  prompt offers "Always allow", so a person can approve past it. A one-shot
-  `-p --always-approve` run refused the call and still exited 0 (#698). This
-  was a probe hook, not the fixed gates.
+  `auto-review`, `--permission-mode default` and `--always-approve`. The
+  prompts offer standing approvals (a session-wide allow for edits, "Always
+  allow" for a command, always-approve mode), so a person can approve past
+  them. A one-shot `-p --always-approve` run refused the call and still exited
+  0 (#698). This was a probe hook, not the fixed gates.
 - **Plan mode** stopped a file write only because the model followed its
   instruction; no tool was refused. Its instructions also permit writes to a
   plan file. In a one-shot run it does not run a shell command that needs
