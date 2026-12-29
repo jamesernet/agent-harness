@@ -299,7 +299,7 @@ listed "4 of 10 diagrams cite a path changed since their baseline; 4 cannot be c
 repo="$work/defs"
 git init -q -b main "$repo"
 mkdir -p "$repo/src" "$repo/docs"
-for name in one two three four five six seven eight; do echo one >"$repo/src/$name.sh"; done
+for name in one two three four five six seven eight nine ten; do echo one >"$repo/src/$name.sh"; done
 base="$(commit 'Sources as drawn')"
 # A shortcut image, defined before it in another case or after it in brackets.
 # shellcheck disable=SC2016
@@ -326,18 +326,24 @@ for form in '![photo]' '![nothing]' '![Photo][photo]' '![photo][]'; do
     printf '![The flow][flow]\n\n*Baseline: `%s`, `src/five.sh`.*\n' "$base"
   } >"$repo/docs/hide-$n.md"
 done
-# An inline image is not a shortcut, the first reference image on a line
-# decides, and a definition inside a code block is not one.
+# An inline image is not a shortcut, a reference image of an SVG is seen
+# whatever stands before it on its line, and a definition inside a code block
+# is not one.
 # shellcheck disable=SC2016
 {
   printf '![flow](x.png)\n\n*Baseline: `%s`, `src/six.sh`.*\n\n' "$base"
   printf '![A][flow] and ![photo]\n\n*Baseline: `%s`, `src/seven.sh`.*\n\n' "$base"
   printf '![boxed]\n\n*Baseline: `%s`, `src/eight.sh`.*\n\n' "$base"
+  printf 'Compare ![old] and ![logo][photo] with ![B][flow]\n\n*Baseline: `%s`, `src/nine.sh`.*\n\n' "$base"
   printf '[flow]: a.svg\n[photo]: photo.png\n\n```markdown\n[boxed]: flow.svg\n```\n'
 } >"$repo/docs/first.md"
+# The first definition of a label is the one that counts, wherever a later one
+# sits.
+# shellcheck disable=SC2016
+printf '[flow]: a.svg\n\n![Twice][flow]\n*Baseline: `%s`, `src/ten.sh`.*\n[flow]: photo.png\n' "$base" >"$repo/docs/twice.md"
 touch "$repo/docs/flow.svg" "$repo/docs/a flow.svg" "$repo/docs/a.svg" "$repo/docs/photo.png"
 commit 'Reference images of every kind' >/dev/null
-for name in one two three four five six seven eight; do echo two >"$repo/src/$name.sh"; done
+for name in one two three four five six seven eight nine ten; do echo two >"$repo/src/$name.sh"; done
 commit 'Change sources' >/dev/null
 run
 [[ "$rc" -eq 0 ]] || fail "the report exited $rc on the reference images"
@@ -353,7 +359,9 @@ done
 listed "docs/first.md:1:" && fail "an inline image is read as a shortcut to a definition of the same name"
 listed "docs/first.md:5: baseline $base" || fail "a full reference before a shortcut on one line is not read as the full reference"
 listed "docs/first.md:9:" && fail "a definition inside a code block is read as one"
-listed "9 of 9 diagrams cite a path changed since their baseline; 0 cannot be checked" || fail "the reference-image summary miscounts"
+listed "docs/first.md:13: baseline $base" || fail "an image that is not a diagram hides the SVG reference image after it on its line"
+listed "docs/twice.md:3: baseline $base" || fail "a second definition of a label replaces the first"
+listed "11 of 11 diagrams cite a path changed since their baseline; 0 cannot be checked" || fail "the reference-image summary miscounts"
 
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that

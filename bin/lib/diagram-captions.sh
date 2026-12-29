@@ -63,15 +63,17 @@ diagram_captions() {
       t = trim(cur); match(t, /^(`+|~+)/)
       fence = substr(t, 1, RLENGTH); mermaid = (trim(substr(t, RLENGTH + 1)) ~ /^mermaid/); opened = i; fenceq = quoted
     }
-    # The first reference image on the line decides: full ![a][label],
-    # collapsed ![label][] or shortcut ![label]. An inline image ![a](file) is
-    # not one. It is a diagram when the definition of its label names an SVG.
+    # Whether the line holds a reference image that is a diagram: full
+    # ![a][label], collapsed ![label][] or shortcut ![label], where the
+    # definition of the label names an SVG. An inline image ![a](file) is not
+    # one. Any on the line counts, as an inline SVG image does, so an ![x] in
+    # the prose before a diagram does not hide it.
     function svg_ref(s,   label) {
       while (match(s, bang)) {
         label = substr(s, RSTART + 2, RLENGTH - 3); s = substr(s, RSTART + RLENGTH)
         if (s ~ /^\(/) continue
         if (match(s, second) && RLENGTH > 2) label = substr(s, 2, RLENGTH - 2)
-        return tolower(defs[tolower(label)]) ~ /\.svg([?#]|$)/
+        if (tolower(defs[tolower(label)]) ~ /\.svg([?#]|$)/) return 1
       }
       return 0
     }
@@ -89,7 +91,8 @@ diagram_captions() {
         url = trim(substr(t, k + 2))
         # A destination in angle brackets may hold a space; otherwise it ends at one.
         if (url ~ /^</) { sub(/^</, "", url); sub(/>.*$/, "", url) } else sub(/[[:space:]].*$/, "", url)
-        defs[label] = url
+        # The first definition of a label is the one Markdown uses.
+        if (!(label in defs)) defs[label] = url
       }
       fence = ""; want = 0; cap = ""
       for (i = 1; i <= nl; i++) {
