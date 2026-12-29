@@ -211,9 +211,9 @@ platform; they are not a sandbox guarantee.
     from the model's answers, not from a dump of its context.
   - Not checked: a project's own `.claude/` directory, inherited hooks in a
     one-shot run in a folder never trusted, and what the account gate does
-    under Grok. By reading `bin/claude-hooks/account-gate.sh`, it acts only on
-    Claude Code's tool names, so it would not act on Grok's; no run has
-    shown this.
+    under Grok in an account-routed tree. Since #698 it judges Grok's tool
+    names as the Claude tools they stand for (below), but no Grok run has
+    shown it acting on one.
 - **Inherited hooks** run. In a trusted throwaway folder, the branch, account,
   irreversible and outward gates each ran on Grok's tool calls and logged
   `hook allowed`; an edit on `main` and a `git push` went ahead (#692). Grok
