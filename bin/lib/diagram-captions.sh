@@ -6,10 +6,10 @@
 # A diagram in the README, CONTRIBUTING or docs/ is a Mermaid block (a fence of
 # backticks or tildes opened with "mermaid", in a block quote or not) or an SVG
 # image: an inline image link to a .svg file, a reference image (full,
-# collapsed or shortcut) whose definition on the page names a .svg file, or an
-# HTML img whose src does. It is followed by an italic caption: a "Baseline:"
-# commit, then the diagram's sources as repository paths, written as links
-# relative to the page or as code spans relative to the root.
+# collapsed or shortcut) with a definition on the page that names a .svg file,
+# or an HTML img whose src does. It is followed by an italic caption: a
+# "Baseline:" commit, then the diagram's sources as repository paths, written
+# as links relative to the page or as code spans relative to the root.
 
 # The tracked pages that may hold a diagram, relative to the repository root.
 # Run it from the root. An untracked page is not part of any commit. The files
@@ -64,7 +64,7 @@ diagram_captions() {
       fence = substr(t, 1, RLENGTH); mermaid = (trim(substr(t, RLENGTH + 1)) ~ /^mermaid/); opened = i; fenceq = quoted
     }
     # Whether the line holds a reference image that is a diagram: full
-    # ![a][label], collapsed ![label][] or shortcut ![label], where the
+    # ![a][label], collapsed ![label][] or shortcut ![label], where a
     # definition of the label names an SVG. An inline image ![a](file) is not
     # one. Any on the line counts, as an inline SVG image does, so an ![x] in
     # the prose before a diagram does not hide it.
@@ -91,8 +91,11 @@ diagram_captions() {
         url = trim(substr(t, k + 2))
         # A destination in angle brackets may hold a space; otherwise it ends at one.
         if (url ~ /^</) { sub(/^</, "", url); sub(/>.*$/, "", url) } else sub(/[[:space:]].*$/, "", url)
-        # The first definition of a label is the one Markdown uses.
-        if (!(label in defs)) defs[label] = url
+        # A definition that names an SVG counts wherever another of its label
+        # sits. Markdown uses the first, but this pattern also matches lines
+        # Markdown does not read as definitions, so picking one by position
+        # can hide a diagram. A label defined as both reads as a diagram.
+        if (!(label in defs) || tolower(url) ~ /\.svg([?#]|$)/) defs[label] = url
       }
       fence = ""; want = 0; cap = ""
       for (i = 1; i <= nl; i++) {
