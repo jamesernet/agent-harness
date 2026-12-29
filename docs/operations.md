@@ -14,7 +14,11 @@ This checkout's own Git hooks are the branch backstop, `pre-commit.local` (skill
 
 Installation covers every registered Claude account, not only `~/.claude`. Register one with `bin/agent-harness account add <name> <dir>` before installing; `~/.claude` is always covered as `default`. In `doctor --json`, the default account keeps the `claude-skills` check id and each additional account appears as `claude-skills[<name>]`, so existing consumers are unaffected and a lagging second account cannot hide behind an aggregate result.
 
-The `claude-model` check, named per account the same way, reports each account's `model`, `effortLevel` and any `availableModels`/`maxEffortLevel` ceiling. It always passes: those keys are machine-local and this repository does not manage them. It reads the account's `settings.json` only, so `unset` means that file sets nothing, not that a session runs the default: an environment variable, a project setting or `/model` can still choose. With more than one account, `claude-model-agreement` says whether they match and lists them when they differ; if any account's file could not be read it says so and compares nothing.
+The `claude-model` check, named per account the same way, reports what each account's `settings.json` declares, and names that file: `model`, `effortLevel`, any `availableModels`/`maxEffortLevel` ceiling, and the default subagent model, read from the file's own `env.CLAUDE_CODE_SUBAGENT_MODEL` and never from the shell that runs `doctor`. It always passes: those keys are machine-local and this repository does not manage them, and a session it cannot observe is not a warning. A missing file, a key the file does not set (shown as `unset`), and a file that could not be read are each reported differently.
+
+Each `claude-model` line ends `what a session runs is not verified`, except one for a file that could not be read, because `doctor` reads that one file and nothing else. The model and effort a session actually uses can still be changed by the environment it was launched with (`ANTHROPIC_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL` exported in the shell, for example), by a project's `.claude/settings.json` or `.claude/settings.local.json`, by a `--model` flag or an agent's own `model`, and by `/model` or an effort change inside the session. So `unset` means the file sets nothing, not that a session runs the default. To see what a session runs, ask it: `/status` names its model.
+
+With more than one account, `claude-model-agreement` compares what the files declare, not where they are, so the same settings in two account directories agree. It lists the accounts when they differ; if any account's file could not be read it says so and compares nothing (#647).
 
 With multiple accounts in scope, `claude-logins` fails when readable recorded logins share an `organizationUuid`, naming the organisation and the matching accounts. It reads `oauthAccount` in `~/.claude.json` for `default` and `<account-directory>/.claude.json` for other accounts. Missing or unreadable metadata is omitted; fewer than two recorded logins are reported as not compared. `--account` skips the comparison. This is the last recorded login, not live authentication: run the printed `claude auth status` command to inspect it, and `claude auth logout` / `claude auth login` behind the same prefix to correct it. The default account's command is `env -u CLAUDE_CONFIG_DIR claude auth status`: Claude keeps the default login under the entry it reads with the variable unset, and naming `~/.claude` explicitly reported logged out on macOS (#374). Each command goes through `env`, which runs the binary and never a shell function, so a shell-function wrapper that picks the account from the folder cannot reroute it.
 
@@ -62,9 +66,12 @@ bin/agent-harness account remove [--provider claude|codex] <name>
 bin/agent-harness skills install [--dev] [--bundle <name>[,<name>...]] [--account <name>]
 bin/agent-harness agents install [--dev] [--provider claude|codex] [--account <name>]
 bin/agent-harness context apply <work-context.toml> [--binding <binding.toml>] [--check]
-bin/agent-harness runner render <claude|codex|grok>
-bin/agent-harness runner describe <claude|codex|grok>
+bin/agent-harness runner render <claude|codex|grok|gemini>
+bin/agent-harness runner describe <claude|codex|grok|gemini>
+bin/agent-harness runner hooks gemini
 bin/agent-harness runner local-config <ollama|lmstudio>
+bin/agent-harness runner discover grok --repo <disposable-repo> --expect <relative-path> [--executable <path>] [--timeout <seconds>]
+bin/agent-harness queue overlap
 bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
@@ -234,9 +241,13 @@ Deliverable standards under [standards/](../standards/README.md) reach an agent
 the same way. Each adapter names the file by path and says when to read it:
 the visualization standard before producing a chart or a diagram, the findings
 and evidence standard before recording a finding or a severity, the written
-deliverables standard before writing a report or a proposal, and accessibility
-before building output a person uses or reads. Findings and written deliverables
-also name the sections needed for the task and keep background reading separate.
+deliverables standard before writing a report or a proposal, accessibility
+before building output a person uses or reads, and the security standard before
+changing code, configuration, CI or dependencies that cross a trust boundary or
+handle secrets or personal data, or before making a page or message that asks a
+person to consent, pay or cancel, or that speaks for an organization.
+Findings and written deliverables also name the sections needed for the task and
+keep background reading separate.
 The adapter then tells the agent to read the project's own differences in
 `docs/standards/`, if there are any. Nothing is imported or concatenated, and installation and drift checks
 refuse a missing, empty, or unreadable standard.
@@ -758,7 +769,7 @@ here — see [ADR-001](https://github.com/jamesernet/agent-harness/issues/21) an
 
 ## Update
 
-Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Then run `bin/install-git-hooks.sh` with no arguments, on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 7 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
+Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Then run `bin/install-git-hooks.sh` with no arguments, on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 8 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
 
 ## Develop skills
 
@@ -771,10 +782,18 @@ release-based sync examples. Publication is separate from installation.
 
 ## Release
 
-1. Run `bin/lint-skills.sh`, `bin/vendor-check.sh`, and `tests/run.sh`.
-2. Run `pre-commit run --all-files`.
-3. Merge the reviewed change to `main`.
-4. Create a signed `vMAJOR.MINOR.PATCH` tag on that exact tested commit.
+1. Run `bin/diagram-sources.sh` on the commit to be released. It lists each
+   diagram whose caption cites a path that changed after the caption's
+   `Baseline:` commit, with the commits that changed it. It exits 0 whatever
+   it lists, and 1 only when it cannot read a page. Re-check each listed
+   diagram against its sources, node by node. Then fix it, or move its
+   baseline to the commit checked and say in the caption that it still holds.
+   Land those changes before step 2, so the tagged commit carries the
+   re-check.
+2. Run `bin/lint-skills.sh`, `bin/vendor-check.sh`, and `tests/run.sh`.
+3. Run `pre-commit run --all-files`.
+4. Merge the reviewed change to `main`.
+5. Create a signed `vMAJOR.MINOR.PATCH` tag on that exact tested commit.
    - Before creating it, fetch tags and run `git tag --contains <commit>`. With
      several sessions at work another may already have released that commit,
      and a second tag would release nothing new.
@@ -785,12 +804,22 @@ release-based sync examples. Publication is separate from installation.
      documentation change a patch.
    - A pushed tag is never replaced. A machine that already fetched it refuses
      the new object, so a wrong subject stays as it is.
-5. Push `main` and the explicit tag ref, then verify both remote refs. In a
-   Claude Code session both pushes get the policy whatever is granted (they
-   ask, or are refused under `deny`): `main` is protected, and `push` never
-   covers a tag.
-6. Let tag CI verify the tag and portable suite before workstation automation adopts it.
-7. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
+   - Create it only once `main` is on the remote, just before step 6's tag
+     push, and not while that push waits for the owner. Until the tag is
+     pushed, any push from any worktree of this repository can publish it,
+     the releaser's own push of `main` included (see `push.followTags` below).
+6. Push `main` first, then the explicit tag ref, and verify both remote refs.
+   Push `main` before the tag exists. A `main` push after it, even one that
+   is already up to date, carries the tag where `push.followTags` is set, so
+   the tag goes out under the approval for `main`. In a Claude Code session
+   both pushes get the policy whatever is granted (they ask, or are refused
+   under `deny`): `main` is protected, and `push` never covers a tag. For the
+   tag, `git ls-remote origin refs/tags/vX.Y.Z` must print the object
+   `git rev-parse refs/tags/vX.Y.Z` prints. `Everything up-to-date` from the
+   tag push means something else already published it, so check that it is
+   this object.
+7. Let tag CI verify the tag and portable suite before workstation automation adopts it.
+8. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
    with no arguments walks the built-in repositories and every `llmctx.repo`
    registration and prints `current`, `refreshed` or `installed` per repository
    with a summary. The hook and its policy library live in `.git/`, which is
@@ -800,6 +829,23 @@ release-based sync examples. Publication is separate from installation.
 If `fetch.pruneTags=true` is configured, do not fetch between creating and
 pushing a new tag: Git may prune the local-only tag because it does not exist on
 the remote yet. Publish the signed tag first, then resume normal fetching.
+
+If `push.followTags=true` is configured, any push also sends each annotated
+tag the remote lacks that points at a commit reachable from the pushed branch
+or from a ref the remote already has. Once the release commit is on `main`,
+that is the new release tag, whatever the pushed branch is based on. Every
+worktree of a repository shares its tags, so the push need not be the
+releaser's: another session's push of a source branch publishes the tag before
+step 6's tag push, and the owner's answer to that push changes nothing. That is how v0.37.0 was
+published (#625). The outward gate does not read this configuration; its limits
+list configuration that makes a push carry more than the branch.
+
+While a release tag exists only locally, a session pushing a branch from a
+shared checkout passes `--no-follow-tags`. The outward gate's `push` grant does
+not cover that flag, so in a Claude Code session the push asks the owner, and
+under `deny` it is refused. Do not drop the flag to get past the gate. Where the
+push is refused, hold branch pushes until the tag is published. The
+configuration itself belongs to the machine and stays as it is.
 
 Tags and branches are not created or pushed by repository scripts. Those
 external Git actions remain explicit.

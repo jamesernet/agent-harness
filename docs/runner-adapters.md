@@ -198,7 +198,7 @@ actual runner and execution surface, and stop the operation if it is absent or
 unverified. Obtain the owner's decision about the limitation before proceeding.
 A notice cannot block, a behavioral instruction is not a sandbox, and model
 qualification is not authorization. Existing gate coverage remains defined by
-the [operating principles](agentic-operating-principles.md) and
+the [operating rules' status](operating-rules-status.md) and
 [unchecked actions](knowledge/guardrails/not-checked.md).
 
 Keep a task's required standards separate from optional procedures and reference
@@ -242,6 +242,20 @@ publishing a result.
 Reuse the [skill decision scenarios](../tests/skill-scenarios/README.md) for
 instruction decisions. A runner without an automated probe adapter can receive
 the generated prompt manually, with its response checked by the same scorer.
+The automated Claude/Codex probe also retains `execution.json` version 1,
+separating setup, client execution, answer parsing and scoring. Its private
+evidence directory holds bounded, redacted stdout/stderr logs even when no
+answer arrives. Complete JSON is scrubbed structurally; an ambiguous credential
+assignment or literal backslash in free text masks the affected line and
+remaining text with an explicit omission marker. Harmless credential-label prose
+and literal Unicode examples can therefore be omitted too; actual decoded
+Unicode alone does not trigger omission. Malformed fragments and unparsed
+credential-looking prefixes also use an opaque fallback. The original answer
+alone is validated and scored, even when its retained copy is omitted.
+A client start is not evidence of provider usage, observed model identity or
+effective effort. Timeout/SIGINT receipts distinguish stopping
+and reaping the direct client from unverified descendant cleanup. These offline
+stub-tested records do not qualify a native runner, model or role.
 Then test actual instruction discovery, tool-call/schema handling, patch
 application, filesystem and network restrictions, approval behavior, hook trust
 and failure behavior, cancellation, and truncated or malformed responses in a

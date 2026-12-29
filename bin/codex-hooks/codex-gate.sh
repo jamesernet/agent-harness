@@ -155,12 +155,14 @@ finding=""
 while IFS= read -r raw; do
   [[ -n "${raw//[[:space:]]/}" ]] || continue
   # Quotes and backslashes are spelling, as in the Claude Code gate.
-  st="$(llmctx_target_strip_quotes "$raw")"
+  quotes_closed=1
+  st="$(llmctx_target_strip_quotes "$raw" --require-closed)" || quotes_closed=0
   [[ "$st" =~ $push_re ]] || continue
   # lib/target.sh reads the words after `push`, and each refspec, as git does
   # (#484); this decides.
   llmctx_target_push_words "${st:${#BASH_REMATCH[0]}}"
-  [[ "$LLMCTX_PUSH_DRY" -eq 0 ]] || continue # a dry run pushes nothing
+  # An unfinished quoted value can expose literal --dry-run text (#595).
+  [[ "$quotes_closed" -eq 0 || "$LLMCTX_PUSH_DRY" -eq 0 ]] || continue
 
   if [[ -n "$LLMCTX_PUSH_EVERY" ]]; then
     finding="it pushes every local branch, and $protected are protected"

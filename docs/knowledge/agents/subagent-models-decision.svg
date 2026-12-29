@@ -68,4 +68,4 @@
 <text x="440" y="1180" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#142B49" text-anchor="start">Diamond: a decision. Open arrow: next step.</text>
 <text x="40" y="1216" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Shows the rule in agent-harness #570 and #532 (decided on #530).</text>
 <text x="40" y="1236" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Codex launch behaviour was observed in #427.</text>
-<text x="40" y="1256" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Baseline: rules/subagent-models.md @ 2855fb8631d7, 2026-12-23. Status: draft.</text></svg>
+<text x="40" y="1256" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Baseline: rules/subagent-models.md and agents/README.md @ 273db6a, 2026-12-27. Status: draft.</text></svg>

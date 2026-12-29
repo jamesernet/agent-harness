@@ -8,20 +8,43 @@ import re
 from .contract import Contract, Persona
 from .feeds import Story
 
+# Which way an opinion points: for the action, decision or claim an item is about, against it, or
+# both. Not for or against the report itself: a persona can side with a sceptical report and still
+# object to the claim it covers. Stance says how strongly a persona feels and never which way:
+# strong agreement earns a 5 as readily as strong objection.
+DIRECTIONS = ("agrees", "objects", "mixed")
+# The lowest stance that is an opinion. 3 is "no settled opinion", so it has no direction.
+OPINION_STANCE = 4
+
+# Anthropic's structured outputs return a 400 for numerical constraints such as
+# minimum and maximum, and need additionalProperties false on every object. An
+# enum keeps the stance bound inside the schema the API enforces.
 TRIAGE_SCHEMA = {
     "type": "object",
+    "additionalProperties": False,
     "required": ["stories"],
     "properties": {
         "stories": {
             "type": "array",
             "items": {
                 "type": "object",
+                "additionalProperties": False,
+                # `direction` is not required: a reply without it is still a usable judgement,
+                # and the runtime records the direction as unknown.
                 "required": ["id", "section", "stance", "reason"],
                 "properties": {
                     "id": {"type": "string"},
                     "section": {"type": "string"},
-                    "stance": {"type": "integer", "minimum": 0, "maximum": 5},
+                    "stance": {"type": "integer", "enum": [0, 1, 2, 3, 4, 5]},
                     "reason": {"type": "string"},
+                    # Last on purpose: Anthropic's structured-outputs documentation says some models write
+                    # properties in schema order and cannot return to an optional one they skipped.
+                    # The prompt asks for the key to be left out below an opinion; null is accepted
+                    # from a model that writes it anyway. A nullable enum is `anyOf` with a null
+                    # branch, the form those docs give; no call to the API has confirmed it.
+                    # The local validator does not read `anyOf`, so admission checks the word
+                    # itself and treats any other value as unknown.
+                    "direction": {"anyOf": [{"type": "string", "enum": list(DIRECTIONS)}, {"type": "null"}]},
                 },
             },
         }
@@ -30,6 +53,7 @@ TRIAGE_SCHEMA = {
 
 DEBATE_SCHEMA = {
     "type": "object",
+    "additionalProperties": False,
     "required": ["decision", "reply"],
     "properties": {
         "decision": {"type": "string", "enum": ["stand", "revise", "withdraw"]},
@@ -40,6 +64,7 @@ DEBATE_SCHEMA = {
 
 QUALIFICATION_SCHEMA = {
     "type": "object",
+    "additionalProperties": False,
     "required": ["in_lane", "material", "supported", "adds_value", "reason"],
     "properties": {
         "in_lane": {"type": "boolean"},
@@ -135,6 +160,9 @@ def triage_user(stories: list[Story], sections: list[str], persona: Persona) -> 
         f"Your beat weights (3 primary, 0 not yours): {weights}. "
         "An item in a section you weight 0 can never earn more than stance 2.\n"
         f"{STANCE_SCALE}\n"
+        f"For every item you give stance {OPINION_STANCE} or 5, also set `direction`: agrees if you are for "
+        "the action, decision or claim the item is about, objects if you are against it, mixed if both. "
+        f"Below stance {OPINION_STANCE}, leave `direction` out.\n"
         "Give a one-line reason for every item, including the silent ones. "
         "Silence is the default; most items should be 0 to 2. "
         "There is no quota: an entire day with no qualifying story is a successful day.\n\n"

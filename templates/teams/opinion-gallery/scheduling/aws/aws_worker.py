@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from opinion_gallery import feeds
 from opinion_gallery.contract import Contract, load_contract
+from opinion_gallery.ledger import Ledger
 from opinion_gallery.llm import LLMError, build_llm
 from opinion_gallery.run import format_report, preflight, run_cycle
 from opinion_gallery.state import VERSION, State
@@ -27,6 +28,10 @@ class StoreError(RuntimeError):
 
 class StoreConflict(StoreError):
     """A conditional write lost: the object exists, or changed since it was read."""
+
+
+class StoreInvalid(StoreError):
+    """An object was read, and it is not something this worker could have written."""
 
 
 class DynamoLease:
@@ -81,7 +86,7 @@ class S3Store:
                 raise ValueError("expected an object")
             return data, response["ETag"]
         except (KeyError, TypeError, ValueError) as e:
-            raise StoreError(f"invalid {key}; restore a known-good version") from e
+            raise StoreInvalid(f"invalid {key}; restore a known-good version") from e
 
     def put_json(self, key: str, data: dict, *, create: bool = False, etag: str | None = None) -> str:
         args = {"IfNoneMatch": "*"} if create else ({"IfMatch": etag} if etag else {})
@@ -97,6 +102,20 @@ class S3Store:
             if code in {"PreconditionFailed", "ConditionalRequestConflict"}:
                 raise StoreConflict(f"cannot checkpoint {key}: it exists or changed") from e
             raise StoreError(f"cannot checkpoint {key}: {type(e).__name__}") from e
+
+    def list_keys(self, prefix: str) -> list[str]:
+        keys, more = [], {}
+        try:
+            while True:
+                page = self.client.list_objects_v2(
+                    Bucket=self.bucket, Prefix=prefix, ExpectedBucketOwner=self.owner, **more,
+                )
+                keys += [item["Key"] for item in page.get("Contents", [])]
+                if not page.get("IsTruncated"):
+                    return sorted(keys)
+                more = {"ContinuationToken": page["NextContinuationToken"]}
+        except Exception as e:
+            raise StoreError(f"cannot list {prefix}: {type(e).__name__}") from e
 
     def put_markdown(self, key: str, text: str) -> None:
         self.client.put_object(
@@ -138,7 +157,7 @@ class S3State(State):
             if not all(isinstance(k, str) and isinstance(v, str) for k, v in data["seen"].items()):
                 raise ValueError("invalid seen dates")
             for value in data["seen"].values():
-                datetime.strptime(value, "%Y-%m-%d")
+                date.fromisoformat(value)  # the parser the seen rule reads each date with
         except ValueError as e:
             raise StoreError("invalid state.json seen dates; restore a known-good version") from e
         self.seen, self.keys = data["seen"], data["keys"]
@@ -164,7 +183,7 @@ class CycleStatus:
     """Track undelivered cycles independently of the existing paid-step ledger."""
 
     def __init__(self, store: S3Store) -> None:
-        self.store, self.etag, self.unfinished = store, None, set()
+        self.store, self.etag, self.unfinished, self.latest_day = store, None, set(), None
         existing = store.get_json("snapshots/cycle-status.json")
         if existing is None:
             return
@@ -174,22 +193,161 @@ class CycleStatus:
             if data.get("version") != 1 or not isinstance(days, list):
                 raise ValueError("unknown cycle status")
             self.unfinished = {cycle_day(day) for day in days}
+            latest = data.get("latest_day")
+            self.latest_day = cycle_day(latest) if latest is not None else max(self.unfinished, default=None)
         except (KeyError, TypeError, ValueError) as e:
             raise StoreError("invalid snapshots/cycle-status.json; restore a known-good version") from e
 
     def save(self) -> None:
         self.etag = self.store.put_json(
-            "snapshots/cycle-status.json", {"version": 1, "unfinished": sorted(self.unfinished)},
+            "snapshots/cycle-status.json", {
+                "version": 1, "unfinished": sorted(self.unfinished), "latest_day": self.latest_day,
+            },
             create=self.etag is None, etag=self.etag,
         )
 
+    def record_day(self, day: str) -> None:
+        if self.latest_day is None or day > self.latest_day:
+            self.latest_day = day
+            self.save()
+
     def start(self, day: str) -> None:
+        if self.latest_day is None or day > self.latest_day:
+            self.latest_day = day
         self.unfinished.add(day)
         self.save()
 
     def complete(self, day: str) -> None:
         self.unfinished.remove(day)
         self.save()
+
+
+def saved_stories(snapshot: dict, day: str, zone: str, *, recovering: bool) -> tuple[list[feeds.Story], datetime | None]:
+    """The stories a day's snapshot saved, and for a recovery its capture time.
+
+    Raises KeyError, TypeError or ValueError for a snapshot a cycle must not
+    run from. The cycle and the listing both read through here, so the listing
+    cannot call a snapshot sound that recovery would refuse.
+    """
+    captured = None
+    if recovering:
+        captured = datetime.fromisoformat(snapshot["captured_at"])
+        try:
+            local = captured.tzinfo and captured.astimezone(ZoneInfo(zone)).date().isoformat()
+        except OverflowError as e:  # a time at the edge of the date range has no day in this zone
+            raise ValueError("snapshot capture is out of range") from e
+        if local != day:
+            raise ValueError("snapshot capture does not match its cycle day")
+    rows = snapshot["stories"]
+    if not isinstance(rows, list) or any(
+        not isinstance(row, dict) or any(
+            not isinstance(row.get(field), str)
+            for field in ("id", "title", "link", "canonical_link", "summary", "source")
+        ) for row in rows
+    ):
+        raise ValueError("invalid saved stories")
+    for row in rows:
+        published = row["published"]
+        if published is not None and (not isinstance(published, str) or not published):
+            raise ValueError("invalid saved publication date")
+    stories = [feeds.from_dict(s) for s in rows]
+    if any(story.published is not None and story.published.tzinfo is None for story in stories):
+        raise ValueError("saved publication dates must include a timezone")
+    return stories, captured
+
+
+def unfinished_day(
+    contract: Contract, store: S3Store, state: S3State, day: str, digest: str, artifact_sha: str,
+) -> tuple[dict, list[str]]:
+    """What an unfinished day holds, and the ids of its saved stories. It reads and never writes.
+
+    A snapshot that is missing or damaged is reported for its day, so one
+    damaged day does not hide the others. A read the store fails is raised: it
+    says nothing about the snapshot, and an abandon that took it for damage
+    would give the day up without recording its stories as seen.
+
+    `unreadable` is any snapshot recovery would refuse for its shape. The ids
+    are still returned wherever every row has one, so an abandon can record
+    the stories of a day it cannot recover.
+    """
+    ids = None
+    try:
+        existing = store.get_json(f"snapshots/{day}.json")
+    except StoreInvalid:
+        snapshot = "unreadable"
+    else:
+        if existing is None:
+            snapshot = "missing"
+        else:
+            saved, _ = existing
+            rows = saved.get("stories")
+            if isinstance(rows, list) and all(isinstance(r, dict) and isinstance(r.get("id"), str) for r in rows):
+                ids = [row["id"] for row in rows]
+            try:
+                saved_stories(saved, day, contract.config.run.timezone, recovering=True)
+            except (KeyError, TypeError, ValueError):
+                snapshot = "unreadable"
+            else:
+                current = (saved.get("version"), saved.get("contract_sha256"), saved.get("artifact_sha256")) == (1, digest, artifact_sha)
+                snapshot = "current" if current else "other contract or release"
+    return {
+        "day": day, "snapshot": snapshot, "stories": None if ids is None else len(ids),
+        "paid_steps": sorted(k for k, record in state.keys.items() if isinstance(record, dict) and record.get("day") == day),
+        "drafts": [k for k in store.list_keys(f"drafts/{day}/") if not k.endswith("/README.md")],
+    }, ids or []
+
+
+def list_unfinished(contract: Contract, store: S3Store, *, artifact_sha: str = "local") -> dict:
+    """Every unfinished day and what it holds, so an operator can look before resuming or abandoning one."""
+    state, cycles, digest = S3State(store), CycleStatus(store), contract_digest(contract)
+    return {
+        "status": "listed",
+        "unfinished": [
+            unfinished_day(contract, store, state, day, digest, artifact_sha)[0] for day in sorted(cycles.unfinished)
+        ],
+    }
+
+
+def abandon_day(contract: Contract, store: S3Store, *, day: str, request_id: str, artifact_sha: str = "local") -> dict:
+    """Give up one unfinished day, on the record, so later cycles can run.
+
+    The day's saved stories are recorded as seen under that day, so a day that
+    failed before judging them does not hand them to the next one. An earlier
+    date that had expired is moved up to the day: the story was selected again
+    because of it, and left alone it would be selected again tomorrow. An
+    earlier date the seen rule still counts is kept, because it was written
+    after the snapshot and recovery refuses the day for it; moving it would
+    let that recovery run. A later date is kept. Recording is also why the
+    newest unfinished day goes first, as it does in recovery: stories recorded
+    as seen on an older day would shut a newer day that saved them out of
+    recovery. Where state.json is missing nothing is recorded: a new one would
+    hold no ledger, and recovery, which refuses a day whose ledger is gone,
+    would then run and pay again. The day's ledger, snapshot and drafts are
+    left as they are. The marker is cleared last: a day is never given up
+    without its report.
+    """
+    day = cycle_day(day)
+    state, cycles, digest = S3State(store), CycleStatus(store), contract_digest(contract)
+    if day not in cycles.unfinished:
+        raise StoreError(f"{day} is not an unfinished cycle; nothing was abandoned")
+    if max(cycles.unfinished) != day:
+        raise StoreError(f"unfinished cycle {max(cycles.unfinished)} is newer than {day}; resume or abandon it first")
+    held, ids = unfinished_day(contract, store, state, day, digest, artifact_sha)
+    today, window = date.fromisoformat(day), max(contract.config.feed.skip_seen_days, 1)
+    stale = [
+        i for i in ids
+        if i not in state.seen or (today - date.fromisoformat(state.seen[i])).days >= window
+    ]
+    if stale and state.etag is not None:
+        state.seen.update(dict.fromkeys(stale, day))
+        state.save()
+    result = {
+        "status": "abandoned", "request_id": request_id, **held,
+        "contract_sha256": digest, "artifact_sha256": artifact_sha,
+    }
+    put_run_report(store, f"runs/{day}/{request_id}", result)
+    cycles.complete(day)
+    return result
 
 
 def contract_digest(contract: Contract) -> str:
@@ -250,7 +408,12 @@ def cloud_cycle(
     blocked = sorted(d for d in cycles.unfinished if d != day and (resume_day is None or d > day))
     if blocked:
         raise StoreError(f"unfinished cycle {blocked[0]}; manually resume that saved day before starting {day}")
+    if resume_day is None and cycles.latest_day is not None and day < cycles.latest_day:
+        raise StoreError(f"cycle day {day} is older than latest started day {cycles.latest_day}")
     digest = contract_digest(contract)
+    # The worker files no issue. A restored state can carry issue records, and the run drops a story
+    # that has one from an earlier day.
+    filed = Ledger(state=state, day=date.fromisoformat(day)).filed_on_an_earlier_day()
     snapshot_key = f"snapshots/{day}.json"
     existing = store.get_json(snapshot_key)
     if existing:
@@ -258,30 +421,16 @@ def cloud_cycle(
         if snapshot.get("version") != 1 or snapshot.get("contract_sha256") != digest or snapshot.get("artifact_sha256") != artifact_sha:
             raise StoreError(f"snapshot for {day} belongs to a different contract or release; do not silently redo it")
         try:
-            if resume_day is not None:
-                now = datetime.fromisoformat(snapshot["captured_at"])
-                if now.tzinfo is None or now.astimezone(ZoneInfo(contract.config.run.timezone)).date().isoformat() != day:
-                    raise ValueError("snapshot capture does not match its cycle day")
-            rows = snapshot["stories"]
-            if not isinstance(rows, list) or any(
-                not isinstance(row, dict) or any(
-                    not isinstance(row.get(field), str)
-                    for field in ("id", "title", "link", "canonical_link", "summary", "source")
-                ) for row in rows
-            ):
-                raise ValueError("invalid saved stories")
-            for row in rows:
-                published = row["published"]
-                if published is not None and (not isinstance(published, str) or not published):
-                    raise ValueError("invalid saved publication date")
-            stories = [feeds.from_dict(s) for s in rows]
-            if any(story.published is not None and story.published.tzinfo is None for story in stories):
-                raise ValueError("saved publication dates must include a timezone")
+            stories, captured = saved_stories(
+                snapshot, day, contract.config.run.timezone, recovering=resume_day is not None,
+            )
         except (KeyError, TypeError, ValueError) as e:
             raise StoreError("invalid feed snapshot; restore a known-good version") from e
+        now = captured or now
     else:
         if resume_day is not None:
             raise StoreError(f"missing snapshot for {day}; manual recovery cannot fetch new inputs")
+        cycles.record_day(day)
         stories, errors = feeds.fetch_all(
             contract.config.feed.sources, fetch=fetch or feeds.http_fetch,
             summary_chars=contract.config.feed.summary_chars,
@@ -292,6 +441,7 @@ def cloud_cycle(
             stories, now=now, seen=state.seen, selection_day=datetime.fromisoformat(day).date(),
             lookback_hours=contract.config.feed.lookback_hours,
             skip_seen_days=contract.config.feed.skip_seen_days, max_stories=contract.config.feed.max_stories,
+            filed=filed,
         )
         store.put_json(snapshot_key, {
             "version": 1, "captured_at": now.isoformat(), "contract_sha256": digest,
@@ -299,13 +449,19 @@ def cloud_cycle(
         }, create=True)
     if resume_day is not None and stories and state.etag is None:
         raise StoreError(f"missing state.json for {day}; restore the saved ledger before recovery")
+    kind = "unfinished" if day in cycles.unfinished else "saved"
     if any(
         feeds.seen_on_an_earlier_day(story, state.seen, date.fromisoformat(day), contract.config.feed.skip_seen_days)
         for story in stories
     ):
-        kind = "unfinished" if day in cycles.unfinished else "saved"
         raise StoreError(
             f"{kind} cycle {day} has saved stories excluded by changed seen dates; "
+            "inspect the ledger and restore consistent state before recovery"
+        )
+    # Selection kept filed stories out of the snapshot, so one found here was filed in the state since.
+    if any(story.id in filed for story in stories):
+        raise StoreError(
+            f"{kind} cycle {day} has saved stories excluded by an issue filed on an earlier day; "
             "inspect the ledger and restore consistent state before recovery"
         )
     cycles.start(day)
@@ -344,12 +500,17 @@ def cloud_cycle(
 def handler(event: dict, context: Any) -> dict:
     import boto3
 
-    if not isinstance(event, dict) or set(event) - {"kind", "scheduled_at", "resume_day"} or event.get("kind", "manual") not in {"daily", "manual", "probe"}:
+    recovery = [key for key in ("resume_day", "abandon_day", "list_unfinished") if key in event] if isinstance(event, dict) else []
+    if not isinstance(event, dict) or set(event) - {"kind", "scheduled_at", *recovery} or event.get("kind", "manual") not in {"daily", "manual", "probe"}:
         raise ValueError("unsupported event; input cannot override contract, feeds, model or delivery")
-    if "resume_day" in event:
-        if event.get("kind", "manual") != "manual":
-            raise ValueError("resume_day is supported only for manual recovery events")
-        cycle_day(event["resume_day"])
+    if recovery:
+        if event.get("kind", "manual") != "manual" or len(recovery) > 1:
+            raise ValueError("resume_day, abandon_day and list_unfinished are for manual events, one at a time")
+        if recovery == ["list_unfinished"]:
+            if event["list_unfinished"] is not True:
+                raise ValueError("list_unfinished must be true")
+        else:
+            cycle_day(event[recovery[0]])
     now = datetime.now(timezone.utc)
     if event.get("scheduled_at"):
         scheduled = datetime.fromisoformat(event["scheduled_at"].replace("Z", "+00:00"))
@@ -366,11 +527,21 @@ def handler(event: dict, context: Any) -> dict:
         model.complete("Reply with the single word OK.", "Connectivity check.", max_tokens=256)
         return {"status": "ok", "model": contract.config.provider.model, "usage": model.usage}
     store = S3Store(boto3.client("s3"), os.environ["PRIVATE_BUCKET"], os.environ["EXPECTED_ACCOUNT_ID"])
+    # The listing holds the lease too, so a cycle still running is never shown as unfinished.
     with DynamoLease(boto3.client("dynamodb"), os.environ["LEASE_TABLE"],
                      context.aws_request_id, context.get_remaining_time_in_millis()):
-        result = cloud_cycle(
-            contract, store, request_id=context.aws_request_id, now=now, context=context,
-            artifact_sha=os.environ["ARTIFACT_SHA256"], resume_day=event.get("resume_day"),
-        )
-    print(json.dumps({k: result[k] for k in ("status", "day", "stories", "flags", "admitted", "drafts", "model_responses")}))
+        if "list_unfinished" in event:
+            result = logged = list_unfinished(contract, store, artifact_sha=os.environ["ARTIFACT_SHA256"])
+        elif "abandon_day" in event:
+            result = logged = abandon_day(
+                contract, store, day=event["abandon_day"], request_id=context.aws_request_id,
+                artifact_sha=os.environ["ARTIFACT_SHA256"],
+            )
+        else:
+            result = cloud_cycle(
+                contract, store, request_id=context.aws_request_id, now=now, context=context,
+                artifact_sha=os.environ["ARTIFACT_SHA256"], resume_day=event.get("resume_day"),
+            )
+            logged = {k: result[k] for k in ("status", "day", "stories", "flags", "admitted", "drafts", "model_responses")}
+    print(json.dumps(logged))
     return result

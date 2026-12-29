@@ -196,14 +196,14 @@ flowchart TB
 ```
 
 *The checks as built, for a Claude Code session in this repository; draft, for
-review, 18 Dec 2026. Baseline: `d7dce78`, `claude/settings.json`,
+review, 27 Dec 2026. Baseline: `273db6a`, `claude/settings.json`,
 `bin/git-hooks/pre-commit`, `bin/git-hooks/pre-commit-local.agent-harness` and
 `.github/workflows/ci.yml`; branch protection and rulesets read through the
-GitHub API on the same day, after the change for issue 436. Every edge is a process step and every edge is
+GitHub API on the same day. Every edge is a process step and every edge is
 established. Mermaid draws one arrowhead style. "Asks" is the default `ask`
 policy; under `deny` a gate refuses instead, and under `off` it stays silent.
-The secret scan runs only where gitleaks is installed. Not shown: the Codex
-gate, which refuses instead of asking, and the gates' fail-open cases above.
+The secret scan runs only where gitleaks is installed. Not shown: a standing
+merge hold, which makes a granted merge ask; the Codex gate, which refuses instead of asking, and the gates' fail-open cases above.
 Rendered with Mermaid in Chrome at its natural width of 414 px; not yet looked
 at on GitHub.*
 
@@ -239,7 +239,7 @@ What no gate looks at is in [What is not checked](not-checked.md).
 
 [^ci]: CI workflow, the required `ci` job, `.github/workflows/ci.yml`.
 
-[^principles]: Agentic Operating Principles, R1, R2 and R4, `docs/agentic-operating-principles.md`.
+[^principles]: Agentic Operating Principles, R1, R2 and R4, `docs/agentic-operating-principles.md`, and their status, `docs/operating-rules-status.md`.
 
 [^protection]: Branch protection on `main` requires a pull request, issue 436.
 

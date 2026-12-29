@@ -966,7 +966,7 @@ sweep_report() {
   elif ! (cd "$root" && gh pr list --state all --limit "$limit" \
     --json headRefName,number,state,headRefOid,baseRefName >"$prs" 2>"$gherr"); then
     problem="gh pr list failed: $(head -n 1 "$gherr")"
-  elif ! jq -e 'type == "array"' "$prs" >/dev/null 2>&1; then
+  elif ! jq -se 'length == 1 and (.[0] | type == "array")' "$prs" >/dev/null 2>&1; then
     problem="gh pr list did not return a JSON array"
   elif [[ "$(jq length "$prs")" -ge "$limit" ]]; then
     problem="gh pr list returned $limit rows, so it may be truncated"

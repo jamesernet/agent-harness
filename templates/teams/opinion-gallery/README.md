@@ -6,8 +6,9 @@ debate once when two or more flag the same story, and hand everything to a
 person. It never posts to the org's own channels — but note that opening a
 GitHub Issue is itself a write to a third party, and it happens automatically
 with no human gate, so on a public repo an unreviewed draft is visible to
-anyone the moment it is written. Set `output.github.repo` blank, or pass
-`--report-only`, if that is not what you want.
+anyone the moment it is written. Set `output.github.repo` to `""` or leave its
+YAML value empty to disable issues even when the workflow supplies a
+repository, or pass `--report-only` to avoid all writes.
 
 The shape borrows from two places: the human-written reviewer contracts in
 [agent-review-crew](https://github.com/kbennett2000/agent-review-crew) and the
@@ -38,6 +39,23 @@ New contracts also set `editorial_gate: true`: a separate model call must
 confirm lane, materiality, factual support and added value before a candidate
 can become a draft. A failed or negative check prevents drafting. Existing
 contracts that omit this key retain their previous single-call triage.
+
+**Direction** is which way a stance of 4 or 5 points: `agrees` when the
+persona is for the action, decision or claim the item is about, `objects` when
+it is against it, and `mixed` when both. It is not for or against the report:
+a persona that sides with a sceptical write-up of a vendor's claim `objects`.
+Stance alone does not say, because strong agreement earns a
+5 as readily as strong objection. It appears in the stance table, in the
+`bench` lines, in `triage --json`, in each triage row of the AWS worker's run
+report and in a draft's frontmatter (`direction`, or `directions` by persona
+on a two-views piece). A dash in the table and the
+`bench` lines, or `null` elsewhere, means unknown: the stance is below 4, the
+model left the word out or wrote something other than the three words, or the
+row was cached before the gallery asked. The direction is the model's label
+for its own triage reason; nothing checks the finished draft against it.
+A same-day rerun that selects a story the earlier run did not have triages
+again and keeps the drafts already written, so the table can then show a stance, reason or
+direction that differs from the one in a draft's frontmatter.
 
 **Flagged** means the stance reached the threshold; **admitted** means gets a
 draft after the cap and editorial check.
@@ -128,7 +146,7 @@ Before the first run under the new paths:
   drafts.
 
 `opinion-gallery bench --persona skeptic --stories fixtures/stories.json` triages one
-persona against a fixed story set and prints its stances and reasons, for
+persona against a fixed story set and prints its stances, directions and reasons, for
 tuning a persona file without a live feed.
 
 ## Calibrate the silence before scheduling
@@ -205,6 +223,11 @@ duplicate for everyone but us. So a forced run rewrites the draft on disk and
 leaves the existing issue pointing at the story, rather than filing it twice.
 Each record says which kind it is, so this does not depend on how a key is
 spelled.
+
+The same holds across days. A story with an issue from an earlier day is not
+selected again, even after its seen date expires, so it costs no model call and
+cannot be filed twice. Only a filed issue does this: a piece written to disk with
+issues off leaves the story under the ordinary `skip_seen_days` window.
 
 ## Model providers
 
@@ -304,6 +327,12 @@ commits the drafts and state, and opens issues with the runner's own token.
 `scheduling/crontab.example` is the same for a machine you own. Both are
 copies to adapt, not files the runtime reads.
 
+The Actions workflow sets `OPINION_GALLERY_GITHUB_REPO` to its repository.
+An explicit `repo: ""` or bare `repo:` (YAML null) in the contract disables
+issues even with that variable set. The starter placeholder or an omitted
+setting lets the environment supply the repository; the variable also
+overrides a named repository.
+
 The package depends on no cloud. A scheduler for a particular platform lives
 under `scheduling/<platform>/` and calls `run_cycle` with what that platform
 can guarantee:
@@ -314,7 +343,11 @@ can guarantee:
   so a retry judges the same inputs rather than whatever the feeds say an hour
   later. The run cycle keeps their order and does not apply the lookback or
   the cap again, so the scheduler owes those. It drops only a story the state
-  records as judged on an earlier day.
+  records as judged on an earlier day, or as having an issue filed on an
+  earlier day. A scheduler that caps with `feeds.select` passes it `filed`,
+  the set `Ledger.filed_on_an_earlier_day()` returns, so a filed story does not
+  take a slot. That holds for one that never files too: a state seeded from a
+  gallery that did can hold issue records (#655).
 - one writer at a time. Atomic replacement of a local state file is not a
   process lock, so a scheduler that can overlap runs brings its own lease.
 
