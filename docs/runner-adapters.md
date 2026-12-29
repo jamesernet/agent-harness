@@ -1,6 +1,6 @@
 # Runner adapters keep inference and permission policy separate
 
-**Status:** for review, draft 5 · **As of:** 2026-12-23 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6` and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery and qualification recipes · **Author:** Codex
+**Status:** for review, draft 6 · **As of:** 2026-12-29 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6`, Grok 1.0.122 for the live checks and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery, live Grok checks and qualification recipes · **Author:** Codex; live Grok checks by Claude Code
 
 The harness supplies portable instructions and inspectable integration output.
 The runner executes tools, an inference provider serves a model, and a private
@@ -180,6 +180,39 @@ can gate project instructions, so a release requiring a trust grant may return
 qualifies those releases' instruction discovery; that remains a separate
 disposable-home native check using the selected release's verified trust flow.
 
+## Live Grok checks, 29 Dec 2026
+
+Grok 1.0.122 (`6601fc1d2a9d`), macOS arm64, signed in with a subscription, in
+throwaway repositories (#687). These observations qualify one release on one
+platform; they are not a sandbox guarantee.
+
+- **Discovery** returns `project-untrusted` for the recipe above. This release
+  has no `--trust` flag; trust comes only from the interactive prompt, and a
+  one-shot `grok -p` run resolves the project as untrusted. The project's
+  `AGENTS.md`, skills and hooks therefore do not load in a one-shot run.
+- **Claude configuration.** Under the real home, `grok inspect --json` lists
+  `~/.claude/CLAUDE.md` as instructions, the hooks from
+  `~/.claude/settings.json` with `waitsForFolderTrust: true`, and the
+  permission rules there, allow rules included.
+- **Plan mode** stopped a write only because the model followed its
+  instruction. No tool was refused. It also refuses every shell command in a
+  one-shot run, because each needs an approval the run cannot ask for, so a
+  reviewer gets no `git diff` unless the caller supplies it as a file.
+- **The `read-only` sandbox**, with every tool auto-approved, refused writes by
+  the file tool, a shell redirect and `git add` in a repository outside `/tmp`,
+  while reads and `git status` worked. In a repository under `/private/tmp` all
+  three writes succeeded.
+- **Network.** Grok warns that on macOS this profile limits a command's network
+  through proxy settings, not at the system level.
+
+The [upstream reference](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/README.md)
+also documents that Grok warns and continues without enforcement when it
+cannot apply the sandbox. That was not observed here.
+
+`get-second-opinion` uses this boundary: the `read-only` sandbox, never in a
+repository under `/tmp` (`/private/tmp` on macOS), and a run is void if Grok
+reports that it could not apply the sandbox or the checkout changed. Delegation and session messages remain Claude and Codex only.
+
 ## Required controls name their enforcement
 
 The following describes harness implementation coverage. Active settings,
@@ -277,7 +310,8 @@ the scripts to check protocol translation, policy decisions, directory mapping,
 detected wrapper failures and the inherited silent fail-open case. They execute
 no destructive action. The integration commands do not install Grok, Gemini
 or a model server, and the fixture results qualify none of them. No native Grok
-binary or live model was available for the 23 Dec 2026 implementation checks.
+binary or live model was available for the 23 Dec 2026 implementation checks;
+the live checks above came later, on 29 Dec 2026.
 
 Before adopting a new path, run instruction discovery in the exact client,
 then the decision scenarios and execution checks above. In particular, the
