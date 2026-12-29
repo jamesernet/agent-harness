@@ -203,6 +203,21 @@ platform; they are not a sandbox guarantee.
   `search_replace` and `run_terminal_command`, which the gates do not
   recognize, so they return nothing. With only the tool name changed to
   `Edit` or `Bash`, the branch and outward gates answer `ask` (#698).
+- **Since #698** the gates judge Grok's names as the Claude tools they stand
+  for: `run_terminal_command` and `Shell` as Bash; `search_replace`,
+  `hashline_edit` and `StrReplace` as Edit; `EditNotebook` as NotebookEdit.
+  `run_terminal_command` and `search_replace` were captured live; the rest come
+  from Grok's guide (`10-hooks.md`). `llmctx_target_tool` in
+  `bin/lib/target.sh` holds the list. A tool name they do not know asks,
+  naming the tool, even where the gate's policy is `off` and outside any
+  repository, because the gate cannot tell what the call changes. The account
+  gate asks only where account routes are configured.
+- **A hook's `ask` holds.** A probe hook that answered `ask` for
+  `search_replace` and `run_terminal_command` brought up a prompt naming it in
+  `auto-review`, `--permission-mode default` and `--always-approve`; the
+  prompt offers "Always allow", so a person can approve past it. A one-shot
+  `-p --always-approve` run refused the call and still exited 0 (#698). This
+  was a probe hook, not the fixed gates.
 - **Plan mode** stopped a file write only because the model followed its
   instruction; no tool was refused. Its instructions also permit writes to a
   plan file. In a one-shot run it does not run a shell command that needs
