@@ -89,7 +89,7 @@ arrow is dashed. Rendered in Chrome at 920 px and at twice that.*
 `scout` pins `gpt-6-luna`. `reviewer` pins the owner's Codex session model and
 `high` effort, so a configured default cannot replace the review that gates a merge; that pin has
 to follow the session model when it changes.[^agents] The overlay's `[agents]`
-default is applied by the owner's private workstation machinery. Codex model
+default is applied by workstation's `codex-settings.py`. Codex model
 names carry a version, and the rule ranks them by version, not by a published
 size.[^rule]
 
