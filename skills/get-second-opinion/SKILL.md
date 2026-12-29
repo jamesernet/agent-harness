@@ -53,37 +53,40 @@ In plan mode, Claude can read files and run read-only commands such as `git log`
 
 **Ask Grok:**
 
+First run `grok --version` and `uname -s`. These limits were seen on Grok 1.0.122 on macOS (`Darwin`) (#687). On another release or platform they are unchecked: tell the user so, and ask before going on. From Codex, ask the user first too: this was checked from Claude Code only, and Grok probably cannot reach its sign-in inside Codex's sandbox, as with `claude` above.
+
 ```sh
-grok --version; uname -s   # anything but 1.0.122 on Darwin: ask the user first
 snap() { { git status --porcelain --untracked-files=all --ignored
            git diff --binary HEAD 2>/dev/null || git diff --binary --cached
            git ls-files -z --others --exclude-standard | xargs -0 cat
            cat "$(git rev-parse --git-path config)"
-           ls -la "$(git rev-parse --git-path hooks)"; } | shasum; }
+           find "$(git rev-parse --git-path hooks)" -type f -exec shasum {} + 2>/dev/null
+         } | shasum; }
 ask_grok() {
   case "$(pwd -P)" in
-    /tmp/* | /private/tmp/*) echo "repository under /tmp: stop" >&2; return 1 ;;
+    /tmp | /tmp/* | /private/tmp | /private/tmp/*)
+      echo "repository under /tmp: stop" >&2; return 1 ;;
   esac
-  local before out err
+  local before out err rc=0
   before="$(snap)"; out="$(mktemp)"; err="$(mktemp)"
   grok -p --sandbox read-only --permission-mode plan --disable-web-search \
     --no-memory --no-subagents -m "$model" "$brief" >"$out" 2>"$err"
-  cat "$err"                       # read this first
+  # the error output comes first: read it before the answer
+  cat "$err"
   if [ "$(snap)" = "$before" ]; then cat "$out"; else
-    echo "checkout changed: answer withheld" >&2
-    git status --short --untracked-files=all; return 1
+    echo "checkout changed: answer withheld" >&2; rc=1
   fi
+  rm -f "$out" "$err"; return "$rc"
 }
 model=<model> brief="<brief>" ask_grok
 ```
 
-The `read-only` sandbox is what keeps Grok out of the repository; plan mode only asks the model not to write. These limits were seen on Grok 1.0.122 on macOS (#687). On another release or platform they are unchecked, so tell the user that and ask before running.
+The `read-only` sandbox is what keeps Grok out of the repository; plan mode only asks the model not to write.
 
-- It does not stop writes under `/tmp`, which is `/private/tmp` on macOS, from any repository, nor in `~/.grok/`. The checkout comparison sees neither. `ask_grok` refuses a repository under `/tmp`.
-- xAI documents that Grok warns and runs without the sandbox when it cannot apply one. Read the error output before the answer: a warning that the sandbox was not applied voids the run, so report it and stop. If `ask_grok` withholds the answer, report what changed and do not use the answer.
-- On macOS it limits a command's network through proxy settings, not at the system level. A command an inherited allow rule covers may run, inside the sandbox, without approval.
-
-This was checked from Claude Code only. From Codex, Grok probably cannot reach its sign-in inside Codex's sandbox, as with `claude` above; that is unchecked.
+- The sandbox does not stop writes under `/tmp`, which is `/private/tmp` on macOS, from any repository, nor in `~/.grok/`. `ask_grok` refuses a repository under `/tmp`.
+- xAI documents that Grok warns and runs without the sandbox when it cannot apply one. A warning in the error output that the sandbox was not applied voids the run: report it and stop.
+- The checkout comparison is a tripwire for writes to the checkout, not a proof that nothing was written. It covers the working tree, untracked files, the git config and hooks; anything else, such as refs or files outside the checkout, it does not see. If `ask_grok` withholds the answer, tell the user the checkout changed during the run, show `git status`, and do not use the answer.
+- On macOS the sandbox limits a command's network through proxy settings, not at the system level. A command an inherited allow rule covers may run, inside the sandbox, without approval.
 
 `grok inspect --json` also lists Claude Code's user configuration as Grok's: `~/.claude/CLAUDE.md`, its hooks and its permission rules. It reports each of those hooks as waiting for folder trust, and a one-shot run trusts no folder, so do not count on the harness gates there.
 
