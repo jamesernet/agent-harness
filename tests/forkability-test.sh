@@ -53,8 +53,7 @@ allow=(
   "bin/lib/policy.sh"                                             # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/lib/skills.sh"                                             # LLMCTX_SKILL_MANAGED_BY -- a fork must NOT change this; see the comment on the line and ADR-001
   "bin/lib/target.sh"                                             # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
-  "bin/lib/publish.sh"                                            # SYNC_MAP consumer roots and ADR link: a fork replaces/empties the map and retargets the link
-  "bin/publish-sync.sh"                                           # CLI example names a default consumer: a fork edits the example
+  "bin/lib/publish.sh"                                            # public ADR link: a fork keeps the rationale or substitutes its decision record
   "docs/command-execution.md"                                     # upstream parser/workstation issue references: a fork keeps provenance or replaces its tracking
   "skills/README.md"                                              # clone URL: a fork edits it
   "skills/review-shopify-storefront/scripts/storefront-prices.sh" # the User-Agent names the repository: a fork renames it
