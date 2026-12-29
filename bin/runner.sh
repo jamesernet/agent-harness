@@ -66,7 +66,7 @@ case "$operation" in
     instruction=AGENTS.md runner_limit=
     case "$runner" in
       grok)
-        runner_limit=" Grok's Claude compatibility reads ~/.claude whatever CLAUDE_CONFIG_DIR names, so in a tree routed to another Claude account it loads the default account's instructions, hooks, skills, agents and permission rules (observed on Grok 1.0.122, #692)."
+        runner_limit=" Grok's Claude compatibility reads ~/.claude whatever CLAUDE_CONFIG_DIR names, so in a tree routed to another Claude account it discovers the default account's entry instruction file, hooks, skills, agents and permission rules (observed on Grok 1.0.122, #692)."
         ;;
       claude)
         instruction=CLAUDE.md managed=true

@@ -106,8 +106,11 @@ jq -e '.limits | test("CLAUDE_CONFIG_DIR") and test("~/[.]claude")' \
 jq -e '.runner == "codex" and .runtimeVerified == false and
   .controls.protectedPush == "trusted-hook" and .controls.outwardWrites == "behavioral"' \
   "$tmp/description.json" >/dev/null || fail 'Codex coverage is inaccurate'
-jq -e '.limits | test("CLAUDE_CONFIG_DIR") | not' \
-  "$tmp/description.json" >/dev/null || fail 'Codex description carries the Grok account limit'
+for other in claude codex gemini; do
+  "${RUN[@]}" runner describe "$other" >"$tmp/description.json"
+  jq -e '.limits | test("CLAUDE_CONFIG_DIR") | not' \
+    "$tmp/description.json" >/dev/null || fail "$other description carries the Grok account limit"
+done
 "${RUN[@]}" runner describe gemini >"$tmp/description.json"
 jq -e '.runner == "gemini" and .instructionFile == "GEMINI.md" and
   .runtimeVerified == false and .managedInstall == false and
