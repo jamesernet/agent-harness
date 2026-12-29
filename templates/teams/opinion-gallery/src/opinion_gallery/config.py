@@ -78,7 +78,7 @@ class DebateConfig:
 
 @dataclass
 class GithubConfig:
-    repo: str = ""
+    repo: str | None = None
     labels: list[str] = field(default_factory=list)
     assignees: list[str] = field(default_factory=list)
 
@@ -165,9 +165,11 @@ class Config:
         return value
 
     def github_repo(self, env: Mapping[str, str]) -> str:
-        """The repo issues open in; empty disables issues."""
+        """The repo issues open in; an explicitly empty config disables issues."""
+        if self.output.github.repo == "":
+            return ""
         repo = env.get("OPINION_GALLERY_GITHUB_REPO") or self.output.github.repo
-        return "" if is_blank(repo) else repo
+        return "" if repo is None or is_blank(repo) else repo
 
 
 def _section(raw: Mapping[str, Any], key: str) -> Mapping[str, Any]:
@@ -258,11 +260,14 @@ def parse_config(raw: Mapping[str, Any]) -> Config:
 
     o = _section(raw, "output")
     gh = o.get("github") or {}
+    raw_repo = gh.get("repo")
+    if "repo" in gh and raw_repo is None:
+        raw_repo = ""
     output = OutputConfig(
         drafts_dir=str(o.get("drafts_dir", "drafts")),
         disclosure=str(o.get("disclosure", "")),
         github=GithubConfig(
-            repo=str(gh.get("repo", "") or ""),
+            repo=str(raw_repo) if raw_repo else "" if raw_repo == "" else None,
             labels=_str_list(gh.get("labels"), "output.github.labels"),
             assignees=_str_list(gh.get("assignees"), "output.github.assignees"),
         ),

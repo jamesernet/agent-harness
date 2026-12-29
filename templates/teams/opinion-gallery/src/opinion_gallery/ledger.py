@@ -36,6 +36,22 @@ class Ledger:
     def key(self, kind: str, *parts: str) -> str:
         return "-".join([kind, *parts, self.day.isoformat()])
 
+    def filed_on_an_earlier_day(self) -> frozenset[str]:
+        """Story ids with an issue filed on a day before this one (#643).
+
+        An issue is the effect that must not repeat, so a story that has one is
+        not selected again. Today's are left out: a same-day rerun and --force
+        redo the day's work, and today's key already stops a second issue. The
+        id is read from the key, the inverse of `key`, because a record does not
+        name its story.
+        """
+        today = self.day.isoformat()
+        return frozenset(
+            key.split("-")[1]
+            for key, record in self.state.keys.items()
+            if key.startswith("issue-") and self._readable(record) and record["external"] and record["day"] < today
+        )
+
     def forget_redoable(self) -> None:
         """What a forced rerun forgets: today's work that only cost tokens.
 

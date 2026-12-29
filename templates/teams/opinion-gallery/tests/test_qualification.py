@@ -14,20 +14,6 @@ def admission(**changes):
     return json.dumps(value)
 
 
-@pytest.mark.parametrize("condition", ["in_lane", "material", "supported", "adds_value"])
-def test_every_editorial_condition_is_required(contract, stories, condition):
-    fake = FakeLLM({"qualify": [admission(**{condition: False})]})
-    verdict = pipeline.qualify_candidate(fake, contract, contract.personas["skeptic"], stories[0])
-    assert not verdict.admitted
-    assert "stance" not in fake.calls[0].user
-    assert "<<<ITEM" in fake.calls[0].user
-
-
-def test_admission_needs_an_explanation():
-    assert not pipeline.Qualification(True, True, True, True, " ").admitted
-    assert pipeline.Qualification(True, True, True, True, "Concrete claim and fact.").admitted
-
-
 def test_editorial_veto_prevents_draft_and_issue_and_is_cached(contract, stories, tmp_path):
     contract.config.personas.enabled = ["skeptic"]
     contract.config.personas.editorial_gate = True

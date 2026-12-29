@@ -3,6 +3,7 @@ import json
 import sys
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import yaml
 import pytest
@@ -221,3 +222,25 @@ def test_deploy_refuses_the_default_profile_before_any_session(profile, monkeypa
     with pytest.raises(SystemExit) as stopped:
         deploy.main()
     assert stopped.value.code == 2
+
+
+@pytest.mark.parametrize("seen_day, accepted", [("2026-11-02", True), ("2026-11-2", False), ("2026-9-3", False)])
+def test_staging_refuses_a_seed_whose_seen_date_the_worker_would_refuse(tmp_path, seen_day, accepted):
+    """The worker reads each seen date with date.fromisoformat; a seed it could not load must not be staged."""
+    deploy = load_script("deploy")
+    bundle, seed = tmp_path / "bundle.zip", tmp_path / "state.json"
+    with zipfile.ZipFile(bundle, "w") as archive:
+        for name in ("aws_worker.py", "opinion_gallery/run.py", "contract/config.yml", "BUILD-REQUIREMENTS.txt"):
+            archive.writestr(name, "")
+    seed.write_text(json.dumps({"version": 1, "seen": {"story": seen_day}, "keys": {}}))
+
+    class Reached(Exception):
+        """The seed was accepted and staging went on to its first AWS call."""
+
+    class Session:
+        def client(self, name):
+            raise Reached(name)
+
+    args = SimpleNamespace(bundle=bundle, seed_state=seed)
+    with pytest.raises(Reached if accepted else ValueError):
+        deploy.stage(args, Session(), "123456789012")

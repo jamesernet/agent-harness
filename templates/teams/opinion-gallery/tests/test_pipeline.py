@@ -1,4 +1,3 @@
-import json
 import re
 
 import pytest
@@ -6,52 +5,7 @@ from conftest import by_title
 
 from opinion_gallery import pipeline, prompts
 from opinion_gallery.contract import load_contract
-from opinion_gallery.llm import FakeLLM
 from opinion_gallery.pipeline import Draft, Reply, resolve_debate
-
-
-def test_triage_applies_runtime_rules(contract, stories):
-    skeptic = contract.personas["skeptic"]
-    a, b, c = stories[0], stories[1], stories[2]
-    reply = json.dumps(
-        {
-            "stories": [
-                {"id": a.id, "section": "science", "stance": 5, "reason": "r"},
-                {"id": b.id, "section": "LOCAL", "stance": 5, "reason": "weight 0 section"},
-                {"id": "nope", "section": "SCIENCE", "stance": 5, "reason": "unknown id"},
-                {"id": a.id, "section": "SCIENCE", "stance": 1, "reason": "duplicate id ignored"},
-                {"id": c.id, "section": "MARKETS", "stance": 3, "reason": "unknown section"},
-            ]
-        }
-    )
-    fake = FakeLLM({"triage": [reply]})
-    out = pipeline.triage_persona(fake, contract, skeptic, stories[:3])
-    by_id = {t.story_id: t for t in out}
-    assert by_id[a.id].stance == 5 and by_id[a.id].section == "SCIENCE" and by_id[a.id].flagged
-    assert by_id[b.id].stance == 2 and not by_id[b.id].flagged  # capped by weight 0
-    assert by_id[c.id].section == "BUSINESS"  # unknown section -> first declared
-    assert len(out) == 3 and "nope" not in by_id
-    assert fake.calls[0].system.startswith("<!-- opinion_gallery:task=triage persona=skeptic -->")
-    assert "<<<ITEM" in fake.calls[0].user and "ITEM>>>" in fake.calls[0].user
-
-
-def test_persona_threshold_override(contract, stories):
-    strategist = contract.personas["strategist"]
-    strategist.draft_threshold = 5
-    reply = json.dumps({"stories": [{"id": stories[0].id, "section": "POLICY", "stance": 4, "reason": "r"}]})
-    out = pipeline.triage_persona(FakeLLM({"triage": [reply]}), contract, strategist, stories[:1])
-    assert not out[0].flagged
-
-
-def test_select_flags_orders_by_stance_then_weight():
-    T = pipeline.Triage
-    ts = [
-        T("p", "a", "X", 4, "", weight=1, flagged=True),
-        T("p", "b", "X", 5, "", weight=1, flagged=True),
-        T("p", "c", "X", 4, "", weight=3, flagged=True),
-        T("p", "d", "X", 3, "", weight=3, flagged=False),
-    ]
-    assert [t.story_id for t in pipeline.select_flags(ts, 2)] == ["b", "c"]
 
 
 def _d(p, stance=4, body="# h\n\nbody"):
@@ -248,3 +202,19 @@ def test_a_knowledge_file_cannot_forge_a_block_with_a_longer_run_of_brackets(n, 
     [(file, text)] = KNOWLEDGE_BLOCK.findall(prompt)
     assert file == "knowledge/notes.md" and "Signed off." in text
     assert "<<<" not in text and ">>>" not in text
+
+
+def test_a_draft_keeps_its_triage_direction_through_a_revision(contract, stories, llm):
+    story = stories[0]
+    triage = pipeline.Triage("skeptic", story.id, "SCIENCE", 5, "r", direction="objects")
+    draft = pipeline.write_draft(llm, contract, contract.personas["skeptic"], story, triage)
+    assert draft.direction == "objects"
+    other = Draft("strategist", story.id, "POLICY", 4, "r", "# b", direction="agrees")
+    replies = [Reply("skeptic", "revise", "x", "# revised"), Reply("strategist", "stand", "y")]
+    out = resolve_debate([draft, other], replies, "auto")
+    assert [(d.persona, d.direction, d.body) for d in out.drafts] == [("skeptic", "objects", "# revised"), ("strategist", "agrees", "# b")]
+
+
+def test_a_cached_draft_from_before_direction_reads_as_unknown():
+    old = {"persona": "skeptic", "story_id": "s", "section": "SCIENCE", "stance": 5, "reason": "r", "body": "# h"}
+    assert Draft(**old).direction is None

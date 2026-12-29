@@ -29,7 +29,7 @@ stateDiagram-v2
     PR --> Merged: Clean review, CI and merge permission
 ```
 
-*Maintainer workflow as designed, for review, 23 Dec 2026. Baseline: `8dbf316`,
+*Maintainer workflow as designed, for review, 27 Dec 2026. Baseline: `273db6a`,
 [grab](skills/grab/SKILL.md), [review queue](skills/review-merge-queue/SKILL.md)
 and [Git workflow](rules/git-workflow.md). This is a working procedure, not a
 claim that GitHub enforces every step.*
@@ -63,7 +63,8 @@ content across those boundaries.
   `~/.claude` or `~/.codex`.
 - Preserve settings and skill directories that the installer does not manage.
 - Treat `vendor/` as immutable upstream content. Update it only with
-  `bin/update-vendor.sh <tag-or-commit>`; floating branches are not accepted.
+  `bin/update-vendor.sh <tag-or-commit>`. Give it a release tag or a commit:
+  the script refuses `main`, `master` and `HEAD`, but not other branch names.
 - Keep shell code portable across supported macOS and Linux environments.
 - Name a new script in `bin/` for the `agent-harness` subcommand it backs
   (`skills-install.sh` backs `agent-harness skills install`), or verb-noun when it has

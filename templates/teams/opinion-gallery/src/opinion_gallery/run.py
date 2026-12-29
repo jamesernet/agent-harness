@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Mapping
 from zoneinfo import ZoneInfo
 
-from . import delivery, feeds, pipeline, state as state_mod
+from . import admission, delivery, feeds, pipeline, state as state_mod
+from .admission import Triage
 from .config import ConfigError, is_blank
 from .contract import Contract, ContractError
 from .feeds import Fetcher, Story
 from .ledger import Ledger
 from .llm import LLM
-from .pipeline import Draft, Outcome, Qualification, Reply, Triage
+from .pipeline import Draft, Outcome, Reply
 
 
 @dataclass
@@ -39,6 +40,10 @@ class RunReport:
     @property
     def flagged(self) -> list[Triage]:
         return [t for t in self.triages if t.flagged]
+
+    @property
+    def admitted(self) -> list[Triage]:
+        return [t for t in self.triages if t.outcome == "drafts"]
 
 
 def preflight(contract: Contract, env: Mapping[str, str]) -> list[str]:
@@ -105,7 +110,7 @@ def run_cycle(
     if force:
         ledger.forget_redoable()
 
-    selected = _select(cfg, st, fetch, now, report, input_stories)
+    selected = _select(cfg, st, fetch, now, report, input_stories, filed=ledger.filed_on_an_earlier_day())
     if not selected:
         return report
 
@@ -139,19 +144,30 @@ def run_cycle(
     return report
 
 
-def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: RunReport, input_stories: list[Story] | None = None) -> list[Story]:
-    """Every story worth reading today: recent, not recently seen, newest first.
+def _select(
+    cfg,
+    st: state_mod.State,
+    fetch: Fetcher,
+    now: datetime,
+    report: RunReport,
+    input_stories: list[Story] | None = None,
+    *,
+    filed: frozenset[str] = frozenset(),
+) -> list[Story]:
+    """Every story worth reading today: recent, not recently seen, never filed
+    as an issue on an earlier day (#643), newest first.
 
     Stories a scheduler hands in were selected when it saved them. They keep
     their order and are not held to the lookback or the cap again: a retry's
     later clock would drop the ones that have since aged past the lookback.
-    Only the seen rule is applied again, because the state may since have
-    recorded a story as judged on an earlier day.
+    Only the seen rule and the filed rule are applied again, because the state
+    may since have recorded a story as judged, or filed, on an earlier day.
     """
     if input_stories is not None:
         report.stories = [
             s for s in input_stories
             if not feeds.seen_on_an_earlier_day(s, st.seen, report.day, cfg.feed.skip_seen_days)
+            and s.id not in filed
         ]
         return report.stories
     stories, report.feed_errors = feeds.fetch_all(cfg.feed.sources, fetch=fetch, summary_chars=cfg.feed.summary_chars)
@@ -163,17 +179,9 @@ def _select(cfg, st: state_mod.State, fetch: Fetcher, now: datetime, report: Run
         skip_seen_days=cfg.feed.skip_seen_days,
         max_stories=cfg.feed.max_stories,
         selection_day=report.day,
+        filed=filed,
     )
     return report.stories
-
-
-def _cached_triages(rows: list[dict], by_id: dict[str, Story]) -> list[Triage]:
-    triages = [Triage(**row) for row in rows if row["story_id"] in by_id]
-    # Older releases filled omitted answers with a silent "not rated" row.
-    if (len(triages) != len(by_id) or {t.story_id for t in triages} != set(by_id)
-            or any(t.reason == "not rated" for t in triages)):
-        raise ValueError("cached triage is incomplete")
-    return triages
 
 
 def _triage(
@@ -184,47 +192,23 @@ def _triage(
     personas: list[str] | None,
     report: RunReport,
 ) -> tuple[dict[str, list[Triage]], bool]:
-    """One call per persona, the flags it would write about by story, and whether every triage completed."""
-    by_id = {s.id: s for s in selected}
+    enabled = contract.enabled_personas()
+    chosen = [p for p in enabled if personas is None or p.name in personas]
+    decision = admission.admit(
+        llm, contract, chosen, selected,
+        cap=contract.config.personas.max_drafts_per_persona, once=ledger.once,
+    )
+    report.triages.extend(decision.triages)
     picks: dict[str, list[Triage]] = {}
-    triaged_all = True
-    for persona in contract.enabled_personas():
-        if personas is not None and persona.name not in personas:
-            triaged_all = False  # an enabled persona that did not judge these stories
-            continue
-        triages = ledger.once(
-            "triage",
-            persona.name,
-            produce=lambda p=persona: pipeline.triage_persona(llm, contract, p, selected),
-            decode=lambda rows: _cached_triages(rows, by_id),
-            encode=lambda ts: [t.__dict__ for t in ts],
-        )
-        if triages is None:
-            triaged_all = False
-            continue
-        # Vetoes change the report, not the cached selection on a same-day rerun.
-        triages = [replace(t) for t in triages]
-        report.triages.extend(triages)
-        for flag in pipeline.select_flags(triages, contract.config.personas.max_drafts_per_persona):
-            if contract.config.personas.editorial_gate:
-                admission = ledger.once(
-                    "qualify", persona.name, flag.story_id,
-                    produce=lambda p=persona, f=flag: pipeline.qualify_candidate(llm, contract, p, by_id[f.story_id]),
-                    decode=lambda value: Qualification(**value),
-                    encode=lambda value: value.__dict__,
-                )
-                if admission is None or not admission.admitted:
-                    flag.flagged = False
-                    flag.reason = "editorial check: " + (admission.reason if admission else "failed; no draft")
-                    continue
-            picks.setdefault(flag.story_id, []).append(flag)
-    return picks, triaged_all
+    for candidate in decision.candidates:
+        picks.setdefault(candidate.story_id, []).append(candidate)
+    return picks, decision.complete and len(chosen) == len(enabled)
 
 
 def _draft(contract: Contract, llm: LLM, ledger: Ledger, story: Story, flags: list[Triage]) -> list[Draft]:
     """A piece from each persona that flagged this story, strongest first."""
     drafts: list[Draft] = []
-    for flag in sorted(flags, key=lambda f: (f.stance, f.weight), reverse=True):
+    for flag in flags:
         draft = ledger.once(
             "draft",
             flag.persona,
@@ -282,7 +266,8 @@ def _publish(
     gh_runner: delivery.Runner,
     env: Mapping[str, str],
 ) -> None:
-    """The piece to disk, and at most one issue per piece, ever."""
+    """The piece to disk, and at most one issue per piece, ever: today's key stops
+    a rerun filing twice, and selection keeps out a story filed on an earlier day."""
     cfg = contract.config
     outcome = result.outcome
     text = delivery.render(contract, story, outcome, now)
@@ -319,19 +304,20 @@ def _publish(
 
 def format_report(report: RunReport, contract: Contract) -> str:
     lines = [f"# Opinion gallery run {report.day.isoformat()}" + (" (report only)" if report.report_only else ""), ""]
-    lines.append(f"Stories read: {len(report.stories)}. Flags: {len(report.flagged)}. Pieces: {len(report.results)}.")
+    lines.append(f"Stories read: {len(report.stories)}. Threshold flags: {len(report.flagged)}. Admitted: {len(report.admitted)}. Pieces: {len(report.results)}.")
     if report.feed_errors:
         lines += ["", "Feeds that failed:"] + [f"- {e}" for e in report.feed_errors]
     if report.failures:
         lines += ["", "Steps that failed:"] + [f"- {e}" for e in report.failures]
     by_id = {s.id: s for s in report.stories}
     if report.triages:
-        lines += ["", "| persona | stance | section | story | reason |", "|---|---|---|---|---|"]
+        lines += ["", "| persona | stance | direction | section | story | reason |", "|---|---|---|---|---|---|"]
         for t in sorted(report.triages, key=lambda t: (-t.stance, t.persona)):
             if t.stance == 0:
                 continue
             title = by_id[t.story_id].title if t.story_id in by_id else t.story_id
-            lines.append(f"| {t.persona} | {t.stance} | {t.section} | {title[:60]} | {t.reason[:80]} |")
+            reason = t.error or ("editorial check: " + t.admission_reason if t.outcome == "declined" else t.reason)
+            lines.append(f"| {t.persona} | {t.stance} | {t.direction or '-'} | {t.section} | {title[:60]} | {reason[:80]} |")
     if report.results:
         lines += ["", "Pieces:"]
         for r in report.results:

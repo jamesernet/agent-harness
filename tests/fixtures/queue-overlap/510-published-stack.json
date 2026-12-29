@@ -1,0 +1,146 @@
+{
+  "repository": "jamesernet/agent-harness",
+  "observation": "2026-12-22T22:05:21Z",
+  "provenance": [
+    "https://github.com/jamesernet/agent-harness/issues/530 (shared-file observations; creation timestamp anchors replay)",
+    "https://github.com/jamesernet/agent-harness/issues/510#issuecomment-7968516022 (published initial heads and stack order)",
+    "https://github.com/jamesernet/agent-harness/issues/510#issuecomment-7970274842 (same published heads still under review at 22:33:44Z)",
+    "GitHub PR commit timelines: #521 latest commit before observation ef652204; next commit 56c73b23 at 23:41:04Z. #522 e71f393b at 21:58:43Z, with no later commit.",
+    "GitHub PR base-change timelines: #521/#522/#523 stayed on main; #524 through #528 retargeted from the recorded stack bases to main after 2026-12-23T01:17:42Z.",
+    "Complete files reconstructed from retained immutable Git objects with git diff --name-only -z <baseRefOid>...<headRefOid>; no current mutable PR file list was used."
+  ],
+  "scope": "The six published #510 PRs and the two concurrent PRs named in #530, not a claim to reproduce every open PR in the repository.",
+  "prs": [
+    {
+      "number": 521,
+      "headRefName": "feature/416-msg-print-sender",
+      "baseRefName": "main",
+      "headRefOid": "ef652204f15a346f75b8c3bdb4d598cf25a5ee99",
+      "baseRefOid": "f4f685a384d31c29dd3460bbb89f3af93fb6273f",
+      "files": [
+        "bin/agent-harness",
+        "bin/agent-msg.sh",
+        "docs/knowledge/agents/session-messages.md",
+        "docs/operations.md",
+        "rules/handoff-and-briefs.md",
+        "rules/session-messages.md",
+        "tests/agent-msg-test.sh"
+      ]
+    },
+    {
+      "number": 522,
+      "headRefName": "feature/517-push-ssh-keepalive",
+      "baseRefName": "main",
+      "headRefOid": "e71f393b47fad84693290aa2a3d05c96b058e872",
+      "baseRefOid": "f4f685a384d31c29dd3460bbb89f3af93fb6273f",
+      "files": [
+        "bin/bootstrap.sh",
+        "bin/git-hooks/pre-push-local.agent-harness",
+        "tests/bootstrap-test.sh",
+        "tests/pre-push-local-test.sh"
+      ]
+    },
+    {
+      "number": 523,
+      "headRefName": "feature/513-codex-guidance",
+      "baseRefName": "main",
+      "headRefOid": "c62c4cbd44f06f0e90c202fdc3c0fd0e6455382b",
+      "baseRefOid": "f4f685a384d31c29dd3460bbb89f3af93fb6273f",
+      "files": [
+        "bin/doctor.sh",
+        "docs/adoption.md",
+        "tests/doctor-test.sh"
+      ]
+    },
+    {
+      "number": 524,
+      "headRefName": "feature/511-light-context",
+      "baseRefName": "feature/513-codex-guidance",
+      "headRefOid": "865644230129a2081810731817161c73a1a52ba2",
+      "baseRefOid": "c62c4cbd44f06f0e90c202fdc3c0fd0e6455382b",
+      "files": [
+        "bin/build-adapters.sh",
+        "docs/knowledge/agents/subagent-models.md",
+        "rules/behavioral-guidelines.md",
+        "rules/subagent-models.md",
+        "standards/findings-and-evidence.md",
+        "standards/written-deliverables.md",
+        "tests/rule-delivery-test.sh",
+        "tests/skill-scenarios/evaluate.py",
+        "tests/skill-scenarios/test_evaluate.py",
+        "tests/standards-test.sh"
+      ]
+    },
+    {
+      "number": 525,
+      "headRefName": "feature/515-model-qualification",
+      "baseRefName": "feature/511-light-context",
+      "headRefOid": "4abb0a38fcd74cdf6686921d218d9fc8402a9822",
+      "baseRefOid": "865644230129a2081810731817161c73a1a52ba2",
+      "files": [
+        "tests/skill-scenarios/README.md",
+        "tests/skill-scenarios/evaluate.py",
+        "tests/skill-scenarios/test_run.py"
+      ]
+    },
+    {
+      "number": 526,
+      "headRefName": "feature/516-hook-benchmark",
+      "baseRefName": "feature/515-model-qualification",
+      "headRefOid": "c60be1c53ab766c0b7b864b2acdfade2cc8e28f6",
+      "baseRefOid": "4abb0a38fcd74cdf6686921d218d9fc8402a9822",
+      "files": [
+        "bin/benchmark-hooks.py",
+        "docs/operations.md",
+        "tests/hook-benchmark-test.py",
+        "tests/hook-benchmark-test.sh"
+      ]
+    },
+    {
+      "number": 527,
+      "headRefName": "feature/514-runner-adapters",
+      "baseRefName": "feature/516-hook-benchmark",
+      "headRefOid": "23df2742ba504aa8e23da8bde5fb84330e39cc88",
+      "baseRefOid": "c60be1c53ab766c0b7b864b2acdfade2cc8e28f6",
+      "files": [
+        "README.md",
+        "bin/agent-harness",
+        "bin/build-adapters.sh",
+        "bin/doctor.sh",
+        "bin/runner.sh",
+        "docs/adoption.md",
+        "docs/knowledge/agents/subagent-models.md",
+        "docs/knowledge/environments/session-preflight.md",
+        "docs/knowledge/guardrails/notices.md",
+        "docs/knowledge/language/tool-adapter.md",
+        "docs/operations.md",
+        "docs/runner-adapters.md",
+        "rules/handoff-and-briefs.md",
+        "tests/codex-hook-trust-test.sh",
+        "tests/codex-hooks-install-test.sh",
+        "tests/fixtures/codex-app-server-stub.sh",
+        "tests/runner-test.sh"
+      ]
+    },
+    {
+      "number": 528,
+      "headRefName": "feature/510-runtime-portability",
+      "baseRefName": "feature/514-runner-adapters",
+      "headRefOid": "ea125aa1fc0a96210502987418b9168198057fc5",
+      "baseRefOid": "23df2742ba504aa8e23da8bde5fb84330e39cc88",
+      "files": [
+        "bin/doctor.sh",
+        "bin/lib/skills.sh",
+        "bin/skills-install.sh",
+        "docs/adoption.md",
+        "docs/knowledge/skills/bundles.md",
+        "docs/operations.md",
+        "skills/README.md",
+        "skills/bundles.conf",
+        "tests/bootstrap-test.sh",
+        "tests/doctor-test.sh",
+        "tests/skills-install-test.sh"
+      ]
+    }
+  ]
+}

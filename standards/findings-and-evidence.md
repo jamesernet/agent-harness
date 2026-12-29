@@ -1,6 +1,6 @@
 # Findings and evidence standard
 
-**Version 1.3.**
+**Version 1.4.**
 
 How an agent records a finding and says how it knows. A claim carries two
 fields: its **basis**, what it rests on, and its **certainty**, how settled it
@@ -207,13 +207,21 @@ they were promised? Then it is Minor or Polish. Anything between is Major: a
 wrong amount in some cases that a refund puts right, or a promise broken but
 recoverable, such as a late delivery.
 
+**Hard to undo.** The harms the Blocking row names count as hard to undo as
+listed. For any other harm, it means the owner cannot put it right by ordinary
+means once it has happened: data gone with no copy, a secret seen by others,
+money paid out that cannot be recovered, a statement others have already relied
+on. A duplicate that can be closed, a publication that was early but correct,
+and a red CI run that a rerun fixes are not hard to undo.
+
 - **"The thing" is what the scope names:** the product, the page or the flow
   reviewed. **Its main job is what the engagement is about:** for a search
   audit, being found and chosen in search; for a checkout review, buying
   correctly; for documentation, leading its reader to the right action.
-- **When torn between two levels, take the higher** and say what would lower
-  it. In the first calibration, every disagreement between the agents and the
-  person rating had the agents lower.
+- **When an uncertain fact leaves a finding between two levels, take the
+  higher,** name the fact and say what would lower it: "Blocking unless a
+  backup exists". Wording that seems not to settle the level does not count:
+  answer the two boundary questions (section 11).
 - **Judge by consequence, not by how visible the defect is or how easy the fix
   is.** Effort goes in the worklist, not in the severity.
 - **Rate the condition as it stands.** A worse outcome that needs something else
@@ -221,6 +229,20 @@ recoverable, such as a late delivery.
   the effect with its likelihood. Where that outcome is the point of the
   finding, treat it as a risk: the impact if it occurs is the severity, with the
   likelihood beside it.
+- **A control that fails is rated by what it lets through, and how often.** A
+  guard or gate that fails on the ordinary path is rated by the harm it exists
+  to stop. One that fails only on an unusual form, which an agent or a person
+  rarely writes, is Major at most, unless the harm it lets through is happening
+  now. An input an attacker can choose is not an unusual form: rate it as a
+  risk, by the impact if it occurs.
+- **A person who must act before any harm lowers the level by one.** This holds
+  where the thing only suggests, and the person sees what they are about to do
+  before doing it: a command a tool prints for the owner to run, a draft the
+  owner reviews before publishing. It does not hold where the person acts
+  without seeing it, such as a default they never review. Nor does it lower
+  instructions or a deliverable the Blocking row names when they are the thing
+  reviewed, where acting on them is the point. Where the control rule above
+  also applies, apply its cap first, then lower by one.
 - **Rate a defect that is not established by its consequence if true,** and
   print its certainty beside the severity: "Major, probable", "Minor,
   unverified".
@@ -229,7 +251,8 @@ recoverable, such as a late delivery.
   them apart (diligence), keep both. Either way, state the likelihood with a
   number or a range (section 3), and give the impact if it occurs as the
   severity. A low likelihood never quietly lowers a Blocking impact: the
-  owner accepts the risk or not (section 6).
+  owner accepts the risk or not (section 6). The one exception is a control
+  that fails only on an unusual form, above.
 - **Urgency is a flag, not a fifth level.** Add "Urgent" where harm is
   happening now or will before the next planned fix: an exposed credential, a
   live payment error, an active exploit, a published claim the owner is bound
@@ -459,6 +482,21 @@ Each skill's levels read as follows.
   test. Still apart from that person: duplicate page titles in a search audit
   (agents Major, person Blocking) and a third-party label fault that needs the
   client's approval to fix (agents Minor, person a decision, then Major).
+- **Checked against a person, out of sample, on 2026-12-24** (#224). The owner
+  rated 10 new findings from this repository's tracker blind. One fresh agent
+  rated them under version 1.3, with only the findings and this standard. Kind
+  agreed on 10 of 10, and severity on 2. In all 8 that differed, the agent was
+  one level higher: Blocking where the owner said Major, seven times, and Major
+  where the owner said Minor, once. The agent said the wording left six of them
+  open, and took the higher level each time. It also read "hard to undo" to
+  cover a safety control that fails, a premature but correct publication and a
+  duplicate issue. Version 1.4 keeps taking the higher level for an uncertain
+  fact only, defines hard to undo for harms the Blocking row does not name,
+  rates a failed control by what it lets through and how often (an input an
+  attacker chooses excepted), and lowers by one where a person must act before
+  any harm (not for instructions or deliverables the row names). It was
+  written after seeing these answers, so these ten are in sample now. A new
+  set is the next test.
 - **House choices, tried only as above:**
   - the three certainty words and the table that derives them from the basis;
   - dropping a separate confidence label;

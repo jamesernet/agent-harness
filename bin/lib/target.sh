@@ -96,21 +96,27 @@ LLMCTX_CMD_PREFIX_RE='((sudo|doas|command|exec|nohup|nice|ionice|time)[[:space:]
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
 LLMCTX_CMD_LEAD_RE="^[[:space:]]*${LLMCTX_CMD_PREFIX_RE}(([^[:space:]]*/)?op[[:space:]]+run[[:space:]]+--[[:space:]]+${LLMCTX_CMD_PREFIX_RE})?([^[:space:]]*/)?"
 
-# Global options git accepts between `git` and the subcommand: `-C <dir>`,
-# `-c <k=v>`, the lone flags `-p` and `-P`, `--<long>`, `--<long>=<v>`, and a
-# long option's separate value. An ERE fragment for the ACTION matchers in
-# both hooks, kept beside the target resolver on purpose: `git -C <dir>` is the
-# spelling this library resolves most carefully, and for months it was the one
+# Global options git accepts between `git` and the subcommand, with their
+# actual arity (#592): a flag must never eat the subcommand as a value and
+# restart at a later remote or ref named `push`. --exec-path only continues
+# with =<path>; its bare form prints a path and exits. --shallow-file only
+# takes a separate value, as do -C and -c. Keep --super-prefix for older Git.
+# Query options (help, version and the *-path/list-cmds queries), unknown
+# options, and a global -- do not lead to a subcommand, so are not skipped.
+# Checked with Git 2.98.0 and git.c's handle_options (also Git 2.39.5).
+# An ERE fragment for the ACTION matchers, kept beside the target resolver
+# on purpose: `git -C <dir>` is the spelling this library resolves most
+# carefully, and for months it was the one
 # spelling the branch guard's matcher could not see (#79). Zero or more
 # options, each ending in whitespace, so it slots between `git[[:space:]]+`
 # and the subcommand. What follows it must be the whole subcommand word:
 # anchor on whitespace or end, never `\b`, because `-` is a word boundary and
 # `commit\b` matches `commit-graph` and `commit-tree`.
 # shellcheck disable=SC2034  # consumed by the hooks that source this file
-LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--[a-z][a-z-]*(=[^[:space:]]*)?[[:space:]]+([^-[:space:]][^[:space:]]*[[:space:]]+)?)*'
+LLMCTX_GIT_GLOBAL_OPTS_RE='(-[Cc][[:space:]]+[^[:space:]]+[[:space:]]+|-[pP][[:space:]]+|--(paginate|no-pager|bare|no-replace-objects|no-lazy-fetch|no-optional-locks|no-advice|literal-pathspecs|no-literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs)[[:space:]]+|--(git-dir|work-tree|namespace|config-env|attr-source|super-prefix)(=[^[:space:]]*|[[:space:]]+[^[:space:]]+)[[:space:]]+|--shallow-file[[:space:]]+[^[:space:]]+[[:space:]]+|--exec-path=[^[:space:]]*[[:space:]]+)*'
 
 # A statement with its quotes and backslashes removed, for the ACTION matchers:
-# `"git" push`, `\git push` and `git\ push` all run git. Whitespace inside a
+# `"git" push` and `\git push` both run git. Whitespace inside a
 # quoted span that closes becomes `_`, so the span stays one word: in
 # `git -c "user.name=a b" commit` the fragment above takes `user.name=a_b` for
 # -c's value, where removing the quotes alone left `b` to read as the
@@ -119,15 +125,31 @@ LLMCTX_GIT_GLOBAL_OPTS_RE='(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]
 # backslash outside quotes leaves one backslash, as the shell does, where `tr`
 # removed both. A quote that does not close in the statement -- the reader
 # splits on `;` even inside quotes -- is removed and its text kept as words, as
-# before.
-llmctx_target_strip_quotes() { # <statement>
-  printf '%s' "$1" | LC_ALL=C awk -v sq="'" 'BEGIN { RS = "\001" } {
-    s = $0; n = length(s); out = ""; i = 1
+# before. A `#` that is escaped or quoted cannot start a comment, so it is
+# left as `\#` for llmctx_target_push_words to read as a character (#545). So
+# is a bare `#` that begins what is written of a word a quote or an escape
+# began: `""#x` is the word `#x` to the shell, the empty quote having begun it
+# (#587). A complete word that normalizes empty becomes `_` at its boundary, keeping
+# its argument position without changing concatenations such as git"".
+# Escaped spaces and tabs stay in their word too (#595). With
+# --require-closed, an unfinished quote returns nonzero after printing the
+# same text: action matchers retain it, but it cannot prove a dry run. Quotes
+# after a real comment boundary do not affect that status.
+llmctx_target_strip_quotes() { # <statement> [--require-closed]
+  printf '%s' "$1" | LC_ALL=C awk -v sq="'" -v require_closed="${2:-}" 'BEGIN { RS = "\001" } {
+    # mid: a quote or an escape began the word the shell is in, even where
+    # that wrote nothing.
+    s = $0; n = length(s); out = ""; i = 1; mid = 0; word_start = 0
     while (i <= n) {
       c = substr(s, i, 1)
+      if (c == "#" && !mid && (out == "" || substr(out, length(out)) ~ /[ \t\n]/)) comment = 1
       if (c == "\\") {
         d = substr(s, i + 1, 1)
-        if (d != "\"" && d != sq) out = out d
+        if (d == "#") out = out "\\#"
+        else if (d ~ /^[ \t]$/) out = out "_"
+        else if (d != "\"" && d != sq) out = out d
+        # A backslash before a newline joins two lines and begins no word.
+        if (d != "\n") mid = 1
         i += 2
         continue
       }
@@ -139,19 +161,31 @@ llmctx_target_strip_quotes() { # <statement>
           if (c == "\"" && substr(s, j, 1) == "\\") j++
           j++
         }
-        if (j > n) { i++; continue }
+        mid = 1
+        if (j > n) { if (!comment) unclosed = 1; i++; continue }
         span = substr(s, i + 1, j - i - 1)
         gsub(/\\/, "", span)
         gsub("[\"" sq "]", "", span)
         gsub(/[ \t\n]/, "_", span)
+        # A loop, not gsub: awks read backslashes in a replacement differently.
+        t = ""
+        while ((k = index(span, "#")) > 0) { t = t substr(span, 1, k - 1) "\\#"; span = substr(span, k + 1) }
+        span = t span
         out = out span
         i = j + 1
         continue
       }
+      if (c == "#" && mid && (out == "" || substr(out, length(out)) ~ /[ \t\n]/)) out = out "\\"
+      if (c ~ /[ \t\n]/) {
+        if (mid && !unclosed && length(out) == word_start) out = out "_"
+        mid = 0; word_start = length(out) + 1
+      }
       out = out c
       i++
     }
+    if (mid && !unclosed && length(out) == word_start) out = out "_"
     printf "%s", out
+    if (unclosed && require_closed == "--require-closed") exit 1
   }'
 }
 
@@ -253,12 +287,15 @@ llmctx_target_statements() {
 # shapes agents use to write text, and nothing in it can run a body: every line
 # outside the bodies is a heredoc into `cat`, `tee`, `git commit` or
 # `gh pr|issue create|comment|edit` -- directly, or as `-m "$(cat <<'EOF'` with
-# `)"` on the line after the body -- or `cd`, an assignment, `mkdir`, `echo` or
-# `git add`, joined by `&&` or `;`. Anything else, and the text is kept whole,
-# as it was read before #181. So is a command that writes a file through a
+# `)"` on the line after the body -- or `cd`, an assignment, `mkdir`, `echo`,
+# `set -C` (noclobber) or `git add`, joined by `&&` or `;`. Anything else, and
+# the text is kept whole, as it was read before #181. So is a command that writes a file through a
 # heredoc and also runs `git` or `gh`: the file may be a hook or a config
 # value (`core.fsmonitor`) that they run.
 #
+# Noclobber setup is accepted only beside top-level quoted bodies: the newly
+# recognised shape must not hide unquoted expansions or commands exposed by
+# Bash 3.2 ending a nested message body early (#591).
 # KNOWN LIMITS. A substitution inside an unquoted body runs, and bash 3.2 can
 # end a body inside `$( )` early at an unbalanced `)`. A body written to a file
 # that something outside this command runs, such as `cat >> ~/.zshenv`, is not
@@ -277,8 +314,9 @@ llmctx_target_without_heredocs() {
       w = "([A-Za-z0-9_./~+@%:,=-]|" v "|\"([^\"$`\\\\]|" v ")*\"|" sq "[^" sq "]*" sq ")+"
       arg = "([ \t]+" w "|[ \t]+[0-9]*>>?[ \t]*" w "|>>?[ \t]*" w ")"
       here = "([ \t]*<<-?[ \t]*(" sq "[^" sq "]+" sq "|\"[^\"$`\\\\]+\"|[\\\\]?[A-Za-z0-9_.-]+))"
-      stmt = "(cd([ \t]+" w ")?|[A-Za-z_][A-Za-z0-9_]*=" w "?|mkdir([ \t]+" w ")+|echo" arg "*|git([ \t]+-C[ \t]+" w ")?[ \t]+add([ \t]+" w ")*)"
+      stmt = "(cd([ \t]+" w ")?|[A-Za-z_][A-Za-z0-9_]*=" w "?|mkdir([ \t]+" w ")+|echo" arg "*|set[ \t]+-C|git([ \t]+-C[ \t]+" w ")?[ \t]+add([ \t]+" w ")*)"
       pre = "^[ \t]*(" stmt "[ \t]*(&&|;)[ \t]*)*"
+      t_noclobber = pre "set[ \t]+-C([ \t]*(&&|;|$)|[ \t]+#)"
       msg = "(git([ \t]+-C[ \t]+" w ")?[ \t]+commit|gh[ \t]+(pr|issue)[ \t]+(create|comment|edit))"
       t_write = pre "(cat|tee|" msg ")(" arg "|" here ")*[ \t]*$"
       t_msg = pre msg arg "*[ \t]+(-m|--message|-t|--title|-b|--body)(=|[ \t]*)\"[$][(][ \t]*cat" here "[ \t]*$"
@@ -289,18 +327,18 @@ llmctx_target_without_heredocs() {
     function push(c) { st = st c }
     function pop() { st = substr(st, 1, length(st) - 1) }
     # Reads the delimiter word that starts at i, records it, returns its end.
-    function delimiter(line, i,    c, q, w, dash) {
+    function delimiter(line, i,    c, q, w, dash, quoted) {
       if (substr(line, i, 1) == "-") { dash = 1; i++ }
       while (substr(line, i, 1) ~ /[ \t]/) i++
       for (; i <= length(line); i++) {
         c = substr(line, i, 1)
         if (q != "") { if (c == q) q = ""; else w = w c }
-        else if (c == sq || c == "\"") q = c
-        else if (c == "\\") { i++; w = w substr(line, i, 1) }
+        else if (c == sq || c == "\"") { q = c; quoted = 1 }
+        else if (c == "\\") { quoted = 1; i++; w = w substr(line, i, 1) }
         else if (c ~ /[ \t;&|<>()`]/) break
         else w = w c
       }
-      if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st }
+      if (w != "") { delim[++pending] = w; tabs[pending] = dash; at[pending] = st; literal[pending] = quoted }
       return i - 1
     }
     function scan(line,    i, n, c, t, prev) {
@@ -362,6 +400,7 @@ llmctx_target_without_heredocs() {
       fits = any
       for (i = 1; i <= NR && fits; i++) {
         line = text[i]
+        if (line ~ t_noclobber) noclobber = 1
         if (line ~ /(^|[^A-Za-z0-9_.-])(git|gh)([ \t]|$)/) runsgit = 1
         scan(line)
         if (lost || continued) { fits = 0; break }
@@ -373,11 +412,12 @@ llmctx_target_without_heredocs() {
           inmsg = 0
           if (line ~ />|(^|[ \t;&])tee([^A-Za-z0-9_.-]|$)/) writes = 1
         }
-        else if (pending == 1 && st == "dp" && line ~ t_msg) inmsg = 1
+        else if (pending == 1 && st == "dp" && line ~ t_msg) { inmsg = 1; nestedmsg = 1 }
         else { fits = 0; break }
         for (k = 1; k <= pending; k++) {
           end = at[k] == st ? closing(k, i + 1) : 0
           if (!end) { fits = 0; break }
+          if (!literal[k]) unquoted = 1
           for (j = i + 1; j <= end; j++) body[j] = 1
           i = end
         }
@@ -385,6 +425,7 @@ llmctx_target_without_heredocs() {
         if (inmsg) close_at = i + 1
       }
       if (writes && runsgit) fits = 0
+      if (noclobber && (unquoted || nestedmsg)) fits = 0
       for (i = 1; i <= NR; i++) if (!fits || !body[i]) print text[i]
     }'
 }
@@ -722,6 +763,48 @@ llmctx_target_from_command() {
 # shellcheck disable=SC2034 # also read by outward-gate.sh
 LLMCTX_REDIRECT_RE='^(&>>?|[0-9]*(<<<|<<-|<<|>>|>&|<&|<>|>|<))(.*)$'
 
+# git push's long options, as `git push -h` lists them for git 2.98.0. All but
+# the last four can be negated with `--no-`; `--no-verify` is its own option,
+# and so is `--verify`. tests/gate-forms-test.sh checks this list against the
+# git it runs with.
+LLMCTX_PUSH_LONG_OPTS="all atomic branches delete dry-run exec follow-tags force force-if-includes force-with-lease mirror porcelain progress prune push-option quiet receive-pack recurse-submodules repo set-upstream signed tags thin verbose"
+LLMCTX_PUSH_PLAIN_OPTS="ipv4 ipv6 no-verify verify"
+
+# llmctx_target_push_long "<a word that starts with -->"
+#
+# Prints the option git reads the word as, `--<name>` or `--no-<name>`, with
+# any `=value` dropped. Git takes a unique prefix of a long option as that
+# option (#545): `--del` is `--delete`, `--no-dr` is `--no-dry-run`. An exact
+# name wins over a longer one it is a prefix of. A prefix that matches more
+# than one option, such as `--forc` or `--d`, prints nothing; git refuses it,
+# so nothing is pushed. A word that is no option prints nothing too.
+llmctx_target_push_long() { # <word>
+  local w="${1#--}" o hit="" n=0
+  w="${w%%=*}"
+  [[ -n "$w" ]] || return 0
+  for o in $LLMCTX_PUSH_LONG_OPTS $LLMCTX_PUSH_PLAIN_OPTS; do
+    if [[ "$w" == "$o" ]]; then
+      printf -- '--%s\n' "$o"
+      return 0
+    fi
+  done
+  for o in $LLMCTX_PUSH_LONG_OPTS; do
+    if [[ "$w" == "no-$o" ]]; then
+      printf -- '--no-%s\n' "$o"
+      return 0
+    fi
+  done
+  for o in $LLMCTX_PUSH_LONG_OPTS $LLMCTX_PUSH_PLAIN_OPTS; do
+    [[ "$o" == "$w"* ]] || continue
+    hit="--$o" n=$((n + 1))
+  done
+  for o in $LLMCTX_PUSH_LONG_OPTS; do
+    [[ "no-$o" == "$w"* ]] || continue
+    hit="--no-$o" n=$((n + 1))
+  done
+  [[ "$n" -ne 1 ]] || printf '%s\n' "$hit"
+}
+
 # llmctx_target_push_words "<the words after push, quotes removed>"
 #
 # Sets:
@@ -731,13 +814,24 @@ LLMCTX_REDIRECT_RE='^(&>>?|[0-9]*(<<<|<<-|<<|>>|>&|<&|<>|>|<))(.*)$'
 #                          given as the next word is not one of them
 #   LLMCTX_PUSH_EVERY      `--all`, `--branches` or `--mirror`, the last one
 #                          given, which push every branch; else empty
-#   LLMCTX_PUSH_TAGS       1 for `--tags`, which pushes tags and no branch
+#   LLMCTX_PUSH_TAGS       1 for `--tags`, which pushes tags and no branch,
+#                          unless a later `--no-tags` cancels it
 #   LLMCTX_PUSH_DRY        1 for `--dry-run`, or `-n` in a cluster of short
-#                          options before any `-o`
+#                          options of letters and digits only, before any
+#                          `-o`, unless a later `--no-dry-run` cancels it
+#   LLMCTX_PUSH_LONGS      an array of the long options as git reads them,
+#                          from llmctx_target_push_long: `--del` is `--delete`.
+#                          A prefix git refuses as ambiguous is not in it.
+#   LLMCTX_PUSH_SHORTS     the letters of every short-option cluster, up to
+#                          any `o`: `-fu` gives `fu`
 #
 # The words are split as written, never matched against files, so
 # `refs/heads/*` stays a refspec. A word that starts with `#` starts a comment
-# and ends the reading. A redirect is not an argument: one written apart takes
+# and ends the reading, even when an option or redirect awaits its value;
+# `\#`, which llmctx_target_strip_quotes leaves for a
+# `#` the shell does not read as a comment, is the word `#...` (#545). A
+# long option is read by its unique prefix, as git reads it (#545). A redirect
+# is not an argument: one written apart takes
 # the next word as its target, and one attached to a word ends that word, as
 # `main>/dev/null` pushes `main`. `-o`, `--push-option`, `--repo`,
 # `--receive-pack` and `--exec` take the next word as their value, and so does
@@ -746,20 +840,23 @@ LLMCTX_REDIRECT_RE='^(&>>?|[0-9]*(<<<|<<-|<<|>>|>&|<&|<>|>|<))(.*)$'
 # is an argument.
 # shellcheck disable=SC2034 # the gates that call this read what it sets
 llmctx_target_push_words() { # <the words after push>
-  local words=() w skip=0 args=0 nargs=0 letters
+  local words=() w skip=0 args=0 nargs=0 letters long
   LLMCTX_PUSH_REMOTE=""
   LLMCTX_PUSH_REFSPECS=()
   LLMCTX_PUSH_OPTIONS=()
   LLMCTX_PUSH_EVERY=""
   LLMCTX_PUSH_TAGS=0
   LLMCTX_PUSH_DRY=0
+  LLMCTX_PUSH_LONGS=()
+  LLMCTX_PUSH_SHORTS=""
   read -r -d '' -a words <<<"$1" || true
   for w in ${words[@]+"${words[@]}"}; do
+    [[ "$w" != '#'* ]] || break
     if [[ "$skip" -eq 1 ]]; then
       skip=0
       continue
     fi
-    [[ "$w" != '#'* ]] || break
+    w="${w//\\#/#}"
     if [[ "$w" =~ $LLMCTX_REDIRECT_RE ]]; then
       [[ -n "${BASH_REMATCH[3]}" ]] || skip=1
       continue
@@ -768,17 +865,29 @@ llmctx_target_push_words() { # <the words after push>
       LLMCTX_PUSH_OPTIONS+=("$w")
       case "$w" in
         --) args=1 ;;
-        --all | --branches | --mirror) LLMCTX_PUSH_EVERY="$w" ;;
-        --tags) LLMCTX_PUSH_TAGS=1 ;;
-        --dry-run) LLMCTX_PUSH_DRY=1 ;;
-        --repo | --push-option | --receive-pack | --exec) skip=1 ;;
-        --*) ;;
+        --*)
+          long="$(llmctx_target_push_long "$w")"
+          [[ -z "$long" ]] || LLMCTX_PUSH_LONGS+=("$long")
+          case "$long" in
+            --all | --branches | --mirror) LLMCTX_PUSH_EVERY="$long" ;;
+            --tags) LLMCTX_PUSH_TAGS=1 ;;
+            --no-tags) LLMCTX_PUSH_TAGS=0 ;;
+            --dry-run) LLMCTX_PUSH_DRY=1 ;;
+            --no-dry-run) LLMCTX_PUSH_DRY=0 ;;
+            --repo | --push-option | --receive-pack | --exec | --recurse-submodules)
+              [[ "$w" == *=* ]] || skip=1
+              ;;
+          esac
+          ;;
         *)
           # Short options up to an `o`, whose value is the rest of the word,
           # or the next word when the `o` ends it.
           letters="${w#-}"
           letters="${letters%%o*}"
-          [[ "$letters" != *n* ]] || LLMCTX_PUSH_DRY=1
+          LLMCTX_PUSH_SHORTS="$LLMCTX_PUSH_SHORTS$letters"
+          # Only a word of letters is known to be what git reads: `-$n` may
+          # expand to anything, so it is not read as a dry run.
+          [[ "$letters" == *[!a-zA-Z0-9]* || "$letters" != *n* ]] || LLMCTX_PUSH_DRY=1
           [[ "$w" != "-${letters}o" ]] || skip=1
           ;;
       esac

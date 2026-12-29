@@ -237,6 +237,9 @@ want allow "push after a commit" "$repo" "git commit -m 'a message' && $P origin
 want allow "cd into the repository, then push" "$plain" "cd $repo && $P origin $B"
 want allow "git -C names the repository" "$plain" "git -C $repo push origin $B"
 want allow "a quoted branch" "$repo" "$P origin \"$B\""
+want ask "a # after an empty quote is a word, not a comment (#545)" "$repo" "$P origin $B \"\"#x main"
+want ask "as above, single quotes" "$repo" "$P origin $B ''#x main"
+want allow "a # after a quoted word and a space is still a comment" "$repo" "$P origin \"$B\" #x main"
 
 # The grant is for this branch's own ref and nothing else.
 want ask "another branch" "$repo" "$P origin main"

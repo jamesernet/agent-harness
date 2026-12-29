@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import pipeline, prompts
+from . import admission
 from .contract import Contract
 from .feeds import Story, from_dict, to_dict
 from .llm import LLM, LLMError
@@ -74,7 +74,7 @@ def evaluate(llm: LLM, contract: Contract, cases: list[Case]) -> dict:
     for name in cases[0].expected:
         failure = ""
         try:
-            triages = pipeline.triage_persona(llm, contract, contract.personas[name], stories)
+            triages = admission.admit(llm, contract, [contract.personas[name]], stories, cap=None).triages
         except LLMError as e:
             triages = []
             failure = str(e)
@@ -83,13 +83,10 @@ def evaluate(llm: LLM, contract: Contract, cases: list[Case]) -> dict:
             t = by_id.get(case.story.id)
             error = failure or ("story not rated" if t is None or t.reason == "not rated" else "")
             actual = t.flagged if t is not None and not error else None
-            admission = None
-            if actual and contract.config.personas.editorial_gate:
-                try:
-                    admission = pipeline.qualify_candidate(llm, contract, contract.personas[name], case.story)
-                    actual = admission.admitted
-                except LLMError as e:
-                    error, actual = str(e), None
+            if t is not None and t.outcome == "check_failed":
+                error, actual = t.error, None
+            elif actual:
+                actual = t.outcome == "drafts"
             expected = case.expected[name]
             verdict = "error" if error else (
                 "true_positive" if actual and expected else
@@ -99,7 +96,7 @@ def evaluate(llm: LLM, contract: Contract, cases: list[Case]) -> dict:
             rows.append({
                 "persona": name, "story_id": case.story.id, "title": case.story.title,
                 "expected": expected, "actual": actual, "verdict": verdict,
-                "stance": t.stance if t else None, "reason": error or (admission.reason if admission else t.reason),
+                "stance": t.stance if t else None, "reason": error or (t.admission_reason if t.admission_reason is not None else t.reason),
                 "rationale": case.rationale,
             })
     counts = {key: sum(r["verdict"] == key for r in rows) for key in (
@@ -110,11 +107,7 @@ def evaluate(llm: LLM, contract: Contract, cases: list[Case]) -> dict:
     fingerprints = {}
     for name in cases[0].expected:
         persona = contract.personas[name]
-        parts = [prompts.system_prompt(contract, persona, "triage"), prompts.triage_user(stories, contract.config.feed.sections, persona)]
-        if contract.config.personas.editorial_gate:
-            parts += [prompts.system_prompt(contract, persona, "qualify")]
-            parts += [prompts.qualification_user(story) for story in stories]
-        fingerprints[name] = hashlib.sha256("\n\n".join(parts).encode()).hexdigest()
+        fingerprints[name] = hashlib.sha256(admission.prompt_text(contract, persona, stories).encode()).hexdigest()
     return {
         "provider": contract.config.provider.kind,
         "model": contract.config.provider.model,

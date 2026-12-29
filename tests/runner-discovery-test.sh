@@ -37,8 +37,13 @@ print(json.dumps({
 """)
     executable.chmod(0o755)
     success_program = executable.read_text()
+    # The longest timeout the command accepts, not its 10-second default: a slow
+    # runner took longer than 10 seconds for the stub (#601). The expiry case
+    # below passes its own --timeout, and the last one given wins. The
+    # executable stays last, because the missing case replaces it.
     command = [str(source / 'bin/agent-harness'), 'runner', 'discover', 'grok',
-               '--repo', str(repo), '--expect', 'AGENTS.md', '--executable', str(executable)]
+               '--repo', str(repo), '--expect', 'AGENTS.md', '--timeout', '60',
+               '--executable', str(executable)]
     result = subprocess.run(command, capture_output=True, text=True,
                             env={**os.environ, 'XAI_API_KEY': 'private-sentinel',
                                  'GROK_HOME': '/private-sentinel'})

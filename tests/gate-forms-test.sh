@@ -193,6 +193,74 @@ decide() {
   printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // "other"' 2>/dev/null || echo other
 }
 
+fail=0
+# Git globals must stop at the first subcommand, even when a remote or ref is
+# also named push (#592). --git-globals runs just this table for a quick loop.
+# Decisions: branch on main, irreversible on feature/x, Codex on feature/x,
+# outward without a grant. Commands are data sent to hook stdin, never run.
+# Outward retains its existing ask when its independent readings disagree.
+IFS= read -r -d '' GLOBALS <<'EOF' || true
+none ask  deny ask|git push --del push feature/x
+none ask  deny ask|git --no-pager push --del push feature/x
+ask  ask  deny ask|git --no-pager push --force-w push main
+ask  ask  deny ask|git --namespace "" push --force origin main
+ask  ask  deny ask|git --shallow-file '' push --force origin main
+ask  ask  deny ask|git --namespace "'" push --force origin main
+ask  ask  deny ask|git --namespace '"' push --force origin main
+ask  ask  deny ask|git --namespace \' push --force origin main
+none none none ask|git --namespace "'" status push
+none none none none|git --namespace push status
+none ask  deny ask|git --paginate push --del origin push
+none ask  deny ask|git --bare push --del push feature/x
+none ask  deny ask|git -C . --no-pager --namespace push -c user.name=push push --del push feature/x
+none ask  deny ask|git --namespace=push --no-pager push --del push feature/x
+none ask  deny ask|git -c 'user.name=a b' --no-pager push --del push feature/x
+none ask  deny ask|git --namespace p\ush --no-pager push --del push feature/x
+none none none ask|git --no-pager push push feature/x
+ask  none deny ask|git --no-pager push origin main
+ask  none none ask|git --no-pager push --dry-run --force-w push main
+none none none none|git --no-pager status push --force-w origin main
+none none none none|git --exec-path push --force-w origin main
+none none none none|git --unknown push --force-w origin main
+EOF
+gcol=0
+while IFS='|' read -r label hook cwd; do
+  gcol=$((gcol + 1))
+  (
+    n=0
+    while IFS='|' read -r expect cmd; do
+      [[ -n "$expect" ]] || continue
+      n=$((n + 1))
+      printf '%s\t%s\n' "$n" "$(decide "$hook" "$cwd" "$cmd")"
+    done <<<"$GLOBALS"
+  ) >"$tmp/global.$gcol" &
+  printf '%s\n' "$label" >"$tmp/global-label.$gcol"
+done <<EOF
+branch on main|$BRANCH|$onmain
+irreversible on feature/x|$IRREV|$feature
+codex on feature/x|$CODEX|$feature
+outward on feature/x|$OUTWARD|$feature
+EOF
+wait
+n=0
+while IFS='|' read -r expect cmd; do
+  [[ -n "$expect" ]] || continue
+  n=$((n + 1))
+  read -r -a want <<<"$expect"
+  for c in 1 2 3 4; do
+    got="$(awk -F'\t' -v r="$n" '$1 == r { print $2 }' "$tmp/global.$c")"
+    if [[ "$got" != "${want[$((c - 1))]}" ]]; then
+      echo "FAIL: $cmd, $(cat "$tmp/global-label.$c"): got $got, want ${want[$((c - 1))]}"
+      fail=1
+    fi
+  done
+done <<<"$GLOBALS"
+if [[ "${1:-}" == --git-globals ]]; then
+  [[ $fail -eq 0 ]] || exit 1
+  echo "gate Git global option tests: passed"
+  exit 0
+fi
+
 # covered <column> <reason>: does the reason name this column?
 covered() {
   local col="$1" seg spec lo hi
@@ -209,7 +277,6 @@ covered() {
   return 1
 }
 
-fail=0
 forms=""
 while IFS= read -r row; do
   [[ -n "$row" ]] || continue
@@ -260,6 +327,28 @@ while IFS= read -r row; do
     fi
   done
 done <<<"$TABLE"
+
+# ------------------------------------------------- push option names (#545)
+# lib/target.sh reads a long option by its unique prefix, from a list of git
+# push's options. Every option this git lists must be in it, or a prefix git
+# reads as that option could go unread. The list may name options an older git
+# lacks, which can only make the reader read more.
+known=" $(
+  # shellcheck source=../bin/lib/target.sh
+  source "$SRC/bin/lib/target.sh"
+  printf '%s %s' "$LLMCTX_PUSH_LONG_OPTS" "$LLMCTX_PUSH_PLAIN_OPTS"
+) "
+# Some gits exit 129 after printing the help, so its status is not read.
+listed="$({ git push -h 2>&1 || true; } | grep -oE -- '--(\[no-\])?[a-z0-9][a-z0-9-]*' | sed -e 's/^--//' -e 's/^\[no-\]//' | sort -u)"
+if [[ -z "$listed" ]]; then
+  echo "FAIL: git push -h listed no long options"
+  fail=1
+fi
+while IFS= read -r o; do
+  [[ -z "$o" || "$known" == *" $o "* ]] && continue
+  echo "FAIL: git push has --$o, which lib/target.sh's push option list does not name"
+  fail=1
+done <<<"$listed"
 
 # ---------------------------------------------------------------- pushes
 # One table of push arguments, run against the three gates that read what a
@@ -333,6 +422,24 @@ ask  deny pass deny deny|origin {B}> log
 ask  deny pass deny deny|origin {B} 2>&1
 ask  deny pass deny deny|origin {B} # a note
 ask  pass pass pass pass|--dry-run origin {B}|codex: a dry run pushes nothing; the branch gate asks about one as about the push
+ask  deny ask  deny deny|--mir origin|#545: git reads a unique prefix as the option, here --mirror
+ask  deny ask  deny deny|--al origin|#545: --all
+ask  deny ask  deny deny|--bra origin|#545: --branches
+ask  deny ask  deny deny|--force-w origin {B}|#545: --force-with-lease
+ask  deny ask  deny deny|--del origin {B}|#545: --delete
+ask  deny ask  deny deny|--dry-run --no-dry-run origin {B}|#545: a later --no-dry-run cancels the dry run, so this pushes
+ask  deny ask  deny deny|-n --no-dry-run origin {B}|#545: as above, after -n
+ask  deny ask  deny deny|--dry-run --no-dr origin {B}|#545: as above, abbreviated
+ask  pass ask  deny pass|--tags --no-tags origin|#545: a later --no-tags cancels --tags, so this pushes the checked-out branch
+pass pass ask  pass pass|--ta origin|#545: --tags
+ask  deny ask  deny deny|origin feature/y \#x {B}|#545: \#x is the word #x, not a comment, so {B} is still pushed
+ask  deny ask  deny deny|origin feature/y "#x" {B}|#545: as above, quoted
+ask  deny ask  deny deny|origin feature/x ""#x {B}|#587: an empty quote begins the word, so to the shell this is #x too; outward: #x is not this branch's own ref
+ask  deny ask  deny deny|origin feature/x ''#x {B}|#587: as above, after an empty single quote
+ask  deny ask  deny deny|origin feature/x $''#x {B}|#587: as above, after an empty $'' quote, which only the outward gate read as a comment
+ask  deny ask  deny deny|origin feature/y \"#x {B}|#545: \" is a character, so the word is "#x
+ask  deny ask  deny deny|--force origin {B} -$n|#545: -$n may not expand to -n, so this is not known to be a dry run
+ask  deny ask  deny deny|origin {B} -$n|#545: as above, unforced
 pass pass ask  pass pass|origin $b|branch, codex: a refspec held in a variable is not resolved, a known limit; outward asks about what it cannot read
 EOF
 
@@ -372,6 +479,109 @@ while IFS='|' read -r expect args reason; do
     fi
   done
 done <<<"$PUSHES"
+
+# A push-option value remains one shell word (#595). Columns are the
+# irreversible gate on feature/x, Codex on feature/x, branch gate on main,
+# and outward with no grant. Quoted semicolons deliberately remain statement
+# boundaries in this reader; their unfinished spans cannot prove a dry run.
+VALUE_COLUMNS="$(
+  cat <<EOF
+irreversible|$IRREV|$feature
+codex|$CODEX|$feature
+branch|$BRANCH|$onmain
+outward|$OUTWARD|$feature
+EOF
+)"
+IFS= read -r -d '' VALUE_PUSHES <<'EOF' || true
+ask  deny ask ask|--force origin main -o x
+ask  deny ask ask|--force origin main -o "x --dry-run"
+ask  deny ask ask|--force origin main -o x\ --dry-run
+ask  deny ask ask|--force origin main --push-option=x\ --dry-run
+ask  deny ask ask|--force origin main -o "x --dry-run; y"
+ask  deny ask ask|--force origin main -o 'x --dry-run; y'
+ask  deny ask ask|--force origin main -o "x; --dry-run"
+ask  deny pass ask|--force origin feature/x -o x\ --dry-run
+pass deny ask ask|origin main -o x
+pass deny ask ask|origin main -o x\ --dry-run
+pass deny ask ask|origin main -o "x --dry-run; y"
+ask  deny ask ask|--force origin main -o x" --dry-run; y"
+ask  deny ask ask|--force origin main --push-option="x --dry-run; y"
+ask  deny ask ask|--force origin main --receive-pack=x\ --dry-run
+ask  deny ask ask|--force origin main -ox\ --dry-run
+ask  deny ask ask|--force origin main -o x\{TAB}--dry-run
+ask  deny ask ask|--force origin main -o x\{NL}--dry-run
+pass pass ask ask|--force origin main -o x\ --dry-run --dry-run
+pass pass ask ask|--force origin main -o "x --dry-run" -n
+pass pass ask ask|--force origin main -o x\{NL} --dry-run
+pass pass ask ask|--force origin main -o x\ --no-dry-run -n
+ask  deny ask ask|--force origin main -o x\ --dry-run -n --no-dry-run
+pass pass pass ask|--force origin feature/x -o x -n # don't publish
+pass pass pass ask|--force origin feature/x -o x -n # do not publish
+pass pass pass ask|--force origin feature/x -o x --dry-run # don't publish
+pass pass pass ask|--force origin feature/x -o x\ --dry-run -n # don't publish
+pass pass ask ask|origin main -o x -n # don't publish
+ask  deny ask ask|--force origin main -o x # don't publish
+ask  deny ask ask|--force origin main -o \#x" --dry-run; y"
+ask  deny ask ask|--force origin main -o "#x"" --dry-run; y"
+ask  deny ask ask|--force origin main -o x#x" --dry-run; y"
+ask  deny ask ask|--force origin main -o ""#x" --dry-run; y"
+ask  deny ask ask|--force origin main -o "'" # don't --dry-run
+pass deny ask ask|origin main -o "'" # don't --dry-run
+ask  deny ask ask|--force origin main -o "" # --dry-run don't publish
+ask  deny ask ask|--force origin main -uo "" # --dry-run don't publish
+ask  deny ask ask|--force origin main --push-option "" # --dry-run don't publish
+ask  deny ask ask|--force origin main --receive-pack "" # --dry-run don't publish
+ask  deny ask ask|--force origin main > "'" # don't --dry-run
+pass pass ask ask|--force origin main -o \#x --dry-run # don't publish
+pass pass ask ask|--force origin main -o "#x" --dry-run # don't publish
+pass pass ask ask|--force origin main -o ""#x --dry-run # don't publish
+pass pass ask ask|--force origin main --dry-run -o "" # --no-dry-run don't publish
+EOF
+vcol=0
+while IFS='|' read -r label hook cwd; do
+  vcol=$((vcol + 1))
+  (
+    while IFS='|' read -r expect args; do
+      [[ -n "$expect" ]] || continue
+      read -r -a want <<<"$expect"
+      args="${args//\{TAB\}/$'\t'}"
+      args="${args//\{NL\}/$'\n'}"
+      got="$(decide "$hook" "$cwd" "git push $args")"
+      [[ "$got" != none ]] || got=pass
+      if [[ "$got" != "${want[$((vcol - 1))]}" ]]; then
+        echo "FAIL: push option value, $label: git push $args: got $got, want ${want[$((vcol - 1))]}"
+      fi
+    done <<<"$VALUE_PUSHES"
+  ) >"$tmp/value.$vcol" &
+done <<<"$VALUE_COLUMNS"
+wait
+for c in 1 2 3 4; do
+  [[ ! -s "$tmp/value.$c" ]] || {
+    cat "$tmp/value.$c"
+    fail=1
+  }
+done
+
+# The value cannot disable deny, while off and genuine dry runs still work.
+for policy in off deny; do
+  git -C "$feature" config --local llmctx.irreversiblePolicy "$policy"
+  for hook in "$IRREV" "$CODEX"; do
+    while IFS='|' read -r expect args; do
+      [[ "$policy" != off || "$expect" != deny ]] || expect=pass
+      got="$(decide "$hook" "$feature" "git push $args")"
+      [[ "$got" != none ]] || got=pass
+      if [[ "$got" != "$expect" ]]; then
+        echo "FAIL: push option value under $policy, $hook: git push $args: got $got, want $expect"
+        fail=1
+      fi
+    done <<'EOF'
+deny|--force origin feature/x -o x\ --dry-run
+deny|--force origin feature/x -o "x --dry-run; y"
+pass|--force origin main -o x\ --dry-run --dry-run
+EOF
+  done
+done
+git -C "$feature" config --local --unset llmctx.irreversiblePolicy
 
 [[ $fail -eq 0 ]] || exit 1
 echo "gate forms tests: passed"

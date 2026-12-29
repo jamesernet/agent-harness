@@ -388,7 +388,8 @@ set -euo pipefail
 #   * Which remote a push goes to. `push` covers this branch's own ref on any
 #     remote, and nothing here gates `git remote add` or a `pushurl`.
 #   * Config that makes a push carry more than the branch, such as
-#     `push.followTags`.
+#     `push.followTags`. docs/operations.md, under Release, says what that
+#     means for a release tag that has not been pushed yet.
 #   * A merge hold on a merge the gate does not read as `gh pr merge N`: a
 #     `gh api` call to a merge endpoint, `gh pr --body x merge 12`, a merge
 #     behind a wrapper, in `bash -c` or in quoted text. Those ask or pass as
@@ -669,9 +670,14 @@ function inq(c) {
 }
 function enter() { lvl++; buf[lvl] = ""; unq[lvl] = 0; redir[lvl] = 0; grp[lvl] = grp[lvl - 1] "." (++groups) }
 # An empty quoted string is still a word when it stands alone. Inside a word it
-# is nothing: pu""sh is push.
+# is nothing: pu""sh is push. It does begin the word, so a `#` straight after
+# it is the first character of that word and not a comment (#587): `""#x` is
+# `#x` to the shell, and is read as `"#x"` is.
 function unquote() {
-  if (length(buf[lvl]) == mark[length(st)] && last() == " " && (nx == "" || nx == sprintf("%c", 10) || index(" \t;|&)<>", nx))) add("?")
+  if (length(buf[lvl]) == mark[length(st)] && last() == " ") {
+    if (nx == "" || nx == sprintf("%c", 10) || index(" \t;|&)<>", nx)) add("?")
+    else if (nx == "#") { add("?"); i++ }
+  }
   pop()
 }
 function flush(how,    s, inner, inloop) {

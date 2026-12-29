@@ -3,7 +3,7 @@ type: Concept
 title: Tool adapter
 description: The generated instruction entry point that carries shared rules to one runner, installed into an account or rendered for inspection.
 tags: [language, install]
-generated: { by: "process:codex", at: 2026-12-23T08:39:46Z }
+generated: { by: "process:codex", at: 2026-12-24T03:50:24Z }
 status: draft
 sources:
   - id: routing
@@ -16,7 +16,7 @@ sources:
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/README.md
     title: "Original README, Data flow, now in the operations reference"
   - id: standards
-    resource: https://github.com/jamesernet/agent-harness/blob/45e1ddec4349afefd5a518b27bdfc44d4712e15f/standards/README.md
+    resource: https://github.com/jamesernet/agent-harness/blob/995118f0464f712135a8aee77e21c0782c9ff84a/standards/README.md
     title: "Deliverable standards index"
   - id: runners
     resource: https://github.com/jamesernet/agent-harness/blob/2db7ee9790cc8fd3346f0cab2f59c78bf2d4b63c/docs/runner-adapters.md
@@ -44,10 +44,10 @@ The managed adapters are built differently because the tools differ. Claude Code
 `@import`, so its adapter names the rules files by path. Codex does not, so its
 adapter has the same files concatenated inline.[^builder]
 
-An adapter also names references by path for reading on demand rather than in
-every session: the Git workflow, the session messages rule and the materials flow under
-`rules/`, the subagent model rule before delegation, and each
-[deliverable standard](deliverable-standard.md) under `standards/`.[^standards]
+An adapter names the Git workflow, the session messages rule and the materials
+flow under `rules/`, and the subagent model rule before delegation. Each
+[deliverable standard](deliverable-standard.md) has one line in the adapter
+giving its read trigger and installed path.[^standards]
 It names the agent-harness command by absolute path too. Rules and skills refer
 to "the agent-harness command named in your tool adapter" because they are read
 in every repository, where neither `bin/agent-harness` nor a bare

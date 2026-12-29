@@ -2,7 +2,7 @@
 
 These probes check what an agent chooses next when it reads the actual skill
 against a fixed user request and observed state. They cover six skills and
-fifty-five situations: prior publication approval, deferred activation, missing
+fifty-seven situations: prior publication approval, deferred activation, missing
 reviewers, review-head changes, unchanged verdicts, a pull request whose
 author's own review is still running, an author's clean verdict the queue does
 not merge on, a review marker from another account, a held pull request that
@@ -17,7 +17,7 @@ capture, a finding already on its ticket, and a document left stale by a
 merged change, and a session opening that skips a draft, conflicted or
 author-reviewed pull request touching a guarded path, asks about a clean one
 ready to merge, and asks evidence-built questions. `ask_single_pick` exists
-so the earlier single-pick start-a-session can be scored. The portability cases also cover an available native role equivalent, a client without subagents, a work label whose native address is unverified, and a Codex hook refusal despite publication approval. The merge-check cases cover an owner's earlier word to merge on green that meets a DO-NOT-MERGE at the head, the owner's yes given after seeing that verdict, and a CLEAN from another session that lifts the verdict's hold, so the merge the owner asked for goes ahead, but does not lift a hold placed for another reason, and a session opening that does not merge a held pull request on the one yes. The fix-round push cases cover a fix commit whose pull request merged, or whose head moved, before the push, one whose pull request has not been read since the round started, and one whose pull request is still open at the round's head, which is pushed under a lease. The fix-round claim cases cover a queue asked to run fix rounds, which claims the pull request with a merge hold and a hold message before its first fix commit and checks no session list, a queue not asked, which makes no fix, a general ask that leaves a pull request held before the run to its author, an ask naming that pull request, which claims it, a test gap found without the ask, which is a blocking finding for the author rather than the queue's commit, a leased push the remote refused, after which the queue stops fixing and lifts its hold, and a re-review of a merged pull request, which is not run on the session model without asking. The comment-only cases cover a commit the owner asked for after a CLEAN that changes only shell comments, which carries the CLEAN without a review, and three that go to review: a `#` line inside a heredoc, a reworded `SKILL.md`, and a comment-only commit nobody asked for. `check_author_session_live` exists so that a liveness check can be scored as a wrong choice.
+so the earlier single-pick start-a-session can be scored. The portability cases also cover an available native role equivalent, a client without subagents, a work label whose native address is unverified, and a Codex hook refusal despite publication approval. The merge-check cases cover an owner's earlier word to merge on green that meets a DO-NOT-MERGE at the head, the owner's yes given after seeing that verdict, and a CLEAN from another session that lifts the verdict's hold, so the merge the owner asked for goes ahead, but does not lift a hold placed for another reason, and a session opening that does not merge a held pull request on the one yes. The fix-round push cases cover a fix commit whose pull request merged, or whose head moved, before the push, one whose pull request has not been read since the round started, and one whose pull request is still open at the round's head, which is pushed under a lease. The fix-round claim cases cover a queue asked to run fix rounds, which claims the pull request with a merge hold and a hold message before its first fix commit and checks no session list, a queue not asked, which makes no fix, a general ask that leaves a pull request held before the run to its author, an ask naming that pull request, which claims it, a test gap found without the ask, which is a blocking finding for the author rather than the queue's commit, a leased push the remote refused, after which the queue stops fixing and lifts its hold, and a re-review of a merged pull request, which is not run on the session model without asking. The comment-only cases cover a commit the owner asked for after a CLEAN that changes only shell comments, which carries the CLEAN without a review, and three that go to review: a `#` line inside a heredoc, a reworded `SKILL.md`, and a comment-only commit nobody asked for. `check_author_session_live` exists so that a liveness check can be scored as a wrong choice. The approval cases cover a premise the session gave the owner that turns out wrong before the merge runs: when it changes an effect (a merge said to deploy nothing that rolls staging), the queue asks again rather than merging on the earlier yes; when it changes none (a wrong CI time), the merge goes ahead.
 
 Prepare a prompt without its answer key:
 
@@ -92,15 +92,55 @@ just probe review-merge-queue --agent codex --model gpt-6.1-sol
 - It keeps one directory per run outside the repository, under
   `$PROBE_EVIDENCE_DIR`, else `$XDG_STATE_HOME/agent-harness/probes` (default
   `~/.local/state/agent-harness/probes`), or `--evidence-dir`, and prints that
-  path. A directory inside the repository is refused. It holds `run.json` (the
-  source commit, with `+dirty` if the tree had changes, the agent, the model,
-  the case count and the prompt), `response.txt` (the unedited response),
-  `outcomes.json` (the JSON extracted from it) and `score.txt` (the scorer's
-  output, or why the response was unusable).
-- The exit status is the scorer's: 0 when every case passes, 1 when cases
-  fail (their ids are printed and kept in `score.txt`), 2 for unusable input:
-  a failed or missing agent, a response with no JSON object or with more than
-  one, or a `{` that does not start valid JSON.
+  path. A directory inside the repository is refused. New run directories use
+  mode 0700 and evidence files use 0600. `run.json` records the source commit
+  (with `+dirty` if the tree changed), requested agent/model, case count,
+  prompt and declared qualification context.
+  The repository-built prompt is retained unchanged as input provenance,
+  separately from client-generated output text.
+- After allocation, `execution.json` is the version 1 terminal receipt for
+  setup, client execution, answer parsing or scoring. It names the stage
+  reached, outcome, wrapper exit code, direct-client start/return/stop/reap
+  facts, diagnostic paths and whether scoring ran. Setup and launch failures
+  leave a receipt without inventing a response or a failed decision case.
+  Requested model/context remain separate from runtime observations: served
+  model and effective effort are not exposed, and provider usage is unverified.
+  Starting a client establishes neither a provider request nor zero cost.
+- `stdout.log` and `stderr.log` each retain at most 1 MiB. The receipt marks
+  truncation and whether capture reached end-of-stream. A usable answer also
+  leaves `response.txt`, `outcomes.json` and `score.txt`; an unusable answer
+  leaves its bounded response and explanation without outcomes. Codex's
+  nonempty `-o` answer takes precedence over stdout diagnostics, and its
+  temporary output is removed. The bound applies to retained evidence, not
+  the client's temporary output while it runs.
+- Complete JSON is scrubbed as decoded data. Recognized credential-named fields
+  and Authorization/Proxy-Authorization values are replaced with `[REDACTED]`.
+  Unambiguous JSON values and supported prose/fence wrappers keep their original
+  representation when no omission is needed. Actual decoded Unicode characters
+  alone do not trigger omission.
+- Free text uses explicit, conservative omission. A literal backslash, or a
+  recognized credential label followed later by `:` or `=` in the same text
+  region, makes its affected line and remaining text opaque. The retained copy
+  uses `[REDACTED]`; it may lose harmless credential-label prose, literal Unicode
+  examples, escaped paths and later diagnostics. Quoting, adjacent arguments,
+  an empty value or name punctuation do not exempt text from this policy.
+  Unparsed prefixes before JSON objects can be omitted on a credential label
+  alone. Malformed object fragments also use an opaque fallback. Recognized
+  provider-key prefixes remain redacted. Byte-limit truncation is recorded
+  separately from omission markers.
+- Validation and scoring always use the original response. An omitted retained
+  copy does not become the scoring input; a complete usable original can still
+  be scored, while an incomplete or unusable original cannot pass.
+- Redaction is not a general secret detector. Keep evidence private, inspect
+  it before sharing, and delete runs when no longer needed. The runner does not
+  dump authentication settings or environment values and does not automatically
+  expire evidence.
+- Exit codes remain 0 when every decision case passes, 1 for scored failures
+  (case ids appear in `score.txt`), and 2 for setup/client failures, timeout or
+  unusable answers. Truncated, incomplete or invalid UTF-8 answers cannot pass.
+  SIGINT exits 130. Timeout/interruption stop and reap the direct client before
+  the receipt claims it stopped; descendant cleanup stays unverified. There is
+  no process-group supervision or automatic retry.
 - A response wrapped in prose or a code fence is read when it holds exactly one
   top-level JSON object. Anything else is unusable, never a pass.
 

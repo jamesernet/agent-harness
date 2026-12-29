@@ -48,7 +48,9 @@ def test_bench_against_fixture_stories(tmp_path, capsys):
     c = write_contract(tmp_path)
     code = cli.main(["bench", "--contract", str(c), "--persona", "skeptic", "--stories", str(FIXTURES / "stories.json"), "--fake-replies", str(FIXTURES / "fake_replies.json"), "--draft"])
     out = capsys.readouterr().out
-    assert code == 0 and out.startswith("5  SCIENCE") and "# The claim, the evidence" in out
+    assert code == 0 and out.startswith("5  agrees   SCIENCE") and "# The claim, the evidence" in out
+    # Below an opinion the direction is unknown, and the line says so with a dash, not a gap.
+    assert "2  -        BUSINESS" in out
 
 
 def test_bench_unknown_persona(tmp_path):
@@ -72,7 +74,7 @@ def test_missing_contract_dir_exits_2(tmp_path):
 def test_provider_override_lets_bench_run_offline(tmp_path, capsys):
     c = write_contract(tmp_path, overrides={"provider": {"kind": "openai", "model": "m", "api_key_env": "UNSET_KEY"}})
     code = cli.main(["bench", "--contract", str(c), "--persona", "operator", "--stories", str(FIXTURES / "stories.json"), "--fake-replies", str(FIXTURES / "fake_replies.json"), "--provider", "fake"])
-    assert code == 0 and "4  BUSINESS" in capsys.readouterr().out
+    assert code == 0 and "4  objects  BUSINESS" in capsys.readouterr().out
 
 
 def test_dotenv_is_read_without_overriding(tmp_path, monkeypatch):
@@ -131,3 +133,55 @@ def test_check_and_run_refuse_a_disclosure_typo_before_any_model_call(tmp_path, 
     code = _exit_code(["run", "--contract", str(c), "--report-only", "--date", "2026-11-03", "--fake-replies", str(FIXTURES / "fake_replies.json")])
     assert code == 2 and "{client}" in capsys.readouterr().err
     assert not (tmp_path / "drafts").exists()
+
+
+def test_bench_and_run_choose_the_same_story_on_a_stance_tie(contract, stories, tmp_path, monkeypatch):
+    import yaml
+    from conftest import NOW
+    from opinion_gallery.feeds import to_dict
+    from opinion_gallery.llm import FakeLLM
+    from opinion_gallery.run import run_cycle
+
+    contract.config.personas.enabled = ['skeptic']
+    contract.config.personas.max_drafts_per_persona = 1
+    path = contract.path / 'config.yml'
+    config = yaml.safe_load(path.read_text())
+    config['personas'].update(enabled=['skeptic'], max_drafts_per_persona=1)
+    path.write_text(yaml.safe_dump(config))
+    selected = stories[:2]
+    rows = [{'id': s.id, 'section': section, 'stance': 5, 'reason': 'Strong opinion.'}
+            for s, section in zip(selected, ['BUSINESS', 'SCIENCE'])]
+    replies = {'triage': [json.dumps({'stories': rows})], 'draft': ['A draft.']}
+    run_fake, bench_fake = FakeLLM(replies), FakeLLM(replies)
+    report = run_cycle(contract, run_fake, env={}, now=NOW, input_stories=selected, issues=False)
+    story_file = tmp_path / 'stories.json'
+    story_file.write_text(json.dumps([to_dict(s) for s in selected]))
+    monkeypatch.setattr(cli, '_llm', lambda *args: bench_fake)
+    assert cli.main(['bench', '--contract', str(contract.path), '--persona', 'skeptic', '--stories', str(story_file), '--draft']) == 0
+    assert report.results[0].story.id == selected[1].id
+    assert bench_fake.calls[-1].user == run_fake.calls[-1].user
+
+
+def test_triage_only_bench_does_not_run_editorial_checks(tmp_path, fake_replies, monkeypatch):
+    from opinion_gallery.llm import FakeLLM
+
+    path = write_contract(tmp_path, personas=('skeptic',), overrides={'personas': {'editorial_gate': True}})
+    fake = FakeLLM(fake_replies)
+    monkeypatch.setattr(cli, '_llm', lambda *args: fake)
+    assert cli.main(['bench', '--contract', str(path), '--persona', 'skeptic', '--stories', str(FIXTURES / 'stories.json')]) == 0
+    assert len(fake.calls) == 1 and 'task=triage' in fake.calls[0].system
+
+
+def test_triage_json_says_which_way_each_opinion_points(tmp_path, capsys, monkeypatch):
+    import opinion_gallery.run as run_mod
+    from conftest import file_fetch
+
+    monkeypatch.setattr(run_mod.feeds, "http_fetch", file_fetch)
+    c = write_contract(tmp_path)
+    code = cli.main(["triage", "--contract", str(c), "--date", "2026-11-03", "--json", "--fake-replies", str(FIXTURES / "fake_replies.json")])
+    rows = json.loads(capsys.readouterr().out)
+    assert code == 0
+    # Every row carries the key, so a script reading the output never has to guess at a missing one.
+    assert all("direction" in row for row in rows)
+    assert sorted(row["direction"] for row in rows if row["stance"] >= 4) == ["agrees", "agrees", "mixed", "objects", "objects"]
+    assert all(row["direction"] is None for row in rows if row["stance"] < 4)

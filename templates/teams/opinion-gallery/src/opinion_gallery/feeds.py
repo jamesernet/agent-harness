@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
-from typing import Callable, Mapping
+from typing import Callable, Collection, Mapping
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import feedparser
@@ -121,9 +121,10 @@ def fetch_all(sources, *, fetch: Fetcher = http_fetch, summary_chars: int = 600)
 
 
 def seen_on_an_earlier_day(story: Story, seen: Mapping[str, str], today: date, skip_seen_days: int) -> bool:
-    """A story first seen today is not seen in this sense, so a same-day rerun repeats itself."""
-    first = seen.get(story.id)
-    return bool(first) and 0 < (today - date.fromisoformat(first)).days < skip_seen_days
+    """The date is the last day the story was judged (#621). A story judged today
+    is not seen in this sense, so a same-day rerun repeats itself."""
+    last = seen.get(story.id)
+    return bool(last) and 0 < (today - date.fromisoformat(last)).days < skip_seen_days
 
 
 def select(
@@ -135,8 +136,9 @@ def select(
     skip_seen_days: int,
     max_stories: int,
     selection_day: date | None = None,
+    filed: Collection[str] = frozenset(),
 ) -> list[Story]:
-    """Recent, not recently seen, newest first, capped."""
+    """Recent, not recently seen, never filed before, newest first, capped."""
     cutoff = now - timedelta(hours=lookback_hours)
     today = selection_day or now.date()
     out = []
@@ -144,6 +146,8 @@ def select(
         if s.published is not None and s.published < cutoff:
             continue
         if seen_on_an_earlier_day(s, seen, today, skip_seen_days):
+            continue
+        if s.id in filed:
             continue
         out.append(s)
     out.sort(key=lambda s: (s.published or datetime.min.replace(tzinfo=timezone.utc)), reverse=True)
