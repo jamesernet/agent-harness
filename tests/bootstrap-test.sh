@@ -44,6 +44,10 @@ mkdir -p "$home"
 HOME="$home" "$copy/bin/bootstrap.sh" >"$tmp/clean.out" 2>&1 ||
   fail "bootstrap exited non-zero on a clean copy: $(tail -5 "$tmp/clean.out")"
 hooks_dir="$copy/.git/hooks"
+cmp -s "$SRC/bin/git-hooks/pre-commit" "$hooks_dir/pre-commit" ||
+  fail "bootstrap did not install its own backstop with no registered repositories"
+cmp -s "$SRC/bin/lib/policy.sh" "$hooks_dir/llmctx-policy.sh" ||
+  fail "bootstrap did not install its own policy library with no registered repositories"
 cmp -s "$SRC/bin/git-hooks/pre-commit-local.agent-harness" "$hooks_dir/pre-commit.local" ||
   fail "pre-commit.local is not this repository's local-checks hook after a clean bootstrap"
 grep -q 'installed pre-commit.local' "$tmp/clean.out" || fail "clean bootstrap did not report the local hook"

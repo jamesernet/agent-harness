@@ -6,8 +6,7 @@ set -euo pipefail
 # This is the everywhere-backstop for the "branch before you build" rule — the
 # Claude PreToolUse hook only covers Claude; this covers Codex and humans too.
 #
-#   bin/install-git-hooks.sh                 install into the built-in repos
-#                                            plus every registered one
+#   bin/install-git-hooks.sh                 install into registered repos
 #   bin/install-git-hooks.sh <repo> [repo…]  install into specific repos
 #
 # Per repository it says what it did -- `current:` (hook and policy library
@@ -69,11 +68,7 @@ MARKER="llmctx-hook"
 # pre-commit.local, which is the only thing the shim did.
 SHIM_MARKER="scaffold-hook-shim"
 
-REPOS=(
-  "$HOME/repos/github.com/jamesernet/agent-harness"
-  "$HOME/repos/github.com/emergentlabs/jamesernet.com"
-  "$HOME/repos/github.com/emergentlabs/emergentlabs.xyz"
-)
+REPOS=()
 
 # Counted from here, not from the install loop below: the registry walk can
 # itself skip an entry it cannot expand, and that is a repository asking for
@@ -89,31 +84,30 @@ n_unresolved=0
 # how a repo says it wants the backstop without this file having to know the
 # whole estate.
 #
-# Registration is additive, for the same reason the account registry is: a list
-# that could omit the three above would reintroduce the failure it exists to
-# prevent — an install that skips a repo and still reports success.
-while IFS= read -r registered; do
-  [ -n "$registered" ] || continue
-  registered="$(llmctx_account_expand_dir "$registered")"
-  if llmctx_path_unexpanded_tilde "$registered"; then
-    echo "skip: $registered ($(llmctx_path_tilde_reason))" >&2
-    n_skipped=$((n_skipped + 1))
-    continue
-  fi
-  dup=0
-  for known in "${REPOS[@]}"; do
-    if [ "$known" = "$registered" ]; then
-      dup=1
-      break
+# The consumer registry is the whole inventory. Explicit arguments bypass it.
+if [ "$#" -gt 0 ]; then
+  REPOS=("$@")
+else
+  while IFS= read -r registered; do
+    [ -n "$registered" ] || continue
+    registered="$(llmctx_account_expand_dir "$registered")"
+    if llmctx_path_unexpanded_tilde "$registered"; then
+      echo "skip: $registered ($(llmctx_path_tilde_reason))" >&2
+      n_skipped=$((n_skipped + 1))
+      continue
     fi
-  done
-  if [ "$dup" -eq 0 ]; then REPOS+=("$registered"); fi
-done < <(git config --global --includes --get-all llmctx.repo 2>/dev/null || true)
+    dup=0
+    for known in ${REPOS[@]+"${REPOS[@]}"}; do
+      if [ "$known" = "$registered" ]; then
+        dup=1
+        break
+      fi
+    done
+    if [ "$dup" -eq 0 ]; then REPOS+=("$registered"); fi
+  done < <(git config --global --includes --get-all llmctx.repo 2>/dev/null || true)
+fi
 
-# An explicit list is exactly that: neither the built-ins nor the registry.
-if [ "$#" -gt 0 ]; then REPOS=("$@"); fi
-
-for repo in "${REPOS[@]}"; do
+for repo in ${REPOS[@]+"${REPOS[@]}"}; do
   if ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
     echo "skip: $repo (not a git repo)"
     n_skipped=$((n_skipped + 1))

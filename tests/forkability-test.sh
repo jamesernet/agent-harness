@@ -47,7 +47,6 @@ allow=(
   "bin/gemini-hooks/gemini-gate.sh"                               # llmctx-hook source marker: preserve if promoting render-only hooks to managed installation
   "bin/gemini-hooks/environment-notice.sh"                        # llmctx-hook source marker: preserve if promoting render-only hooks to managed installation
   "bin/git-hooks/pre-commit"                                      # the hook header names its source repository: a fork renames it
-  "bin/install-git-hooks.sh"                                      # the default REPOS list: a fork replaces it (the llmctx.repo registry is the per-machine way)
   "bin/lib/context-policy.sh"                                     # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/lib/context-session.sh"                                    # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/lib/policy.sh"                                             # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
@@ -68,7 +67,6 @@ allow=(
   "tests/forkability-test.sh"                                     # this file
   "tests/fixtures/queue-overlap/510-published-stack.json"         # immutable upstream historical replay and evidence provenance: a fork keeps these identifiers with the fixture, or replaces the complete historical case
   "tests/queue-overlap-test.sh"                                   # repository identity in the historical replay: a fork keeps it aligned with the upstream fixture, or updates both for a replacement case
-  "tests/git-hook-test.sh"                                        # asserts the default REPOS entry is skipped when absent: changes with bin/install-git-hooks.sh
   "tests/agents-install-test.sh"                                  # asserts the frozen marker value: must NOT change
   "tests/skills-adoption-test.sh"                                 # asserts frozen marker, keep aligned
   "tests/skills-install-test.sh"                                  # asserts the frozen marker value: must NOT change
