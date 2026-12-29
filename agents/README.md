@@ -140,9 +140,16 @@ window; the definition's `autoCompactWindow: 200000` is ignored when selected
 as the main session with `--agent`. The bare `claude --agent orchestrator`
 form is valid and uses the native main-session window. This follows the
 [native auto-compaction reference](https://code.claude.com/docs/en/sub-agents#auto-compaction).
-The required live model-identity and
-fresh-session ledger-resumption trials remain pending; source and fixture
-checks do not establish either result.
+One bounded native trial, on Claude Code 2.1.352 against a synthetic parent
+issue ([#531](https://github.com/jamesernet/agent-harness/issues/531#issuecomment-8070766653), 25 Dec 2026), observed:
+
+- the definition running as `claude-fable-5-2`;
+- a fresh session, given only the parent issue number, rebuilding the
+  recorded state from the ledger and keeping the deferred next action.
+
+The trial did not cover an account-level `core` install, discovery of live
+branches and PRs, dispatching a child, or the effort that actually took
+effect.
 
 ## How skills use them
 

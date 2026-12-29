@@ -60,8 +60,10 @@ plan from its parent issue ledger. Agent installation is independent of skill
 selection: select `core` or `all` explicitly before launch so that skill is
 available. The default skill bundle stays unchanged. The main-session
 compaction window comes from the launch flag, not the definition's
-`autoCompactWindow`; the README documents both launch forms. Native model
-identity and fresh-session ledger-resumption trials remain pending.[^agents]
+`autoCompactWindow`; the README documents both launch forms. A bounded native
+trial observed the Fable model and a fresh session resuming from the ledger.
+It did not cover a live install, child dispatch, or the effort that took
+effect.[^agents]
 
 The same file records what was learned about briefing them, including that a
 reviewer brief should state its budget and that a merge decision gets a fresh
