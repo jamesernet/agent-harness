@@ -52,7 +52,8 @@ diagram_captions() {
       opener = "^[[:space:]]*(```|~~~)"; image = "!\\[.*\\]\\([^)]*\\.svg[^)]*\\)"
       html = "<img[^>]*src=[\"\047]?[^\"\047 >]*\\.svg"; refimg = "!\\[[^]]*\\]\\[[^]]*\\]"
       # A shortcut ![x] is one only where no ( or [ follows its label. Prose
-      # can hold one, so it ends a caption only once the caption has closed.
+      # can hold one, so it ends a caption only once the caption has closed:
+      # its line ends in a * that is not part of ** or an escaped \*.
       shortcut = "!\\[[^]]+\\]([^[(]|$)"
       def = "^[[:space:]]*\\[[^]]+\\]:"
     }
@@ -76,7 +77,7 @@ diagram_captions() {
     }
     want && cap == "" && $0 ~ /^[[:space:]]*$/ { next }
     want && cap == "" && $0 ~ /^[[:space:]]*\*[^*[:space:]]/ { cap = trim($0); next }
-    want && cap != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ opener && lc !~ image && lc !~ html && lc !~ refimg && !(lc ~ shortcut && cap ~ /\*[[:space:]]*$/) { cap = cap " " $0; next }
+    want && cap != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ opener && lc !~ image && lc !~ html && lc !~ refimg && !(lc ~ shortcut && cap ~ /(^|[^*\\])\*[[:space:]]*$/) { cap = cap " " $0; next }
     want { flush() }
     $0 ~ opener {
       t = trim($0); match(t, /^(`+|~+)/)

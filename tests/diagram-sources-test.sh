@@ -278,6 +278,9 @@ base="$(commit 'Remove a source before the baseline')"
   printf '![L][flow] ![photo]\n\n*Baseline: `%s`, `src/changed.sh`.*\n\n' "$base"
   printf '![M](a.svg)\n\n*Baseline: `%s`, [sub](../sub).*\n\n' "$base"
   printf '![N](a.svg)\n\n*Baseline: `%s`, [sub2](../sub2).*\n\n' "$base"
+  # A line that ends in ** or an escaped \* has not closed the caption.
+  printf '![O](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, and **bold**\n![x] prose, `src/changed.sh`.*\n\n' "$base"
+  printf '![P](a.svg)\n\n*Baseline: `%s`, `lib/stable.sh`, 2\\*\n![x] prose, `src/changed.sh`.*\n\n' "$base"
   printf '[flow]: a.svg\n[NEXT]: <a.svg>\n[photo]: photo.png\n'
 } >"$repo/docs/missing.md"
 touch "$repo/docs/a.svg"
@@ -308,7 +311,9 @@ listed "docs/missing.md:58:" && fail "an inline image of a PNG whose label has a
 listed "docs/missing.md:62: baseline $base" || fail "the first image on a line does not decide"
 listed "docs/missing.md:66: baseline $base" || fail "a submodule whose commit moved is not a change"
 listed "docs/missing.md:70:" && fail "an unchanged submodule is listed, or read as missing"
-listed "9 of 15 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
+listed "docs/missing.md:74: baseline $base" || fail "a caption line that ends in bold is read as the caption's close"
+listed "docs/missing.md:79: baseline $base" || fail "a caption line that ends in an escaped asterisk is read as the caption's close"
+listed "11 of 17 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
 
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that
