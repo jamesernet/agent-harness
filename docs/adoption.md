@@ -62,8 +62,9 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path, as designed; for review, 27 Dec 2026. Baseline: `273db6a`,
-[installation entry point](../install.sh) and [diagnostics](operations.md#install-and-verify).
+*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `6c748b0`,
+[installation entry point](../install.sh) and [diagnostics](operations.md#install-and-verify);
+re-checked after #682 changed only the release steps, and it still holds.
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
