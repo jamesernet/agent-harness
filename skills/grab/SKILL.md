@@ -38,9 +38,11 @@ session per worktree.
      you can already be taken.
    - **A claim made for you.** An [orchestrator](../orchestrate/) claims a
      child before dispatching it. That claim and its assignment are yours when
-     the brief that started this session cites the claim's URL and the claim
-     names this session's branch: go on to step 2 without claiming again.
-     Otherwise it is a claim you did not post.
+     all three hold: the brief that started this session cites the claim's
+     URL, the claim names this session's branch, and its `Agent:` line names
+     the orchestrator the brief says started this session. Post no claim of
+     your own; the re-read and naming bullets below still apply, with that
+     claim as yours. Any other claim is one you did not post.
    - **On a tracker you do not run**, such as an upstream or public project,
      ask before claiming. A claim there is a public comment.
    - **Assign the issue** where the tracker has assignees

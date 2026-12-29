@@ -81,6 +81,7 @@ DEPENDS_ON = {
     "review-merge-queue": ("../rules/behavioral-guidelines.md", "../rules/subagent-models.md"),
     "start-a-session": ("review-merge-queue/SKILL.md",),
     "improve-codebase-architecture": ("codebase-design/SKILL.md",),
+    "grab": ("../rules/handoff-and-briefs.md",),
 }
 
 

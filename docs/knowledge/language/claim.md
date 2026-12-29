@@ -31,7 +31,10 @@ Two sessions once built the same issue because one read it minutes before the
 other's claim appeared, and never posted one of its own.[^race]
 
 A claim is checked before and after it is made. A session that finds the ticket
-already assigned or claimed asks the owner. After posting, it reads the ticket
+already assigned or claimed asks the owner. The one exception is a claim an
+[orchestrator](../agents/managed-agents.md) made for the session it dispatched:
+the session's brief cites it, it names that session's branch, and it is signed
+by the orchestrator that started the session.[^handoff][^grab] After posting, it reads the ticket
 again; if an earlier claim it had not seen is there, it withdraws its own and
 asks, unless the owner had already told it to go past that
 claim.[^handoff][^grab] Only the owner decides what happens to another session's
