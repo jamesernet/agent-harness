@@ -299,8 +299,8 @@ listed "docs/missing.md:45: baseline $base" || fail "a submodule cited with a tr
 listed "6 of 12 diagrams cite a path changed since their baseline; 4 cannot be checked" || fail "the missing-source summary miscounts"
 
 # --- definitions are read first, and shortcut images are seen (#686) ---------
-# A reference image is a diagram only when its label's definition, anywhere on
-# the page, names an SVG. Any other image takes no caption and hides no line.
+# A reference image is a diagram only when a definition of its label, anywhere
+# on the page, names an SVG. Any other image takes no caption and hides no line.
 repo="$work/defs"
 git init -q -b main "$repo"
 mkdir -p "$repo/src" "$repo/docs"
@@ -342,10 +342,18 @@ done
   printf 'Compare ![old] and ![logo][photo] with ![B][flow]\n\n*Baseline: `%s`, `src/nine.sh`.*\n\n' "$base"
   printf '[flow]: a.svg\n[photo]: photo.png\n\n```markdown\n[boxed]: flow.svg\n```\n'
 } >"$repo/docs/first.md"
-# The first definition of a label is the one that counts, wherever a later one
-# sits.
+# A definition that names an SVG counts wherever another of its label sits:
+# after it, under the caption, or before it (#696), as a line Markdown does not
+# read as a definition: no destination, a code block, the rest of a paragraph,
+# words after the destination.
 # shellcheck disable=SC2016
 printf '[flow]: a.svg\n\n![Twice][flow]\n*Baseline: `%s`, `src/ten.sh`.*\n[flow]: photo.png\n' "$base" >"$repo/docs/twice.md"
+n=0
+for form in '[flow]:' '    [flow]: photo.png' $'Some text\n[flow]: photo.png' '[flow]: photo.png and more words'; do
+  n=$((n + 1))
+  # shellcheck disable=SC2016
+  printf '# Page\n\n%s\n\n![Later][flow]\n\n*Baseline: `%s`, `src/ten.sh`.*\n\n[flow]: a.svg\n' "$form" "$base" >"$repo/docs/later-$n.md"
+done
 touch "$repo/docs/flow.svg" "$repo/docs/a flow.svg" "$repo/docs/a.svg" "$repo/docs/photo.png"
 commit 'Reference images of every kind' >/dev/null
 for name in one two three four five six seven eight nine ten; do echo two >"$repo/src/$name.sh"; done
@@ -365,8 +373,12 @@ listed "docs/first.md:1:" && fail "an inline image is read as a shortcut to a de
 listed "docs/first.md:5: baseline $base" || fail "a full reference before a shortcut on one line is not read as the full reference"
 listed "docs/first.md:9:" && fail "a definition inside a code block is read as one"
 listed "docs/first.md:13: baseline $base" || fail "an image that is not a diagram hides the SVG reference image after it on its line"
-listed "docs/twice.md:3: baseline $base" || fail "a second definition of a label replaces the first"
-listed "11 of 11 diagrams cite a path changed since their baseline; 0 cannot be checked" || fail "the reference-image summary miscounts"
+listed "docs/twice.md:3: baseline $base" || fail "a later definition that names no SVG hides the diagram"
+listed "docs/later-1.md:5: baseline $base" || fail "a first definition with no destination hides the diagram"
+listed "docs/later-2.md:5: baseline $base" || fail "an indented line shaped like a definition hides the diagram"
+listed "docs/later-3.md:6: baseline $base" || fail "a paragraph line shaped like a definition hides the diagram"
+listed "docs/later-4.md:5: baseline $base" || fail "a line with words after its destination hides the diagram"
+listed "15 of 15 diagrams cite a path changed since their baseline; 0 cannot be checked" || fail "the reference-image summary miscounts"
 
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that
