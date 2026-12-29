@@ -62,9 +62,10 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `6c748b0`,
-[installation entry point](../install.sh) and [diagnostics](operations.md#install-and-verify);
-re-checked after #682 changed only the release steps, and it still holds.
+*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `ea16eb6`,
+[installation entry point](../install.sh), [installation and diagnostic implementations](../bin/)
+and [verification guidance](operations.md#install-and-verify).
+The directory citation includes component installers and shared helpers in release re-checks.
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
