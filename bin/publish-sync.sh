@@ -115,7 +115,7 @@ if [[ -n "$REF" ]]; then
     selected "$entry" || continue
     source_rel="${entry%%|*}"
     mode="$(git -C "$SRC" ls-tree "$REF" -- "$source_rel" | awk '{print $1}')"
-    if [[ -n "$mode" && "$mode" != 100644 ]]; then
+    if [[ -n "$mode" && "$mode" != 100644 && "$mode" != 100755 ]]; then
       echo "not a regular file at $REF: $source_rel (mode $mode)" >&2
       ref_failed=1
       continue
@@ -147,16 +147,29 @@ for entry in ${SYNC_MAP[@]+"${SYNC_MAP[@]}"}; do
   git -C "$repo_root" rev-parse --show-toplevel >/dev/null 2>&1 || continue
   repo_root="$(cd "$repo_root" && pwd -P)"
   if ! publish_contained_path "$repo_root" "$target_rel"; then
-    echo "publication target traverses a symlink or Git metadata: $target_rel" >&2
+    echo "publication target traverses a symlink, Git metadata or a non-directory parent: $target_rel" >&2
     exit 2
   fi
-  dest="$repo_root/$target_rel"
+  dest="${repo_root%/}/$target_rel"
+  # A portable map cannot depend on ASCII case-distinct paths.
+  dest_key="$(printf '%s' "$dest" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  for git_metadata_option in --git-dir --git-common-dir; do
+    git_metadata_dir="$(git -C "$repo_root" rev-parse "$git_metadata_option")"
+    case "$git_metadata_dir" in
+      /*) ;;
+      *) git_metadata_dir="$repo_root/$git_metadata_dir" ;;
+    esac
+    git_metadata_dir="$(cd "$git_metadata_dir" && pwd -P)"
+    git_metadata_key="$(printf '%s' "${git_metadata_dir%/}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+    if [[ "$dest_key" == "$git_metadata_key" || "$dest_key" == "$git_metadata_key/"* ]]; then
+      echo "publication target traverses Git metadata: $target_rel" >&2
+      exit 2
+    fi
+  done
   if [[ -e "$dest" && ! -f "$dest" ]]; then
     echo "publication target is not a regular file: $dest" >&2
     exit 2
   fi
-  # A portable map cannot depend on ASCII case-distinct destination names.
-  dest_key="$(printf '%s' "$dest" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
   for prior in ${checked[@]+"${checked[@]}"}; do
     prior_dest="${prior#*|}"
     if [[ ("$prior_dest" == "$dest_key" && "${prior%%|*}" != "$source_rel") ||
