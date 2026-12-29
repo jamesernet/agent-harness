@@ -63,11 +63,21 @@ tool="$(printf '%s' "$input" | jq -r '.tool_name // ""')"
 # Only mutating tools are in scope. This deliberately re-checks the tool name
 # rather than trusting the `matcher` in settings.json to be correct: matchers
 # get widened over time, and a guard that blocks Read the moment someone adds a
-# tool to that regex is a guard that gets deleted.
-case "$tool" in
+# tool to that regex is a guard that gets deleted. Another runner's name for a
+# tool is judged as the Claude tool it stands for, and a name nobody knows
+# asks (#698); bin/lib/target.sh says why.
+llmctx_target_tool "$tool"
+case "$LLMCTX_TOOL" in
   Edit | Write | NotebookEdit | Bash) ;;
+  unknown)
+    llmctx_target_unknown_tool_reason branch-gate.sh "$tool"
+    jq -n --arg r "$LLMCTX_TOOL_REASON" \
+      '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r}}'
+    exit 0
+    ;;
   *) exit 0 ;;
 esac
+tool="$LLMCTX_TOOL"
 
 if [[ "$tool" == "Bash" ]]; then
   cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // ""')"
@@ -93,7 +103,7 @@ fi
 scope_dir=""
 case "$tool" in
   Edit | Write | NotebookEdit)
-    target="$(printf '%s' "$input" | jq -r '.tool_input.file_path // ""')"
+    target="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.path // .tool_input.target_notebook // ""')"
     if [[ -n "$target" ]]; then
       [[ "$target" == /* ]] || target="$(printf '%s' "$input" | jq -r '.cwd // "."')/$target"
       # A new file's parent may not exist yet — walk up to the deepest ancestor

@@ -100,10 +100,17 @@ fi
 jq -e '.runner == "grok" and .runtimeVerified == false and
   .managedInstall == false and .controls.outwardWrites == "behavioral"' \
   "$tmp/description.json" >/dev/null || fail 'Grok description overstates controls'
+jq -e '.limits | test("CLAUDE_CONFIG_DIR") and test("~/[.]claude")' \
+  "$tmp/description.json" >/dev/null || fail 'Grok description omits that it reads the default Claude account'
 "${RUN[@]}" runner describe codex >"$tmp/description.json"
 jq -e '.runner == "codex" and .runtimeVerified == false and
   .controls.protectedPush == "trusted-hook" and .controls.outwardWrites == "behavioral"' \
   "$tmp/description.json" >/dev/null || fail 'Codex coverage is inaccurate'
+for other in claude codex gemini; do
+  "${RUN[@]}" runner describe "$other" >"$tmp/description.json"
+  jq -e '.limits | test("CLAUDE_CONFIG_DIR") | not' \
+    "$tmp/description.json" >/dev/null || fail "$other description carries the Grok account limit"
+done
 "${RUN[@]}" runner describe gemini >"$tmp/description.json"
 jq -e '.runner == "gemini" and .instructionFile == "GEMINI.md" and
   .runtimeVerified == false and .managedInstall == false and
