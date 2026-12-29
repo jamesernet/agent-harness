@@ -81,7 +81,8 @@ as any other write; a read-only close-out request reports them and makes none.
 
 List the branch, ticket/PR, and action. Reuse authorization already given for
 those actions and targets in this session; ask only for missing authorization
-or a material change in scope. A read-only close-out request grants no pushes
+or a material change in scope or effect (the behavioral guidelines' Approvals
+rule says when to ask again). A read-only close-out request grants no pushes
 or tracker writes by itself.
 
 - Push only already-committed work on an authorized branch with a verified
