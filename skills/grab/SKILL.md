@@ -36,6 +36,11 @@ session per worktree.
      the answer: go on, resume a named branch, or pick another ticket. The
      unassigned list lags an assignment by a few seconds, so a ticket it showed
      you can already be taken.
+   - **A claim made for you.** An [orchestrator](../orchestrate/) claims a
+     child before dispatching it. That claim and its assignment are yours when
+     the brief that started this session cites the claim's URL and the claim
+     names this session's branch: go on to step 2 without claiming again.
+     Otherwise it is a claim you did not post.
    - **On a tracker you do not run**, such as an upstream or public project,
      ask before claiming. A claim there is a public comment.
    - **Assign the issue** where the tracker has assignees
