@@ -397,4 +397,69 @@ git config --global --unset llmctx.skillBundle.claude.acme.value
 git config --global --unset llmctx.skillBundle
 git config --global --unset-all llmctx.claudeAccount
 
+# A skill directory is hashed with one hasher call, and the result is the same
+# as hashing each file on its own. The reference below is the per-file form.
+hash_reference() {
+  local source_dir="$1" file
+  (
+    cd "$source_dir" || exit 1
+    find . -type f ! -name "$LLMCTX_SKILL_MARKER_NAME" -print | LC_ALL=C sort |
+      while IFS= read -r file; do
+        printf '%s\n' "$file"
+        llmctx_skill_hash_file "$file"
+      done
+  ) | llmctx_skill_hash_stream
+}
+# Output and exit status of the real function ($3 empty) or the reference, in
+# the shell $1, with the options the installers run under.
+hash_with() {
+  local out status=0 run=llmctx_skill_hash
+  [[ -z "${3:-}" ]] || run=hash_reference
+  out="$("$1" -c 'set -euo pipefail; source "$1/bin/lib/skills.sh"; '"$(declare -f hash_reference)"'; "$3" "$2"' _ "$SRC" "$2" "$run" 2>/dev/null)" || status=$?
+  printf '%s\n%s\n' "$status" "$out"
+}
+hashdirs="$tmp/hashdirs"
+mkdir -p "$hashdirs/normal/sub/deeper" "$hashdirs/spaces/a dir" "$hashdirs/backslash" "$hashdirs/empty" "$hashdirs/marker"
+printf 'one\n' >"$hashdirs/normal/SKILL.md"
+printf 'two\n' >"$hashdirs/normal/sub/b.txt"
+printf 'three\n' >"$hashdirs/normal/sub/deeper/c.txt"
+printf 'x\n' >"$hashdirs/spaces/with space.md"
+printf 'y\n' >"$hashdirs/spaces/a dir/two  spaces.md"
+printf 'z\n' >"$hashdirs/spaces/-dash.md"
+printf 'm\n' >"$hashdirs/marker/SKILL.md"
+printf '{}\n' >"$hashdirs/marker/$LLMCTX_SKILL_MARKER_NAME"
+printf 'bs\n' >"$hashdirs/backslash/a\\b.md"
+printf 'ok\n' >"$hashdirs/backslash/plain.md"
+hash_cases="normal spaces backslash empty marker"
+mkdir "$hashdirs/newline_dir"
+if printf 'nl\n' >"$hashdirs/newline_dir/new"$'\n'"line.md" 2>/dev/null; then
+  printf 'k\n' >"$hashdirs/newline_dir/plain.md"
+  hash_cases="$hash_cases newline_dir"
+fi
+for hash_shell in bash /bin/bash; do
+  [[ -x "$(command -v "$hash_shell")" ]] || continue
+  for hash_case in $hash_cases; do
+    [[ "$(hash_with "$hash_shell" "$hashdirs/$hash_case")" == "$(hash_with "$hash_shell" "$hashdirs/$hash_case" ref)" ]] ||
+      fail "$hash_shell: skill hash of $hash_case differs from the per-file hash"
+  done
+done
+
+# More files than one hasher call takes still hash the same.
+mkdir "$hashdirs/many"
+for n in $(seq 1 700); do printf '%s\n' "$n" >"$hashdirs/many/file $n.txt"; done
+for hash_shell in bash /bin/bash; do
+  [[ "$(hash_with "$hash_shell" "$hashdirs/many")" == "$(hash_with "$hash_shell" "$hashdirs/many" ref)" ]] ||
+    fail "$hash_shell: skill hash of a large directory differs from the per-file hash"
+done
+
+# The batch path runs the hasher once for the directory plus once for the
+# stream, not once per file.
+mkdir -p "$tmp/hasher-shim"
+printf '#!/bin/sh\necho x >>"%s/hasher-calls"\nexec "%s" "$@"\n' "$tmp" "$(command -v shasum)" >"$tmp/hasher-shim/shasum"
+chmod +x "$tmp/hasher-shim/shasum"
+: >"$tmp/hasher-calls"
+PATH="$tmp/hasher-shim:$PATH" hash_with bash "$hashdirs/normal" >/dev/null
+[[ "$(wc -l <"$tmp/hasher-calls" | tr -d ' ')" -le 2 ]] ||
+  fail "hashing three files started $(wc -l <"$tmp/hasher-calls" | tr -d ' ') hashers"
+
 echo "skill install tests: passed"

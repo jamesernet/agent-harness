@@ -93,15 +93,54 @@ llmctx_skill_hash_stream() {
   fi
 }
 
+# Prints "<hash>" per file, one line each, from one hasher call per chunk.
+# Fails when a hasher fails or does not print one line per file.
+llmctx_skill_hash_batch() {
+  local out count
+  if command -v shasum >/dev/null 2>&1; then
+    out="$(shasum -a 256 -- "$@")" || return 1
+  else
+    out="$(sha256sum -- "$@")" || return 1
+  fi
+  count="$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
+  [[ "$count" -eq "$#" ]] || return 1
+  printf '%s\n' "$out" | awk '{print $1}'
+}
+
 llmctx_skill_hash() {
   local source_dir="$1"
   (
     cd "$source_dir" || exit 1
-    find . -type f ! -name "$LLMCTX_SKILL_MARKER_NAME" -print | LC_ALL=C sort |
-      while IFS= read -r file; do
+    local files=() file hash hashes="" chunk batch_ok=1 i=0 n
+    while IFS= read -r file; do files+=("$file"); done < <(find . -type f ! -name "$LLMCTX_SKILL_MARKER_NAME" -print | LC_ALL=C sort)
+    n="${#files[@]}"
+    # One hasher process per chunk of files instead of one per file. A name the
+    # hasher would escape (backslash; a newline is already split into pieces
+    # that name no file), or any failure, takes the per-file path below.
+    if [[ "$n" -gt 0 && "${files[*]}" != *\\* ]]; then
+      while [[ "$i" -lt "$n" ]]; do
+        chunk="$(llmctx_skill_hash_batch "${files[@]:$i:200}")" || {
+          batch_ok=0
+          break
+        }
+        hashes="$hashes$chunk"$'\n'
+        i=$((i + 200))
+      done
+    else
+      batch_ok=0
+    fi
+    if [[ "$batch_ok" -eq 1 ]]; then
+      i=0
+      while IFS= read -r hash; do
+        printf '%s\n%s\n' "${files[$i]}" "$hash"
+        i=$((i + 1))
+      done <<<"${hashes%$'\n'}"
+    elif [[ "$n" -gt 0 ]]; then
+      for file in "${files[@]}"; do
         printf '%s\n' "$file"
         llmctx_skill_hash_file "$file"
       done
+    fi
   ) | llmctx_skill_hash_stream
 }
 
