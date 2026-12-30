@@ -1,7 +1,7 @@
 # Agentic Operating Principles
 
 Telling an agent to be careful is better aim. A check that stops the action is a
-lane. This page is the thesis behind agent-harness: seven principles, eleven
+lane. This page is the thesis behind agent-harness: eight principles, eleven
 operating rules, and the directions they point. What stops a breach of each
 rule today, and how far each direction has got, is on the
 [status page](operating-rules-status.md), which changes with releases; this
@@ -74,6 +74,14 @@ draws who does what.
 **7. Humans move up the work tree.**
 People own intent, priorities and judgment calls. Agents do the work inside
 the checks. As the checks mature, people review decisions, not diffs.
+
+**8. The cost of coordination should be proportional to the consequence of the work.**
+One agent can trace where a payout goes. Changing the label on a receipt and
+changing the account that receives the money might each take one line. The
+second calls for independent verification of the destination and a plan for
+payments already in flight. Before adding a handoff or another reviewer,
+name the mistake that step could catch. Required checks and approvals still
+apply.
 
 ---
 
