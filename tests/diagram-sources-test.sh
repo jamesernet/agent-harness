@@ -354,6 +354,19 @@ for form in '[flow]:' '    [flow]: photo.png' $'Some text\n[flow]: photo.png' '[
   # shellcheck disable=SC2016
   printf '# Page\n\n%s\n\n![Later][flow]\n\n*Baseline: `%s`, `src/ten.sh`.*\n\n[flow]: a.svg\n' "$form" "$base" >"$repo/docs/later-$n.md"
 done
+# That later definition is an SVG in any case of its extension and with a
+# fragment or a query after it, and is not one when ".svg" only sits inside
+# its file name (#716).
+# shellcheck disable=SC2016
+printf '[flow]: photo.png\n\n![Upper][flow]\n*Baseline: `%s`, `src/ten.sh`.*\n\n[flow]: a.SVG\n' "$base" >"$repo/docs/upper.md"
+# shellcheck disable=SC2016
+printf '[flow]: a.svg\n\n![Inside][flow]\n*Baseline: `%s`, `src/ten.sh`.*\n\n[flow]: a.svg.png\n' "$base" >"$repo/docs/inside.md"
+n=0
+for tail in '#dark' '?raw=true'; do
+  n=$((n + 1))
+  # shellcheck disable=SC2016
+  printf '[flow]: photo.png\n\n![Tail][flow]\n*Baseline: `%s`, `src/ten.sh`.*\n\n[flow]: a.svg%s\n' "$base" "$tail" >"$repo/docs/tail-$n.md"
+done
 touch "$repo/docs/flow.svg" "$repo/docs/a flow.svg" "$repo/docs/a.svg" "$repo/docs/photo.png"
 commit 'Reference images of every kind' >/dev/null
 for name in one two three four five six seven eight nine ten; do echo two >"$repo/src/$name.sh"; done
@@ -378,7 +391,11 @@ listed "docs/later-1.md:5: baseline $base" || fail "a first definition with no d
 listed "docs/later-2.md:5: baseline $base" || fail "an indented line shaped like a definition hides the diagram"
 listed "docs/later-3.md:6: baseline $base" || fail "a paragraph line shaped like a definition hides the diagram"
 listed "docs/later-4.md:5: baseline $base" || fail "a line with words after its destination hides the diagram"
-listed "15 of 15 diagrams cite a path changed since their baseline; 0 cannot be checked" || fail "the reference-image summary miscounts"
+listed "docs/upper.md:3: baseline $base" || fail "a later definition of an upper-case .SVG does not replace the one before it"
+listed "docs/inside.md:3: baseline $base" || fail "a later definition with .svg inside its file name replaces the SVG"
+listed "docs/tail-1.md:3: baseline $base" || fail "a later definition of an SVG with a fragment does not replace the one before it"
+listed "docs/tail-2.md:3: baseline $base" || fail "a later definition of an SVG with a query does not replace the one before it"
+listed "19 of 19 diagrams cite a path changed since their baseline; 0 cannot be checked" || fail "the reference-image summary miscounts"
 
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that
