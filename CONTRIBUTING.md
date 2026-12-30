@@ -114,8 +114,8 @@ it changes, with that skill's case count as the total, from a local `just probe 
 `tests/skill-scenarios/README.md`), or a line `No probe: <reason>`. The required `PR description` check validates this information on each push and description edit.
 The separate required `ci` check runs Linux verification on each PR revision.
 Use focused tests between local commits and push when the behavior, regression
-tests and instructions are ready for review together. After retargeting a PR,
-update the branch against the new base and verify code CI on the resulting tree.
+tests and instructions are ready for review together. Retargeting a PR reruns
+Linux verification against the new merge tree, even with the same head commit.
 
 Run the full `ci` workflow manually on the current branch before merging
 platform-sensitive changes, including changes to installers, shell portability
@@ -126,7 +126,8 @@ pending checkpoint. Manual and release-tag runs verify both platforms.
 
 When rolling out the split checks, exercise the workflow on its PR first.
 After code CI succeeds, edit the description to fail its issue check, then fix
-it. Confirm that only the metadata workflow reruns and that a manual code run
-cannot satisfy the metadata check. Before merging the workflow change, add
+it. Confirm that a description edit starts only metadata validation, preserves
+the existing `ci` result, and that a manual code run cannot satisfy the
+metadata check. Before merging the workflow change, add
 `PR description` from GitHub Actions to the required checks on main alongside
 `ci`. Update other open PR branches after the rollout so they emit both checks.

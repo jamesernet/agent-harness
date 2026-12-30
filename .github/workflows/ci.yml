@@ -4,16 +4,18 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  # A title or body edit must never displace a run testing the PR merge ref.
+  group: ci-${{ (github.event.action != 'edited' || github.event.changes.base) && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   scope:
     name: scope
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     outputs:
       os: ${{ steps.scope.outputs.os }}
@@ -45,6 +47,7 @@ jobs:
 
   quality:
     name: pre-commit quality checks
+    needs: scope
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,10 +57,12 @@ jobs:
         run: pre-commit run --all-files
 
   ci:
-    name: ci
+    # GitHub accepts a skipped required check. Give metadata-only edits their
+    # own check name so they cannot satisfy or replace the real code result.
+    name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata-only edit' || 'ci' }}
     # always(), not !cancelled(): a skipped job satisfies a required check, so
     # a cancelled or failed run must still reach this job and fail it.
-    if: always()
+    if: always() && (github.event.action != 'edited' || github.event.changes.base)
     needs: [scope, portable, quality]
     runs-on: ubuntu-latest
     steps:
