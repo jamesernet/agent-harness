@@ -190,12 +190,18 @@ rm -f "$wt.patch"
 # data rule (#751): where code egress is off, only a model this machine
 # declares local runs. This script cannot ask, so it acts on a refusal only;
 # the session's own check, with its tier, comes before it calls delegate.
+# Only stdout carries the verdict, and anything but run or ask refuses, so a
+# warning on stderr cannot move a refusal off the line read.
 if [[ -n "$local_provider" ]]; then
-  data_rule="$("$SCRIPT_DIR/models.sh" check "$model" --repo "$wt" 2>&1)" ||
-    refuse "cannot check $model against the work context: $(head -n 1 <<<"$data_rule")"
-  if [[ "$(head -n 1 <<<"$data_rule")" == "verdict: refuse" ]]; then
-    refuse "$model may not run here: $(sed -n 's/^reason: //p' <<<"$data_rule" | paste -sd ';' - | sed 's/;/; /g')"
-  fi
+  data_rule="$("$SCRIPT_DIR/models.sh" check "$model" --repo "$wt")" ||
+    refuse "cannot check $model against the work context: models check exited $?"
+  case "$(head -n 1 <<<"$data_rule")" in
+    "verdict: run" | "verdict: ask") ;;
+    "verdict: refuse")
+      refuse "$model may not run here: $(sed -n 's/^reason: //p' <<<"$data_rule" | paste -sd ';' - | sed 's/;/; /g')"
+      ;;
+    *) refuse "cannot check $model against the work context: models check gave no verdict" ;;
+  esac
 fi
 own=""
 own="$(git rev-parse --show-toplevel 2>/dev/null)" && own="$(cd "$own" && pwd -P)"

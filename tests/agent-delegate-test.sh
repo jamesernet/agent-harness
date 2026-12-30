@@ -562,6 +562,25 @@ printf '[[model]]\nfamily = "fixture"\nname = "local-model"\nhosting = "hosted"\
 fresh_worktree
 run codex "$wt" "$brief" --local ollama --model local-model
 expect_refused "a model declared hosted where egress is off" "is hosted"
+# A warning on stderr before the verdict, or output with no verdict, still
+# refuses: delegate reads the verdict from stdout and runs only on run or ask.
+cp -R "$SRC/bin" "$tmp/noisy-bin"
+mv "$tmp/noisy-bin/models.sh" "$tmp/noisy-bin/models-real.sh"
+# shellcheck disable=SC2016 # the stub expands $0 when it runs, not here
+printf '#!/usr/bin/env bash\necho "bash: warning: setlocale: LC_ALL: cannot change locale" >&2\nexec "$(dirname "$0")/models-real.sh" "$@"\n' >"$tmp/noisy-bin/models.sh"
+chmod +x "$tmp/noisy-bin/models.sh"
+noisy_run() {
+  rc=0
+  (cd "$repo" && PATH="$stub:/usr/bin:/bin" "$tmp/noisy-bin/agent-harness" delegate "$@") >"$tmp/out" 2>"$tmp/err" || rc=$?
+  err="$(cat "$tmp/err")"
+}
+fresh_worktree
+noisy_run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "a refusal after a warning on stderr" "is hosted"
+printf '#!/usr/bin/env bash\necho "unexpected output"\n' >"$tmp/noisy-bin/models.sh"
+fresh_worktree
+noisy_run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "models check output with no verdict" "gave no verdict"
 printf 'not toml [' >"$tmp/tiers.toml"
 fresh_worktree
 run codex "$wt" "$brief" --local ollama --model local-model
