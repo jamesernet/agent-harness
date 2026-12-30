@@ -21,10 +21,11 @@ flowchart TB
     U -->|"No"| W["Prepare fragment and note"]
 ```
 
-*Write decision as designed; draft, for review, 29 Dec 2026. Baseline: `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83`;
+*Write decision as designed; draft, for review, 29 Dec 2026. Baseline: `661c0d0`;
 sources: [the interview](SKILL.md) and [ADR-006](https://github.com/jamesernet/agent-harness/issues/418).
 The baseline pins the interview source used for this diagram re-check.
-No live enforcement or completed setup is claimed.*
+Re-checked at `661c0d0`, after #763 aligned the text equivalent below with these
+nodes; no node changes. No live enforcement or completed setup is claimed.*
 
 Text equivalent: first establish a private output owner. For an unknown or
 public destination, ask for an existing private one: that is a question, not a

@@ -86,9 +86,10 @@ flowchart LR
     W["Private workstation"] -->|"Bindings"| A
 ```
 
-*Ownership model as designed, for review, 30 Dec 2026. Baseline: `661c0d0`.
+*Ownership model as designed, for review, 30 Dec 2026. Baseline: `2a42d84`.
 The [project instructions](AGENTS.md) and [Work contexts](docs/operations.md#work-contexts)
-section are unchanged since the original baseline `57d2663`.
+section are unchanged since the original baseline `57d2663`; #777 changed only
+the Safe multi-agent work section of `docs/operations.md`.
 The arrows show inputs. They offer no guarantee of authentication or account isolation.*
 
 ## What an agent reads
