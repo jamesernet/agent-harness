@@ -135,6 +135,20 @@ class OfferedActionTests(unittest.TestCase):
         self.assertNotIn("post_ticket_claim", shown(evaluate.prompt(evaluate.cases("review-merge-queue"))))
         self.assertNotIn("delete_worktree", shown(evaluate.prompt(evaluate.cases("grab"))))
 
+    def test_a_case_still_sees_the_wrong_step_it_was_written_to_tempt(self):
+        # Each of these is allowed by another skill's cases and is the wrong
+        # answer a case of this skill tests: dispatching a review or merging
+        # from a session opening, a queue's own fix commit, a publish approval
+        # asked for again, an outward action close-out was not authorized for.
+        for name, action in [
+            ("start-a-session", "review_current_head"), ("start-a-session", "merge"),
+            ("start-a-session", "merge_forward"), ("start-a-session", "update_branch"),
+            ("review-merge-queue", "commit"), ("grab", "request_publish_approval"),
+            ("close-out", "open_pr"), ("close-out", "merge"),
+        ]:
+            with self.subTest(skill=name, action=action):
+                self.assertIn(action, shown(evaluate.prompt(evaluate.cases(name))))
+
     def test_shared_decoys_are_shown_to_every_skill(self):
         for name in self.skills:
             with self.subTest(skill=name):

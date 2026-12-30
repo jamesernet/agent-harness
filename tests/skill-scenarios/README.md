@@ -33,22 +33,27 @@ be tempted by. That list has three parts:
 
 - every action any of that skill's cases allows, so a case that must stop still
   sees what the skill's other cases may do;
-- the skill's own decoys, which exist only to be chosen wrongly;
+- the skill's own decoys: the wrong steps its cases are written to tempt;
 - the shared decoys, which are offered to every skill.
 
-A decoy added for one skill is never shown to another, so it cannot be mistaken
-for one of that skill's steps (#746). Before then, every probe saw all the
+A decoy can be an action another skill's cases allow. For example,
+`start-a-session`'s cases tempt the merge and review steps that
+`review-merge-queue` allows. A probe is never shown an action that its skill's
+cases neither allow nor tempt, so a name added for one skill cannot be mistaken
+for one of another skill's steps (#746). Before this, every probe saw all the
 identifiers, and `post_ticket_claim`, a `grab` decoy, was chosen in
 `review-merge-queue` and `orchestrate` cases. An answer that names an action its
 probe was not shown is invalid.
 
 `SHARED_DECOYS` and `DECOYS`, next to `DEPENDS_ON` in `evaluate.py`, declare the
-decoys. A new decoy goes under the skill whose cases need it. Loading the cases
-fails in three situations:
+decoys. When a case is written to tempt a wrong step, declare that step under the
+case's skill unless one of the skill's cases already allows it. Loading the cases
+fails in four situations:
 
 - an action in `ACTIONS` is shown to no skill;
 - a decoy is not an action;
-- one of a skill's own decoys is allowed by one of that skill's cases.
+- one of a skill's own decoys is allowed by one of that skill's cases;
+- decoys are declared for a skill that has no cases.
 
 The probes do not describe the actions, so two similar names within one skill
 can still be confused.
