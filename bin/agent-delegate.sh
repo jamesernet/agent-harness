@@ -22,6 +22,12 @@ set -euo pipefail
 #           temporary directory: /tmp and $TMPDIR are excluded. A linked
 #           worktree's git metadata lives in the main .git, outside those
 #           roots, so the child cannot stage, commit or move a ref.
+#           With --local ollama|lmstudio, the same run selects Codex's local
+#           provider (#752): --oss --local-provider and model_provider, with the
+#           user config still ignored, so no profile file is read. The endpoint
+#           is this machine only: Codex's default port, CODEX_OSS_PORT, or a
+#           CODEX_OSS_BASE_URL whose host is loopback; anything else is refused.
+#           A server that is down fails the run, which is never retried.
 #   claude  claude -p with Claude Code's own Bash sandbox, no unsandboxed
 #           retries and no fallback when the sandbox is unavailable, under the
 #           account's hooks. The repository's .git, and the worktree's .git
@@ -46,7 +52,7 @@ CODEX_OFF="apps plugins remote_plugin browser_use browser_use_external computer_
 
 usage() {
   cat <<'EOF'
-usage: agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>]
+usage: agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>] [--local <ollama|lmstudio>]
 
 Runs the other agent once on the brief, in <worktree>: a clean linked worktree
 on a feature branch (worktree.sh new makes one), never your own checkout.
@@ -58,6 +64,10 @@ worktree of your own, and run nothing in the child's worktree.
            Required: a child never runs on its account's default model.
 --budget   caps a Claude child's spend in USD (default 5). Codex has no cap.
 --timeout  stops the child after this many seconds (default 3600).
+--local    codex only: run the model on a local server on this machine,
+           through Codex's ollama or lmstudio provider. CODEX_OSS_PORT, or a
+           CODEX_OSS_BASE_URL on localhost, 127.0.0.1 or [::1], picks the
+           endpoint; any other host is refused.
 EOF
 }
 
@@ -74,6 +84,7 @@ failed() {
 budget=5
 timeout=3600
 model=""
+local_provider=""
 # A model name as either CLI spells one (opus[1m], gpt-6.1-sol, a Bedrock id
 # with a :0 suffix, or an inference profile ARN with a /). It may not start
 # with '-', so it cannot be read as an option of the child's CLI.
@@ -95,6 +106,12 @@ while [[ $# -gt 0 ]]; do
     --timeout)
       [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || refuse "--timeout needs a whole number of seconds"
       timeout="$2"
+      shift 2
+      ;;
+    --local)
+      [[ $# -ge 2 && ("$2" == ollama || "$2" == lmstudio) ]] ||
+        refuse "--local needs a local provider Codex supports: ollama or lmstudio"
+      local_provider="$2"
       shift 2
       ;;
     -h | --help)
@@ -124,6 +141,19 @@ case "$agent" in
   claude | codex) ;;
   *) refuse "the agent is claude or codex, not '$agent'" ;;
 esac
+# A local model is run through Codex's local provider, on this machine only
+# (#752): its code may not leave the machine, so neither may the endpoint.
+if [[ -n "$local_provider" ]]; then
+  [[ "$agent" == codex ]] || refuse "--local is for codex, which runs a local model through its own local provider"
+  if [[ -n "${CODEX_OSS_BASE_URL+set}" ]]; then
+    [[ "$CODEX_OSS_BASE_URL" =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?(/.*)?$ ]] ||
+      refuse "CODEX_OSS_BASE_URL must point at this machine (localhost, 127.0.0.1 or [::1]) for --local, not '$CODEX_OSS_BASE_URL'"
+  fi
+  if [[ -n "${CODEX_OSS_PORT+set}" ]]; then
+    [[ "$CODEX_OSS_PORT" =~ ^[1-9][0-9]{0,4}$ && "$CODEX_OSS_PORT" -le 65535 ]] ||
+      refuse "CODEX_OSS_PORT must be a port number for --local, not '$CODEX_OSS_PORT'"
+  fi
+fi
 command -v "$agent" >/dev/null 2>&1 || refuse "$agent is not installed (not on PATH)"
 command -v jq >/dev/null 2>&1 || refuse "jq is required"
 
@@ -259,12 +289,14 @@ run_child() {
   fi
 }
 
-echo "agent-harness delegate: running $agent in $wt ($branch)" >&2
+echo "agent-harness delegate: running $agent${local_provider:+ on local $local_provider} in $wt ($branch)" >&2
 if [[ "$agent" == codex ]]; then
   mkdir "$work/tmp"
   off=()
   for f in $CODEX_OFF; do off+=(--disable "$f"); done
-  run_child codex exec -C "$wt" -m "$model" --sandbox workspace-write \
+  local_args=()
+  [[ -z "$local_provider" ]] || local_args=(--oss --local-provider "$local_provider" -c "model_provider=\"$local_provider\"")
+  run_child codex exec -C "$wt" -m "$model" ${local_args[@]+"${local_args[@]}"} --sandbox workspace-write \
     --ignore-user-config --ignore-rules "${off[@]}" \
     -c sandbox_workspace_write.network_access=false -c 'web_search="disabled"' \
     -c sandbox_workspace_write.exclude_slash_tmp=true \

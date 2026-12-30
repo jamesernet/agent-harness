@@ -76,7 +76,7 @@ bin/agent-harness vendor check
 bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
 bin/agent-harness msg <session> <type> [args] [--from <name>]
 bin/agent-harness msg --print-from
-bin/agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>]
+bin/agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>] [--local <ollama|lmstudio>]
 bin/agent-harness session-title <name>
 ```
 
@@ -610,7 +610,8 @@ bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-c
 - no `--model` names the child's model, or the name could be read as an option (#379); the child gets it as `codex exec -m` or `claude --model`, never its account's default;
 - the worktree is not a clean linked worktree on an unprotected branch (as the repository policy resolves `protectedBranches`), or is the caller's own checkout;
 - the repository has submodules: a child could point a submodule's `.git` file at a directory it controls, and the next `git status` would run a filter planted there;
-- the brief is empty.
+- the brief is empty;
+- `--local` is given for a Claude child or names a provider other than `ollama` or `lmstudio`, or `CODEX_OSS_BASE_URL` points anywhere but `localhost`, `127.0.0.1` or `[::1]`, or `CODEX_OSS_PORT` is not a port number.
 
 It runs the child in one of two ways:
 - **Codex:** `codex exec --sandbox workspace-write` with the network and web search off. It also runs without the account's `config.toml` (its MCP servers) or execpolicy rules, and with the features whose tools act outside the sandbox turned off: ChatGPT apps, plugins, browser and computer use, automations, memories and image generation. Its writable roots are the worktree and a private temporary directory; `/tmp` and `$TMPDIR` are excluded. A linked worktree's git metadata lives in the main `.git`, outside those roots.
@@ -632,6 +633,8 @@ Afterwards the helper checks what the child left behind:
 - it warns when other branches moved, or when the report's file list and the patch differ.
 
 The caller reads the patch, applies it with `git apply --index` in a worktree of its own, and verifies, commits and publishes there (the `delegate-to-other-agent` skill). It runs nothing in the child's worktree, only removes it. Files git ignores, and anything else the child left there, never run with the caller's access, nor does a process that slipped out of the child's group.
+
+**A local model.** `--local ollama` or `--local lmstudio` runs a Codex child on a model served on this machine (#752). It keeps every flag of a hosted Codex run, including `--ignore-user-config`, and adds Codex's `--oss --local-provider <provider>` and `model_provider`, so no profile file is read. Codex picks the endpoint: its default port (11434 for Ollama, 1234 for LM Studio), `CODEX_OSS_PORT`, or `CODEX_OSS_BASE_URL`, which must name this machine. `--model` names a model installed on that server. A server that is down fails the run, and `delegate` does not retry it. Whether Codex itself can fall back to a hosted provider when the local server is down has not been observed.
 
 From inside Codex's sandbox, `claude` cannot reach its sign-in, so run `delegate` outside it.
 

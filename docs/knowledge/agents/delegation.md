@@ -9,6 +9,9 @@ sources:
   - id: issue
     resource: https://github.com/jamesernet/agent-harness/issues/317
     title: "An orchestrator can delegate one slice to the other agent (Claude ⇄ Codex) without widening its access"
+  - id: local
+    resource: https://github.com/jamesernet/agent-harness/issues/752
+    title: "delegate codex can run a slice on a local model on this machine, through Codex's local provider, with no fallback to a hosted provider"
 ---
 
 # Delegation to the other agent
@@ -36,6 +39,13 @@ write outside its worktree and a temporary directory.[^issue] A child cannot
 delegate again: `AGENT_HARNESS_DELEGATION_DEPTH` is set in it, and the helper
 refuses when it is set.[^issue]
 
+A Codex child can also run on a model served on this machine: `--local ollama`
+or `--local lmstudio` adds Codex's own local provider to the same sandboxed
+run, with the account's config still ignored. The endpoint must be this
+machine, so `delegate` refuses a `CODEX_OSS_BASE_URL` whose host is not
+loopback. A server that is down fails the run, which `delegate` does not
+retry.[^local]
+
 The child's report follows a fixed schema: a summary, the files changed, each
 check with its exit status, and open questions. Afterwards the helper fails a
 child that touched the `.git` pointer or the git config, staged anything,
@@ -50,3 +60,4 @@ a session that is already running and hands it no work. Nor with
 Nor with a handoff, which passes a whole ticket to another session to own.
 
 [^issue]: Issue #317, the design and the sandbox spike.
+[^local]: Issue #752, a local model through Codex, decided on #741.

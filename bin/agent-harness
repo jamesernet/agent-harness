@@ -30,7 +30,7 @@ usage:
   agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--ref <git-ref>]
   agent-harness msg <session> <type> [args] [--from <name>]
   agent-harness msg --print-from
-  agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>]
+  agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>] [--local <ollama|lmstudio>]
   agent-harness session-title <name>
 
 `profile` is the REPOSITORY profile (personal|client). A work `context` is an
