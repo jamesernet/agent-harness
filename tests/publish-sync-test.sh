@@ -592,8 +592,10 @@ out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
 
 # A destination under a directory whose name holds an apostrophe (#723).
 # sync_block's cleanup trap used to wrap the staged file's path in single
-# quotes, so the trap was invalid shell there and, under set -e, ended the
-# caller with status 2 after the destination had been written.
+# quotes, so the trap was invalid shell there: bash reported a "return trap"
+# error and, under publish-sync's set -e, ended it with status 2. The command
+# substitution below turns set -e off, so that error message is what this
+# case catches.
 quote_dir="$tmp/o'neil"
 mkdir -p "$quote_dir"
 status=0
