@@ -8,8 +8,9 @@
 <text x="520" y="162" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#142B49" text-anchor="start">Reviewer and integration-reviewer count.</text>
 <line x1="270" y1="132" x2="270" y2="180" stroke="#64748B" stroke-width="1.75" marker-end="url(#open)"/>
 <polygon points="270,180 420,245 270,310 120,245" fill="#FFFFFF" stroke="#142B49" stroke-width="1.5" stroke-linejoin="round"/>
-<text x="270" y="236" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#142B49" text-anchor="middle">Per-PR review after</text>
-<text x="270" y="258" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#142B49" text-anchor="middle">its merge?</text>
+<text x="270" y="230" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#142B49" text-anchor="middle">Per-PR review after</text>
+<text x="270" y="251" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#142B49" text-anchor="middle">its merge, or a run of</text>
+<text x="270" y="272" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#142B49" text-anchor="middle">the other agent?</text>
 <line x1="270" y1="310" x2="270" y2="380" stroke="#64748B" stroke-width="1.75" marker-end="url(#open)"/>
 <text x="280" y="350.0" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#142B49" text-anchor="start">No</text>
 <polygon points="270,380 420,445 270,510 120,445" fill="#FFFFFF" stroke="#142B49" stroke-width="1.5" stroke-linejoin="round"/>
