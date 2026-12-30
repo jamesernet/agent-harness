@@ -13,11 +13,11 @@
 #
 # A limit: the inline image pattern runs from the first "![" on a line to a
 # later "](file.svg)" on it, whatever sits between, because alt text may hold
-# brackets. A line holding "![" and, later, a link to a .svg file therefore
-# reads as an SVG image. In prose that is a diagram with no caption; in a
-# caption it ends the caption and starts a diagram with none. Either stops the
-# knowledge test and is listed by the report. Put the "![" and the link on
-# different lines (#697).
+# brackets. So a line holding "![" and, later, an inline link to a .svg file
+# reads exactly as a line holding an SVG image does. Most often that gives a
+# diagram with no caption, in prose or cutting a caption short, which stops
+# the knowledge test and is listed by the report. To avoid it, put the link
+# before the "![", or on another line (#697).
 
 # The tracked pages that may hold a diagram, relative to the repository root.
 # Run it from the root. An untracked page is not part of any commit. The files
