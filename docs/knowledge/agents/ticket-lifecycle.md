@@ -67,8 +67,8 @@ flowchart TB
 ```
 
 *The lifecycle as designed in `triage`, `grab` and the handoff rule; draft,
-for review, 27 Dec 2026. Baseline: `273db6a`, `skills/triage/SKILL.md`,
-`skills/grab/SKILL.md` and `rules/handoff-and-briefs.md`. Re-checked against #720, which adds to `grab` step 1 and the handoff rule a claim an orchestrator makes for its implementer; no node changes. Each edge label names the record
+for review, 27 Dec 2026. Baseline: `7d094db`, `skills/triage/SKILL.md`,
+`skills/grab/SKILL.md` and `rules/handoff-and-briefs.md`. Re-checked at `7d094db` after #732 added to `grab` step 1 and the handoff rule a claim an orchestrator makes for its implementer; no node changes. Each edge label names the record
 the step leaves. Every edge is a step forward; the three ways back, from needs
 info, from a stopped session and from a `DO-NOT-MERGE`, are written in the
 node they leave from, because Mermaid ranked them above the steps they follow.

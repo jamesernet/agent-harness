@@ -30,9 +30,11 @@ flowchart LR
     W["Private workstation"] -->|"Bindings"| A
 ```
 
-*Ownership model, as designed; for review, 29 Dec 2026. Baseline: `6c748b0`,
+*Ownership model, as designed; for review, 29 Dec 2026. Baseline: `7d094db`,
 [project instructions](AGENTS.md) and [work contexts](docs/operations.md#work-contexts);
-re-checked after #682 changed only the release steps, and it still holds.
+re-checked after #711 and #713 moved publication destinations and hook-refresh
+targets into private Git configuration, which the bindings arrow already shows,
+and it still holds.
 Arrows describe inputs, not an authentication or isolation guarantee.*
 
 | Owner | Keeps |
