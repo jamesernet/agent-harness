@@ -54,7 +54,8 @@ action from that state before dispatching. Do not require a prior transcript,
 local working notes or a tool-session handle to recover the plan.
 
 After reconstructing the ledger, confirm each active implementer or reviewer
-holder's current claim and head. Adopt that ongoing work into the plan and
+holder's current claim and head. A dispatched implementer's claim is the one
+the ledger's evidence references record for it. Adopt that ongoing work into the plan and
 await its report; do not redispatch its slice or take its branch. If a holder
 cannot be confirmed, mark its state `unknown` and verify from the tracker
 before dispatching. The inherited claim rules remain authoritative.
@@ -81,8 +82,8 @@ concrete next actions, including who can unblock them. Sign the comment as the
 applicable session messages rule requires.
 
 Keep compact evidence references beneath the table, keyed to the child:
-acceptance results, tested head, exact check command, log location and exit
-receipt, and any current hold or approval scope. Keep public references free
+the claim comment's URL, acceptance results, tested head, exact check command,
+log location and exit receipt, and any current hold or approval scope. Keep public references free
 of private account, machine and repository details. Reports and durable
 receipts belong here; full diffs and transcripts do not.
 
@@ -105,8 +106,12 @@ Coordinate through these duties:
    `/to-issues`, respecting dependencies and existing claims.
 2. Claim each ready child yourself, as [grab](../grab/) step 1 says, then
    dispatch it to an implementer with its own worktree, issue brief,
-   acceptance criteria and report contract. The implementer does not claim it
-   again. Update the ledger before moving to another slice.
+   acceptance criteria and report contract. Put the worktree on the branch the
+   claim names. The brief names this session and cites the claim comment's URL
+   as the implementer's own claim, so that an implementer session running
+   [grab](../grab/) goes on rather than stopping at a claim it did not post.
+   The implementer does not claim it again. Update the ledger before moving
+   to another slice.
 3. Read implementation and scout reports. Delegate full-diff inspection to
    scouts and reviewers; do not load their diffs or transcripts into the
    coordinating session. Ask a stalled worker for a report on evidence in
