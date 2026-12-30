@@ -807,6 +807,11 @@ release-based sync examples. Publication is separate from installation.
 
 ## Release
 
+A release is its signed tag and nothing else. The repository's GitHub Releases
+page is empty on purpose (#730): do not create a GitHub Release. Go by the
+tags, newest first with `git tag --list 'v*' --sort=-version:refname`, as the
+README's quick start does.
+
 1. Run `bin/diagram-sources.sh` on the commit to be released. It lists each
    diagram whose caption cites a path that changed after the caption's
    `Baseline:` commit, with the commits that changed it. It exits 0 whatever
