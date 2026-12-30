@@ -1,87 +1,125 @@
 # Agentic Operating Principles
 
-Telling an agent to be careful is better aim. A check that stops the action is a
-lane. This page is the thesis behind agent-harness: eight principles, eleven
-operating rules, and the directions they point. What stops a breach of each
-rule today, and how far each direction has got, is on the
-[status page](operating-rules-status.md), which changes with releases; this
-page should not.
+## The system is the guardrail.
 
-**Bumpers, not better aim.** In bowling, bumpers do not make the throw; they
-keep a bad one out of the gutter. Agents throw a lot of balls. The leverage is
-in the lanes: checks that stop a bad change before it lands, so speed costs
-less.
+> *If I have to remember the rule and trust the agent to follow it, there’s no guardrail.*
 
-**Scope.** The setting in view is a web application built on payments, email,
-analytics and an AI provider, plus the business's own data, in service of one
-process. Each connection is a place where something breaks quietly. The aim is
-to find and fix those breaks faster, and ship more with a small team.
+The way we work should travel with the project. I should be able to switch machines, change LLMs or return to a project six months later without digging through old conversations. A new teammate should have that same advantage on day one.
 
-The mechanisms named here are agent-harness's. A project that adopts these
-rules names its own.
+Say we retire a product name on Friday. On Monday, that new teammate asks an agent to improve the homepage for first-time visitors. Does the old name come back?
+
+I want the parts of the system that enforce our standards to be deterministic. Our terminology, rules and requirements should evolve in the same pull requests as the code, so we can enforce them where the work happens.
+
+---
+
+### What changes in Friday’s pull request?
+
+- **Shared glossary** Record the approved name and the one it replaces. Give every agent the same place to look.
+- **Decision record** Explain why we changed the name and why the old one still belongs in historical quotes.
+- **Reviewer persona** Add a question to the brand reviewer’s brief. Could a reader think the old name refers to a different product?
+- **Required check** Flag the retired name in new marketing copy. Test a new headline that should fail and a historical quote that should pass.
+
+> **Give the next agent the repo and a fresh session.**
+>
+> Can it pick up the work, explain the last decision and tell what still needs approval?
+
+This example illustrates the nine principles below. The [status page](operating-rules-status.md) shows which of the eleven operating rules the harness enforces and where a person still needs to check the work.
 
 ---
 
 ## Part I — Principles
 
-**1. The system is the guardrail, not the prompt.**
-A prompt states intent. A check stops the action. If a rule matters, put it
-where it is hard to skip: a branch protection, a required CI check, a hook
-that refuses the command. A guard that is wrong on ordinary work gets switched
-off, so a gate must be precise before it is strict. The
-[order of checks](knowledge/guardrails/gates.md) draws where each one stops a
-change.
+*Who decides, and what’s at stake?*
 
-**2. Agent-agnostic by design.**
-No workflow, rule or piece of context depends on one vendor, model or tool.
-Instructions live in portable formats: `AGENTS.md`, plain Markdown rule files,
-standard configuration. Vendor-specific files are thin adapters that point at
-the canonical source, never a second source of truth. If we switched agents
-tomorrow, the workflow should survive intact.
+### 01. Keep judgment with people.
 
-**3. Minimum viable context.**
-An agent receives the context a task needs and no more. Context is layered
-(global, organization, repository, task) and loaded on demand. Every
-always-loaded line is a cost paid on every task, so it has to earn its place. A
-pointer to a document beats a copy of it. Context is also tiered by who may
-read it (RM5).
+People decide what the work is for and what risks to accept. A system can check whether someone followed the rules. It takes judgment to decide whether those rules still serve the project.
 
-**4. Decisions are artifacts.**
-Every meaningful choice leaves a trace a person can audit later: a decision
-record, a pull request that explains why, an issue with its rationale. That
-trace is what lets several agents work without reopening settled questions.
-The [ticket lifecycle](knowledge/agents/ticket-lifecycle.md) draws the record
-each step leaves.
+> **In practice**
+>
+> An access request names an owner and an expiration date. Both checks pass. A person still has to ask whether read-only access would be enough.
 
-**5. Trust is earned through verification.**
-Agent output is a claim, not a fact, until a test proves it. A failing test
-defines done before the implementation exists. Green CI is the price of
-admission to review, not a substitute for it. The bar for a merge is "I tried
-to break it and failed", not "I found nothing": for each claim the change
-makes, the reviewer names the condition under which it would be false and
-checks whether that condition can happen. A reviewer's brief makes the pull
-request's own claims the target.
+### 02. The cost of coordination should be proportional to the consequence of the work.
 
-**6. Separation of duties.**
-The agent that writes a change never merges it. The goal is that authorship,
-review and merge authority sit with different parties. A reviewer reports its
-doubts and never pushes. Only a pull request's author pushes changes to its
-work; the one exception is bringing a branch that has fallen behind up to
-date with its base. Independent review is not a bottleneck; it is what makes
-autonomous authorship safe. [Review and merge](knowledge/agents/review-and-merge.md)
-draws who does what.
+Before adding a handoff or another reviewer, name the mistake that step could catch. Consider who could be affected and what you could undo. Required checks and approvals still apply.
 
-**7. Humans move up the work tree.**
-People own intent, priorities and judgment calls. Agents do the work inside
-the checks. As the checks mature, people review decisions, not diffs.
+> **In practice**
+>
+> Changing a receipt label and changing a payout destination can each take one line. The second warrants independent verification and a plan for payments already in flight. Reverting the code won’t bring the money back.
 
-**8. The cost of coordination should be proportional to the consequence of the work.**
-One agent can trace where a payout goes. Changing the label on a receipt and
-changing the account that receives the money might each take one line. The
-second calls for independent verification of the destination and a plan for
-payments already in flight. Before adding a handoff or another reviewer,
-name the mistake that step could catch. Required checks and approvals still
-apply.
+*What travels with the project?*
+
+### 03. Record the reason for the decision.
+
+A glossary tells us what a term means. A decision record explains why we chose one approach over another and what would make us reconsider. I reserve the longer record for real tradeoffs that would be costly to reverse.
+
+> **In practice**
+>
+> If a client login is missing, falling back to my personal account could put the work under the wrong identity. We chose to interrupt setup and ask for the right account. The record explains why that interruption is deliberate.
+
+### 04. Standardize what repeats.
+
+A saved prompt spares me from rewriting the brief. A template tells the next person where to find the answers. Two reviewers can reach different conclusions and still give me evidence I can compare.
+
+> **In practice**
+>
+> A handoff should answer three questions. What changed? What did we learn that the ticket doesn’t say? What should the next session try first? [Link to the work](knowledge/agents/ticket-lifecycle.md) so the next person can check.
+
+### 05. Make the workflow portable.
+
+I want the workflow to be agent-agnostic by design. Each tool should read the same versioned standards and glossary. If a tool can’t enforce a rule, I want to know where that gap is.
+
+> **In practice**
+>
+> On another computer, I ask a different LLM for the approved product name and the glossary entry behind it. Changing that entry once should be enough for the next session to find it.
+
+*What guides the work?*
+
+### 06. Load only what the task needs.
+
+Every line loaded by default costs attention on every task. I start with the minimum viable context. Shared instructions tell the agent when to open a specialist’s brief and where to find it.
+
+> **In practice**
+>
+> A brand reviewer needs the glossary and voice guide. An access review needs the account policy. The system should enforce account restrictions even if the agent reads neither.
+
+### 07. Put the check where the action happens.
+
+A prompt helps the agent choose the right action. A required check can prevent the wrong one. The check belongs where the system can see the target and the identity that will act on it.
+
+> **In practice**
+>
+> If my personal session quotes a client path in a handoff, the account check should allow it. If that session tries to edit the client file, the check should stop it, even through a symbolic link.
+
+*What earns approval?*
+
+### 08. Don’t trust. Verify.
+
+Treat agent output as a claim that requires evidence. A passing test can hide a broken safeguard. The strongest form of verification is an honest attempt to disprove the claim.
+
+*What would have to be true for this conclusion to be wrong? Have we checked?*
+
+> **In practice**
+>
+> A test push with a personal account failed. Did the right rule stop it, or was the network down? Check why it failed and repeat the test with the approved account. If both attempts fail, keep looking.
+
+### 09. Separate authorship, review and merge authority.
+
+Someone other than the author should challenge the assumptions behind a change. The reviewer reports what they could verify. The owner controls the merge. The agent that wrote the change never merges it.
+
+> **In practice**
+>
+> A reviewer signs off. Then the author changes how the account is selected. The earlier review covered a different revision. Have the reviewer check the new logic and record which commit they examined.
+
+---
+
+### What happens on Monday?
+
+When our new teammate pulls the latest code, Friday’s decision comes with it. The agent gets the new name from the updated glossary. The reviewer asks whether a reader might mistake one product for two. The new check blocks the old name in a headline and allows it in a historical quote.
+
+> **Monday’s prompt**
+>
+> *“Improve the homepage for first-time visitors.”*
 
 ---
 
