@@ -588,14 +588,17 @@ preflight_codex_hooks() {
 # non-empty alone is too weak, since a partial render is non-empty by definition.
 install_rendered() {
   local renderer="$1" dest="$2" require="$3" min_bytes="${4:-1}"
-  local dest_dir tmp size
+  local dest_dir tmp size quoted_tmp
   dest_dir="$(dirname "$dest")"
   mkdir -p "$dest_dir"
   # Atomic rename requires source and destination to be on the same filesystem.
   # /tmp is commonly a separate filesystem on Linux, so stage beside the target.
   tmp="$(mktemp "$dest_dir/.llmctx-adapter.XXXXXX")"
-  # shellcheck disable=SC2064  # expand $tmp now, not at trap time
-  trap "rm -f '$tmp'" RETURN
+  # Expand $tmp now, not at trap time, quoted for the shell: the path carries
+  # the destination's directory, which can hold an apostrophe (#723).
+  printf -v quoted_tmp '%q' "$tmp"
+  # shellcheck disable=SC2064
+  trap "rm -f -- $quoted_tmp" RETURN
 
   "$renderer" >"$tmp" || die "$renderer failed; $dest left unchanged"
 
