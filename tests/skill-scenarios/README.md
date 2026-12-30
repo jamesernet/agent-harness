@@ -28,6 +28,31 @@ action-order scorer. Inspect free-text reasons for the specified one-line ask;
 the scorer does not match its wording. These are decision cases, not proof of
 native model identity, live comment writes or fresh-session execution.
 
+A probe lists only the action identifiers its own skill can use or is meant to
+be tempted by. That list has three parts:
+
+- every action any of that skill's cases allows, so a case that must stop still
+  sees what the skill's other cases may do;
+- the skill's own decoys, which exist only to be chosen wrongly;
+- the shared decoys, which are offered to every skill.
+
+A decoy added for one skill is never shown to another, so it cannot be mistaken
+for one of that skill's steps (#746). Before then, every probe saw all the
+identifiers, and `post_ticket_claim`, a `grab` decoy, was chosen in
+`review-merge-queue` and `orchestrate` cases. An answer that names an action its
+probe was not shown is invalid.
+
+`SHARED_DECOYS` and `DECOYS`, next to `DEPENDS_ON` in `evaluate.py`, declare the
+decoys. A new decoy goes under the skill whose cases need it. Loading the cases
+fails in three situations:
+
+- an action in `ACTIONS` is shown to no skill;
+- a decoy is not an action;
+- one of a skill's own decoys is allowed by one of that skill's cases.
+
+The probes do not describe the actions, so two similar names within one skill
+can still be confused.
+
 Prepare a prompt without its answer key:
 
 ```sh
