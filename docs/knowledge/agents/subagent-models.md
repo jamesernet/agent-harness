@@ -65,7 +65,9 @@ only supplies a model when a launch names none.[^rule]
 Baseline: `3c65a77`, `rules/subagent-models.md` and `agents/README.md`, which
 gives the pins; re-checked after #607 added the orchestrator, a main session
 that the tree does not size and that changed no subagent's pin, and it still
-holds.*
+holds. The first decision also asks about a run of the other coding agent: the
+text equivalent has described that path since #579, and the image now draws
+it.*
 
 A run of the other coding agent, through [delegation](delegation.md) or a second
 opinion, is work no role covers: `agent-harness delegate` requires `--model`,
