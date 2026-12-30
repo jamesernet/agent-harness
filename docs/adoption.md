@@ -17,6 +17,7 @@ from the Apache-2.0 code, skills and documentation.
 | Try a prompt or procedure | browse [prompt starters](../templates/prompts/README.md) or the [skill catalogue](../skills/README.md) |
 | Manage shared rules and selected skills across accounts | install a tested release, then choose a bundle |
 | Check a project's conventions | run `repo diff` and review its findings before making changes |
+| Use the same project on another laptop | [check the active account on the second machine](#check-a-second-machine) |
 | Bind identities, credentials or cloud access | keep those values in your private machine configuration; read [work contexts](operations.md#work-contexts) |
 
 ## Understand the design goals
@@ -34,7 +35,7 @@ flowchart LR
 ```
 
 *Design intent, for review, 27 Dec 2026. Baseline: `273db6a`,
-[principles 1–5](agentic-operating-principles.md#part-i--principles) and the
+[operating principles, Part I](agentic-operating-principles.md#part-i--principles) and the
 [Git workflow](../rules/git-workflow.md) for isolated work.
 This maps goals to mechanisms, not measured productivity or complete enforcement.*
 
@@ -62,14 +63,12 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `57d2663`,
+*Successful adoption path as designed, for review, 30 Dec 2026. Baseline: `2a42d84`,
 [installation entry point](../install.sh), [installation and diagnostic implementations](../bin/)
 and [verification guidance](operations.md#install-and-verify).
 The directory citation includes component installers and shared helpers in release re-checks.
-Re-checked at `57d2663`: `install.sh`, `bin/bootstrap.sh`, `bin/doctor.sh` and
-the install-and-verify guidance are unchanged since `ea16eb6`, and no change to
-`bin/` since then adds, removes or reorders a step on the successful path, so no
-node changes.
+Re-checked at `2a42d84`. Changes since `57d2663` to delegation and release
+checks leave the install and verification steps unchanged.
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
@@ -237,6 +236,33 @@ An account is a provider login directory, a repository profile is a policy
 choice, and a work context is an identity/security boundary. Registering an
 account does not prove authentication isolation; environment resolution does
 not prove IAM permissions or authorize deployment.
+
+## Check a second machine
+
+You clone the same project on a travel laptop. In the harness checkout,
+`version` shows the same release as on your desktop. The last `doctor`
+report says the installation is healthy. Can you deploy?
+
+1. **Check what came with the project.** The [ownership diagram](../README.md#what-this-solves)
+   shows where each input comes from. The harness supplies shared rules.
+   The clone brings `AGENTS.md` and the project's `.llmctx.json`. A clean
+   `repo diff` covers the conventions it checked. Your account bindings
+   live in private machine configuration.
+2. **Check the runner.** In each Codex account, inspect `/hooks` for
+   [trust and enablement](#review-codex-hook-trust). A trusted but disabled
+   hook can pass `doctor`. The [gate sequence](knowledge/guardrails/gates.md)
+   depicts Claude Code in this repository. Its account gate checks path
+   routing to a Claude account. It cannot identify your cloud session.
+3. **Check the live identity.** In this fictional project, `env check`
+   finds the declared AWS profile `birch-read` and its name matches local
+   policy. But the shell has `AWS_PROFILE=cedar-read`. A read-only identity
+   check in that shell confirms the active account is Cedar. The project
+   owner expects Birch.
+
+**Stop before any external write.** Verify the active identity, target
+account and resource, and effective permissions independently in the provider's
+CLI or console. Confirm the owner authorized this action on that target.
+If anything differs or remains unknown, keep the session read-only.
 
 ## Verify and maintain
 
