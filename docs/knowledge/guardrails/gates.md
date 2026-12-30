@@ -169,7 +169,9 @@ Git pre-commit backstop runs for any committer, agent or person, and chains to
 this repository's own checks.[^backstop][^local-checks] Here, a pre-push hook
 then runs the full test suite before a push leaves the machine; the diagram does
 not show it.[^push-checks] The required `ci` check
-needs every CI job to pass.[^ci] Branch protection on `main` requires a pull
+requires the portable and quality jobs to pass.[^ci] The separate
+`PR description` check validates the current PR body. The diagram records
+the protection settings observed before the two-check rollout in CONTRIBUTING.md. Branch protection on `main` requires a pull
 request, administrators included, and takes it only when its `ci` check passed,
 with linear history and resolved conversations.[^protection] It requires no
 approving review, so the outward gate's question before `gh pr merge` is where

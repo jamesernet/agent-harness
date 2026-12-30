@@ -1,0 +1,17 @@
+name: Main macOS checkpoint
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-macos-checkpoint
+  cancel-in-progress: false
+
+jobs:
+  checkpoint:
+    uses: ./.github/workflows/portable.yml
+    with:
+      os: macos-26-intel
