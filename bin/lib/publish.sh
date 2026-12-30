@@ -78,13 +78,16 @@ marker_line() {
 }
 
 sync_block() {
-  local source_rel="$1" src="$2" dest="$3" dest_dir tmp marker
+  local source_rel="$1" src="$2" dest="$3" dest_dir tmp marker quoted_tmp
   dest_dir="$(dirname "$dest")"
   mkdir -p "$dest_dir"
   marker="$(marker_line "$source_rel")"
   tmp="$(mktemp "$dest_dir/.llmctx-publish.XXXXXX")"
-  # shellcheck disable=SC2064 # expand $tmp now, not at trap time
-  trap "rm -f '$tmp'" RETURN
+  # Expand $tmp now, not at trap time, quoted for the shell: the path carries
+  # the destination's directory, which can hold an apostrophe (#723).
+  printf -v quoted_tmp '%q' "$tmp"
+  # shellcheck disable=SC2064
+  trap "rm -f -- $quoted_tmp" RETURN
 
   if grep -q "llmctx:begin" "$dest" 2>/dev/null; then
     awk -v srcfile="$src" -v marker="$marker" '

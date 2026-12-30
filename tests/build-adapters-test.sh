@@ -125,5 +125,23 @@ case "$out" in
   *) fail "--check did not explain what an unresolved import costs" ;;
 esac
 
+# A home path holding an apostrophe (#723). install_rendered's cleanup trap
+# used to wrap the staged file's path in single quotes; with an apostrophe in
+# it the trap was no longer valid shell, and under set -e that syntax error
+# ended the whole build with status 2 right after the first adapter was moved
+# into place.
+quote_home="$tmp/o'neil/home"
+mkdir -p "$quote_home/.claude"
+status=0
+out="$(HOME="$quote_home" "$SRC/bin/build-adapters.sh" 2>&1)" || status=$?
+[[ "$status" == 0 ]] || fail "a home path with an apostrophe failed the build (status $status): $out"
+case "$out" in
+  *"return trap"*) fail "a cleanup trap failed under a home path with an apostrophe: $out" ;;
+esac
+[[ -s "$quote_home/.claude/CLAUDE.md" && -s "$quote_home/.codex/AGENTS.md" ]] ||
+  fail "a home path with an apostrophe did not get both adapters"
+leftover="$(find "$quote_home" -name '.llmctx-adapter.*' -print)"
+[[ -z "$leftover" ]] || fail "a staged adapter file was left behind: $leftover"
+
 rm -rf "$tmp"
 echo "build-adapters tests passed."

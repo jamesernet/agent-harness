@@ -590,4 +590,22 @@ out="$(GIT_CONFIG_GLOBAL="$preflight_config" run_sync 2>&1)" || status=$?
 [[ "$status" == 2 && "$out" == *'cannot read global llmctx.publish'* ]] ||
   fail "a configuration read error was treated as an empty map: $out"
 
+# A destination under a directory whose name holds an apostrophe (#723).
+# sync_block's cleanup trap used to wrap the staged file's path in single
+# quotes, so the trap was invalid shell there and, under set -e, ended the
+# caller with status 2 after the destination had been written.
+quote_dir="$tmp/o'neil"
+mkdir -p "$quote_dir"
+status=0
+out="$( (
+  sync_block "rules/handoff-and-briefs.md" "$src" "$quote_dir/mirror.md"
+  echo "returned"
+) 2>&1)" || status=$?
+[[ "$status" == 0 && "$out" == *returned* ]] ||
+  fail "sync_block failed under a path with an apostrophe (status $status): $out"
+[[ "$out" != *"return trap"* ]] || fail "sync_block's cleanup trap failed under a path with an apostrophe: $out"
+grep -q 'new body line two' "$quote_dir/mirror.md" || fail "sync_block did not write under a path with an apostrophe"
+leftover="$(find "$quote_dir" -name '.llmctx-publish.*' -print)"
+[[ -z "$leftover" ]] || fail "a staged publish file was left behind: $leftover"
+
 echo "publish-sync tests: passed"
