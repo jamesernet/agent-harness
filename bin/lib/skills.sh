@@ -234,10 +234,11 @@ llmctx_skill_suffixes_alias() (
 #
 # Arguments come in threes, one per account: a label (provider/account), the
 # account's configured skills target, and a file of its resolved skill names.
-# Prints one error line to stderr for every pair that resolves to one physical
-# directory with different selections, and for every pair it cannot compare;
-# returns 1 if it printed any, 2 on a malformed argument list, otherwise 0. It
-# creates no target and changes none. An absent spelling is compared with a
+# Prints to stderr one error line for every pair that resolves to one physical
+# directory with different selections, and for every pair it cannot compare a
+# line giving the reason, then one naming the pair; a target it cannot resolve
+# gets one line. Returns 1 if it printed any, 2 on a malformed argument list,
+# otherwise 0. It creates no target and changes none. An absent spelling is compared with a
 # temporary probe directory in an existing ancestor, removed before returning.
 llmctx_skill_target_conflicts() {
   local labels=() targets=() selections=() physical=() ancestors=() suffixes=()
@@ -252,7 +253,6 @@ llmctx_skill_target_conflicts() {
     selections+=("$3")
     shift 3
   done
-  [[ "${#targets[@]}" -gt 1 ]] || return 0
   for i in "${!targets[@]}"; do
     physical+=("$(llmctx_skill_physical_target "${targets[$i]}")") || return 1
   done

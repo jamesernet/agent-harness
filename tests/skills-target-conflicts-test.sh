@@ -93,11 +93,32 @@ for shell in "${shells[@]}"; do
   [[ "$(cat "$tmp/distinct.status")" == 0 && ! -s "$tmp/distinct.stderr" ]] ||
     fail "$name: distinct targets were reported: $(cat "$tmp/distinct.stderr")"
 
+  # Two absent spellings under one existing ancestor outside every target are
+  # compared with a probe there: different names do not alias, so different
+  # selections are fine, and the probe is gone afterwards.
+  mkdir -p "$root/p"
+  snapshot "$root" >"$tmp/before"
+  check "$tmp/probe" claude/team "$root/p/A/skills" "$tmp/all" \
+    codex/team "$root/p/B/skills" "$tmp/default"
+  snapshot "$root" >"$tmp/after"
+  [[ "$(cat "$tmp/probe.status")" == 0 && ! -s "$tmp/probe.stderr" ]] ||
+    fail "$name: probed distinct spellings were reported: $(cat "$tmp/probe.stderr")"
+  cmp -s "$tmp/before" "$tmp/after" || fail "$name: the probe changed the filesystem or was left behind"
+
   # One account, or none, has nothing to compare.
   check "$tmp/one" claude/team "$root/left/skills" "$tmp/all"
   [[ "$(cat "$tmp/one.status")" == 0 ]] || fail "$name: one account returned $(cat "$tmp/one.status")"
   check "$tmp/none"
   [[ "$(cat "$tmp/none.status")" == 0 ]] || fail "$name: no accounts returned $(cat "$tmp/none.status")"
+
+  # A target that cannot be resolved is reported even when it is the only one,
+  # since the install would refuse it.
+  mkdir -p "$root/loop"
+  ln -s y "$root/loop/x"
+  ln -s x "$root/loop/y"
+  check "$tmp/loop" claude/team "$root/loop/x/skills" "$tmp/all"
+  [[ "$(cat "$tmp/loop.status")" == 1 ]] || fail "$name: an unresolvable lone target returned $(cat "$tmp/loop.status")"
+  grep -Fq 'too many symlinks' "$tmp/loop.stderr" || fail "$name: the unresolvable target gave no reason"
 
   # Two absent spellings whose only existing ancestor lies inside a selected
   # target cannot be compared without probing inside it: reported, never probed.
@@ -111,6 +132,7 @@ for shell in "${shells[@]}"; do
   grep -Fxq "error: cannot compare skills targets for claude/team ($root/home/.claude/skills/Upper/skills) and codex/team ($root/home/.claude/skills/Lower/skills)" \
     "$tmp/unsafe.stderr" || fail "$name: the cannot-compare message changed: $(cat "$tmp/unsafe.stderr")"
   grep -Fq 'cannot safely compare' "$tmp/unsafe.stderr" || fail "$name: the unsafe probe gave no reason"
+  ! grep -Fq 'share one skills target' "$tmp/unsafe.stderr" || fail "$name: an uncomparable pair was also reported as a conflict"
   cmp -s "$tmp/before" "$tmp/after" || fail "$name: the uncomparable check changed the filesystem"
 
   # Arguments come in threes.

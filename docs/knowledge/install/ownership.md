@@ -86,7 +86,7 @@ See [Source to installed](data-flow.md) for what is written, and
 
 [^comparison]: Skill adoption comparison, `bin/lib/skills.sh`.
 [^skills]: Skill installer, `bin/skills-install.sh`.
-[^targets]: Shared physical skills target contract, issue #584; implementation in `bin/skills-install.sh`.
+[^targets]: Shared physical skills target contract, issue #584; implementation in `bin/lib/skills.sh`, which `bin/skills-install.sh` refuses through (issue #717).
 [^ops]: Operations reference, `docs/operations.md`.
 [^readme]: Original README at `fd55406`; now in `docs/operations.md`, Install and verify, Provider accounts and Skills and provenance, and in `README.md`, What this solves.
 [^adr]: ADR-003, naming.
