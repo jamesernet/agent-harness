@@ -162,6 +162,134 @@ llmctx_skill_is_managed_copy() {
       "$destination/$LLMCTX_SKILL_MARKER_NAME" >/dev/null 2>&1
 }
 
+# Resolve existing symlinks component by component without creating missing
+# directories. Unlike realpath, this works on stock macOS and for a target whose
+# parent or symlink destination has not been installed yet.
+llmctx_skill_physical_target() {
+  local remaining="${1#/}" physical="" part link links=0
+  while [[ -n "$remaining" ]]; do
+    part="${remaining%%/*}"
+    if [[ "$remaining" == */* ]]; then
+      remaining="${remaining#*/}"
+    else
+      remaining=""
+    fi
+    case "$part" in
+      '' | .) continue ;;
+      ..) physical="${physical%/*}" ;;
+      *)
+        physical="$physical/$part"
+        if [[ -L "$physical" ]]; then
+          links=$((links + 1))
+          [[ "$links" -le 40 ]] || {
+            echo "error: cannot resolve skills target '$1': too many symlinks" >&2
+            return 1
+          }
+          link="$(readlink "$physical")" || return 1
+          case "$link" in
+            /*) physical="" ;;
+            *) physical="${physical%/*}" ;;
+          esac
+          remaining="${link#/}${remaining:+/$remaining}"
+        fi
+        ;;
+    esac
+  done
+  printf '%s\n' "${physical:-/}"
+}
+
+# Compare absent suffix spellings using the containing filesystem itself.
+# Probe only in an existing ancestor outside every selected destination, given
+# after the two suffixes; never create an account home to find out whether its
+# spelling aliases another one. Returns 0 for an alias, 1 for none, 2 when the
+# comparison cannot be made safely.
+llmctx_skill_suffixes_alias() (
+  local ancestor="$1" left="$2" right="$3" current selected probe
+  shift 3
+  [[ -n "$left" && -n "$right" ]] || return 1
+  current="$ancestor"
+  while :; do
+    for selected in "$@"; do
+      if [[ "$current" -ef "$selected" ]]; then
+        echo "error: cannot safely compare absent skills paths inside selected target '$selected'" >&2
+        return 2
+      fi
+    done
+    [[ "$current" != / ]] || break
+    current="$(dirname "$current")"
+  done
+  probe="$(mktemp -d "$ancestor/.llmctx-target-probe.XXXXXX")" || {
+    echo "error: cannot probe absent skills paths in '$ancestor'" >&2
+    return 2
+  }
+  trap 'rm -rf "$probe"' EXIT
+  mkdir -p "$probe$left" || return 2
+  [[ "$probe$left" -ef "$probe$right" ]]
+)
+
+# Account selections may differ, but one shared directory cannot hold two
+# different skill sets. The installer refuses through this before it creates or
+# prunes any target, and a caller can run it first to learn whether an install
+# would be refused.
+#
+# Arguments come in threes, one per account: a label (provider/account), the
+# account's configured skills target, and a file of its resolved skill names.
+# Prints to stderr one error line for every pair that resolves to one physical
+# directory with different selections, and for every pair it cannot compare a
+# line giving the reason, then one naming the pair; a target it cannot resolve
+# gets one line. Returns 1 if it printed any, 2 on a malformed argument list,
+# otherwise 0. It creates no target and changes none. An absent spelling is compared with a
+# temporary probe directory in an existing ancestor, removed before returning.
+llmctx_skill_target_conflicts() {
+  local labels=() targets=() selections=() physical=() ancestors=() suffixes=()
+  local i j ancestor suffix probe_status found=0
+  while [[ "$#" -gt 0 ]]; do
+    [[ "$#" -ge 3 ]] || {
+      echo "error: llmctx_skill_target_conflicts takes a label, a target and a selection file per account" >&2
+      return 2
+    }
+    labels+=("$1")
+    targets+=("$2")
+    selections+=("$3")
+    shift 3
+  done
+  for i in "${!targets[@]}"; do
+    physical+=("$(llmctx_skill_physical_target "${targets[$i]}")") || return 1
+  done
+  for i in "${!targets[@]}"; do
+    # The target may not exist yet. Compare its existing ancestor by filesystem
+    # identity so case aliases on macOS are recognized before skills/ is created.
+    ancestor="${physical[$i]}"
+    suffix=""
+    while [[ ! -d "$ancestor" && "$ancestor" != / ]]; do
+      suffix="/${ancestor##*/}$suffix"
+      ancestor="$(dirname "$ancestor")"
+    done
+    ancestors+=("$ancestor")
+    suffixes+=("$suffix")
+    for ((j = 0; j < i; j++)); do
+      cmp -s "${selections[$i]}" "${selections[$j]}" && continue
+      if [ "${physical[$i]}" != "${physical[$j]}" ]; then
+        [[ "${ancestors[$i]}" -ef "${ancestors[$j]}" ]] || continue
+        if [ "${suffixes[$i]}" != "${suffixes[$j]}" ]; then
+          probe_status=0
+          llmctx_skill_suffixes_alias "${ancestors[$i]}" "${suffixes[$i]}" \
+            "${suffixes[$j]}" "${physical[@]}" || probe_status=$?
+          [[ "$probe_status" != 1 ]] || continue
+          if [[ "$probe_status" != 0 ]]; then
+            echo "error: cannot compare skills targets for ${labels[$j]} (${targets[$j]}) and ${labels[$i]} (${targets[$i]})" >&2
+            found=1
+            continue
+          fi
+        fi
+      fi
+      echo "error: conflicting skill selections for ${labels[$j]} (${targets[$j]}) and ${labels[$i]} (${targets[$i]}) share one skills target" >&2
+      found=1
+    done
+  done
+  return "$found"
+}
+
 # Bundle resolution lives here because the installer and doctor must agree on
 # what a bundle means. Two copies of this logic would drift, and doctor would
 # then report a correctly narrowed install as broken.
