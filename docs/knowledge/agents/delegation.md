@@ -31,25 +31,26 @@ account's default. The [subagent model rule](subagent-models.md) says how to
 choose it.
 
 The child cannot take an outward or irreversible action, because the caller's
-gates would not see it.[^issue] A Codex child runs in Codex's `workspace-write`
-sandbox with the network off. It runs without the account's config, MCP servers
-or rules, and without the features whose tools act outside that sandbox, such
-as ChatGPT apps and browser use. It is not started while
+gates would not see it.[^issue] A Codex child runs in Codex's
+`workspace-write` sandbox with the network off. It runs without the account's
+config, MCP servers or rules, and without the features whose tools act outside
+that sandbox, such as ChatGPT apps and browser use. It is not started while
 `CODEX_EXEC_SERVER_URL` is set, because a remote executor would run its
-commands outside that sandbox.[^executor] A Claude child runs with Claude Code's own
-Bash sandbox and no unsandboxed retries. Both the sandbox and the edit tools
-are denied the repository's `.git`. Measured with the shipped flags, neither
-child could push, reach the network, call `gh`, stage, commit, move a ref, or
-write outside its worktree and a temporary directory.[^issue] A child cannot
-delegate again: `AGENT_HARNESS_DELEGATION_DEPTH` is set in it, and the helper
-refuses when it is set.[^issue]
+commands outside that sandbox.[^executor] A Claude child runs with Claude
+Code's own Bash sandbox and no unsandboxed retries. Both the sandbox and the
+edit tools are denied the repository's `.git`. Measured with the shipped
+flags, neither child could push, reach the network, call `gh`, stage, commit,
+move a ref, or write outside its worktree and a temporary directory.[^issue] A
+child cannot delegate again: `AGENT_HARNESS_DELEGATION_DEPTH` is set in it,
+and the helper refuses when it is set.[^issue]
 
 A Codex child can also run on a model served on this machine: `--local ollama`
 or `--local lmstudio` adds Codex's own local provider to the same sandboxed
 run, with the account's config still ignored. The endpoint must be this
 machine, so `delegate` refuses a `CODEX_OSS_BASE_URL` whose host is not
-loopback, and runs the child without proxy variables. It does not read system or managed Codex configuration. A
-server that is down fails the run, which `delegate` does not retry.[^local]
+loopback, and runs the child without proxy variables. It does not read system
+or managed Codex configuration. A server that is down fails the run, which
+`delegate` does not retry.[^local]
 
 The child's report follows a fixed schema: a summary, the files changed, each
 check with its exit status, and open questions. Afterwards the helper fails a
