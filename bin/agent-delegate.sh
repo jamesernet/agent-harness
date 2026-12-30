@@ -23,11 +23,15 @@ set -euo pipefail
 #           worktree's git metadata lives in the main .git, outside those
 #           roots, so the child cannot stage, commit or move a ref.
 #           With --local ollama|lmstudio, the same run selects Codex's local
-#           provider (#752): --oss --local-provider and model_provider, with the
-#           user config still ignored, so no profile file is read. The endpoint
-#           is this machine only: Codex's default port, CODEX_OSS_PORT, or a
-#           CODEX_OSS_BASE_URL whose host is loopback; anything else is refused.
-#           A server that is down fails the run, which is never retried.
+#           provider (#752): --oss --local-provider and model_provider. It
+#           passes no --profile and still ignores the user config, so no
+#           profile is read. The endpoint must be this machine: a
+#           CODEX_OSS_BASE_URL whose host is not loopback, a malformed
+#           CODEX_OSS_PORT, or a CODEX_EXEC_SERVER_URL (a remote executor) is
+#           refused, and the child runs without the proxy variables, which a
+#           loopback endpoint never needs. Codex's system and managed
+#           configuration (/etc/codex, MDM) is not inspected. A child that
+#           fails is never retried.
 #   claude  claude -p with Claude Code's own Bash sandbox, no unsandboxed
 #           retries and no fallback when the sandbox is unavailable, under the
 #           account's hooks. The repository's .git, and the worktree's .git
@@ -153,6 +157,9 @@ if [[ -n "$local_provider" ]]; then
     [[ "$CODEX_OSS_PORT" =~ ^[1-9][0-9]{0,4}$ && "$CODEX_OSS_PORT" -le 65535 ]] ||
       refuse "CODEX_OSS_PORT must be a port number for --local, not '$CODEX_OSS_PORT'"
   fi
+  # A remote executor would run the slice's commands off this machine.
+  [[ -z "${CODEX_EXEC_SERVER_URL+set}" ]] ||
+    refuse "CODEX_EXEC_SERVER_URL is set; a --local run executes on this machine only, so unset it"
 fi
 command -v "$agent" >/dev/null 2>&1 || refuse "$agent is not installed (not on PATH)"
 command -v jq >/dev/null 2>&1 || refuse "jq is required"
@@ -294,9 +301,13 @@ if [[ "$agent" == codex ]]; then
   mkdir "$work/tmp"
   off=()
   for f in $CODEX_OFF; do off+=(--disable "$f"); done
-  local_args=()
-  [[ -z "$local_provider" ]] || local_args=(--oss --local-provider "$local_provider" -c "model_provider=\"$local_provider\"")
-  run_child codex exec -C "$wt" -m "$model" ${local_args[@]+"${local_args[@]}"} --sandbox workspace-write \
+  local_args=() local_env=()
+  if [[ -n "$local_provider" ]]; then
+    local_args=(--oss --local-provider "$local_provider" -c "model_provider=\"$local_provider\"")
+    # A proxy could carry a loopback request off the machine; none is needed.
+    local_env=(env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy)
+  fi
+  run_child ${local_env[@]+"${local_env[@]}"} codex exec -C "$wt" -m "$model" ${local_args[@]+"${local_args[@]}"} --sandbox workspace-write \
     --ignore-user-config --ignore-rules "${off[@]}" \
     -c sandbox_workspace_write.network_access=false -c 'web_search="disabled"' \
     -c sandbox_workspace_write.exclude_slash_tmp=true \

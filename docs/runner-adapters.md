@@ -312,8 +312,9 @@ the inference process cannot transmit data. Inspect the selected endpoint,
 effective configuration, available tools and external network controls before
 using a local-only work context. To hand a delegated slice to a local model,
 `agent-harness delegate codex --local ollama|lmstudio` selects the local
-provider itself and reads no profile, because `delegate` ignores the user
-config; its endpoint must be this machine (#752). Keep endpoint addresses, role/model bindings,
+provider itself. It reads no profile, because `delegate` passes no
+`--profile` and ignores the user config, and its endpoint must be this
+machine (#752). Keep endpoint addresses, role/model bindings,
 credentials and organization policy in private configuration; the harness
 does not apply them on the owner's behalf.
 

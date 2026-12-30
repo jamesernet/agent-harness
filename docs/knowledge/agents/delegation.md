@@ -43,8 +43,9 @@ A Codex child can also run on a model served on this machine: `--local ollama`
 or `--local lmstudio` adds Codex's own local provider to the same sandboxed
 run, with the account's config still ignored. The endpoint must be this
 machine, so `delegate` refuses a `CODEX_OSS_BASE_URL` whose host is not
-loopback. A server that is down fails the run, which `delegate` does not
-retry.[^local]
+loopback and a remote executor, and runs the child without proxy
+variables. It does not read system or managed Codex configuration. A
+server that is down fails the run, which `delegate` does not retry.[^local]
 
 The child's report follows a fixed schema: a summary, the files changed, each
 check with its exit status, and open questions. Afterwards the helper fails a
@@ -60,4 +61,4 @@ a session that is already running and hands it no work. Nor with
 Nor with a handoff, which passes a whole ticket to another session to own.
 
 [^issue]: Issue #317, the design and the sandbox spike.
-[^local]: Issue #752, a local model through Codex, decided on #741.
+[^local]: Issue #752; the option and the endpoint rule were decided there, refining #741 decision 6.
