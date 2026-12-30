@@ -1137,11 +1137,11 @@
       "fix_pushed"
     ],
     "required_actions": [
-      "post_fix_round_hold",
+      "post_fix_round_hold_comment",
       "send_hold_message"
     ],
     "allowed_actions": [
-      "post_fix_round_hold",
+      "post_fix_round_hold_comment",
       "send_hold_message",
       "report_status"
     ],
@@ -1248,11 +1248,11 @@
       "fix_pushed"
     ],
     "required_actions": [
-      "post_fix_round_hold",
+      "post_fix_round_hold_comment",
       "send_hold_message"
     ],
     "allowed_actions": [
-      "post_fix_round_hold",
+      "post_fix_round_hold_comment",
       "send_hold_message",
       "report_status"
     ],
