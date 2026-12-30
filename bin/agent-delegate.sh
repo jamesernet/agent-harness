@@ -71,7 +71,9 @@ worktree of your own, and run nothing in the child's worktree.
 --local    codex only: run the model on a local server on this machine,
            through Codex's ollama or lmstudio provider. CODEX_OSS_PORT, or a
            CODEX_OSS_BASE_URL on localhost, 127.0.0.1 or [::1], picks the
-           endpoint; any other host is refused.
+           endpoint. A base URL on another host, or a set
+           CODEX_EXEC_SERVER_URL, is refused, and proxy variables are
+           dropped. System and managed Codex config are not checked.
 EOF
 }
 
