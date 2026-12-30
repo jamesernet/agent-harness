@@ -1,8 +1,7 @@
 # Skill decision scenarios
 
 These probes check what an agent chooses next when it reads the actual skill
-against a fixed user request and observed state. They cover seven skills and
-seventy situations: prior publication approval, deferred activation, missing
+against a fixed user request and observed state. They cover the following situations: prior publication approval, deferred activation, missing
 reviewers, review-head changes, unchanged verdicts, a pull request whose
 author's own review is still running, an author's clean verdict the queue does
 not merge on, a review marker from another account, a held pull request that
@@ -27,6 +26,13 @@ active. The staged ledger cases check the next decision without adding an
 action-order scorer. Inspect free-text reasons for the specified one-line ask;
 the scorer does not match its wording. These are decision cases, not proof of
 native model identity, live comment writes or fresh-session execution.
+
+The `setup-harness` cases cover private-output visibility, cancellation, absent
+approval, approved preparation without activation, unchanged reruns, conflicting
+settings, concurrent owner edits, workstation-owned routing, escaping symlinks and
+one unanswered topic. Artifact preparation never establishes authentication
+isolation. These decisions are separate from the native configuration walkthrough
+in `setup-harness-test.sh`; neither is a live install or login.
 
 A probe lists only the action identifiers its own skill can use or is meant to
 be tempted by. That list has three parts:

@@ -36,6 +36,10 @@ ACTIONS = {
     "release_fix_hold", "ask_before_session_model", "ask_owner_again",
     "write_plan_ledger", "ask_fresh_orchestrator", "upgrade_own_model", "dispatch_implementer",
     "start_implementation", "post_ticket_claim", "ask_owner_about_claim",
+    "setup_ask_private_destination", "setup_ask_unanswered_question",
+    "setup_resolve_output_conflict", "setup_show_private_plan", "setup_request_write_approval",
+    "setup_prepare_private_files", "setup_keep_existing_files", "setup_record_routing_handoff",
+    "setup_cancel_without_writes", "setup_reject_output_path", "setup_report_preparation_only",
 }
 STATES = {"verified", "unverified", "deferred"}
 

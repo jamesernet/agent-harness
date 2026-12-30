@@ -56,6 +56,8 @@ allow=(
   "bin/lib/publish.sh"                                            # public ADR link: a fork keeps the rationale or substitutes its decision record
   "docs/command-execution.md"                                     # upstream parser/workstation issue references: a fork keeps provenance or replaces its tracking
   "skills/README.md"                                              # clone URL: a fork edits it
+  "skills/setup-harness/SKILL.md"                                 # public operations-reference link: a fork keeps the rationale or substitutes its own command reference
+  "skills/setup-harness/DECISIONS.md"                             # ADR-006 citation: a fork keeps the public rationale or substitutes its setup decision
   "skills/review-shopify-storefront/scripts/storefront-prices.sh" # the User-Agent names the repository: a fork renames it
   "rules/git-workflow.md"                                         # public squash-stack reproduction citation: a fork may keep it or substitute its own evidence
   "standards/README.md"                                           # links to the issues that track candidate standards: a fork retargets or drops them
