@@ -103,7 +103,7 @@ fi
 scope_dir=""
 case "$tool" in
   Edit | Write | NotebookEdit)
-    target="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.path // .tool_input.target_notebook // ""')"
+    target="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // .tool_input.target_notebook // ""')"
     if [[ -n "$target" ]]; then
       [[ "$target" == /* ]] || target="$(printf '%s' "$input" | jq -r '.cwd // "."')/$target"
       # A new file's parent may not exist yet — walk up to the deepest ancestor

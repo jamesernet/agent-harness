@@ -103,7 +103,7 @@ same "$G" "an edit on main, as StrReplace with path" \
 same "$G" "a write on main, as Write with path" \
   "$(call Write "$repo" "$(file_in "$note")")" "$(call Write "$repo" "$(path_in "$note")")"
 same "$G" "a notebook edit on main, as EditNotebook" \
-  "$(call NotebookEdit "$repo" "$(file_in "$book")")" \
+  "$(call NotebookEdit "$repo" "$(jq -nc --arg f "$book" '{notebook_path:$f, new_source:"x"}')")" \
   "$(call EditNotebook "$repo" "$(jq -nc --arg f "$book" '{target_notebook:$f}')")"
 same "$G" "a commit on main, as run_terminal_command" \
   "$(call Bash "$repo" "$(cmd_in "$COMMIT")")" "$(call run_terminal_command "$repo" "$(cmd_in "$COMMIT")")"
@@ -146,6 +146,11 @@ same "$lonely/outward-gate.sh" "a push with no libraries, as run_terminal_comman
   fail "the copy of outward-gate.sh with no libraries did not ask through its fallback"
 # A separate git dir's config names no covered command; an Edit to it asks, and
 # so must the runner's edit.
+# The fixture paths alone must not make the lonely gate ask, or the case below
+# would pass whatever its fallback does: a word the gate watches for in the
+# temporary directory's path would do it.
+[[ "$(decide "$lonely/outward-gate.sh" "$(call search_replace "$repo" "$(file_in "$note")")")" == allow ]] ||
+  fail "test setup: the fixture paths alone make the outward gate with no libraries ask"
 same "$lonely/outward-gate.sh" "an edit to a separate git dir's config with no libraries, as search_replace" \
   "$(call Edit "$repo" "$(file_in "$tmp/gitdir/config")")" \
   "$(call search_replace "$repo" "$(file_in "$tmp/gitdir/config")")"

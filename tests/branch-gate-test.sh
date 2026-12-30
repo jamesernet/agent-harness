@@ -120,6 +120,21 @@ payload="$(jq -nc --arg c "$repo" --arg f "$outside/scratch.txt" \
   fail "denied an edit to a file outside any repository"
 rm -rf "$outside"
 
+# A Claude Code NotebookEdit names its file in notebook_path (#727), and is
+# judged by that file, as an Edit is: a notebook in this repository on main,
+# edited from outside it, is denied; a notebook outside any repository, edited
+# from inside it, is not.
+outside="$(mktemp -d)"
+notebook_payload() { # <cwd> <notebook path>
+  jq -nc --arg c "$1" --arg f "$2" \
+    '{tool_name:"NotebookEdit",session_id:"t",tool_input:{notebook_path:$f,new_source:"x"},cwd:$c}'
+}
+[[ "$(decision "$(notebook_payload "$outside" "$repo/book.ipynb")")" == deny ]] ||
+  fail "a NotebookEdit to a notebook on main, from outside the repository, was not denied"
+[[ -z "$(hook_with "$(notebook_payload "$repo" "$outside/book.ipynb")")" ]] ||
+  fail "denied a NotebookEdit to a notebook outside any repository"
+rm -rf "$outside"
+
 # Misfire 2: pushing a feature branch is how work is published. Naming an
 # unprotected ref must not be blocked just because the checkout sits on main.
 payload="$(jq -nc --arg c "$repo" \

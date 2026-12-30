@@ -553,7 +553,7 @@ case "$tool" in
   *)
     # Without its libraries it cannot map the name, so it falls back as it
     # does without jq: a payload that names a covered command asks, and so
-    # does a write to a file named like a git config, as an Edit's does below.
+    # does any call whose path holds "config", as an Edit's does below.
     if ! load_libraries; then
       if mentions_anything "$input" || [[ "$file" == *[Cc][Oo][Nn][Ff][Ii][Gg]* ]]; then
         candidate=1
