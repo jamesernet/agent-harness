@@ -62,10 +62,13 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `ea16eb6`,
+*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `ead1527`,
 [installation entry point](../install.sh), [installation and diagnostic implementations](../bin/)
 and [verification guidance](operations.md#install-and-verify).
 The directory citation includes component installers and shared helpers in release re-checks.
+Re-checked at `ead1527` after #738 made the skills installer refuse conflicting
+targets and #711 and #713 moved publication and hook-refresh targets into private
+configuration; none changes the successful path, so no node changes.
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
