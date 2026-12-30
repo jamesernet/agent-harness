@@ -122,7 +122,11 @@ profile change. Validation must not read/write real provider homes. A parser pas
 is not a live install, real login, trusted hook or verified identity boundary.
 
 Report the two private output paths, checks actually run, skipped topics and
-remaining activation steps privately. The note retains only the setup choices
+remaining activation steps privately. Whether this run writes the files or keeps
+matching ones, say that it prepared files only: nothing was committed, activated,
+installed or signed in. A file is verified only once it is written and read
+back; until then it is unverified. A cancelled interview reports its artifacts as
+deferred by the owner, not unverified. The note retains only the setup choices
 needed to reproduce the configuration, not an interview transcript. Do not create
 an extra answer database or post live answers to issues/PRs. The owner retains
 these private files until they delete them; deleting a draft never undoes a later
