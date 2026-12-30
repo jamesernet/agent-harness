@@ -1173,7 +1173,11 @@ fi
 # Read from / so that no repository's own config takes part, the way
 # `models list` reads it: system config counts, and only exit 1 is unset.
 tiers_key_rc=0
-(cd / && git config --get llmctx.modelTiers >/dev/null 2>&1) || tiers_key_rc=$?
+(
+  cd / || exit 2
+  while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
+  git config --get llmctx.modelTiers >/dev/null 2>&1
+) || tiers_key_rc=$?
 if [[ "$tiers_key_rc" == 1 ]]; then
   add_check model-tiers PASS "no model tiers declared (llmctx.modelTiers is unset), so a launch to a model outside Claude and Codex asks" ""
 elif tiers_listing="$(cd / && "$SCRIPT_DIR/models.sh" list 2>&1)"; then

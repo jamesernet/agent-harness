@@ -757,7 +757,8 @@ outranks a run. It applies two rules:
   is off, but only through an endpoint on this machine that fails closed. Any
   other model needs `[ai] allow_code_egress = true`: `false` refuses it, and
   no value asks. A repository with no work context skips this rule. A work
-  context that cannot be read refuses, and `--repo` must name a directory.
+  context that cannot be read refuses, as does a binding git cannot read, such
+  as a path it cannot expand, and `--repo` must name a directory.
 - **The tier rule,** with `--session`. A declared model in a lower tier than
   the session's model runs without asking. A declared model in the same tier
   or above asks, and so does an undeclared one, or a session model the rule
@@ -789,8 +790,9 @@ Baseline: `2a42d84`, `bin/models.sh` and `rules/subagent-models.md`.*
 
 **Who reads it.** The rule tells a session to run the check, with `--session`,
 before launching a model outside Claude and Codex. get-second-opinion runs it
-before asking Grok, after stopping where egress is off whatever the check
-says, since the Grok CLI always sends to xAI. `delegate codex --local` runs it
+before asking Grok, after reading the work context itself, since the Grok CLI
+always sends to xAI: egress off stops, and a context that does not allow it
+asks, whatever the check says. `delegate codex --local` runs it
 without `--session`, since the session's own check comes first, and runs the
 child only on `run` or `ask`: it cannot ask, so anything else refuses.
 `agent-harness models list` prints each declared model as name, family, hosting

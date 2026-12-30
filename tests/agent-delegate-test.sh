@@ -581,6 +581,10 @@ printf '#!/usr/bin/env bash\necho "unexpected output"\n' >"$tmp/noisy-bin/models
 fresh_worktree
 noisy_run codex "$wt" "$brief" --local ollama --model local-model
 expect_refused "models check output with no verdict" "gave no verdict"
+printf '#!/usr/bin/env bash\necho "verdict: runx"\n' >"$tmp/noisy-bin/models.sh"
+fresh_worktree
+noisy_run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "a verdict line that is neither run nor ask" "gave no verdict"
 printf 'not toml [' >"$tmp/tiers.toml"
 fresh_worktree
 run codex "$wt" "$brief" --local ollama --model local-model

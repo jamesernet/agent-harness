@@ -557,6 +557,10 @@ run "$d"
 git -C "$d" config llmctx.contextProfile relative.toml
 run "$d"
 [[ "$status" -eq 1 && "$output" == *"existing absolute TOML path"* ]] || fail "relative policy binding passed: $output"
+# A path git cannot expand is a binding that cannot be read, not no binding.
+git -C "$d" config llmctx.contextProfile '~nosuchuser-fixture/policy.toml'
+run "$d"
+[[ "$status" -eq 1 && "$output" == *"cannot read llmctx.contextProfile"* ]] || fail "an unexpandable policy binding passed: $output"
 
 # An explicit target must not borrow another repository's context binding
 # from Git variables inherited by a hook or shell.

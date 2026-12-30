@@ -118,6 +118,18 @@ for session in fable claude-fable-5-2 gpt-6.3 gpt-6.3-mini; do
   check "$plain" gemini-fixture --session "$session"
   verdict_is "a $session session ranks fable" run "opus is below the session's fable"
 done
+for session in opus claude-opus-5-5 'opus[1m]' gpt-6.2 gpt-6.2-codex; do
+  check "$plain" gemini-fixture --session "$session"
+  verdict_is "a $session session ranks opus" ask "opus is not below the session's opus"
+  check "$plain" grok-fixture --session "$session"
+  verdict_is "a $session session ranks above sonnet" run "sonnet is below the session's opus"
+done
+for session in sonnet claude-sonnet-5-5 'sonnet[1m]' gpt-6.1 gpt-6.1-mini; do
+  check "$plain" grok-fixture --session "$session"
+  verdict_is "a $session session ranks sonnet" ask "sonnet is not below the session's sonnet"
+  check "$plain" qwen-fixture:30b --session "$session"
+  verdict_is "a $session session ranks above haiku" run "haiku is below the session's sonnet"
+done
 
 # The rule ranks Claude and Codex models itself.
 for ranked in opus claude-sonnet-5-5 gpt-6.2 gpt-6-luna gpt-7 gpt-6.4; do
@@ -154,6 +166,10 @@ check "$egress_unset" not-declared
 verdict_is "undeclared, egress unstated" ask "allow_code_egress"
 check "$broken_ctx" qwen-fixture:30b
 verdict_is "invalid work context" refuse "work context"
+unexpandable_ctx="$(repo unexpandable)"
+git -C "$unexpandable_ctx" config llmctx.contextProfile '~nosuchuser-fixture/off.toml'
+check "$unexpandable_ctx" not-declared
+verdict_is "a work-context path git cannot expand" refuse "cannot read llmctx.contextProfile"
 # A refusal outranks a smaller tier.
 check "$egress_off" grok-fixture --session fable
 verdict_is "refuse outranks run" refuse
