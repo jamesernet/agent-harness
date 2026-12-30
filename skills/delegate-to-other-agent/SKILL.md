@@ -47,6 +47,8 @@ agent-harness delegate claude <worktree> <brief-file> --model <model> [--budget 
 
 `--model` is required, so the child never runs on its account's default. Pass the smallest model that can do the slice, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session the largest you may pick without asking is a gpt-6.1 model such as `gpt-6.1-sol` for a Codex child; from a gpt-6.2 session, `sonnet` for a Claude child. A smaller one, such as `gpt-6-luna` or `haiku`, is better when it can do the slice. Ask the user before a model in your tier or above.
 
+A model run with `--local` is outside Claude and Codex, so it has a tier only where this machine declares one. Before delegating to it, run `agent-harness models check <model> --session <your model>` in the repository and follow its verdict: `run` goes ahead, `ask` asks the user, `refuse` stops. `delegate` repeats the work-context part of that check and refuses what it refuses, since it cannot ask.
+
 Run it from your own checkout, in the background where your tools allow, since a child can take many minutes. It stops the child after an hour unless `--timeout` says otherwise.
 
 - **From Codex:** run it outside Codex's sandbox, and approve it when Codex asks. Inside the sandbox, `claude` cannot reach its sign-in.

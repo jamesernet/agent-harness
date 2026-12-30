@@ -11,7 +11,7 @@ The other agent reads and answers; it never changes the repository. Everything b
 
 From Claude Code, ask Codex. From Codex, ask Claude Code. Ask Grok only when the user names it. If the CLI is not on `PATH` (`command -v codex`, `command -v claude`, `command -v grok`), say so and stop. Do not install it.
 
-Before asking Grok, run `git config --get llmctx.contextProfile` in the repository. If it names a work-context file whose `[ai] allow_code_egress` is `false`, stop. If it names one at all, ask the user before sending this repository's content to xAI.
+Before asking Grok, run `git config --path --get llmctx.contextProfile` in the repository. The Grok CLI always sends to xAI, whatever this machine declares about the model, so read `[ai] allow_code_egress` in the work-context file it names yourself. If it is `false`, stop. If the command names a file whose value is not `true`, or a file you cannot read, or prints an error, ask the user before sending this repository's content to xAI, whatever the check below says. If it prints nothing, the repository has no work context. Then pick its model (`grok models` lists them) and run `agent-harness models check <model> --session <your model>` in the repository. It reads the tier this machine declares for that model, if any, and the repository's work context, which says whether code may leave the machine. On `refuse`, stop and give its reason. On `ask`, give the user its reasons and ask before sending this repository's content to xAI. On `run`, go on.
 
 ## 2. Write the brief
 
@@ -29,7 +29,7 @@ Leave out your own conclusion. An agent handed a hypothesis tends to return it c
 
 Run from the repository root. Where the repository's login is routed by direnv, prefix the command with `direnv exec .` so the call uses the same account as this session.
 
-Name the other agent's model, never its account default. Pick the smallest model that can judge this question, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session the largest you may pick without asking is a gpt-6.1 model such as `gpt-6.1-sol`; from a gpt-6.2 session, `sonnet`. Ask the user before a model in your tier or above. The rule pairs no Grok model with a tier, so none can be shown smaller than yours: name the Grok model to the user (`grok models` lists them) and ask before running it.
+Name the other agent's model, never its account default. Pick the smallest model that can judge this question, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session the largest you may pick without asking is a gpt-6.1 model such as `gpt-6.1-sol`; from a gpt-6.2 session, `sonnet`. Ask the user before a model in your tier or above. The rule gives a Grok model a tier only where this machine declares one; section 1's `models check` says whether the model you picked may run without asking.
 
 **From Claude Code, ask Codex:**
 

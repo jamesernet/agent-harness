@@ -12,7 +12,15 @@ llmctx_context_policy_load() {
   file="$(
     while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
     git -C "$root" config --path --get llmctx.contextProfile 2>/dev/null
-  )" || return 0
+  )" || {
+    # Exit 1 is an unset key. Any other failure, such as a path git cannot
+    # expand, is a binding that cannot be read, not the absence of one.
+    [[ $? -eq 1 ]] || {
+      LLMCTX_CONTEXT_POLICY_STATE=invalid
+      LLMCTX_CONTEXT_POLICY_ERROR="cannot read llmctx.contextProfile: git config failed"
+    }
+    return 0
+  }
   LLMCTX_CONTEXT_POLICY_STATE=invalid
   if [[ "$file" != /* || ! -f "$file" ]]; then
     LLMCTX_CONTEXT_POLICY_ERROR="llmctx.contextProfile must name an existing absolute TOML path"

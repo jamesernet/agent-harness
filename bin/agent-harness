@@ -32,6 +32,8 @@ usage:
   agent-harness msg --print-from
   agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>] [--local <ollama|lmstudio>]
   agent-harness session-title <name>
+  agent-harness models check <model> [--session <model>] [--repo <dir>]
+  agent-harness models list
 
 `profile` is the REPOSITORY profile (personal|client). A work `context` is an
 identity and security boundary. A provider `account` is one Claude or Codex
@@ -157,6 +159,10 @@ case "$command_name" in
   session-title)
     shift
     exec "$SCRIPT_DIR/session-title.sh" "$@"
+    ;;
+  models)
+    shift
+    exec "$SCRIPT_DIR/models.sh" "$@"
     ;;
   -h | --help | help)
     usage

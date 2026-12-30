@@ -24,6 +24,9 @@ sources:
   - id: cross
     resource: https://github.com/jamesernet/agent-harness/issues/379
     title: "agent-harness delegate and get-second-opinion can name the child's model"
+  - id: tiers
+    resource: https://github.com/jamesernet/agent-harness/issues/751
+    title: "Models outside Claude and Codex get a tier from private per-machine configuration"
   - id: approvals
     resource: https://github.com/jamesernet/agent-harness/blob/47fb465522ca890433ef1b1f3911926dcee681f9/rules/behavioral-guidelines.md
     title: "Behavioral guidelines, the Approvals rule"
@@ -67,7 +70,9 @@ gives the pins; re-checked after #607 added the orchestrator, a main session
 that the tree does not size and that changed no subagent's pin, and it still
 holds. The first decision also asks about a run of the other coding agent: the
 text equivalent has described that path since #579, and the image now draws
-it.*
+it. Re-checked after #751 gave models outside Claude and Codex a declared tier
+and a data rule: the size check still holds, and covers them through
+`models check`, whose own tree is in `docs/operations.md`.*
 
 A run of the other coding agent, through [delegation](delegation.md) or a second
 opinion, is work no role covers: `agent-harness delegate` requires `--model`,
@@ -75,6 +80,14 @@ and the skills pass the model to the other CLI.[^cross] The rule compares the
 two tools' models by tier: `fable` with gpt-6.3, `opus` with gpt-6.2, `sonnet`
 with gpt-6.1, `haiku` with `gpt-6-luna` and older. The pairing is a working
 judgment, not a measurement.[^rule]
+
+Any other model, such as Grok, Gemini or a local model, has a tier only where
+the owner's private, per-machine declaration gives it one, in the file the Git
+key `llmctx.modelTiers` names. `agent-harness models check` reads that
+declaration and the repository's work context, and gives one verdict: run,
+ask or refuse. A hosted model needs code egress allowed, and only a model
+declared local runs where egress is off. get-second-opinion runs the check
+before asking Grok, and `delegate --local` refuses what it refuses.[^tiers]
 
 ## Where each setting lives
 
@@ -112,6 +125,8 @@ size.[^rule]
 [^approvals]: Behavioral guidelines, `rules/behavioral-guidelines.md`, the Approvals
     rule.
 [^cross]: Issue #379, the model option for a run of the other coding agent.
+[^tiers]: Issue #751, per-machine tiers and the data rule for models outside Claude
+    and Codex, from #741 decisions 3 to 5.
 [^codex-pin]: Issue #427, four Codex 0.178.0 runs in its `multi_agent` mode (not
     `multi_agent_v2`) on 21 Dec 2026: a role's pin
     wins over a model passed at launch, in both directions.
