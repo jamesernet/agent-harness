@@ -5,9 +5,9 @@ inherits: https://git.example.com/fabrikam-outdoor/standards/blob/v2026.11.0/doc
 maintainer: the project lead for the Fabrikam Outdoor storefront rebuild
 ---
 
-<!-- Example on invented data, written to written-deliverables version 1.0. -->
-
 # Written deliverables: differences for the Fabrikam Outdoor storefront rebuild
+
+**Historical baseline.** This fictional project used Written deliverables 1.0. The [worked example](../../../standards/README.md#which-date-goes-in-a-client-report) shows how to check the date rule against 1.2.
 
 The client reads every document in one date style and requires a confidentiality line on each. Everything else follows the standard and the client's file linked above.
 
