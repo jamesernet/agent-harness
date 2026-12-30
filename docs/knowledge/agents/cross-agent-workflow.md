@@ -49,7 +49,7 @@ flowchart TB
 
 *Routes as built at `661c0d0`; draft, for review, 27 Dec 2026. Baseline:
 `661c0d0`, `bin/agent-msg.sh`, `bin/agent-delegate.sh`,
-`rules/handoff-and-briefs.md` and `rules/session-messages.md`. Re-checked at `7d094db` after #732 added to the handoff rule a claim an orchestrator makes for its implementer; no node changes. Re-checked at `661c0d0` after #761 added `delegate codex --local`: the child's sandbox still has network access off, and `delegate` refuses a local provider endpoint that is not loopback; the node describes the child's sandbox, so no node changes. Either agent can
+`rules/handoff-and-briefs.md` and `rules/session-messages.md`. Re-checked at `7d094db` after #732 added to the handoff rule a claim an orchestrator makes for its implementer; no node changes. Re-checked at `661c0d0` after #761 added `delegate codex --local`: the child's sandbox still has network access off, and `delegate` refuses a `CODEX_OSS_BASE_URL` that is not loopback; the node describes the child's sandbox, so no node changes. Either agent can
 be session A or B. Not shown: B's replies, which take the same `msg` route back,
 the report the delegate helper prints beside the patch, and the hooks and gates
 inside each session. Every edge is solid: each route was checked against the code.
