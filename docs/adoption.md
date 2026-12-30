@@ -62,11 +62,11 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `ead1527`,
+*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `57d2663`,
 [installation entry point](../install.sh), [installation and diagnostic implementations](../bin/)
 and [verification guidance](operations.md#install-and-verify).
 The directory citation includes component installers and shared helpers in release re-checks.
-Re-checked at `ead1527`: `install.sh`, `bin/bootstrap.sh`, `bin/doctor.sh` and
+Re-checked at `57d2663`: `install.sh`, `bin/bootstrap.sh`, `bin/doctor.sh` and
 the install-and-verify guidance are unchanged since `ea16eb6`, and no change to
 `bin/` since then adds, removes or reorders a step on the successful path, so no
 node changes.
