@@ -1,32 +1,45 @@
 # Security policy
 
-## Supported versions
-
-Security fixes are made on `main` and included in the next tagged release.
-Workstation automation should install a tagged release rather than a floating
-branch.
-
 ## Reporting a vulnerability
 
-Do not open a public issue for suspected vulnerabilities, exposed credentials,
-or unsafe agent instructions. Use GitHub's private vulnerability reporting for
-this repository. If that is unavailable, use the encrypted contact method at
-<https://jamesernet.com/contact/>.
+[Report privately on GitHub](https://github.com/jamesernet/agent-harness/security/advisories/new).
+If GitHub reporting is unavailable, use the
+[encrypted contact method](https://jamesernet.com/contact/).
 
-Useful reports identify the affected release, the trust boundary crossed, the
-impact, and the smallest reproducible example that does not contain client data
-or live credentials.
+Keep suspected vulnerabilities, exposed credentials and unsafe agent
+instructions out of public issues, pull requests and comments. Even in a
+private report, omit live credentials, client data and unredacted logs.
+
+Include the affected release or commit, the trust boundary crossed, the
+impact and the smallest example you can safely reproduce with dummy data.
+
+## Supported versions
+
+Security fixes land on `main` and ship in the next tagged release. Pin
+workstation automation to a tested [release tag](README.md#quick-start).
 
 ## Scope
 
-The highest-risk surfaces are installation scripts, generated agent settings,
-tool hooks, repository-policy enforcement, skill instructions that invoke tools,
-and the third-party content selected by `vendor.lock.json`.
+Report failed controls and bypasses privately. These areas are in scope.
 
-The cross-agent helpers run another agent's CLI. `agent-harness delegate` runs
-a child with `codex exec --sandbox workspace-write` and the network off, or
-`claude -p` with Claude Code's Bash sandbox on and no unsandboxed retries; both
-are denied writes to the repository's `.git`. `agent-harness msg` delivers to
-a Claude session through a `claude -p` relay limited by `--tools` to
-`ToolSearch` and `SendMessage`, with no MCP servers and a 0.25 USD cap. A way
-around any of these flags is in scope.
+- Installation scripts, generated agent settings, tool hooks and repository
+  policy enforcement.
+- Agent and skill instructions that invoke tools, their dependencies and
+  third-party content pinned in `vendor.lock.json`.
+- Delegation to Claude Code or Codex through `agent-harness delegate` and the
+  Claude message relay in `agent-harness msg`.
+
+The [operations guide](docs/operations.md#safe-multi-agent-work) describes the
+delegation sandboxes, protections for Git metadata, Codex network restrictions
+and the relay's tool and spending limits.
+
+## What the checks cover
+
+The [publication boundary](docs/publication-boundary.md) explains what must
+stay private. The [security standard](standards/security.md) guides changes
+that cross trust boundaries. The [operating rules status](docs/operating-rules-status.md)
+shows which rules tools enforce and where they rely on instructions.
+
+Even if `doctor` and `env check` pass, verify the active cloud identity, target
+and permissions independently before deploying. Neither check authorizes a
+deployment.
