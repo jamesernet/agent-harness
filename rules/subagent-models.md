@@ -43,6 +43,13 @@ at launch, and never let one inherit your model silently.
   gpt-6.2, `sonnet` with gpt-6.1, `haiku` with `gpt-6-luna` and older. A model
   in a lower tier is smaller. The pairing is a working judgment, not a
   measurement.
+- Any other model, such as Grok, Gemini or a local model, has a tier only
+  where this machine declares one, in the private file the Git key
+  `llmctx.modelTiers` names. Before launching one, run `models check <model>
+  --session <your model>` with the agent-harness command, in the repository,
+  and follow its verdict: `run` goes ahead, `ask` asks, `refuse` stops. It
+  also applies the work context's data rule: a hosted model needs code egress
+  allowed, and only a model declared local runs where egress is off.
 - A run of the other coding agent, through `agent-harness delegate` or
   get-second-opinion, is a subagent too, and no role covers it. Name its model
   with that tool's option (`agent-harness delegate` requires `--model`) and
