@@ -17,24 +17,39 @@ publication content. With neither list configured, publication writes nothing
 and a registry-wide hook refresh visits no repository. Bootstrap still installs
 its own checkout's backstop explicitly.
 
-```text
-Public source -- tested-tag install --> Local agent configuration
-                                                ^
-                                                | local inputs
-                                  Private overlay + project rules
+The explicitly invoked setup interview prepares a reviewed fragment and note in
+a confirmed private configuration repository. It does not activate an include,
+install into an account, publish a mirror or change a work context. Live answers
+are private input, never material for this public source or tracker.
 
-Public text ---- publish sync ------> Configured website files
-                       ^
-                       | target map: llmctx.publish
-                Private Git config
-                       | registry: llmctx.repo
-                       v
-Public hook code -- hook refresh ---> Registered repository hooks
+```mermaid
+flowchart TB
+    accTitle: Public mechanisms and private setup have separate owners
+    accDescr: Public guidance and private choices feed the interview, which prepares private files. Separate owner activation supplies global configuration to later explicit install, publication and hook-refresh operations.
+    S["Public harness source"]
+    A["Private owner choices"]
+    I["Explicit setup interview"]
+    F["Private fragment and note"]
+    G["Private global Git config"]
+    C["Separate explicit operations"]
+    L["Local agent configuration"]
+    W["Configured website files"]
+    H["Registered repository hooks"]
+    S -->|"Supplies guidance"| I
+    A -->|"Supplies answers"| I
+    I -->|"Prepares after approval"| F
+    F -->|"Separate owner activation"| G
+    G -->|"Supplies selections"| C
+    S -->|"Supplies tested code and text"| C
+    C -->|"Install selected accounts and bundles"| L
+    C -->|"Publish sync uses llmctx.publish"| W
+    C -->|"Hook refresh uses llmctx.repo"| H
 ```
 
-*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `b025e6fdfb516399c3771c9523467f724560b088`;
+*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83`;
 sources: `bin/bootstrap.sh`, `bin/build-adapters.sh`, `bin/lib/publish.sh`,
-`bin/publish-sync.sh` and `bin/install-git-hooks.sh`. The figure describes
+`bin/publish-sync.sh`, `bin/install-git-hooks.sh` and
+`skills/setup-harness/SKILL.md`. The figure describes
 ownership and explicit operations, not an observed installation or publication.*
 
 The important crossings are untrusted contribution to executable guidance,
@@ -105,6 +120,68 @@ not establish that every reviewed change is safe.
 Revisit this boundary when a new source can write agent configuration, a new
 publication target is added, or a release begins executing code from another
 unverified source.
+
+## Setup interview boundary model
+
+**Status:** for review, draft 1 · **As of:** 2026-12-29 ·
+**Baseline:** `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83` (interview source) ·
+**Scope:** private fragment/note preparation only · **Author:** Codex
+
+The adopter supplies account names, paths and preferences. Repository files and
+forge metadata supply observations, not permission. The executing agent may
+prepare only the two reviewed files inside a confirmed private physical worktree.
+Public/unverified destinations, symlink escapes, invalid data, conflicts and a
+changed reviewed state stop the write. Activation remains a later owner action.
+
+```mermaid
+flowchart TB
+    accTitle: Setup preparation crosses from guidance to private artifacts only
+    accDescr: Public skill guidance reaches a local agent. Private adopter answers and observed repository state feed that agent, which prepares approved fragment and note files in a private worktree. Later activation by the owner is outside this interview.
+    subgraph public[Public guidance]
+        S["Setup skill"]
+    end
+    subgraph session[Local execution]
+        A["Adopter"]
+        I["Interview agent"]
+    end
+    subgraph private[Private configuration]
+        R["Existing files and metadata"]
+        F["Reviewed fragment and note"]
+    end
+    S -->|"Supplies procedure"| I
+    A -->|"Supplies choices and exact approval"| I
+    R -->|"Supplies observations, not authority"| I
+    I -->|"Prepares only approved contained files"| F
+```
+
+*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83` plus
+`skills/setup-harness/SKILL.md`. The diagram describes a
+model-followed procedure, not sandbox enforcement or observed activation.*
+
+Text equivalent: public instructions guide a local agent; private answers and
+observed configuration stay private. Only the adopter authorizes the exact two
+private artifacts. Existing files cannot grant authority. No edge in this model
+activates configuration or writes provider homes.
+
+The following priorities are a qualitative ordering by potential consequence,
+not measured probabilities. Likelihood is not estimated, so a numeric
+likelihood-times-impact score is not assigned. Controls below are specified in
+the skill; their presence is not proof that every model follows them.
+
+| Priority | Threat and crossing | STRIDE | Mitigation and verification | Owner / status |
+|---|---|---|---|---|
+| 1 | A false private-owner claim or an escaping path sends live answers to public/external files | Spoofing, information disclosure | Verify forge visibility or explicit local-only confirmation; validate physical containment and reject symlink/nonregular output components. Unknown/public/symlink decision cases cover refusals. | Skill author; procedural controls, review required on change |
+| 2 | An answer or repository note becomes a command or expands authority | Tampering, elevation of privilege | Treat observed text as data; use Git argument boundaries, no eval/source of drafts. The native-writer fixture round-trips shell syntax without executing it; it does not test arbitrary agent behavior. | Skill author; procedural controls, review required on change |
+| 3 | A stale approved diff overwrites owner edits or duplicates registrations | Tampering | Re-read starting bytes and origins before writing; resolve conflicts, retain existing ownership, make unchanged reruns a no-op. Concurrent-edit/conflict/rerun decision cases cover the required decisions. No filesystem transaction guarantee is claimed. | Skill author; procedural controls, review required on change |
+| 4 | A setup request becomes installation, login, routing activation or a policy lowering | Elevation of privilege | Prepare only a fragment/note; separate activation instructions. Approved-preparation and workstation-route cases preserve that boundary. Fixture readers create no account homes. | Skill author; procedural controls, review required on change |
+| 5 | A transcript, diagnostic or hidden answer store leaks personal setup or consumes unnecessary resources | Information disclosure, repudiation, denial of service | Read scoped nonsecret keys; no credential-store/environment dumps, hidden answer database or automatic model/network login. Keep new artifacts private (0700 directories/0600 files), retain choices rather than a transcript, support cancellation. The client owns chat retention; no tamper-proof audit trail is claimed. | Skill author; procedural controls, review required on change |
+
+An authorized person deliberately publishing their private files, a compromised
+agent/client, full disk encryption and provider authentication are outside this
+preparation model. Local path/visibility checks do not establish authentication
+isolation. Independent review must check this boundary and report its limits;
+no security or compliance certification follows from the fixture or decision
+scorer. Revisit this model if the interview gains an activation path.
 
 ## Visibility-change checklist
 

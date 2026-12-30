@@ -125,6 +125,7 @@ writes, so they never hardcode where a repo keeps its tracker, labels or briefs.
 | skill | invoke | focus | what it adds |
 |---|---|---|---|
 | [setup-skills](setup-skills/) | `/setup-skills` | per-repo config: tracker, label vocabulary, domain-doc layout, where briefs and handoffs go, worktree helper, merge proof | reports what the repo already answers instead of asking cold; refuses to recreate a briefs directory a repo has retired |
+| [setup-harness](setup-harness/) | `/setup-harness` | private adopter setup: tools, accounts, routing, bundles and repository profiles | prepares reviewed native configuration and a setup note; activation stays separate |
 | [triage](triage/) | `/triage` | issue and PR state machine | verifies the claim before the interview; writes agent-ready briefs; keeps a knowledge base of rejected requests; supporting [AGENT-BRIEF](triage/AGENT-BRIEF.md), [OUT-OF-SCOPE](triage/OUT-OF-SCOPE.md) |
 | [to-issues](to-issues/) | `/to-issues` | a plan into tracer-bullet vertical-slice issues | writes the parent PRD issue from the conversation first when none exists, without interviewing |
 | [orchestrate](orchestrate/) | `/orchestrate` · auto | plan coordination from a parent issue ledger | one durable comment, active-holder resumption, reports instead of transcripts, and the handoff to a fresh main-session orchestrator; the sole procedure for its duties and limits |

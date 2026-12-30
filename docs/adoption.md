@@ -188,8 +188,31 @@ Before adopting a release that removes the old built-in lists:
    the registry-wide command.
 
 Private configuration changes, hook refreshes and publication are separate
-operations performed by the consumer. The setup interview remains deferred
-under [ADR-006](https://github.com/jamesernet/agent-harness/issues/418).
+operations performed by the consumer.
+
+### Prepare setup through an interview
+
+Explicitly invoke `setup-harness` to prepare accounts, routing proposals, saved
+bundles and repository-profile proposals in your existing private configuration
+repository. It writes only the reviewed native Git fragment and setup note;
+activation, installation and sign-in are separate. It does not own work contexts.
+
+Before choosing a bundle, open a session at your stable harness checkout and ask:
+
+> Use the setup-harness skill at `skills/setup-harness/SKILL.md` to prepare my
+> private harness setup. Start by locating the existing private configuration owner.
+
+This explicit file-load entry works without installing the skill or changing the
+small default bundle. With `core` installed, invoke `/setup-harness` in Claude
+Code or `$setup-harness` in Codex. Neither runner selects it implicitly. See the
+[complete invented walkthrough](../skills/setup-harness/EXAMPLE.md) for all five
+choices, output files, isolated checks and later activation steps.
+
+The interview preserves existing values, asks only unanswered questions, and
+accepts skipping or cancelling. Live answers stay out of this public checkout and
+tracker. Account registration and routing do not prove authentication isolation.
+[ADR-006](https://github.com/jamesernet/agent-harness/issues/418) records ownership;
+workstation tooling remains responsible for identities and work contexts.
 
 ## Adopt one repository
 
