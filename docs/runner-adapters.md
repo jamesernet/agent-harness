@@ -211,9 +211,9 @@ platform; they are not a sandbox guarantee.
     from the model's answers, not from a dump of its context.
   - Not checked: a project's own `.claude/` directory, inherited hooks in a
     one-shot run in a folder never trusted, and what the account gate does
-    under Grok. By reading `bin/claude-hooks/account-gate.sh`, it acts only on
-    Claude Code's tool names, so it would not act on Grok's; no run has
-    shown this.
+    under Grok in an account-routed tree. Since #698 it judges Grok's tool
+    names as the Claude tools they stand for (below), but no Grok run has
+    shown it acting on one.
 - **Inherited hooks** run. In a trusted throwaway folder, the branch, account,
   irreversible and outward gates each ran on Grok's tool calls and logged
   `hook allowed`; an edit on `main` and a `git push` went ahead (#692). Grok
@@ -232,10 +232,11 @@ platform; they are not a sandbox guarantee.
   gate asks only where account routes are configured.
 - **A hook's `ask` holds.** A probe hook that answered `ask` for
   `search_replace` and `run_terminal_command` brought up a prompt naming it in
-  `auto-review`, `--permission-mode default` and `--always-approve`; the
-  prompt offers "Always allow", so a person can approve past it. A one-shot
-  `-p --always-approve` run refused the call and still exited 0 (#698). This
-  was a probe hook, not the fixed gates.
+  `auto-review`, `--permission-mode default` and `--always-approve`. The
+  prompts offer standing approvals (an allow for edits in the repository for
+  the session, "Always allow" for a command, always-approve mode), so a person
+  can approve past them. A one-shot `-p --always-approve` run refused the call
+  and still exited 0 (#698). This was a probe hook, not the fixed gates.
 - **Plan mode** stopped a file write only because the model followed its
   instruction; no tool was refused. Its instructions also permit writes to a
   plan file. In a one-shot run it does not run a shell command that needs

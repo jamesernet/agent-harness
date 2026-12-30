@@ -37,6 +37,7 @@ allow=(
   "README.md"                                                     # clone URL, ADR links, and the explanation of the frozen marker: a fork edits the URLs, keeps the explanation
   "SECURITY.md"                                                   # security contact: a fork replaces it
   "LICENSING.md"                                                  # names the owner of brand/: a fork replaces it with its own owner
+  "docs/adoption.md"                                              # ADR-006 citation: a fork keeps the public rationale or substitutes its own setup decision
   "docs/operating-rules-status.md"                                # links to the issues that track a declared rule or direction: a fork retargets or drops them
   "docs/operations.md"                                            # moved ADR links, publication examples and frozen-marker explanation: a fork retargets URLs/examples and keeps protocol identifiers
   "docs/publication-boundary.md"                                  # repository-specific branch-protection evidence: a fork replaces the link and records its own settings
@@ -47,29 +48,24 @@ allow=(
   "bin/gemini-hooks/gemini-gate.sh"                               # llmctx-hook source marker: preserve if promoting render-only hooks to managed installation
   "bin/gemini-hooks/environment-notice.sh"                        # llmctx-hook source marker: preserve if promoting render-only hooks to managed installation
   "bin/git-hooks/pre-commit"                                      # the hook header names its source repository: a fork renames it
-  "bin/install-git-hooks.sh"                                      # the default REPOS list: a fork replaces it (the llmctx.repo registry is the per-machine way)
   "bin/lib/context-policy.sh"                                     # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/lib/context-session.sh"                                    # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/lib/policy.sh"                                             # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/lib/skills.sh"                                             # LLMCTX_SKILL_MANAGED_BY -- a fork must NOT change this; see the comment on the line and ADR-001
   "bin/lib/target.sh"                                             # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
-  "bin/lib/publish.sh"                                            # SYNC_MAP consumer roots and ADR link: a fork replaces/empties the map and retargets the link
-  "bin/publish-sync.sh"                                           # CLI example names a default consumer: a fork edits the example
+  "bin/lib/publish.sh"                                            # public ADR link: a fork keeps the rationale or substitutes its decision record
   "docs/command-execution.md"                                     # upstream parser/workstation issue references: a fork keeps provenance or replaces its tracking
   "skills/README.md"                                              # clone URL: a fork edits it
   "skills/review-shopify-storefront/scripts/storefront-prices.sh" # the User-Agent names the repository: a fork renames it
-  "skills/tech-due-diligence/SKILL.md"                            # points at the owner's website repository for playbook templates: a fork edits or drops it
   "rules/git-workflow.md"                                         # public squash-stack reproduction citation: a fork may keep it or substitute its own evidence
   "standards/README.md"                                           # links to the issues that track candidate standards: a fork retargets or drops them
   "standards/accessibility.md"                                    # public evidence for the screen-reader pass recorded as its first use on real work: a fork keeps the citation or substitutes its own evidence
   "standards/written-deliverables.md"                             # public evidence for the upstream trial and owner calibration: a fork keeps the citations or substitutes its own evidence
-  "targets/cloudflare-pages.conf"                                 # "modelled on" note: a fork may leave it
   "templates/prompts/worked-examples.md"                          # historical public harness cases: a fork keeps their source citations or substitutes its own examples
   "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
   "tests/forkability-test.sh"                                     # this file
   "tests/fixtures/queue-overlap/510-published-stack.json"         # immutable upstream historical replay and evidence provenance: a fork keeps these identifiers with the fixture, or replaces the complete historical case
   "tests/queue-overlap-test.sh"                                   # repository identity in the historical replay: a fork keeps it aligned with the upstream fixture, or updates both for a replacement case
-  "tests/git-hook-test.sh"                                        # asserts the default REPOS entry is skipped when absent: changes with bin/install-git-hooks.sh
   "tests/agents-install-test.sh"                                  # asserts the frozen marker value: must NOT change
   "tests/skills-adoption-test.sh"                                 # asserts frozen marker, keep aligned
   "tests/skills-install-test.sh"                                  # asserts the frozen marker value: must NOT change

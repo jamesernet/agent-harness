@@ -108,7 +108,7 @@ tool="$LLMCTX_TOOL"
 # edit` pass from a personal directory and denied `direnv allow` — the very
 # fix the denial prints — from inside the client tree.
 cwd="$(printf '%s' "$input" | jq -r '.cwd // "."')"
-target="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.path // .tool_input.target_notebook // ""')"
+target="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // .tool_input.target_notebook // ""')"
 if [[ -z "$target" && "$tool" == "Bash" ]]; then
   cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // ""')"
   # The remediation this hook prints is `touch <account>/.allow-cross-account`,

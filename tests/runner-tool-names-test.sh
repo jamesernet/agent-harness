@@ -19,7 +19,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$SCRIPT_DIR/.." && pwd)"
 HOOKS="$SRC/bin/claude-hooks"
 
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/llmctx-runner-tools.XXXXXX")"
+# No "llmctx" in the name: the outward gate reads that word as a payload that
+# may be covered, which would hide whether its no-library fallback fires.
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/runner-tool-names.XXXXXX")"
 tmp="$(cd "$tmp" && pwd)"
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home"
@@ -62,8 +64,10 @@ decide() { # <gate, or a path to one> <payload> -> allow|ask|deny
   printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // "allow"' 2>/dev/null || echo allow
 }
 
-reason() { # <gate> <payload>
-  printf '%s' "$2" | TMPDIR="$scratch_root" bash "$HOOKS/$1" 2>/dev/null |
+reason() { # <gate, or a path to one> <payload>
+  local hook="$1"
+  [[ "$hook" == /* ]] || hook="$HOOKS/$hook"
+  printf '%s' "$2" | TMPDIR="$scratch_root" bash "$hook" 2>/dev/null |
     jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null || true
 }
 
@@ -99,7 +103,7 @@ same "$G" "an edit on main, as StrReplace with path" \
 same "$G" "a write on main, as Write with path" \
   "$(call Write "$repo" "$(file_in "$note")")" "$(call Write "$repo" "$(path_in "$note")")"
 same "$G" "a notebook edit on main, as EditNotebook" \
-  "$(call NotebookEdit "$repo" "$(file_in "$book")")" \
+  "$(call NotebookEdit "$repo" "$(jq -nc --arg f "$book" '{notebook_path:$f, new_source:"x"}')")" \
   "$(call EditNotebook "$repo" "$(jq -nc --arg f "$book" '{target_notebook:$f}')")"
 same "$G" "a commit on main, as run_terminal_command" \
   "$(call Bash "$repo" "$(cmd_in "$COMMIT")")" "$(call run_terminal_command "$repo" "$(cmd_in "$COMMIT")")"
@@ -137,6 +141,19 @@ same "$lonely/outward-gate.sh" "a push with no libraries, as run_terminal_comman
   "$(call Bash "$repo" "$(cmd_in "$PUSH")")" "$(call run_terminal_command "$repo" "$(cmd_in "$PUSH")")"
 [[ "$(decide "$lonely/outward-gate.sh" "$(call frobnicate "$repo" "$(cmd_in "$PUSH")")")" == ask ]] ||
   fail "outward-gate.sh with no libraries let an unknown tool's push through"
+# The ask comes from the fallback, not from a judgment that found libraries.
+[[ "$(reason "$lonely/outward-gate.sh" "$(call run_terminal_command "$repo" "$(cmd_in "$PUSH")")")" == *"one of its libraries is missing"* ]] ||
+  fail "the copy of outward-gate.sh with no libraries did not ask through its fallback"
+# A separate git dir's config names no covered command; an Edit to it asks, and
+# so must the runner's edit.
+# The fixture paths alone must not make the lonely gate ask, or the case below
+# would pass whatever its fallback does: a word the gate watches for in the
+# temporary directory's path would do it.
+[[ "$(decide "$lonely/outward-gate.sh" "$(call search_replace "$repo" "$(file_in "$note")")")" == allow ]] ||
+  fail "test setup: the fixture paths alone make the outward gate with no libraries ask"
+same "$lonely/outward-gate.sh" "an edit to a separate git dir's config with no libraries, as search_replace" \
+  "$(call Edit "$repo" "$(file_in "$tmp/gitdir/config")")" \
+  "$(call search_replace "$repo" "$(file_in "$tmp/gitdir/config")")"
 
 # ---------------------------------------------------------- irreversible gate
 G=irreversible-gate.sh

@@ -658,11 +658,36 @@ bin/agent-harness publish sync --check
 
 Normal sync skips consumer repositories that are not cloned and never creates repository roots. Check mode treats missing repositories and marker-block drift as failures. Content intended to remain private does not belong in `rules/`, `brand/`, or anything else that is published.
 
-By default a sync writes every consumer, at the roots in the script's map, from this working tree. `--consumer <name>` limits it to one consumer, named by its directory (`jamesernet.com`, `emergentlabs.xyz`). `--root <path>` points that consumer at another checkout, such as a worktree, and needs `--consumer`. `--ref <git-ref>` reads the sources from a commit or tag of this repository. The flags combine with each other and with `--check`. To update a site worktree from a release:
+Publication has no built-in destinations. Supply repeated entries in global Git
+configuration, directly or through a private included file:
 
 ```sh
-bin/agent-harness publish sync --consumer jamesernet.com \
-  --root ~/repos/github.com/emergentlabs/jamesernet.com-worktrees/<slug> --ref v0.18.0
+git config --global --add llmctx.publish 'rules/communication-style.md|~/sites/docs.example|lib/communication.md'
+```
+
+Each entry is `source|consumer-root|target`. Source and target paths are relative
+to the harness and consumer roots; the consumer root is absolute or starts with
+`~/`. Paths may contain spaces, but no pipe, newline or carriage return. Relative
+paths cannot contain empty, `.` or `..` components. Sources must be tracked
+regular files. Paths below either root cannot traverse symlinks or Git metadata.
+The complete map is validated before consumer writes; conflicting selected
+destinations are rejected, including ancestor/descendant targets and conflicts
+introduced by `--root`. Collision comparisons ignore ASCII case on every
+platform; a portable map cannot depend on case-distinct names. Existing targets
+must be regular files. Invalid
+configuration exits 2. Repository-local Git configuration supplies no entries.
+
+With no entries, sync and check report that nothing is configured, exit 0 and
+publish nothing. Register existing destinations privately before adopting this
+change; no old site list is imported automatically.
+
+By default a sync writes every configured consumer from this working tree.
+`--consumer <name>` limits it to one consumer, named by its root directory
+(`docs.example` in this example). `--root <path>` points that consumer at another checkout, such as a worktree, and needs `--consumer`. `--ref <git-ref>` reads the sources from a commit or tag of this repository. The flags combine with each other and with `--check`. To update a site worktree from a release:
+
+```sh
+bin/agent-harness publish sync --consumer docs.example \
+  --root ~/sites/docs-worktree --ref v0.18.0
 ```
 
 ## Work contexts
@@ -769,7 +794,7 @@ here — see [ADR-001](https://github.com/jamesernet/agent-harness/issues/21) an
 
 ## Update
 
-Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Then run `bin/install-git-hooks.sh` with no arguments, on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 8 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
+Fetch tags, deliberately check out the desired release, run `install.sh`, then run `doctor`. Register intended refresh targets in private global Git configuration, then run `bin/install-git-hooks.sh` with no arguments on each machine: `install.sh` refreshes the Git hook and its policy library in this checkout only and `doctor` checks only those, so every other repository's copy stays at the old release until this runs (Release step 8 says what it prints). Do not automate `git pull` against `main`. The workstation repository should choose the release; this repository should remain unaware of machine inventory and Git identities.
 
 ## Develop skills
 
@@ -820,8 +845,8 @@ release-based sync examples. Publication is separate from installation.
    this object.
 7. Let tag CI verify the tag and portable suite before workstation automation adopts it.
 8. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
-   with no arguments walks the built-in repositories and every `llmctx.repo`
-   registration and prints `current`, `refreshed` or `installed` per repository
+   with no arguments walks only global `llmctx.repo` registrations, including
+   private Git includes, and prints `current`, `refreshed` or `installed` per repository
    with a summary. The hook and its policy library live in `.git/`, which is
    never cloned, so a release that changes either leaves every repository's
    guard behind until this runs; a `refreshed` line is one that had.

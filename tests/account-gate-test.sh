@@ -49,6 +49,17 @@ jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$out" | grep 'routed to
 
 [[ -z "$(run "$(payload Read "$HOME/repos/acme/app/x.py" "$HOME")")" ]] || fail "Read was judged"
 
+# A Claude Code NotebookEdit names its file in notebook_path (#727), and is
+# judged by that file, as an Edit is.
+notebook_payload() { # <notebook path> <cwd>
+  jq -cn --arg f "$1" --arg c "$2" \
+    '{tool_name:"NotebookEdit", session_id:"test", cwd:$c, tool_input:{notebook_path:$f, new_source:"x"}}'
+}
+denied "$(run "$(notebook_payload "$HOME/repos/acme/app/b.ipynb" "$HOME/repos/personal")")" ||
+  fail "a NotebookEdit to a routed notebook, from a personal directory, was not denied"
+[[ -z "$(run "$(notebook_payload "$HOME/repos/personal/b.ipynb" "$HOME/repos/acme/app")")" ]] ||
+  fail "a NotebookEdit to a personal notebook, from a routed directory, was denied"
+
 denied "$(run "$(payload Bash "" "$HOME/repos/acme/app")")" || fail "Bash with cwd under a routed path was not denied"
 
 # A relative file_path resolves against the payload cwd.

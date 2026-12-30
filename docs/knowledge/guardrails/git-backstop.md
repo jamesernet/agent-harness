@@ -3,9 +3,12 @@ type: Concept
 title: Git backstop
 description: The Git pre-commit hook that applies the branch rule to every committer, and why it can warn where a gate can ask.
 tags: [guardrails, git-hooks]
-generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
+generated: { by: process:codex-portable-setup, at: 2026-12-29T12:30:56Z }
 status: draft
 sources:
+  - id: registry
+    resource: https://github.com/jamesernet/agent-harness/blob/b025e6fdfb516399c3771c9523467f724560b088/bin/install-git-hooks.sh
+    title: "Registry-only Git-hook refresh"
   - id: hook
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/git-hooks/pre-commit
     title: "Git pre-commit backstop"
@@ -45,7 +48,10 @@ set.[^bootstrap]
 
 The installed copy lives in `.git/`, which is never cloned. A release that
 changes the hook leaves every repository's copy behind until
-`bin/install-git-hooks.sh` is run again.[^ops] A repository that sets
+`bin/install-git-hooks.sh` is run again.[^ops] With no arguments it refreshes
+only global `llmctx.repo` registrations, including private includes; an empty
+registry refreshes none. An explicit repository argument needs no registration.[^registry]
+A repository that sets
 `core.hooksPath` has handed that seam to another framework, and `agent-harness repo diff`
 reports whether the branch policy is enforced there at all.[^policy]
 
@@ -53,3 +59,5 @@ reports whether the branch policy is enforced there at all.[^policy]
 [^ops]: Operations reference, Release, `docs/operations.md`.
 [^policy]: Repository policy reference, `docs/repository-policy.md`.
 [^bootstrap]: Installer, this checkout's Git hooks, `bin/bootstrap.sh`.
+
+[^registry]: Registered Git-hook refresh targets, `bin/install-git-hooks.sh`.

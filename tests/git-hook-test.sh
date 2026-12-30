@@ -90,8 +90,7 @@ git -C "$repo" checkout -q --detach
 git -C "$repo" checkout -q -b feature/ambiguous
 (cd "$repo" && "$hook" >/dev/null 2>&1) || fail "the backstop blocked a feature branch beside an ambiguous ref"
 
-# The llmctx.repo registry. HOME is redirected so the built-in repo paths
-# resolve inside the sandbox and this test can never install into a real repo.
+# The llmctx.repo registry and HOME are isolated from real repository targets.
 reg_home="$tmp/reghome"
 mkdir -p "$reg_home"
 
@@ -101,6 +100,11 @@ mkreg_repo() {
   git -C "$path" init -q
   git -C "$path" symbolic-ref HEAD refs/heads/main
 }
+
+# No registration means no implicit repositories are visited or modified.
+out="$(HOME="$reg_home" "$SRC/bin/install-git-hooks.sh")"
+[[ "$out" == 'git hooks: 0 current, 0 refreshed, 0 installed, 0 skipped' ]] ||
+  fail "an empty registry still visited implicit targets: $out"
 
 mkreg_repo "$reg_home/registered"
 mkreg_repo "$reg_home/tilde-registered"
@@ -137,17 +141,28 @@ installed_twice="$(printf '%s\n' "$out" | grep -c "installed pre-commit -> $reg_
 [[ "$installed_twice" -eq 1 ]] ||
   fail "a repo registered twice was installed $installed_twice times, expected 1"
 
-# Additive, not a replacement: the built-ins are still attempted. Inside the
-# sandbox they do not exist, so each one reports as skipped rather than silently
-# dropping out of the list.
-grep -q "skip: $reg_home/repos/github.com/jamesernet/agent-harness" <<<"$out" ||
-  fail "the built-in repos were replaced by the registry instead of extended"
+grep -q '^git hooks: 0 current, 0 refreshed, 2 installed, 0 skipped$' <<<"$out" ||
+  fail "the registry refresh visited targets outside its two registrations: $out"
 
-# An explicit argument list is neither the built-ins nor the registry.
+# A private include can supply paths containing spaces.
+mkreg_repo "$reg_home/included repo"
+# shellcheck disable=SC2088 # the installer expands this literal tilde
+git config --file "$tmp/private.gitconfig" --add llmctx.repo '~/included repo'
+git config --global include.path "$tmp/private.gitconfig"
+out_included="$(HOME="$reg_home" "$SRC/bin/install-git-hooks.sh")"
+[[ -x "$reg_home/included repo/.git/hooks/pre-commit" ]] ||
+  fail "a private included registry entry did not receive its hook: $out_included"
+
+# An explicit argument list bypasses the registry, even an invalid entry.
+# shellcheck disable=SC2088 # deliberately invalid registry data
+git config --global --add llmctx.repo '~someone-else/ignored'
 mkreg_repo "$reg_home/explicit"
 out="$(HOME="$reg_home" "$SRC/bin/install-git-hooks.sh" "$reg_home/explicit")"
 grep -q "$reg_home/registered" <<<"$out" &&
   fail "an explicit repo list did not override the registry"
+[[ "$out" == *'git hooks: 0 current, 0 refreshed, 1 installed, 0 skipped'* ]] ||
+  fail "an explicit refresh still inspected an invalid registration: $out"
+git config --global --unset llmctx.repo '~someone-else/ignored'
 
 # --- the scaffold's placeholder asks to be replaced ---------------------------
 #

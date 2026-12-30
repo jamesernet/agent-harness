@@ -49,7 +49,7 @@ flowchart TB
 
 *Routes as built at `273db6a`; draft, for review, 27 Dec 2026. Baseline:
 `273db6a`, `bin/agent-msg.sh`, `bin/agent-delegate.sh`,
-`rules/handoff-and-briefs.md` and `rules/session-messages.md`. Either agent can
+`rules/handoff-and-briefs.md` and `rules/session-messages.md`. Re-checked against #720, which adds to the handoff rule a claim an orchestrator makes for its implementer; no node changes. Either agent can
 be session A or B. Not shown: B's replies, which take the same `msg` route back,
 the report the delegate helper prints beside the patch, and the hooks and gates
 inside each session. Every edge is solid: each route was checked against the code.

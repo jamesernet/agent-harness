@@ -31,18 +31,14 @@ screenshots are not yet trustworthy.
 
 ## Tooling
 
-**Site Snapshot Explorer** (`snapshot.emergentlabs.xyz`) implements the capture
+Prefer a capture tool supplied by the project when it supports the record
 below: same-origin crawl, three viewports, stable URL-derived filenames, a
 manifest, and a contact sheet laying every page against every viewport. Stable
-names are what make before/after comparison possible — a later run over the
-same URLs lines up file-for-file with an earlier one.
+names let a later run over the same URLs line up file-for-file. Follow the
+project's instructions for running its tool locally or using a deployed instance.
 
-Run it from its own checkout (`npm run dev`, then the UI or
-`scripts/capture-run.mjs`), or use the deployed instance.
-
-Where that is unavailable, drive Playwright directly and implement the same
-settle sequence — the traps below are properties of the web, not of any one
-tool, and a hand-rolled capture hits every one of them.
+Where no suitable tool is available, drive Playwright directly and implement
+the same settle sequence. The traps below apply whichever capture tool is used.
 
 ## Measuring brand assets
 

@@ -32,7 +32,7 @@ stateDiagram-v2
 *Maintainer workflow as designed, for review, 27 Dec 2026. Baseline: `273db6a`,
 [grab](skills/grab/SKILL.md), [review queue](skills/review-merge-queue/SKILL.md)
 and [Git workflow](rules/git-workflow.md). This is a working procedure, not a
-claim that GitHub enforces every step.*
+claim that GitHub enforces every step. Re-checked against #720, which adds to `grab` step 1 a claim an orchestrator makes for its implementer; no node changes.*
 
 Claim agreed work before implementation and use a feature branch, with a
 separate worktree when sessions run concurrently. Blocking findings go back
