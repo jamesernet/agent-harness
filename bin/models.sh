@@ -47,8 +47,13 @@ usage_error() {
 
 TIERS="fable opus sonnet haiku" # largest first
 
+# The rule's Claude-Codex pairing as ranked_tier applies it, so that
+# tests/models-test.sh, which compares it with the rule, tests the tiers used.
 pairing() {
-  printf '%s\n' "fable gpt-6.3" "opus gpt-6.2" "sonnet gpt-6.1" "haiku gpt-6-luna"
+  local codex
+  for codex in gpt-6.3 gpt-6.2 gpt-6.1 gpt-6-luna; do
+    echo "$(ranked_tier "$codex") $codex"
+  done
 }
 
 # The tier of a model the subagent-model rule ranks, or nothing. Codex
@@ -95,7 +100,11 @@ load_declarations() {
   file="$(
     while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
     git -C "$root" config --path --get llmctx.modelTiers 2>/dev/null
-  )" || return 0
+  )" || {
+    # Exit 1 is an unset key; any other failure is a config git cannot read.
+    [[ $? -eq 1 ]] || DECLARATIONS_ERROR="cannot read llmctx.modelTiers: git config failed"
+    return 0
+  }
   if [[ "$file" != /* || ! -f "$file" ]]; then
     DECLARATIONS_ERROR="llmctx.modelTiers must name an existing absolute TOML path"
     return 0
@@ -197,6 +206,7 @@ cmd_check() {
     esac
   done
   [[ -n "$model" ]] || usage_error "name the model to check"
+  [[ -d "$root" ]] || usage_error "--repo needs a directory: $root"
   is_ranked_family "$model" &&
     usage_error "'$model' is a Claude or Codex model, ranked by the subagent-model rule; this command is for other models"
 

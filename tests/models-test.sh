@@ -108,9 +108,19 @@ check "$plain" qwen-fixture:30b --session gpt-6.1
 verdict_is "Codex session, older tier" run "haiku is below the session's sonnet"
 check "$plain" grok-fixture --session gpt-7
 verdict_is "a session model the rule does not rank" ask "cannot tell the tier of the session model gpt-7"
+# Every name the rule ranks gets its tier: a declared model in the session's
+# own tier asks, one below it runs.
+for session in haiku claude-haiku-5-5 'haiku[1m]' gpt-6-luna gpt-6 gpt-5 gpt-5.5; do
+  check "$plain" qwen-fixture:30b --session "$session"
+  verdict_is "a $session session ranks haiku" ask "haiku is not below the session's haiku"
+done
+for session in fable claude-fable-5-2 gpt-6.3 gpt-6.3-mini; do
+  check "$plain" gemini-fixture --session "$session"
+  verdict_is "a $session session ranks fable" run "opus is below the session's fable"
+done
 
 # The rule ranks Claude and Codex models itself.
-for ranked in opus claude-sonnet-5-5 gpt-6.2 gpt-6-luna; do
+for ranked in opus claude-sonnet-5-5 gpt-6.2 gpt-6-luna gpt-7 gpt-6.4; do
   check "$plain" "$ranked" --session opus
   [[ $rc == 2 && "$err" == *"ranked by the subagent-model rule"* ]] ||
     fail "a Claude or Codex model was given a declared tier: $ranked rc=$rc $err"
@@ -173,6 +183,12 @@ git config --global llmctx.modelTiers relative.toml
 check "$plain" grok-fixture --session opus
 verdict_is "a relative path" refuse "absolute"
 git config --global llmctx.modelTiers "$tmp/tiers.toml"
+# A Git config that git cannot read is not an unset key.
+cp "$GIT_CONFIG_GLOBAL" "$tmp/global.good"
+printf '[broken\n' >>"$GIT_CONFIG_GLOBAL"
+check "$plain" grok-fixture --session opus
+verdict_is "an unreadable Git config" refuse "cannot read llmctx.modelTiers"
+cp "$tmp/global.good" "$GIT_CONFIG_GLOBAL"
 
 # --- list, which doctor reads ---
 
@@ -192,6 +208,10 @@ check "$plain"
 [[ $rc == 2 ]] || fail "check without a model: rc=$rc"
 check "$plain" grok-fixture --session
 [[ $rc == 2 ]] || fail "--session without a model: rc=$rc"
+check "$plain" grok-fixture --repo "$tmp/no-such-dir"
+[[ $rc == 2 && "$err" == *"--repo needs a directory"* ]] || fail "--repo naming no directory: rc=$rc $out"
+check "$plain" grok-fixture --repo "$tmp/tiers.toml"
+[[ $rc == 2 ]] || fail "--repo naming a file: rc=$rc $out"
 
 # --- the copied pairing agrees with the rule ---
 
