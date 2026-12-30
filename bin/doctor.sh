@@ -1168,6 +1168,22 @@ if [[ -n "$routes" ]]; then
   fi
 fi
 
+# Model tiers (#751): a model outside Claude and Codex has a tier only where
+# this machine declares one. The file names models and tiers, no endpoints.
+# Read from / so that no repository's own config takes part.
+if [[ -z "$(git config --global --includes --get llmctx.modelTiers 2>/dev/null || true)" ]]; then
+  add_check model-tiers PASS "no model tiers declared (llmctx.modelTiers is unset), so a launch to a model outside Claude and Codex asks" ""
+elif tiers_listing="$(cd / && "$SCRIPT_DIR/models.sh" list 2>&1)"; then
+  if [[ -z "$tiers_listing" ]]; then
+    add_check model-tiers PASS "llmctx.modelTiers names a file that declares no model" ""
+  else
+    add_check model-tiers PASS "model tiers declared: $(awk -F '\t' '{ printf "%s%s (%s, %s, tier %s)", (NR > 1 ? ", " : ""), $1, $2, $3, $4 }' <<<"$tiers_listing")" ""
+  fi
+else
+  add_check model-tiers FAIL "${tiers_listing#agent-harness models: }" \
+    "fix the file llmctx.modelTiers names, as docs/operations.md \"Model tiers\" describes"
+fi
+
 if [[ "$quiet" -eq 0 ]]; then
   if [[ "$output_json" -eq 1 ]]; then
     jq -s --argjson healthy "$([[ "$failures" -eq 0 ]] && echo true || echo false)" \

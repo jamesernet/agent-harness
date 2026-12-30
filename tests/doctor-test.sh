@@ -206,6 +206,25 @@ jq -e 'all(.checks[]; (.id | startswith("codex-global-guidance")) or (.id | star
 jq -e '.scope == "installation-and-accounts" and .estateChecked == false' "$tmp/healthy.json" >/dev/null ||
   fail "doctor health did not disclose its limited scope"
 
+# Model tiers (#751): doctor reports what this machine declares, and a file it
+# cannot read is a failure, reported without the file's contents.
+jq -e 'any(.checks[]; .id == "model-tiers" and .status == "PASS" and (.detail | contains("unset")))' "$tmp/healthy.json" >/dev/null ||
+  fail "doctor did not report that no model tiers are declared"
+printf '[[model]]\nfamily = "grok"\nname = "grok-fixture"\nhosting = "hosted"\ntier = "sonnet"\n' >"$tmp/tiers.toml"
+git config --global llmctx.modelTiers "$tmp/tiers.toml"
+HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/tiers.json" ||
+  fail "a valid model-tier file made doctor fail"
+jq -e 'any(.checks[]; .id == "model-tiers" and .status == "PASS" and (.detail | contains("grok-fixture (grok, hosted, tier sonnet)")))' "$tmp/tiers.json" >/dev/null ||
+  fail "doctor did not report the declared model tier"
+printf '[[model]]\nname = "secret-endpoint-text" [\n' >"$tmp/tiers.toml"
+if HOME="$test_home" "$copy/bin/agent-harness" doctor --json >"$tmp/bad-tiers.json"; then
+  fail "an invalid model-tier file was reported healthy"
+fi
+jq -e 'any(.checks[]; .id == "model-tiers" and .status == "FAIL")' "$tmp/bad-tiers.json" >/dev/null ||
+  fail "an invalid model-tier file was not reported"
+! grep -q secret-endpoint-text "$tmp/bad-tiers.json" || fail "doctor printed the model-tier file's contents"
+git config --global --unset llmctx.modelTiers
+
 # Global override findings describe file presence and content, not effective
 # project guidance. An empty override is skipped; a nonempty one shadows AGENTS.md.
 mkdir -p "$test_home/.codex"
