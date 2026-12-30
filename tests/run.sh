@@ -3,6 +3,34 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# TESTS_SHARD=k/n runs every n-th test file, starting at the k-th, so CI can
+# split the suite across n jobs that together run each file once. Unset or
+# empty runs every file. It is cleared here so a test that runs a copy of this
+# script gets the whole of its own suite.
+shard="${TESTS_SHARD:-1/1}"
+unset TESTS_SHARD
+if [[ ! "$shard" =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] || ((${shard%/*} > ${shard#*/})); then
+  echo "TESTS_SHARD must be k/n with 1 <= k <= n, not '$shard'" >&2
+  exit 2
+fi
+shard_index=$((${shard%/*} - 1))
+shard_count="${shard#*/}"
+test_files=()
+index=0
+for test_file in "$SCRIPT_DIR"/*-test.sh; do
+  if ((index % shard_count == shard_index)); then
+    test_files+=("$test_file")
+  fi
+  index=$((index + 1))
+done
+if ((${#test_files[@]} == 0)); then
+  echo "shard $shard: no test files"
+  exit 0
+fi
+if [[ "$shard" != 1/1 ]]; then
+  echo "shard $shard: ${#test_files[@]} of $index test files"
+fi
+
 # Git exports repository-local variables to hooks. Clear them before tests
 # create temporary repositories, or their Git commands can mutate the caller.
 while IFS= read -r variable; do
@@ -41,7 +69,7 @@ trap 'rm -rf "$SUITE_TMP"' EXIT
 # xargs (BSD and GNU alike) bounds the concurrency without `wait -n`, which the
 # macOS /bin/bash 3.2 lacks. The child always exits 0: a failure is recorded as
 # a marker file, so xargs never stops early and every test reports.
-printf '%s\0' "$SCRIPT_DIR"/*-test.sh |
+printf '%s\0' "${test_files[@]}" |
   xargs -0 -n 1 -P "$jobs" bash -c '
     name="$(basename "$1")"
     home="$(mktemp -d "$SUITE_TMP/home.XXXXXX")"
@@ -49,7 +77,7 @@ printf '%s\0' "$SCRIPT_DIR"/*-test.sh |
   ' run-test
 
 failed=""
-for test_file in "$SCRIPT_DIR"/*-test.sh; do
+for test_file in "${test_files[@]}"; do
   name="$(basename "$test_file")"
   cat "$SUITE_TMP/$name.log"
   [[ ! -e "$SUITE_TMP/$name.failed" ]] || failed="$failed $name"
