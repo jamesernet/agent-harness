@@ -66,9 +66,11 @@ stateDiagram-v2
 [installation entry point](../install.sh), [installation and diagnostic implementations](../bin/)
 and [verification guidance](operations.md#install-and-verify).
 The directory citation includes component installers and shared helpers in release re-checks.
-Re-checked at `ead1527` after #738 made the skills installer refuse conflicting
-targets and #711 and #713 moved publication and hook-refresh targets into private
-configuration; none changes the successful path, so no node changes.
+Re-checked at `ead1527` after #738 moved the skills installer's conflict check
+into a library that reports every conflicting pair, and #711 and #713 moved
+publication and hook-refresh targets into private configuration; the other
+`bin/` changes are gate and caption-reader internals. None changes the
+successful path, so no node changes.
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
