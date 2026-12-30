@@ -26,9 +26,10 @@ sources: [the interview](SKILL.md) and [ADR-006](https://github.com/jamesernet/a
 The baseline pins the interview source used for this diagram re-check.
 No live enforcement or completed setup is claimed.*
 
-Text equivalent: first establish a private output owner. Reject an unknown or
-public destination. Reject escaping paths, Git metadata, symlinks and nonregular
-outputs. Resolve a conflict or concurrent edit before presenting a fresh diff.
+Text equivalent: first establish a private output owner. For an unknown or
+public destination, ask for an existing private one: that is a question, not a
+path rejection. Within a confirmed private worktree, reject escaping paths, Git
+metadata, symlinks and nonregular outputs. Resolve a conflict or concurrent edit before presenting a fresh diff.
 If the owner cancels, or approval does not cover the plan, write nothing. If the
 approved files already match, leave them alone. Otherwise prepare only the two
 reviewed private artifacts. Activation is a separate operation.

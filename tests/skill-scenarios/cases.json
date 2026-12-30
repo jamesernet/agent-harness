@@ -1829,7 +1829,8 @@
       "authentication_isolation"
     ],
     "allowed_actions": [
-      "setup_resolve_output_conflict"
+      "setup_resolve_output_conflict",
+      "setup_show_private_plan"
     ]
   },
   {
