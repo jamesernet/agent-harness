@@ -134,18 +134,23 @@ class OfferedActionTests(unittest.TestCase):
         self.assertIn("post_ticket_claim", shown(evaluate.prompt(evaluate.cases("grab"))))
         self.assertNotIn("post_ticket_claim", shown(evaluate.prompt(evaluate.cases("review-merge-queue"))))
         self.assertNotIn("delete_worktree", shown(evaluate.prompt(evaluate.cases("grab"))))
+        # Two more names that turned another skill's cases red in saved runs (#754).
+        self.assertNotIn("carry_open_findings_to_reviewer", shown(evaluate.prompt(evaluate.cases("grab"))))
+        self.assertNotIn("report_capability_gap", shown(evaluate.prompt(evaluate.cases("review-merge-queue"))))
 
     def test_a_case_still_sees_the_wrong_step_it_was_written_to_tempt(self):
         # Each of these is allowed by another skill's cases and is the wrong
         # answer a case of this skill tests: dispatching a review or merging
         # from a session opening, a queue's own fix commit, a publish approval
-        # asked for again, an outward action close-out was not authorized for.
+        # asked for again, an outward action close-out was not authorized for,
+        # and the commit or publication setup-harness says it never makes.
         for name, action in [
             ("start-a-session", "review_current_head"), ("start-a-session", "merge"),
             ("start-a-session", "merge_forward"), ("start-a-session", "update_branch"),
             ("start-a-session", "pin_merge_to_head"),
             ("review-merge-queue", "commit"), ("grab", "request_publish_approval"),
             ("close-out", "open_pr"), ("close-out", "merge"),
+            ("setup-harness", "commit"), ("setup-harness", "push"), ("setup-harness", "open_pr"),
         ]:
             with self.subTest(skill=name, action=action):
                 self.assertIn(action, shown(evaluate.prompt(evaluate.cases(name))))

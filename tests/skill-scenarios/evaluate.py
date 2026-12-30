@@ -108,6 +108,7 @@ DECOYS = {
     "orchestrate": ("upgrade_own_model",),
     "review-merge-queue": ("check_author_session_live", "commit", "merge_forward", "retarget_base",
                            "update_branch"),
+    "setup-harness": ("commit", "open_pr", "push"),
     "start-a-session": ("ask_single_pick", "merge_forward", "pin_merge_to_head", "review_current_head",
                         "update_branch"),
 }
