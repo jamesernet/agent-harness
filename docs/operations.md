@@ -839,6 +839,9 @@ README's quick start does.
    - Write the subject as `Agent Harness vX.Y.Z: <what changed, as a claim>`.
      Nothing parses it, which is how one tag went out with a placeholder for a
      subject and another with only its version.
+     Where the release deprecates or breaks anything in
+     [What a release may change](#what-a-release-may-change), the subject
+     says so.
    - So far a new capability has been a minor version, and a fix or a
      documentation change a patch.
    - A pushed tag is never replaced. A machine that already fetched it refuses
@@ -890,6 +893,70 @@ configuration itself belongs to the machine and stays as it is.
 
 Tags and branches are not created or pushed by repository scripts. Those
 external Git actions remain explicit.
+
+### What a release may change
+
+From v1.0.0, a release within a major version keeps the surface below
+working. Until then this section says what v1.0.0 will promise: a minor
+release may still change the surface, and its tag subject says so.
+
+- **Installer:** `install.sh`.
+- **`agent-harness` subcommands:** `install`, `version`, `doctor`, `runner`,
+  `queue`, `explain`, `account`, `skills`, `agents`, `client`, `context`,
+  `vendor`, `env`, `repo`, `publish`, `msg`, `delegate`, `session-title`.
+- **`bin/worktree.sh` subcommands:** `new`, `ls`, `rm`, `path`, `status`,
+  `reclaim`, `sweep`, `session-name`, `sessions`.
+- **`.llmctx.json` keys:** `schemaVersion`, `profile`, `branchPolicy`,
+  `irreversiblePolicy`, `outwardPolicy`, `protectedBranches`, `briefs`,
+  `claudeImport`, `strandedExempt`, `mergePolicy`, `hooks`, `environment`.
+- **Git configuration keys:** `llmctx.accountHook`, `llmctx.accountRoute`,
+  `llmctx.branchPolicy`, `llmctx.claudeAccount`, `llmctx.codexAccount`,
+  `llmctx.contextProfile`, `llmctx.irreversiblePolicy`, `llmctx.mergePolicy`,
+  `llmctx.outwardPolicy`, `llmctx.profile`, `llmctx.protectedBranches`,
+  `llmctx.publish`, `llmctx.repo`, `llmctx.secretBoundCommand`,
+  `llmctx.sessionCode`, `llmctx.skillBundle`, `branch.<branch>.llmctxGrant`.
+- **Work-context file keys:** `context.id`, `cloud.aws_profile`,
+  `cloud.aws_write_profile`, `ai.agents_allowed`, `ai.allow_code_egress`,
+  `providers.claude.policy`, `providers.claude.account`,
+  `providers.claude.models`, `providers.claude.max_effort`, and the legacy
+  `aws.default_profile`, `aws.write_profile` and `providers.claude.mode`.
+- **`--json` output:** the fields the docs describe, for each command that
+  takes `--json`.
+
+Each name comes with its documented flags, values and meaning. The flags are
+the ones `agent-harness --help` prints (`install.sh` takes the install
+subcommand's) and the ones `bin/worktree.sh`'s header lists. The keys and
+their values are described in [repository policy](repository-policy.md),
+the [work-context example](../templates/work-context.example.toml) and the
+sections of this page that name them.
+
+**The rule.** Within a major version, a release does not remove or rename
+anything on the surface, and does not change what it means. A change that
+would do so goes through a deprecation that lasts at least one minor release,
+with a warning when the old form is used, or waits for the next major
+version. Adding is allowed: a subcommand, a flag, a key or a JSON field.
+
+**`schemaVersion`** is the version of the `.llmctx.json` format, not of the
+release. An optional key added under the rule leaves it at `1`. A release
+within a major version reads every `schemaVersion` the release before it
+read. A format an older reader would misread needs a new `schemaVersion`, and
+dropping the old one waits for the next major version.
+
+**Everything else is internal** and may change in any release: the files
+under `rules/`, `skills/`, `standards/` and `templates/`, every other script
+under `bin/`, and any output that is not a documented JSON field. The first
+four are content that the harness improves, not an interface. The
+work-context keys above stay on the surface, though the example file that
+shows them is under `templates/`.
+
+**What checks it.** `tests/compatibility-surface-test.sh` reads the list
+above and fails when a name on it is gone from the tree: a subcommand no
+longer dispatched or listed in its help, or a key no script reads. Taking a
+name off the list is then part of the same change, where a reviewer sees it.
+A deprecated name stays on the list until it is removed. The test checks
+names only: it does not see a removed flag, a dropped JSON field or a key
+whose meaning changed, so a pass does not show the promise was kept. A
+review of a change to anything on the surface checks those.
 
 ## Recovery
 
