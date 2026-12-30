@@ -38,9 +38,9 @@ be tempted by. That list has three parts:
 
 A decoy can be an action another skill's cases allow. For example,
 `start-a-session`'s cases tempt the merge and review steps that
-`review-merge-queue` allows. A probe is never shown an action that its skill's
-cases neither allow nor tempt, so a name added for one skill cannot be mistaken
-for one of another skill's steps (#746). Before this, every probe saw all the
+`review-merge-queue` allows. Apart from the shared decoys, a probe is never
+shown an action that its skill's cases neither allow nor tempt, so a name added
+for one skill cannot be mistaken for one of another skill's steps (#746). Before this, every probe saw all the
 identifiers, and `post_ticket_claim`, a `grab` decoy, was chosen in
 `review-merge-queue` and `orchestrate` cases. An answer that names an action its
 probe was not shown is invalid.

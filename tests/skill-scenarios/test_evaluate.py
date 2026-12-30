@@ -143,6 +143,7 @@ class OfferedActionTests(unittest.TestCase):
         for name, action in [
             ("start-a-session", "review_current_head"), ("start-a-session", "merge"),
             ("start-a-session", "merge_forward"), ("start-a-session", "update_branch"),
+            ("start-a-session", "pin_merge_to_head"),
             ("review-merge-queue", "commit"), ("grab", "request_publish_approval"),
             ("close-out", "open_pr"), ("close-out", "merge"),
         ]:
