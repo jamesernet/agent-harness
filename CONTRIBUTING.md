@@ -92,7 +92,7 @@ and the full suite on each push, so push from the worktree that has the branch c
 Read [ACCESSIBILITY.md](ACCESSIBILITY.md) before changing anything a person
 reads or uses, and follow its contributor expectations.
 
-Also run `actionlint .github/workflows/ci.yml` after changing CI, and run
+Also run `actionlint` after changing CI, and run
 `bin/agent-harness repo diff .` after changing repository-policy conventions.
 
 For tests that snapshot this source checkout, use
@@ -111,12 +111,23 @@ a line `No ADR: <reason>`. A change to a probed skill's files (the skills in
 `tests/skill-scenarios/cases.json`, with the files `evaluate.py files` lists
 for each) has a line `Probe: <skill> <passed>/<total>, <model>` for each skill
 it changes, with that skill's case count as the total, from a local `just probe <skill> --agent claude|codex --model <model>` (see
-`tests/skill-scenarios/README.md`), or a line `No probe: <reason>`. CI's `pr-body` job fails the pull
-request without these; fix the body and save it, or push the test, and the check runs again (a
-first-time contributor's run waits for a maintainer to approve it). The
-required check is `ci`, which passes only when every CI job did. A pull request
-runs on Linux only; main, release tags and a manual run of the `ci` workflow
-also run on macOS. A macOS-only break therefore shows up on main after the
-merge. When a change could behave differently on macOS, for example under
-`/bin/bash` 3.2 or BSD tools, run the `ci` workflow on your branch by hand
-before merging.
+`tests/skill-scenarios/README.md`), or a line `No probe: <reason>`. The required `PR description` check validates this information on each push and description edit.
+The separate required `ci` check runs Linux verification on each PR revision.
+Use focused tests between local commits and push when the behavior, regression
+tests and instructions are ready for review together. Retargeting a PR reruns
+Linux verification against the new merge tree, even with the same head commit.
+
+Run the full `ci` workflow manually on the current branch before merging
+platform-sensitive changes, including changes to installers, shell portability
+or platform-specific tools. Confirm the successful run names the reviewed SHA.
+Ordinary main pushes run Linux and request a macOS checkpoint. During a burst
+of merges the running checkpoint finishes and newer requests replace the
+pending checkpoint. Manual and release-tag runs verify both platforms.
+
+When rolling out the split checks, exercise the workflow on its PR first.
+After code CI succeeds, edit the description to fail its issue check, then fix
+it. Confirm that a description edit starts only metadata validation, preserves
+the existing `ci` result, and that a manual code run cannot satisfy the
+metadata check. Before merging the workflow change, add
+`PR description` from GitHub Actions to the required checks on main alongside
+`ci`. Update other open PR branches after the rollout so they emit both checks.

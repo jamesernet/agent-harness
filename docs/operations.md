@@ -816,6 +816,10 @@ page is empty on purpose (#730): do not create a GitHub Release. Go by the
 tags, newest first with `git tag --list 'v*' --sort=-version:refname`, as the
 README's quick start does.
 
+Group reviewed changes into one release per active day during rapid iteration.
+Release a blocking fix immediately. Consumers can advance directly to the selected
+green signed tag.
+
 1. Run `bin/diagram-sources.sh` on the commit to be released. It lists each
    diagram whose caption cites a path that changed after the caption's
    `Baseline:` commit, with the commits that changed it. It exits 0 whatever
@@ -827,7 +831,11 @@ README's quick start does.
 2. Run `bin/lint-skills.sh`, `bin/vendor-check.sh`, and `tests/run.sh`.
 3. Run `pre-commit run --all-files`.
 4. Merge the reviewed change to `main`.
-5. Create a signed `vMAJOR.MINOR.PATCH` tag on that exact tested commit.
+5. Before signing, run the full manual `ci` workflow on the candidate on main
+   and verify that its head SHA equals the candidate and both platforms passed.
+   Hold the release after a failed macOS checkpoint and narrow the failure from
+   the last green commit. A lost runner requires a successful retry.
+   Create a signed `vMAJOR.MINOR.PATCH` tag on that exact tested commit.
    - Before creating it, fetch tags and run `git tag --contains <commit>`. With
      several sessions at work another may already have released that commit,
      and a second tag would release nothing new.

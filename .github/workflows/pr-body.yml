@@ -1,0 +1,45 @@
+name: PR metadata
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: metadata-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-body:
+    name: PR description
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so the base and head commits can be diffed.
+          fetch-depth: 0
+      - name: Check the body
+        env:
+          # The body is untrusted input: pass it through the environment,
+          # never by interpolating it into the script.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          # The paths the pull request changes, from its merge base with the
+          # base branch to its head. An empty SHA would make the range
+          # HEAD...HEAD, which is empty, so stop instead. --no-renames lists
+          # both sides of a rename, so moving a file out of bin/ still counts
+          # as a change there.
+          : "${BASE_SHA:?no base commit}" "${HEAD_SHA:?no head commit}"
+          git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" >"$RUNNER_TEMP/changed-paths"
+          # The top-level directories of the base tip and of the merge base,
+          # so a new one can be told apart, and one the base has since
+          # removed is not counted as new.
+          {
+            git ls-tree -d --name-only "$BASE_SHA"
+            git ls-tree -d --name-only "$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          } >"$RUNNER_TEMP/base-dirs"
+          printf '%s\n' "$PR_BODY" |
+            bin/check-pr-body.sh "$REPOSITORY" "$RUNNER_TEMP/changed-paths" "$RUNNER_TEMP/base-dirs"
