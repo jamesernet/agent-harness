@@ -46,10 +46,10 @@ flowchart TB
     C -->|"Hook refresh uses llmctx.repo"| H
 ```
 
-*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `45ea3a3`;
+*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83`;
 sources: `bin/bootstrap.sh`, `bin/build-adapters.sh`, `bin/lib/publish.sh`,
 `bin/publish-sync.sh`, `bin/install-git-hooks.sh` and
-`skills/setup-harness/SKILL.md` (proposed addition). The figure describes
+`skills/setup-harness/SKILL.md`. The figure describes
 ownership and explicit operations, not an observed installation or publication.*
 
 The important crossings are untrusted contribution to executable guidance,
@@ -124,7 +124,7 @@ unverified source.
 ## Setup interview boundary model
 
 **Status:** for review, draft 1 · **As of:** 2026-12-29 ·
-**Baseline:** `45ea3a3` plus the proposed `setup-harness` skill ·
+**Baseline:** `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83` (interview source) ·
 **Scope:** private fragment/note preparation only · **Author:** Codex
 
 The adopter supplies account names, paths and preferences. Repository files and
@@ -154,8 +154,8 @@ flowchart TB
     I -->|"Prepares only approved contained files"| F
 ```
 
-*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `45ea3a3` plus
-`skills/setup-harness/SKILL.md` (proposed addition). The diagram describes a
+*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83` plus
+`skills/setup-harness/SKILL.md`. The diagram describes a
 model-followed procedure, not sandbox enforcement or observed activation.*
 
 Text equivalent: public instructions guide a local agent; private answers and
