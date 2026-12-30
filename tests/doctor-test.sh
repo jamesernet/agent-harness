@@ -224,6 +224,15 @@ jq -e 'any(.checks[]; .id == "model-tiers" and .status == "FAIL")' "$tmp/bad-tie
   fail "an invalid model-tier file was not reported"
 ! grep -q secret-endpoint-text "$tmp/bad-tiers.json" || fail "doctor printed the model-tier file's contents"
 git config --global --unset llmctx.modelTiers
+# doctor reads the key as models check does, so a key set only in system
+# config is checked too, not reported as unset.
+printf '[llmctx]\n\tmodelTiers = %s\n' "$tmp/tiers.toml" >"$tmp/system.gitconfig"
+if HOME="$test_home" env -u GIT_CONFIG_NOSYSTEM GIT_CONFIG_SYSTEM="$tmp/system.gitconfig" \
+  "$copy/bin/agent-harness" doctor --json >"$tmp/system-tiers.json"; then
+  fail "an invalid model-tier file named in system config was reported healthy"
+fi
+jq -e 'any(.checks[]; .id == "model-tiers" and .status == "FAIL")' "$tmp/system-tiers.json" >/dev/null ||
+  fail "a model-tier key in system config was not checked"
 
 # Global override findings describe file presence and content, not effective
 # project guidance. An empty override is skipped; a nonempty one shadows AGENTS.md.

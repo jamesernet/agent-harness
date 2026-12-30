@@ -1170,8 +1170,11 @@ fi
 
 # Model tiers (#751): a model outside Claude and Codex has a tier only where
 # this machine declares one. The file names models and tiers, no endpoints.
-# Read from / so that no repository's own config takes part.
-if [[ -z "$(git config --global --includes --get llmctx.modelTiers 2>/dev/null || true)" ]]; then
+# Read from / so that no repository's own config takes part, the way
+# `models list` reads it: system config counts, and only exit 1 is unset.
+tiers_key_rc=0
+(cd / && git config --get llmctx.modelTiers >/dev/null 2>&1) || tiers_key_rc=$?
+if [[ "$tiers_key_rc" == 1 ]]; then
   add_check model-tiers PASS "no model tiers declared (llmctx.modelTiers is unset), so a launch to a model outside Claude and Codex asks" ""
 elif tiers_listing="$(cd / && "$SCRIPT_DIR/models.sh" list 2>&1)"; then
   if [[ -z "$tiers_listing" ]]; then
