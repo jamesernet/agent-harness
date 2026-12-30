@@ -757,7 +757,7 @@ outranks a run. It applies two rules:
   is off, but only through an endpoint on this machine that fails closed. Any
   other model needs `[ai] allow_code_egress = true`: `false` refuses it, and
   no value asks. A repository with no work context skips this rule. A work
-  context that cannot be read refuses.
+  context that cannot be read refuses, and `--repo` must name a directory.
 - **The tier rule,** with `--session`. A declared model in a lower tier than
   the session's model runs without asking. A declared model in the same tier
   or above asks, and so does an undeclared one, or a session model the rule
@@ -789,11 +789,14 @@ Baseline: `2a42d84`, `bin/models.sh` and `rules/subagent-models.md`.*
 
 **Who reads it.** The rule tells a session to run the check, with `--session`,
 before launching a model outside Claude and Codex. get-second-opinion runs it
-before asking Grok. `delegate codex --local` runs it without `--session`, since
-the session's own check comes first, and refuses on `refuse`: it cannot ask.
+before asking Grok, after stopping where egress is off whatever the check
+says, since the Grok CLI always sends to xAI. `delegate codex --local` runs it
+without `--session`, since the session's own check comes first, and runs the
+child only on `run` or `ask`: it cannot ask, so anything else refuses.
 `agent-harness models list` prints each declared model as name, family, hosting
 and tier, and `doctor` reports that list as its `model-tiers` check, failing on
-a file it cannot read.
+a file it cannot read. Both read the key from outside any repository, so a key
+in system config counts.
 
 **What it does not do.** A declaration is enough for delegated slices and
 advisory opinions, whose results a Claude or Codex gating review still checks.
@@ -801,8 +804,10 @@ It does not let another family give a gating review: that would need a
 recorded probe pass at that tier for that model version (#741, decision 5),
 and no family has one. The check does not see which endpoint a CLI will call;
 for a local model, `delegate --local` is what keeps the endpoint on this
-machine. The Claude and Codex pairing in `bin/models.sh` is a copy of the
-rule's, and `tests/models-test.sh` fails when the two disagree.
+machine. The Claude and Codex tiers in `bin/models.sh` are a copy of the
+rule's. `models pairing` prints the pairing from the tiers the check applies,
+and `tests/models-test.sh` fails when it differs from the rule's prose; the
+test also checks the tier of each Claude and Codex name form through the check.
 
 ## Teams
 
