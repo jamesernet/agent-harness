@@ -12,6 +12,9 @@ sources:
   - id: local
     resource: https://github.com/jamesernet/agent-harness/issues/752
     title: "delegate codex can run a slice on a local model on this machine, through Codex's local provider, with no fallback to a hosted provider"
+  - id: executor
+    resource: https://github.com/jamesernet/agent-harness/issues/771
+    title: "delegate refuses CODEX_EXEC_SERVER_URL for every Codex child, not only a --local one"
 ---
 
 # Delegation to the other agent
@@ -31,7 +34,9 @@ The child cannot take an outward or irreversible action, because the caller's
 gates would not see it.[^issue] A Codex child runs in Codex's `workspace-write`
 sandbox with the network off. It runs without the account's config, MCP servers
 or rules, and without the features whose tools act outside that sandbox, such
-as ChatGPT apps and browser use. A Claude child runs with Claude Code's own
+as ChatGPT apps and browser use. It is not started while
+`CODEX_EXEC_SERVER_URL` is set, because a remote executor would run its
+commands outside that sandbox.[^executor] A Claude child runs with Claude Code's own
 Bash sandbox and no unsandboxed retries. Both the sandbox and the edit tools
 are denied the repository's `.git`. Measured with the shipped flags, neither
 child could push, reach the network, call `gh`, stage, commit, move a ref, or
@@ -43,8 +48,7 @@ A Codex child can also run on a model served on this machine: `--local ollama`
 or `--local lmstudio` adds Codex's own local provider to the same sandboxed
 run, with the account's config still ignored. The endpoint must be this
 machine, so `delegate` refuses a `CODEX_OSS_BASE_URL` whose host is not
-loopback and a remote executor, and runs the child without proxy
-variables. It does not read system or managed Codex configuration. A
+loopback, and runs the child without proxy variables. It does not read system or managed Codex configuration. A
 server that is down fails the run, which `delegate` does not retry.[^local]
 
 The child's report follows a fixed schema: a summary, the files changed, each
@@ -62,3 +66,4 @@ Nor with a handoff, which passes a whole ticket to another session to own.
 
 [^issue]: Issue #317, the design and the sandbox spike.
 [^local]: Issue #752; the option and the endpoint rule were decided there, refining #741 decision 6.
+[^executor]: Issue #771, found by the gating review of #752's pull request.

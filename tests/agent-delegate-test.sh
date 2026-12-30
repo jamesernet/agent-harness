@@ -498,7 +498,7 @@ for port in 0 70000 11434x ''; do
 done
 
 # A proxy could carry a loopback request off the machine, so a local child runs
-# without one; a hosted child keeps the caller's. A remote executor is refused.
+# without one; a hosted child keeps the caller's.
 fresh_worktree
 HTTP_PROXY=http://proxy.example.com:3128 HTTPS_PROXY=http://proxy.example.com:3128 \
   ALL_PROXY=socks5://proxy.example.com:1080 http_proxy=http://proxy.example.com:3128 \
@@ -510,12 +510,21 @@ fresh_worktree
 HTTP_PROXY=http://proxy.example.com:3128 run codex "$wt" "$brief"
 [[ $rc == 0 && "$(head -1 "$tmp/child-proxy")" == http://proxy.example.com:3128 ]] ||
   fail "a hosted codex child lost the caller's proxy: rc=$rc $(cat "$tmp/child-proxy" 2>/dev/null)"
+
+# A remote executor is refused for every Codex child, set at all (#771); a
+# Claude child does not read it.
 fresh_worktree
 CODEX_EXEC_SERVER_URL=https://executor.example.com run codex "$wt" "$brief" --local ollama
 expect_refused "a remote executor with --local" "CODEX_EXEC_SERVER_URL"
 fresh_worktree
 CODEX_EXEC_SERVER_URL=https://executor.example.com run codex "$wt" "$brief"
-[[ $rc == 0 ]] || fail "a hosted run with CODEX_EXEC_SERVER_URL was refused: rc=$rc $err"
+expect_refused "a remote executor on a hosted run" "CODEX_EXEC_SERVER_URL"
+fresh_worktree
+CODEX_EXEC_SERVER_URL='' run codex "$wt" "$brief"
+expect_refused "an empty remote executor" "CODEX_EXEC_SERVER_URL"
+fresh_worktree
+CODEX_EXEC_SERVER_URL=https://executor.example.com run claude "$wt" "$brief"
+[[ $rc == 0 ]] || fail "a claude child was refused for CODEX_EXEC_SERVER_URL: rc=$rc $err"
 
 # A local server that is down is a failed run, reported once, never retried.
 fresh_worktree
