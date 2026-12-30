@@ -684,11 +684,13 @@ jq -e '.checks[] | select(.id == "codex-skills[acme]") | select(.status == "FAIL
 git config --global --unset llmctx.skillBundle.codex.acme.value
 HOME="$nb_home" "$copy/bin/agent-harness" account remove --provider codex acme >/dev/null
 
-# Model and effort are reported per account and never fail: they are
-# machine-local. Two accounts that differ are named, and stay healthy.
+# The model and login checks read account files, not the skills catalogue, so
+# the runs from here on use the trimmed copy. Model and effort are reported per
+# account and never fail: they are machine-local. Two accounts that differ are
+# named, and stay healthy.
 model_of() { jq -r --arg id "$1" '.checks[] | select(.id == $id) | .status + " " + .detail' "$tmp/models.json"; }
 mkdir -p "$nb_home/.claude" "$nb_home/.claude-acme"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
 [[ "$(model_of claude-model)" == "PASS no settings.json at $nb_home/.claude/settings.json, so it declares no model or effort; what a session runs is not verified" ]] ||
   fail "an account without settings.json was not reported as setting nothing: $(model_of claude-model)"
 # Two accounts without a file agree without being said to have files (#647).
@@ -697,7 +699,7 @@ HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || t
 printf '%s\n' '{"model":"opus","effortLevel":"high"}' >"$nb_home/.claude/settings.json"
 printf '%s\n' '{"model":"sonnet","availableModels":["opus","sonnet"],"maxEffortLevel":"high"}' \
   >"$nb_home/.claude-acme/settings.json"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
 [[ "$(model_of claude-model)" == "PASS $nb_home/.claude/settings.json declares model=opus, effort=high, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
   fail "the default account's model was not reported: $(model_of claude-model)"
 [[ "$(model_of 'claude-model[acme]')" == "PASS $nb_home/.claude-acme/settings.json declares model=sonnet, effort=unset, allowed=opus,sonnet, max effort=high, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
@@ -705,7 +707,7 @@ HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || t
 [[ "$(model_of claude-model-agreement)" == "PASS the accounts' settings files differ, which may be deliberate: default declares model=opus"*"; acme declares model=sonnet"* ]] ||
   fail "differing accounts were not named: $(model_of claude-model-agreement)"
 printf '%s\n' '{"model":"opus","effortLevel":"high"}' >"$nb_home/.claude-acme/settings.json"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
 [[ "$(model_of claude-model-agreement)" == "PASS 2 accounts' settings files declare the same model and effort" ]] ||
   fail "matching accounts were not reported as agreeing: $(model_of claude-model-agreement)"
 # Each line names its own file, and the agreement compares only what the files
@@ -716,7 +718,7 @@ HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || t
 # A model chosen in the launching shell is not what the file declares: it neither
 # replaces the inspected value nor appears as what a session runs (#647).
 CLAUDE_CODE_SUBAGENT_MODEL=haiku ANTHROPIC_MODEL=haiku ANTHROPIC_SMALL_FAST_MODEL=haiku \
-  HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+  HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
 [[ "$(model_of claude-model)" == "PASS $nb_home/.claude/settings.json declares model=opus, effort=high, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
   fail "an ambient model variable changed the inspected declaration: $(model_of claude-model)"
 [[ "$(model_of claude-model-agreement)" == "PASS 2 accounts' settings files declare the same model and effort" ]] ||
@@ -724,22 +726,22 @@ CLAUDE_CODE_SUBAGENT_MODEL=haiku ANTHROPIC_MODEL=haiku ANTHROPIC_SMALL_FAST_MODE
 jq -e '[.checks[] | select(.id | startswith("claude-model")) | .detail | contains("haiku")] | any | not' \
   "$tmp/models.json" >/dev/null ||
   fail "an ambient model variable reached the model report"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
 [[ -z "$(model_of claude-model-agreement)" ]] || fail "a single-account run compared accounts"
 # A value holding a newline is one account, not two, and stays on one line.
 printf '%s\n' '{"model":"a\nb;c\td"}' >"$nb_home/.claude-acme/settings.json"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
 [[ -z "$(model_of claude-model-agreement)" ]] || fail "a newline in a model value was counted as a second account"
 [[ "$(model_of 'claude-model[acme]')" == "PASS $nb_home/.claude-acme/settings.json declares model=a b;c d, effort=unset, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
   fail "control characters in a model value reached the report: $(model_of 'claude-model[acme]')"
 # The default model for a subagent launched without a role is the account's
 # CLAUDE_CODE_SUBAGENT_MODEL (#533); an env that is not an object sets none.
 printf '%s\n' '{"model":"opus","env":{"CLAUDE_CODE_SUBAGENT_MODEL":"sonnet"}}' >"$nb_home/.claude-acme/settings.json"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
 [[ "$(model_of 'claude-model[acme]')" == "PASS $nb_home/.claude-acme/settings.json declares model=opus, effort=unset, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=sonnet; what a session runs is not verified" ]] ||
   fail "the account's default subagent model was not reported: $(model_of 'claude-model[acme]')"
 printf '%s\n' '{"env":"sonnet"}' >"$nb_home/.claude-acme/settings.json"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2>/dev/null || true
 [[ "$(model_of 'claude-model[acme]')" == "PASS $nb_home/.claude-acme/settings.json declares model=unset, effort=unset, allowed=any, max effort=none, subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)=unset; what a session runs is not verified" ]] ||
   fail "an env that is not an object was read as setting a subagent model: $(model_of 'claude-model[acme]')"
 # Settings that could not be read are never compared: two empty files are not a
@@ -747,14 +749,14 @@ HOME="$nb_home" "$SRC/bin/doctor.sh" --account acme --json >"$tmp/models.json" 2
 for unreadable in '' '{bad' '[]' '{} {}'; do
   printf '%s' "$unreadable" >"$nb_home/.claude/settings.json"
   printf '%s' "$unreadable" >"$nb_home/.claude-acme/settings.json"
-  HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+  HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
   [[ "$(model_of claude-model)" == "PASS $nb_home/.claude/settings.json could not be read as one JSON object; model not reported" ]] ||
     fail "unreadable settings ($unreadable) were reported as a setting: $(model_of claude-model)"
   [[ "$(model_of claude-model-agreement)" == "PASS accounts not compared: settings.json could not be read for default, acme" ]] ||
     fail "unreadable settings ($unreadable) were compared: $(model_of claude-model-agreement)"
 done
 printf '%s\n' '{"model":"opus"}' >"$nb_home/.claude/settings.json"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/models.json" 2>/dev/null || true
 [[ "$(model_of claude-model-agreement)" == "PASS accounts not compared: settings.json could not be read for acme" ]] ||
   fail "one unreadable account was still compared: $(model_of claude-model-agreement)"
 rm -f "$nb_home/.claude/settings.json" "$nb_home/.claude-acme/settings.json"
@@ -763,7 +765,7 @@ rm -f "$nb_home/.claude/settings.json" "$nb_home/.claude-acme/settings.json"
 # Only synthetic oauthAccount metadata is used; doctor never calls auth commands.
 printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-one"}}' >"$nb_home/.claude.json"
 printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-one"}}' >"$nb_home/.claude-acme/.claude.json"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
 jq -e 'any(.checks[]; .id == "claude-logins" and .status == "FAIL"
   and (.detail | contains("default")) and (.detail | contains("acme"))
   and (.detail | contains("org-one"))
@@ -790,7 +792,7 @@ fix="$(jq -r '.checks[] | select(.id == "claude-logins") | .remediation' "$tmp/l
 # A decoy at the latter path must not turn distinct logins into a duplicate.
 printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-two"}}' >"$nb_home/.claude/.claude.json"
 printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-two"}}' >"$nb_home/.claude-acme/.claude.json"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
 jq -e 'any(.checks[]; .id == "claude-logins" and .status == "PASS"
   and (.detail | contains("2 recorded logins use distinct organisations")))' "$tmp/logins.json" >/dev/null ||
   fail "distinct recorded organisations were reported as duplicate"
@@ -798,7 +800,7 @@ jq -e 'any(.checks[]; .id == "claude-logins" and .status == "PASS"
 # An explicit account never compares with another, even when both match.
 printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-one"}}' >"$nb_home/.claude-acme/.claude.json"
 for selected_account in default acme; do
-  HOME="$nb_home" "$SRC/bin/doctor.sh" --account "$selected_account" --json >"$tmp/logins.json" 2>/dev/null || true
+  HOME="$nb_home" "$copy/bin/doctor.sh" --account "$selected_account" --json >"$tmp/logins.json" 2>/dev/null || true
   jq -e 'all(.checks[]; .id != "claude-logins")' "$tmp/logins.json" >/dev/null ||
     fail "--account $selected_account compared recorded logins"
 done
@@ -807,7 +809,7 @@ done
 rm -f "$nb_home/.claude.json"
 for login_metadata in absent '{}' '{"oauthAccount":null}' '{broken' '{} {}'; do
   [[ "$login_metadata" == absent ]] || printf '%s\n' "$login_metadata" >"$nb_home/.claude.json"
-  HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
+  HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
   jq -e 'any(.checks[]; .id == "claude-logins" and .status == "PASS"
     and (.detail | contains("not compared")))' "$tmp/logins.json" >/dev/null ||
     fail "fewer than two readable logins were compared: $login_metadata"
@@ -819,7 +821,7 @@ printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-two"}}' >"$nb_home/.clau
 mkdir -p "$nb_home/.claude-beta"
 printf '%s\n' '{"oauthAccount":{"organizationUuid":"org-two"}}' >"$nb_home/.claude-beta/.claude.json"
 git config --global --add llmctx.claudeAccount "beta=$nb_home/.claude-beta"
-HOME="$nb_home" "$SRC/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
+HOME="$nb_home" "$copy/bin/doctor.sh" --json >"$tmp/logins.json" 2>/dev/null || true
 jq -e 'any(.checks[]; .id == "claude-logins" and .status == "FAIL"
   and (.detail | contains("acme, beta")) and (.detail | contains("org-two"))
   and (.detail | contains("default") | not))' "$tmp/logins.json" >/dev/null ||

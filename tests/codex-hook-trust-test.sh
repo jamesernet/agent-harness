@@ -23,6 +23,12 @@ fail() {
 fixture="$tmp/source"
 mkdir -p "$fixture" "$tmp/home"
 copy_source_tree "$SRC" "$fixture"
+# Every case reads a codex-hook-trust check, which never looks at the skills
+# catalogue or the vendor tree. Two skills keep doctor's catalogue pass short.
+rm -rf "$fixture/skills" "$fixture/vendor"
+mkdir -p "$fixture/skills/codebase-design" "$fixture/vendor/example-vendor"
+printf '%s\n' '# Codebase design' >"$fixture/skills/codebase-design/SKILL.md"
+printf '%s\n' '# Example vendor' >"$fixture/vendor/example-vendor/SKILL.md"
 export HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"
 git init -q "$fixture"
