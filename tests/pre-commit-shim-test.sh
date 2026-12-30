@@ -150,7 +150,9 @@ write_shim "$taken/.git/hooks/pre-commit"
 local_checks "$taken"
 cp "$taken/.git/hooks/pre-commit.local" "$tmp/local.before"
 audit "$taken" "$tmp/taken.json"
-jq -e 'any(.findings[]; .id == "git-hook" and .status == "MISSING" and (.actual | test("pre-commit\\.com")) and (.remediation | test("install-git-hooks")) and (.remediation | test("refuses") | not))' \
+# The remediation carries the checkout's path, so match the refusal's sentence,
+# as refused() does, not a bare word a directory name could contain (#781).
+jq -e 'any(.findings[]; .id == "git-hook" and .status == "MISSING" and (.actual | test("pre-commit\\.com")) and (.remediation | test("install-git-hooks")) and (.remediation | test("refuses while .*pre-commit\\.local exists") | not))' \
   "$tmp/taken.json" >/dev/null || fail "a no-op shim beside pre-commit.local was not reported MISSING with the install command: $(git_hook "$tmp/taken.json")"
 rc=0
 out="$("$SRC/bin/install-git-hooks.sh" "$taken" 2>&1)" || rc=$?
