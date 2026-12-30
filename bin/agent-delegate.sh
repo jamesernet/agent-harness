@@ -22,14 +22,15 @@ set -euo pipefail
 #           temporary directory: /tmp and $TMPDIR are excluded. A linked
 #           worktree's git metadata lives in the main .git, outside those
 #           roots, so the child cannot stage, commit or move a ref.
+#           A set CODEX_EXEC_SERVER_URL is refused: a remote executor would
+#           run the child's commands outside that sandbox (#771).
 #           With --local ollama|lmstudio, the same run selects Codex's local
 #           provider (#752): --oss --local-provider and model_provider. It
 #           passes no --profile and still ignores the user config, so no
 #           profile is read. The endpoint must be this machine: a
-#           CODEX_OSS_BASE_URL whose host is not loopback, a malformed
-#           CODEX_OSS_PORT, or a CODEX_EXEC_SERVER_URL (a remote executor) is
-#           refused, and the child runs without the proxy variables, which a
-#           loopback endpoint never needs. Codex's system and managed
+#           CODEX_OSS_BASE_URL whose host is not loopback or a malformed
+#           CODEX_OSS_PORT is refused, and the child runs without the proxy
+#           variables, which a loopback endpoint never needs. Codex's system and managed
 #           configuration (/etc/codex, MDM) is not inspected. A child that
 #           fails is never retried.
 #   claude  claude -p with Claude Code's own Bash sandbox, no unsandboxed
@@ -62,7 +63,8 @@ Runs the other agent once on the brief, in <worktree>: a clean linked worktree
 on a feature branch (worktree.sh new makes one), never your own checkout.
 Prints the child's report as JSON on stdout. Writes the child's changes as a
 patch to <worktree>.patch: read it, apply it with git apply --index in a
-worktree of your own, and run nothing in the child's worktree.
+worktree of your own, and run nothing in the child's worktree. A Codex
+child is refused while CODEX_EXEC_SERVER_URL is set.
 
 --model    the child's model, as its CLI names it (sonnet, gpt-6.1-sol).
            Required: a child never runs on its account's default model.
@@ -71,9 +73,9 @@ worktree of your own, and run nothing in the child's worktree.
 --local    codex only: run the model on a local server on this machine,
            through Codex's ollama or lmstudio provider. CODEX_OSS_PORT, or a
            CODEX_OSS_BASE_URL on localhost, 127.0.0.1 or [::1], picks the
-           endpoint. A base URL on another host, or a set
-           CODEX_EXEC_SERVER_URL, is refused, and proxy variables are
-           dropped. System and managed Codex config are not checked.
+           endpoint. A base URL on another host is refused, and proxy
+           variables are dropped. System and managed Codex config are not
+           checked.
 EOF
 }
 
@@ -147,6 +149,10 @@ case "$agent" in
   claude | codex) ;;
   *) refuse "the agent is claude or codex, not '$agent'" ;;
 esac
+# A remote executor would run a Codex child's commands outside the local
+# sandbox described above (#771). Set at all, even empty, counts.
+[[ "$agent" != codex || -z "${CODEX_EXEC_SERVER_URL+set}" ]] ||
+  refuse "CODEX_EXEC_SERVER_URL is set; a delegated Codex child runs on this machine only, so unset it"
 # A local model is run through Codex's local provider, on this machine only
 # (#752): its code may not leave the machine, so neither may the endpoint.
 if [[ -n "$local_provider" ]]; then
@@ -159,9 +165,6 @@ if [[ -n "$local_provider" ]]; then
     [[ "$CODEX_OSS_PORT" =~ ^[1-9][0-9]{0,4}$ && "$CODEX_OSS_PORT" -le 65535 ]] ||
       refuse "CODEX_OSS_PORT must be a port number for --local, not '$CODEX_OSS_PORT'"
   fi
-  # A remote executor would run the slice's commands off this machine.
-  [[ -z "${CODEX_EXEC_SERVER_URL+set}" ]] ||
-    refuse "CODEX_EXEC_SERVER_URL is set; a --local run executes on this machine only, so unset it"
 fi
 command -v "$agent" >/dev/null 2>&1 || refuse "$agent is not installed (not on PATH)"
 command -v jq >/dev/null 2>&1 || refuse "jq is required"

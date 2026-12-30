@@ -62,14 +62,16 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `661c0d0`,
+*Successful adoption path, as designed; for review, 29 Dec 2026. Baseline: `2a42d84`,
 [installation entry point](../install.sh), [installation and diagnostic implementations](../bin/)
 and [verification guidance](operations.md#install-and-verify).
 The directory citation includes component installers and shared helpers in release re-checks.
 Re-checked at `661c0d0`: `install.sh`, `bin/bootstrap.sh`, `bin/doctor.sh` and
 the install-and-verify guidance are unchanged since `ea16eb6`, and no change to
 `bin/` since then adds, removes or reorders a step on the successful path, so no
-node changes.
+node changes. Re-checked at `2a42d84`: #777 changed only `bin/agent-delegate.sh`
+and the Safe multi-agent work section of `docs/operations.md`, neither of which
+is on that path, so no node changes.
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
