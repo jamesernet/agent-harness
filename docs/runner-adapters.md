@@ -310,7 +310,11 @@ The output disables web search and command-sandbox network access. Those
 settings do not prove that configured connectors, built-in tools, telemetry or
 the inference process cannot transmit data. Inspect the selected endpoint,
 effective configuration, available tools and external network controls before
-using a local-only work context. Keep endpoint addresses, role/model bindings,
+using a local-only work context. To hand a delegated slice to a local model,
+`agent-harness delegate codex --local ollama|lmstudio` selects the local
+provider itself. It reads no profile, because `delegate` passes no
+`--profile` and ignores the user config, and its endpoint must be this
+machine (#752). Keep endpoint addresses, role/model bindings,
 credentials and organization policy in private configuration; the harness
 does not apply them on the owner's behalf.
 

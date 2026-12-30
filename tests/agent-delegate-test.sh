@@ -21,7 +21,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
 : >"$GIT_CONFIG_GLOBAL"
-unset AGENT_HARNESS_DELEGATION_DEPTH
+unset AGENT_HARNESS_DELEGATION_DEPTH CODEX_OSS_BASE_URL CODEX_OSS_PORT CODEX_EXEC_SERVER_URL
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 
 fail() {
   echo "agent-delegate test failed: $*" >&2
@@ -111,6 +112,9 @@ EOF
 cat >"$stub/codex" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$STUB_DIR/child-args"
+echo call >>"$STUB_DIR/child-calls"
+printf '%s\n' "${HTTP_PROXY-unset}" "${HTTPS_PROXY-unset}" "${ALL_PROXY-unset}" \
+  "${http_proxy-unset}" "${https_proxy-unset}" "${all_proxy-unset}" >"$STUB_DIR/child-proxy"
 printf '%s' "${AGENT_HARNESS_DELEGATION_DEPTH-unset}" >"$STUB_DIR/child-depth"
 pwd -P >"$STUB_DIR/child-pwd"
 mode="$(cat "$STUB_DIR/child-mode")"
@@ -183,7 +187,7 @@ fresh_worktree() {
     git -C "$repo" branch -q -D "$b" 2>/dev/null || true
   done
   git -C "$repo" worktree add -q -b feature/7-child "$wt" main
-  rm -f "$tmp/child-args" "$tmp/child-depth" "$tmp/child-pwd" "$tmp/child-schema" "$tmp/pwned" "$wt.patch"
+  rm -f "$tmp/child-args" "$tmp/child-calls" "$tmp/child-proxy" "$tmp/child-depth" "$tmp/child-pwd" "$tmp/child-schema" "$tmp/pwned" "$wt.patch"
   echo ok >"$tmp/child-mode"
 }
 
@@ -440,6 +444,96 @@ fresh_worktree
 run codex "$wt" "$brief" --model gpt-6.1-sol
 [[ $rc == 0 ]] || fail "codex --model gpt-6.1-sol: rc=$rc $err"
 after "$tmp/child-args" -m gpt-6.1-sol
+lacks "$tmp/child-args" '^--oss$|^--local-provider$|model_provider='
+
+# --- a local model through codex (#752) ---
+
+# --local runs the slice on a local server through Codex's own local provider,
+# with every isolation flag of a hosted run kept, the user config still ignored.
+for provider in ollama lmstudio; do
+  fresh_worktree
+  run codex "$wt" "$brief" --local "$provider" --model local-model
+  [[ $rc == 0 ]] || fail "codex --local $provider: rc=$rc $err"
+  a="$tmp/child-args"
+  contains "$a" --oss
+  after "$a" --local-provider "$provider"
+  contains "$a" "model_provider=\"$provider\""
+  after "$a" -m local-model
+  after "$a" --sandbox workspace-write
+  contains "$a" --ignore-user-config
+  contains "$a" --ignore-rules
+  contains "$a" --ephemeral
+  contains "$a" 'web_search="disabled"'
+  contains "$a" sandbox_workspace_write.network_access=false
+  contains "$a" sandbox_workspace_write.exclude_slash_tmp=true
+  contains "$a" sandbox_workspace_write.exclude_tmpdir_env_var=true
+  child_tmp="$(sed -n '/^--add-dir$/{n;p;}' "$a")"
+  [[ -n "$child_tmp" ]] || fail "codex --local: no private temporary directory"
+  contains "$a" "shell_environment_policy.set.TMPDIR=\"$child_tmp\""
+  lacks "$a" '^--profile$|^-p$'
+  [[ "$(grep -c -x -- --disable "$a")" == 10 ]] || fail "codex --local: a feature was left on"
+  [[ "$(wc -l <"$tmp/child-calls" | tr -d ' ')" == 1 ]] || fail "codex --local: expected one child run"
+done
+
+# A local endpoint is this machine only: the default port, a port of its own,
+# or a base URL whose host is loopback. Anything else is refused before a child.
+for url in http://localhost:11434/v1 http://127.0.0.1:1234/v1 'http://[::1]:11434' http://localhost; do
+  fresh_worktree
+  CODEX_OSS_BASE_URL="$url" run codex "$wt" "$brief" --local ollama
+  [[ $rc == 0 ]] || fail "loopback base URL $url refused: rc=$rc $err"
+done
+for url in http://192.168.1.20:11434/v1 https://models.example.com/v1 http://localhost.example.com:11434 \
+  'http://127.0.0.1@models.example.com/v1' http://example.com/127.0.0.1 'http://127.0.0.1.example.com' ''; do
+  fresh_worktree
+  CODEX_OSS_BASE_URL="$url" run codex "$wt" "$brief" --local ollama
+  expect_refused "base URL '$url'" "CODEX_OSS_BASE_URL"
+done
+fresh_worktree
+CODEX_OSS_PORT=11500 run codex "$wt" "$brief" --local ollama
+[[ $rc == 0 ]] || fail "a local port of its own refused: rc=$rc $err"
+for port in 0 70000 11434x ''; do
+  fresh_worktree
+  CODEX_OSS_PORT="$port" run codex "$wt" "$brief" --local ollama
+  expect_refused "port '$port'" "CODEX_OSS_PORT"
+done
+
+# A proxy could carry a loopback request off the machine, so a local child runs
+# without one; a hosted child keeps the caller's. A remote executor is refused.
+fresh_worktree
+HTTP_PROXY=http://proxy.example.com:3128 HTTPS_PROXY=http://proxy.example.com:3128 \
+  ALL_PROXY=socks5://proxy.example.com:1080 http_proxy=http://proxy.example.com:3128 \
+  https_proxy=http://proxy.example.com:3128 all_proxy=socks5://proxy.example.com:1080 \
+  run codex "$wt" "$brief" --local ollama
+[[ $rc == 0 ]] || fail "codex --local with proxies set: rc=$rc $err"
+[[ "$(sort -u "$tmp/child-proxy")" == unset ]] || fail "codex --local: a proxy reached the child: $(cat "$tmp/child-proxy")"
+fresh_worktree
+HTTP_PROXY=http://proxy.example.com:3128 run codex "$wt" "$brief"
+[[ $rc == 0 && "$(head -1 "$tmp/child-proxy")" == http://proxy.example.com:3128 ]] ||
+  fail "a hosted codex child lost the caller's proxy: rc=$rc $(cat "$tmp/child-proxy" 2>/dev/null)"
+fresh_worktree
+CODEX_EXEC_SERVER_URL=https://executor.example.com run codex "$wt" "$brief" --local ollama
+expect_refused "a remote executor with --local" "CODEX_EXEC_SERVER_URL"
+fresh_worktree
+CODEX_EXEC_SERVER_URL=https://executor.example.com run codex "$wt" "$brief"
+[[ $rc == 0 ]] || fail "a hosted run with CODEX_EXEC_SERVER_URL was refused: rc=$rc $err"
+
+# A local server that is down is a failed run, reported once, never retried.
+fresh_worktree
+echo crash >"$tmp/child-mode"
+run codex "$wt" "$brief" --local ollama
+[[ $rc == 1 && "$err" == *"child failed"* ]] || fail "codex --local crash: rc=$rc $err"
+[[ "$(wc -l <"$tmp/child-calls" | tr -d ' ')" == 1 ]] || fail "codex --local crash: the child ran more than once"
+
+# --local is for codex, names a provider Codex supports, and keeps --model required.
+fresh_worktree
+run claude "$wt" "$brief" --local ollama
+expect_refused "claude --local" "--local is for codex"
+run codex "$wt" "$brief" --local llamafile
+expect_refused "unknown local provider" "ollama or lmstudio"
+run_raw codex "$wt" "$brief" --model child-model --local
+expect_refused "--local without a provider" "ollama or lmstudio"
+run_raw codex "$wt" "$brief" --local ollama
+expect_refused "--local without --model" "--model is required"
 
 for mode in crash iserror badjson badshape; do
   fresh_worktree
