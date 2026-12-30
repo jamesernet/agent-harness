@@ -444,6 +444,32 @@ for hash_shell in bash /bin/bash; do
   done
 done
 
+# Inputs the per-file form handles in its own way keep its hash and exit
+# status: a newline piece a hasher reads as an option or as stdin, and a
+# subdirectory find cannot read. The unreadable mode is undone before asserting.
+mkdir -p "$hashdirs/newline_dash" "$hashdirs/newline_stdin" "$hashdirs/unreadable/locked"
+if printf 'o\n' >"$hashdirs/newline_dash/x"$'\n'"-c" 2>/dev/null &&
+  printf 'p\n' >"$hashdirs/newline_stdin/x"$'\n'"-" 2>/dev/null; then
+  printf 'c\n' >"$hashdirs/newline_dash/-c"
+  hash_odd="newline_dash newline_stdin"
+else
+  hash_odd=""
+fi
+printf 'u\n' >"$hashdirs/unreadable/SKILL.md"
+printf 'l\n' >"$hashdirs/unreadable/locked/hidden.md"
+chmod 000 "$hashdirs/unreadable/locked"
+hash_odd_failures=""
+for hash_shell in bash /bin/bash; do
+  [[ -x "$(command -v "$hash_shell")" ]] || continue
+  for hash_case in $hash_odd unreadable; do
+    [[ "$(hash_with "$hash_shell" "$hashdirs/$hash_case" </dev/null)" == "$(hash_with "$hash_shell" "$hashdirs/$hash_case" ref </dev/null)" ]] ||
+      hash_odd_failures="$hash_odd_failures $hash_shell:$hash_case"
+  done
+done
+chmod 755 "$hashdirs/unreadable/locked"
+[[ -z "$hash_odd_failures" ]] ||
+  fail "skill hash or exit status differs from the per-file form for:$hash_odd_failures"
+
 # More files than one hasher call takes still hash the same.
 mkdir "$hashdirs/many"
 for n in $(seq 1 700); do printf '%s\n' "$n" >"$hashdirs/many/file $n.txt"; done
@@ -454,12 +480,14 @@ done
 
 # The batch path runs the hasher once for the directory plus once for the
 # stream, not once per file.
+hasher=shasum
+command -v shasum >/dev/null 2>&1 || hasher=sha256sum
 mkdir -p "$tmp/hasher-shim"
-printf '#!/bin/sh\necho x >>"%s/hasher-calls"\nexec "%s" "$@"\n' "$tmp" "$(command -v shasum)" >"$tmp/hasher-shim/shasum"
-chmod +x "$tmp/hasher-shim/shasum"
+printf '#!/bin/sh\necho x >>"%s/hasher-calls"\nexec "%s" "$@"\n' "$tmp" "$(command -v "$hasher")" >"$tmp/hasher-shim/$hasher"
+chmod +x "$tmp/hasher-shim/$hasher"
 : >"$tmp/hasher-calls"
 PATH="$tmp/hasher-shim:$PATH" hash_with bash "$hashdirs/normal" >/dev/null
-[[ "$(wc -l <"$tmp/hasher-calls" | tr -d ' ')" -le 2 ]] ||
+[[ "$(wc -l <"$tmp/hasher-calls" | tr -d ' ')" -eq 2 ]] ||
   fail "hashing three files started $(wc -l <"$tmp/hasher-calls" | tr -d ' ') hashers"
 
 echo "skill install tests: passed"
