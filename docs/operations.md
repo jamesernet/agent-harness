@@ -831,11 +831,11 @@ README's quick start does.
    - Before creating it, fetch tags and run `git tag --contains <commit>`. With
      several sessions at work another may already have released that commit,
      and a second tag would release nothing new.
-   - Check that commit's own `main` CI run, and its macOS job in particular,
-     because pull requests run Linux only. If the job ended with "The hosted
-     runner lost communication with the server", it has no result and no log.
-     Rerun it with `gh run rerun <run-id> --failed`, and tag only after it
-     passes. A later commit's pass does not stand in for it (#748).
+   - Check that commit's own `main` CI run, and its two macOS jobs in
+     particular, because pull requests run Linux only. If a job ended with
+     "The hosted runner lost communication with the server", it has no result
+     and no log. Rerun it with `gh run rerun <run-id> --failed`, and tag only
+     after it passes. A later commit's pass does not stand in for it (#748).
    - Write the subject as `Agent Harness vX.Y.Z: <what changed, as a claim>`.
      Nothing parses it, which is how one tag went out with a placeholder for a
      subject and another with only its version.
@@ -858,8 +858,8 @@ README's quick start does.
    tag push means something else already published it, so check that it is
    this object.
 7. Let tag CI verify the tag and portable suite before workstation automation adopts it.
-   If its macOS job is lost the same way, rerun it before anything adopts the
-   tag.
+   If one of its macOS jobs is lost the same way, rerun it before anything
+   adopts the tag.
 8. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
    with no arguments walks only global `llmctx.repo` registrations, including
    private Git includes, and prints `current`, `refreshed` or `installed` per repository
