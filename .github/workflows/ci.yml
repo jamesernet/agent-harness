@@ -12,6 +12,9 @@
 # break therefore shows up on main after the merge, not on the pull request;
 # run the workflow by hand first when a change is likely to differ on macOS,
 # such as anything /bin/bash 3.2 or BSD tools could treat differently.
+# macOS splits the test files between two jobs, `portable (macos-26-intel 1/2)`
+# and `2/2`, through tests/run.sh's TESTS_SHARD, because one job had grown to
+# about 40 minutes (#756). Each runs the other steps in full.
 # A newer push to a pull request cancels the run it supersedes. Every push to
 # main or a tag gets a group of its own: a group holds one running and one
 # pending run, and a newer pending run replaces the older one even without
@@ -50,29 +53,31 @@ jobs:
     name: scope
     runs-on: ubuntu-latest
     outputs:
-      os: ${{ steps.scope.outputs.os }}
+      matrix: ${{ steps.scope.outputs.matrix }}
     steps:
-      - name: Choose operating systems
+      - name: Choose operating systems and shards
         id: scope
         env:
           EVENT: ${{ github.event_name }}
         run: |
           # The ARM pool repeatedly failed to allocate; retain native macOS
           # coverage on the standard Intel pool at the same OS version.
-          os='["ubuntu-latest","macos-26-intel"]'
+          linux='{"os":"ubuntu-latest","shard":"1/1"}'
+          macos='{"os":"macos-26-intel","shard":"1/2"},{"os":"macos-26-intel","shard":"2/2"}'
+          matrix="{\"include\":[$linux,$macos]}"
           if [[ "$EVENT" == pull_request ]]; then
-            os='["ubuntu-latest"]'
+            matrix="{\"include\":[$linux]}"
           fi
-          echo "running on: $os"
-          echo "os=$os" >>"$GITHUB_OUTPUT"
+          echo "running: $matrix"
+          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
 
   portable:
-    name: portable (${{ matrix.os }})
+    # A job that runs the whole suite keeps its plain name.
+    name: portable (${{ matrix.os }}${{ matrix.shard != '1/1' && format(' {0}', matrix.shard) || '' }})
     needs: scope
     strategy:
       fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.scope.outputs.os) }}
+      matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +98,8 @@ jobs:
         run: |
           node skills/site-visual-baseline/scripts/runtime.mjs --install --with-deps
       - name: Run tests
+        env:
+          TESTS_SHARD: ${{ matrix.shard }}
         run: tests/run.sh
       - name: Verify release tag
         if: startsWith(github.ref, 'refs/tags/')
