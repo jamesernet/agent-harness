@@ -61,8 +61,8 @@ here sets them:
   chose for that account with `/model`. That is machine-local on purpose; a
   managed default would fight a per-session choice. `agent-harness doctor` reports
   what each account's `settings.json` declares for model, effort, any ceiling
-  and the default subagent model and whether it is forced (`claude-model`),
-  and says when two accounts differ. It does not verify what a session runs.
+  and the default subagent model, whether it is forced and the subagent
+  effort (`claude-model`), and says when two accounts differ. It does not verify what a session runs.
 - **A ceiling**, where one applies, is written per account by
   `agent-harness context apply` (`availableModels`, `maxEffortLevel`).
 - **A subagent launched without a role**, such as the built-in
@@ -104,9 +104,9 @@ verdict and 15 or fewer for a re-review of a fix, are what bound it. The
 pin is for a verdict that gates a merge. A review of a pull request that
 has already merged gates none, so the caller asks before running it on a model
 equal to or larger than its own (decided 2026-12-18, #426). On Claude Code,
-`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` replaces this `inherit` with the default
-subagent model (measured on 2.1.352, #568), so the reviewer keeps the session
-model only while force is unset.
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` with a default subagent model other than
+the session's replaces this `inherit` with that default (measured on 2.1.352,
+#568), so the reviewer then runs on the default, not the session model.
 
 `integration-reviewer` keeps the main session model because its verdict gates
 closing a parent plan ([#532](https://github.com/jamesernet/agent-harness/issues/532)).
