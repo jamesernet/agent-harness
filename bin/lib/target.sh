@@ -236,6 +236,58 @@ llmctx_target_canonical() {
   fi
 }
 
+# The place a file tool reaches through an absolute path (#810), which
+# llmctx_target_canonical does not always print. It resolves symlinks only up
+# to the deepest directory that exists and keeps the rest as written, so:
+#
+#   * a symlink in the last component, to a file or to nothing yet, is kept,
+#     though a read or a write through it lands on its target;
+#   * `<name>/..` after a directory that does not exist is kept. The kernel
+#     cannot resolve it, but a tool that normalises a path as text reaches
+#     where the text says. Bash's `cd` refuses it, so for a Bash call this
+#     refuses a command that would fail.
+#
+# This follows both, as often as they recur, and gives up after 40 links, as
+# the kernel does, printing the path it has. It is not llmctx_target_canonical's
+# job because the other callers need the link itself: `rm -rf <link>` removes
+# the link and not what it points at, so irreversible-gate.sh judges where the
+# link is. Only account-gate.sh calls this, and it judges the named path first.
+llmctx_target_reached() { # <absolute path>
+  local p="$1" dir rest comp out hops parts=()
+  for ((hops = 0; hops < 40; hops++)); do
+    p="$(llmctx_target_strip_slashes "$p")"
+    dir="$p" rest=""
+    while [[ ! -d "$dir" && "$dir" != "/" && -n "$dir" ]]; do
+      rest="/$(basename "$dir")$rest"
+      dir="$(dirname "$dir")"
+    done
+    if [[ ! -d "$dir" ]] || ! dir="$(cd "$dir" 2>/dev/null && pwd -P)"; then
+      break
+    fi
+    out=""
+    IFS=/ read -r -a parts <<<"${rest#/}" || true
+    for comp in ${parts[@]+"${parts[@]}"}; do
+      case "$comp" in
+        "" | .) ;;
+        ..) if [[ -n "$out" ]]; then out="${out%/*}"; else dir="$(dirname "$dir")"; fi ;;
+        *) out="$out/$comp" ;;
+      esac
+    done
+    p="${dir%/}$out"
+    [[ -n "$p" ]] || p="/"
+    # A climb can land in directories that exist, whose symlinks are then
+    # resolved by the next pass.
+    [[ "/$rest/" != */../* ]] || continue
+    [[ -L "$p" ]] || break
+    comp="$(readlink "$p")" || break
+    case "$comp" in
+      /*) p="$comp" ;;
+      *) p="$(dirname "$p")/$comp" ;;
+    esac
+  done
+  printf '%s\n' "$p"
+}
+
 # Both scope and action readers see the command a continued line spells.
 # Preserve an even trailing backslash run; an odd one escapes the newline.
 llmctx_target_join_continued_lines() {

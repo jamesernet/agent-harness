@@ -729,4 +729,41 @@ $b                                    |unread|$b||0
 feature/x:$(git branch --show-current)|unread|feature/x:$(git branch --show-current)||0
 EOF
 
+# llmctx_target_reached: the file a file tool reaches (#810), where
+# llmctx_target_canonical keeps a final symlink and a missing tail as written.
+# The canonical form must keep the link: irreversible-gate.sh judges
+# `rm -rf <link>`, which removes the link and not what it points at.
+reach="$(cd "$tmp" && pwd -P)/reach"
+mkdir -p "$reach/home/routed/app" "$reach/home/personal"
+: >"$reach/home/routed/app/x.py"
+ln -s "$reach/home/routed/app/x.py" "$reach/home/personal/abs.py"
+ln -s ../routed/app/x.py "$reach/home/personal/rel.py"
+ln -s rel.py "$reach/home/personal/chain.py"
+ln -s ../routed/app/new.py "$reach/home/personal/dangling.py"
+ln -s "$reach/home/routed" "$reach/home/personal/dir-link"
+ln -s loop-b "$reach/home/personal/loop-a"
+ln -s loop-a "$reach/home/personal/loop-b"
+[[ "$(llmctx_target_canonical "$reach/home/personal/abs.py")" == "$reach/home/personal/abs.py" ]] ||
+  fail "llmctx_target_canonical followed a final symlink"
+want_reached() { # <description> <expected> <path>
+  local got
+  got="$(llmctx_target_reached "$3")"
+  [[ "$got" == "$2" ]] || fail "reached, $1: expected '$2', got '$got'"
+}
+p="$reach/home/personal"
+want_reached "plain file" "$reach/home/routed/app/x.py" "$reach/home/routed/app/x.py"
+want_reached "new file" "$p/new.py" "$p/new.py"
+want_reached "absolute symlink" "$reach/home/routed/app/x.py" "$p/abs.py"
+want_reached "relative symlink" "$reach/home/routed/app/x.py" "$p/rel.py"
+want_reached "symlink to a symlink" "$reach/home/routed/app/x.py" "$p/chain.py"
+want_reached "dangling symlink" "$reach/home/routed/app/new.py" "$p/dangling.py"
+want_reached "symlinked directory" "$reach/home/routed/app/x.py" "$p/dir-link/app/x.py"
+want_reached "missing/.." "$reach/home/routed/app/x.py" "$p/missing/../../routed/app/x.py"
+want_reached "missing/./.. then a symlink" "$reach/home/routed/app/x.py" "$p/missing/./../abs.py"
+want_reached "missing/.. into a symlinked directory" "$reach/home/routed/app/x.py" "$p/missing/../dir-link/app/x.py"
+want_reached "a missing tail kept" "$p/a/b/c.py" "$p/a/x/../b/c.py"
+want_reached "climb past the root" "/llmctx-no-such-dir" "/../../llmctx-no-such-dir"
+# A symlink loop cannot be reached; the answer is a path, not a hang.
+[[ -n "$(llmctx_target_reached "$p/loop-a")" ]] || fail "reached, symlink loop: printed nothing"
+
 echo "target lib tests: passed"
