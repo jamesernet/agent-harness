@@ -190,6 +190,37 @@ denied "$(run "$(payload Edit "../acme/app/x.py" "$HOME/repos/personal")")" || f
 ln -s "$HOME/repos/acme" "$HOME/acme-link"
 denied "$(run "$(payload Edit "$HOME/acme-link/app/x.py" "$HOME")")" || fail "symlink bypassed the route"
 denied "$(run "$(payload Edit "$HOME/repos/acme/app/new-dir/new-file.py" "$HOME")")" || fail "a path whose parent does not exist yet escaped the route"
+# #810: a file reached through a symlink in the last component, or through
+# `<name>/..` after a directory that does not exist, is judged where the call
+# lands. A dangling link is judged by where a write through it would create
+# the file.
+: >"$HOME/repos/acme/app/x.py"
+ln -s "$HOME/repos/acme/app/x.py" "$HOME/repos/personal/link.py"
+ln -s ../acme/app/new.py "$HOME/repos/personal/dangling.py"
+mkdir -p "$HOME/repos/acme/app/sub"
+ln -s "$HOME/repos/acme/app/sub" "$HOME/repos/personal/sub-link"
+ln -s sub-link/../x.py "$HOME/repos/personal/through-link.py"
+climb="$HOME/repos/personal/missing/../../acme/app"
+reached_calls() { # one "<label>|<tool>|<cwd>|<tool_input json>" per call that reaches the routed tree
+  printf '%s\n' \
+    "Read through a symlinked file|Read|$HOME|{\"file_path\":\"$HOME/repos/personal/link.py\"}" \
+    "Edit through a symlinked file|Edit|$HOME|{\"file_path\":\"$HOME/repos/personal/link.py\"}" \
+    "Write through a dangling symlink|Write|$HOME|{\"file_path\":\"$HOME/repos/personal/dangling.py\"}" \
+    "Read through a link whose target climbs out of a linked directory|Read|$HOME|{\"file_path\":\"$HOME/repos/personal/through-link.py\"}" \
+    "Read through missing/..|Read|$HOME|{\"file_path\":\"$climb/x.py\"}" \
+    "Glob through missing/..|Glob|$HOME/repos/personal|{\"pattern\":\"missing/../../acme/app/**\"}"
+}
+while IFS='|' read -r label tool cwd input; do
+  denied "$(run "$(read_payload "$tool" "$cwd" "$input")")" ||
+    fail "$label under another account's route was not denied"
+  [[ -z "$(run "$(read_payload "$tool" "$cwd" "$input")" "$HOME/.claude-acme")" ]] ||
+    fail "$label under its own account's route was denied"
+done < <(reached_calls)
+# The path the call names is still judged first, so a symlink inside a routed
+# tree is refused as before, wherever it points.
+ln -s "$HOME/repos/personal/x.py" "$HOME/repos/acme/app/link-out.py"
+denied "$(run "$(payload Edit "$HOME/repos/acme/app/link-out.py" "$HOME")")" ||
+  fail "a symlink inside a routed tree was not denied"
 # A route set through a symlink, a double slash, or a trailing slash still matches.
 git config --global --unset-all llmctx.accountRoute
 git config --global --add llmctx.accountRoute "acme=~/acme-link/"

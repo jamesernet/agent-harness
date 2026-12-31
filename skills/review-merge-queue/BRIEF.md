@@ -5,6 +5,65 @@ reviews on 2026-11-11 produced findings in proportion to how specific their
 brief was, and the two that hit the turn limit without reporting were the two
 written as "review this PR".
 
+## Who the reviewer is
+
+Step 3's reviewer takes one of two forms. Each is fresh, gets no authoring
+context, and changes nothing outside its own scratch space:
+
+- the managed `reviewer` agent where it is installed, or this tool's nearest
+  independent equivalent, read-only, with fixtures under `$(mktemp -d)`;
+- a run of the other coding agent, Codex from Claude Code or Claude Code from
+  Codex, on the model the subagent-model rule pairs with the session model's
+  tier. It is named at launch and launched without asking, with this brief in
+  place of [get-second-opinion](../get-second-opinion/)'s own.
+
+A read-only run of the other agent cannot run the suite or a mutation, so it
+works in a throwaway copy of the pull request's head. From Claude Code, run
+this from the worktree, with `direnv exec .` before `gh` where
+[get-second-opinion](../get-second-opinion/) says the login is routed:
+
+```sh
+work="$(mktemp -d)"
+git clone --quiet --no-local "<worktree>" "$work/copy"
+git -C "$work/copy" checkout --quiet --detach <head-sha>
+git -C "$work/copy" remote remove origin
+mkdir "$work/tmp"
+gh pr view <n> -R <owner/repo> --json body -q .body > "$work/claims.md"
+grep -q '[^[:space:]]' "$work/claims.md" ||
+  { echo "no claims: stop" >&2; exit 1; }
+git -C "<worktree>" diff <base-sha>...<head-sha> > "$work/pr.diff"
+[ -z "${CODEX_EXEC_SERVER_URL+set}" ] ||
+  { echo "CODEX_EXEC_SERVER_URL is set: stop" >&2; exit 1; }
+off=(); for f in apps plugins remote_plugin browser_use browser_use_external \
+  computer_use in_app_browser in_app_local_automation memories \
+  image_generation; do off+=(--disable "$f"); done
+codex exec -m <paired model> -C "$work/copy" --sandbox workspace-write \
+  --ignore-user-config --ignore-rules "${off[@]}" \
+  -c sandbox_workspace_write.network_access=false -c 'web_search="disabled"' \
+  -c sandbox_workspace_write.exclude_slash_tmp=true \
+  -c sandbox_workspace_write.exclude_tmpdir_env_var=true \
+  -c "shell_environment_policy.set.TMPDIR=\"$work/tmp\"" \
+  --add-dir "$work/tmp" --ephemeral -o "$work/verdict.md" "<the brief>" </dev/null
+```
+
+These are the limits `agent-harness delegate` sets for Codex: the user's
+Codex config and the features that act outside the sandbox are off, a set
+`CODEX_EXEC_SERVER_URL` stops the block, since a remote executor would run
+the commands outside the sandbox, and the run can write only to the copy and
+`$work/tmp`, which is its `TMPDIR`. A `claims.md` with
+no text stops it too. The run has no network, so the brief points it at
+`$work/claims.md` and `$work/pr.diff` in place of `gh pr view`, and its second
+line reads: *Write only inside this copy and `$TMPDIR`: no git command that
+writes, no network, no GitHub.* The sandbox refuses writes under the copy's
+`.git`, so a mutation is undone by saving the file under `$TMPDIR` first and
+copying it back, not with `git checkout`. After the run, check
+`git -C "<worktree>" status --short` is as it was, then discard `$work`. From
+Codex no command for Claude Code has been tried yet: ask before launching one.
+
+A run of any other family, such as Grok, Gemini or a local model, is an
+advisory opinion and never the verdict. This session posts the verdict either
+way.
+
 ## The contract
 
 **The PR body is the falsification target, not the summary.** A body that
