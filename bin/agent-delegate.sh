@@ -31,8 +31,10 @@ set -euo pipefail
 #           CODEX_OSS_BASE_URL whose host is not loopback or a malformed
 #           CODEX_OSS_PORT is refused, and the child runs without the proxy
 #           variables, which a loopback endpoint never needs. Codex's system and managed
-#           configuration (/etc/codex, MDM) is not inspected. A child that
-#           fails is never retried.
+#           configuration (/etc/codex, MDM) is not inspected. With ollama,
+#           the model must already be on that server: it is asked first, and
+#           a model it lacks is refused, since Ollama would download it
+#           (#788). A child that fails is never retried.
 #   claude  claude -p with Claude Code's own Bash sandbox, no unsandboxed
 #           retries and no fallback when the sandbox is unavailable, under the
 #           account's hooks. The repository's .git, and the worktree's .git
@@ -77,7 +79,8 @@ child is refused while CODEX_EXEC_SERVER_URL is set.
            variables are dropped. System and managed Codex config are not
            checked. The model meets `agent-harness models check`: where the
            work context turns code egress off, only a model this machine
-           declares local runs.
+           declares local runs. With ollama, the model must already be on
+           the server (ollama pull it first): a run never downloads one.
 EOF
 }
 
@@ -222,6 +225,33 @@ fi
   refuse "'$wt' has submodules; a child could plant a command in one that git would run outside its sandbox, so delegation does not support them"
 
 [[ -f "$brief" && -s "$brief" ]] || refuse "brief '$brief' is missing or empty"
+
+# Ollama pulls a model it does not have from its registry when Codex asks for
+# it (#788): a download nobody asked for, and a run that needs the network. So
+# the endpoint Codex will use is asked which models it has, with no proxy, and
+# a model it lacks is refused before any child runs. A name without a tag is
+# the latest, as Ollama reads it. LM Studio's handling of a missing model was
+# not observed, so it is not checked.
+if [[ "$local_provider" == ollama ]]; then
+  if [[ -n "${CODEX_OSS_BASE_URL+set}" ]]; then
+    [[ "$CODEX_OSS_BASE_URL" =~ ^https?://[^/]+ ]]
+    ollama_root="${BASH_REMATCH[0]}"
+  else
+    ollama_root="http://localhost:${CODEX_OSS_PORT:-11434}"
+  fi
+  command -v curl >/dev/null 2>&1 || refuse "curl is required to check that $model is on the Ollama server"
+  tags_json="$(curl -fsS --noproxy '*' --max-time 10 "$ollama_root/api/tags" 2>/dev/null)" ||
+    refuse "no Ollama server answered at $ollama_root; start it, then try again"
+  # shellcheck disable=SC2016 # $m and $names are jq's
+  has_model="$(jq -r --arg m "$model" '
+    ($m | if (split("/") | last | contains(":")) then [.] else [., . + ":latest"] end) as $names
+    | if (.models | type) == "array"
+      then any(.models[]; .name as $n | .model as $k | any($names[]; . == $n or . == $k))
+      else error("no model list") end' <<<"$tags_json" 2>/dev/null)" ||
+    refuse "the server at $ollama_root did not list its models as Ollama does"
+  [[ "$has_model" == true ]] ||
+    refuse "$model is not on the Ollama server at $ollama_root, and a run may not download it; pull it first with: ollama pull $model"
+fi
 
 prompt="You are a child agent working on one slice of work that another agent session delegated to you.
 - Work only in $wt.
