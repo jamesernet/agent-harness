@@ -110,6 +110,82 @@ jobs:
           HOME="$test_home" bin/build-adapters.sh
           HOME="$test_home" bin/build-adapters.sh --check
           HOME="$test_home" bin/agent-harness skills install
+      # Follows README.md's quick start in its order, from a clean clone, so a
+      # release proves the path a newcomer takes (#778). Release tags and manual
+      # runs only. The README asks for the tag at a prompt; here it comes from
+      # the run, and a manual run on a branch, which has no tag, tags its clone
+      # locally. The hook review in /hooks needs a person and is not run.
+      - name: Follow the README quick start
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        # bash, not the default bash -e: a failure inside a pipeline below must
+        # fail the step.
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          # Every doctor check that may report other than PASS on a runner,
+          # as "<status> <check id> <reason>". A runner has no Claude Code or
+          # Codex account and no codex or claude command. Any other non-PASS
+          # check fails the step; a new doctor check that a runner cannot pass
+          # needs a line here before the next tag.
+          EXPECTED_FINDINGS: |
+            NOT_VERIFIED codex-guidance-coverage the installer writes Codex skills to ~/.codex/skills, not the documented ~/.agents/skills, and doctor does not verify Codex's discovery
+        run: |
+          work="$(mktemp -d)"
+          # Nothing the installer writes may land outside $work: the home
+          # directory, Git's global configuration and the XDG directories all
+          # point into it.
+          export HOME="$work/home" GIT_CONFIG_GLOBAL="$work/home/.gitconfig" GIT_CONFIG_NOSYSTEM=1
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+          export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+          mkdir -p "$HOME"
+
+          # README quick start, the block that starts `git clone`: clone and list
+          # the release tags. The clone is
+          # of this run's checkout, not of GitHub, so a manual run tests its
+          # own branch.
+          git clone -q "$GITHUB_WORKSPACE" "$work/agent-harness"
+          cd "$work/agent-harness"
+          if [[ -z "$RELEASE_TAG" ]]; then
+            RELEASE_TAG=v0.0.0-quickstart
+            git tag "$RELEASE_TAG"
+          fi
+          git tag --list 'v*' --sort=-version:refname
+
+          # The block that starts `printf 'Release tag to install: '`, with the
+          # prompt answered by the run.
+          HARNESS_RELEASE="$RELEASE_TAG"
+          git checkout -q --detach "refs/tags/$HARNESS_RELEASE"
+
+          # The block that starts `git tag --points-at HEAD`. version must print
+          # the tag being released.
+          git tag --points-at HEAD | grep -Fx -- "${HARNESS_RELEASE:-}"
+          ./install.sh
+          version="$(bin/agent-harness version)"
+          echo "agent-harness version: $version"
+          if [[ "$version" != "$HARNESS_RELEASE" ]]; then
+            echo "::error::agent-harness version printed $version, not $HARNESS_RELEASE"
+            exit 1
+          fi
+
+          # The block `bin/agent-harness doctor`, as --json so the findings can be
+          # compared.
+          # doctor exits non-zero on an expected FAIL too, so the comparison
+          # below decides, and a run that printed no checks fails it.
+          bin/agent-harness doctor --json >"$work/doctor.json" || true
+          jq -e '.checks | length > 0' "$work/doctor.json" >/dev/null
+          jq -r '.checks[] | "\(.status) \(.id): \(.detail)"' "$work/doctor.json"
+          jq -r '.checks[] | select(.status != "PASS") | "\(.status) \(.id)"' "$work/doctor.json" |
+            sort -u >"$work/found"
+          awk 'NF { if (NF < 3) { print "expected finding without a reason: " $0 > "/dev/stderr"; exit 1 }
+                    print $1 " " $2 }' <<<"$EXPECTED_FINDINGS" | sort -u >"$work/expected"
+          unexpected="$(comm -23 "$work/found" "$work/expected")"
+          stale="$(comm -13 "$work/found" "$work/expected")"
+          [[ -z "$stale" ]] || echo "expected but not reported, so the list may be stale: $stale"
+          if [[ -n "$unexpected" ]]; then
+            echo "::error::doctor reported findings not on the expected list: $unexpected"
+            exit 1
+          fi
+          echo "quick start passed for $HARNESS_RELEASE"
 
   quality:
     name: pre-commit quality checks
