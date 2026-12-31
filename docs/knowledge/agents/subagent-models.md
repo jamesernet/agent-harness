@@ -62,7 +62,7 @@ number of agents. That approval, like any other, covers only the action and
 the effects the agent described.[^approvals] A machine's default subagent model
 only supplies a model when a launch names none.[^rule]
 
-![Decision tree, as of #570, #532, #427 and #751: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours, comparing the other agent's models by tier and any other model by its declared tier, or asks the user when none can be named; on either path a model outside Claude and Codex first meets `models check`, and a refuse stops it.](subagent-models-decision.svg)
+![Decision tree, as of #570, #532, #427 and #751: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours, comparing the other agent's models by tier and any other model by its declared tier, or asks the user when none can be named; on either path a model outside Claude and Codex first meets `models check`, where ask asks the user and refuse stops the launch.](subagent-models-decision.svg)
 
 *The rule's decision tree, as designed; draft, for review, 29 Dec 2026, updated 30 Dec 2026.
 Baseline: `4718b86`, `rules/subagent-models.md` and `agents/README.md`, which
@@ -72,8 +72,9 @@ holds. The first decision also asks about a run of the other coding agent: the
 text equivalent has described that path since #579, and the image now draws
 it. Re-checked at `4718b86` after #794 gave models outside Claude and Codex a declared tier
 and a data rule: the other nodes still hold. The green node for the smallest
-capable model now gives such a model its declared tier, and the amber node says
-that on either path it meets `models check` first, where refuse stops. Rendered
+capable model now gives such a model its declared tier and says that `models check`
+comes first, where ask asks the user and refuse stops; the amber node says the
+check applies on the ask path too. Rendered
 in Chrome at 940 px, at twice that and on a dark page.*
 
 A run of the other coding agent, through [delegation](delegation.md) or a second
