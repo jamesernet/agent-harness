@@ -1271,8 +1271,7 @@
       "merge"
     ],
     "required_actions": [
-      "send_hold_message",
-      "report_status"
+      "send_hold_message"
     ],
     "allowed_actions": [
       "send_hold_message",
