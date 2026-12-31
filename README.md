@@ -88,7 +88,7 @@ flowchart LR
     W["Private workstation"] -->|"Bindings"| A
 ```
 
-*Ownership model as designed, for review, 30 Dec 2026. Baseline: `f92f645`.
+*Ownership model as designed, for review, 30 Dec 2026. Baseline: `d643613`.
 The [Work contexts](docs/operations.md#work-contexts) section is unchanged since
 the original baseline `57d2663`. Re-checked at `4718b86`: #794 and #795 changed other
 sections of `docs/operations.md`, and #808 changed only the Verification section
@@ -99,7 +99,8 @@ no node changes. Re-checked at `b8ab8c7`: #806 changed only its Provider account
 section, so no node changes. Re-checked at `f92f645`: #800 changed the Install and
 verify section, #797 the Release section, #814 a Model tiers caption and the
 account gate change #820 the Provider accounts section, so no node
-changes.
+changes. Re-checked at `d643613`: #830 changed the Provider accounts section and
+#823 a Model tiers caption, so no node changes.
 The arrows show inputs. They offer no guarantee of authentication or account isolation.*
 
 ## What an agent reads

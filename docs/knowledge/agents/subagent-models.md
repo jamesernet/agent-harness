@@ -126,10 +126,10 @@ person's choice, so it lives in their workstation overlay, not here. The owner's
 overlay sets `gpt-6-luna` at medium effort; it is private, so this page does not
 link it.
 
-![Where each setting is defined and installed, as designed at agent-harness f92f645: build-adapters writes a link to rules/subagent-models.md into Claude's CLAUDE.md and Codex's AGENTS.md, read when work is delegated; agents install copies agents/*.md to Claude as Markdown and renders only reviewer and scout as TOML for Codex, where reviewer pins gpt-6.1-sol at high effort and scout pins gpt-6-luna; the orchestrator, a Claude main-session role pinned to fable, is copied with the other definitions and has no Codex counterpart; a personal overlay outside this repository sets Codex's [agents] default for a subagent that names no model, not checked here. The agent-harness pieces reach a machine only after a release is pinned and installed.](subagent-models-placement.svg)
+![Where each setting is defined and installed, as designed at agent-harness d643613: build-adapters writes a link to rules/subagent-models.md into Claude's CLAUDE.md and Codex's AGENTS.md, read when work is delegated; agents install copies agents/*.md to Claude as Markdown and renders only reviewer and scout as TOML for Codex, where reviewer pins gpt-6.1-sol at high effort and scout pins gpt-6-luna; the orchestrator, a Claude main-session role pinned to fable, is copied with the other definitions and has no Codex counterpart; a personal overlay outside this repository sets Codex's [agents] default for a subagent that names no model, not checked here. The agent-harness pieces reach a machine only after a release is pinned and installed.](subagent-models-placement.svg)
 
 *Where each setting is defined and installed, as designed; draft, for review,
-29 Dec 2026. Baseline: `f92f645`, `rules/subagent-models.md`,
+29 Dec 2026. Baseline: `d643613`, `rules/subagent-models.md`,
 `bin/build-adapters.sh`, `bin/lib/agents.sh`, `agents/README.md` and
 `agents/orchestrator.md`; re-checked after #607 added the orchestrator, and
 again at `57d2663`, where #742 changed only a cleanup trap in `bin/build-adapters.sh`;
@@ -139,7 +139,9 @@ and at `8c800a9` for #750, which adds a bullet on cross-tool gating reviews and 
 no setting; and at `f92f645`, where #800 and #819 added text on the force
 variable to `agents/README.md` and the rule but changed no pin and no adapter
 link, and #800, #797 and #820 changed other sections of `docs/operations.md`,
-not Model tiers, so no node changes. The figure does not draw the private model-tier declaration #751 added,
+not Model tiers, so no node changes. Re-checked at `d643613`: #830 changed the Provider accounts section of
+`docs/operations.md` and #823 a caption under Model tiers, not its text on the
+tier declaration, so no node changes. The figure does not draw the private model-tier declaration #751 added,
 which `docs/operations.md` "Model tiers" describes. The
 overlay's part comes from outside this repository and was not checked; its
 arrow is dashed. Rendered in Chrome at 920 px and at twice that.*
