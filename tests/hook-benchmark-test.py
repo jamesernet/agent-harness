@@ -103,9 +103,28 @@ class HookBenchmarkTests(unittest.TestCase):
                 hook.parent.mkdir(parents=True, exist_ok=True)
                 hook.write_text("jq -er .tool_name >/dev/null || exit 7\n", encoding="utf-8")
             previous = Path.cwd()
+            # TEMPORARY #816 diagnostic, dropped before the pull request.
+            import time
+            real_run = benchmark.run_process
+
+            def timed(label, argv, **kwargs):
+                start = time.monotonic()
+                try:
+                    return real_run(label, argv, **kwargs)
+                finally:
+                    print(f"DIAG816 {label} {argv[0]} {time.monotonic() - start:.2f}s "
+                          f"load={os.getloadavg()[0]:.1f}", file=sys.stderr)
+            if sys.platform == "darwin":
+                for attempt in (1, 2):
+                    start = time.monotonic()
+                    found = subprocess.run(["/usr/bin/xcrun", "--find", "git"], capture_output=True, text=True,
+                                           env={"PATH": "/usr/bin:/bin", "HOME": str(home)}, check=False)
+                    print(f"DIAG816 xcrun-find-{attempt} {found.stdout.strip()} "
+                          f"{time.monotonic() - start:.2f}s", file=sys.stderr)
             try:
                 os.chdir(tmp)
-                with mock.patch.dict(os.environ, {"PATH": "tools:/usr/bin:/bin"}):
+                with mock.patch.dict(os.environ, {"PATH": "tools:/usr/bin:/bin"}), \
+                        mock.patch.object(benchmark, "run_process", timed):
                     result = benchmark.measure(root, 1, home)
             finally:
                 os.chdir(previous)
