@@ -984,6 +984,8 @@ check_account_model() { # <settings file> <check id> <account name>
       + ", max effort=" + (.maxEffortLevel | shown("none"))
       + ", subagent model (env.CLAUDE_CODE_SUBAGENT_MODEL)="
       + ((.env | if type == "object" then .CLAUDE_CODE_SUBAGENT_MODEL else null end) | shown("unset"))
+      + ", forced (env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE)="
+      + ((.env | if type == "object" then .CLAUDE_CODE_SUBAGENT_MODEL_FORCE else null end) | shown("unset"))
     ' "$settings" 2>/dev/null)"; then
     detail="$settings declares $declared; what a session runs is not verified"
   else

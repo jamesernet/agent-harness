@@ -61,8 +61,8 @@ here sets them:
   chose for that account with `/model`. That is machine-local on purpose; a
   managed default would fight a per-session choice. `agent-harness doctor` reports
   what each account's `settings.json` declares for model, effort, any ceiling
-  and the default subagent model (`claude-model`), and says when two accounts
-  differ. It does not verify what a session runs.
+  and the default subagent model and whether it is forced (`claude-model`),
+  and says when two accounts differ. It does not verify what a session runs.
 - **A ceiling**, where one applies, is written per account by
   `agent-harness context apply` (`availableModels`, `maxEffortLevel`).
 - **A subagent launched without a role**, such as the built-in
@@ -74,10 +74,16 @@ here sets them:
   live in the workstation overlay, not here (#533). Measured on Claude Code
   2.1.352 with the variable set to `haiku` in a `sonnet` session: a
   `general-purpose` launch naming no model ran on `haiku`, while `reviewer`'s
-  `inherit` stayed on `sonnet` and a pinned role kept its pin. So the variable
-  does not move the merge-gating reviewer. `agent-harness doctor` reports both
-  defaults for each account. A default only supplies a model when a launch
-  names none; the launch is still sized against its caller (#530).
+  `inherit` stayed on `sonnet` and a pinned role kept its pin. So, while
+  `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset, the variable does not move the
+  merge-gating reviewer. With it set to `1`, the default replaced both:
+  measured on 2.1.352 with the default `opus` in a `haiku` session,
+  `reviewer`'s `inherit` and `prose-reviewer`'s `sonnet` pin both ran on
+  `opus`; set to a model name, it moved nothing. Whether it also replaces a
+  model passed at launch was not measured (#568). `agent-harness doctor`
+  reports both defaults for each account, and the force variable for Claude
+  Code. A default only supplies a model when a launch names none; the launch
+  is still sized against its caller (#530).
 
 For delegated work, the shared rule (`rules/subagent-models.md`) sizes a
 subagent by its role, not by whoever launches it (decided 2026-12-23, #530). A role runs on the
