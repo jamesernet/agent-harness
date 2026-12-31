@@ -46,28 +46,28 @@ record each status and `Location`. This is a manual fetch, like robots.txt: `inv
 reads saved files, and this step needs live requests it would not make.
 
 ```bash
-for h in example.com www.example.com; do for s in https http; do
-  curl -s -o /dev/null -w "$s://$h/deep/path?q=1  %{http_code}  %{redirect_url}\n" \
-    --max-time 10 "$s://$h/deep/path?q=1"
-done; done
+for h in example.com www.example.com; do for s in https http; do for p in / '/deep/path?q=1'; do
+  curl -s -o /dev/null -w "$s://$h$p  %{http_code}  exit %{exitcode}  %{redirect_url}\n" \
+    --max-time 10 "$s://$h$p"
+done; done; done
 ```
 
-Run it for `/` as well. Read the results against the host you were given, which is the
-canonical one unless the site says otherwise:
+A status of `000` means no response arrived; the exit code says why. Read the results
+against the host you were given, which is the canonical one unless the site says otherwise:
 
 - **Every request serves the canonical host, or reaches it through a 301 or 308 that keeps
   the path and query string:** pass.
-- **The variant answers 5xx, fails TLS, or times out:** P1. The canonical host is
-  unaffected, so this is not P0, but every visitor and link that uses the other form gets an
-  error page. This is invisible from the canonical host alone; it shows up in CDN request
-  analytics, which is worth asking for.
+- **The variant answers 5xx, fails TLS (`000`, exit 35 or 60), or times out (`000`, exit
+  28):** P1. The canonical host is unaffected, so this is not P0, but every visitor and link
+  that uses the other form gets an error page. It is invisible from the canonical host
+  alone; it shows up in CDN request analytics, which is worth asking for.
 - **Both hosts serve 200 with no redirect:** P2, the site is served twice. Note whether
   `rel=canonical` names one host. That softens it for search, not for people or caches.
 - **302 or 307 where a permanent move is meant:** P2.
 - **The redirect drops the path or query string,** so every deep link lands on the home
   page: P2.
-- **The variant has no DNS record:** not measured; say so. A site may choose to have no
-  `www`. It is a finding only if the site links or advertises that form.
+- **The variant has no DNS record (`000`, exit 6):** not measured; say so. A site may choose
+  to have no `www`. It is a finding only if the site links or advertises that form.
 
 Name the failing URL and its status. The fix is the redirect, stated as source pattern →
 target, 301, query string kept.

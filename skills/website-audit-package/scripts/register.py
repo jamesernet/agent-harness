@@ -26,7 +26,8 @@ recorded when it was measured; no finding may lack a measured sentence, a
 falsifier, a state or a measuredBy; and each finding's id, gate, severity, source
 and cited inputs must be what the severity table gives its check. The register
 records the decision tree its sources cite (`decisionTree`, its path and sha256),
-and one register cites one version of that tree: the current lines, or, in a
+and one register cites one version of that tree: the lines of the tree it
+records (the current tree, or the one before the host-variant step), or, in a
 register built before the field existed, all of them citing the lines from
 before the tree was rewritten as lists. `check` does
 not re-measure: a changed evidence file is refused by hash, and `build` is how a
@@ -67,7 +68,7 @@ TREE_BEFORE_RENAME = "metadata-audit/references/decision-tree.md"
 # the old path. Keyed by a rule's current lines; the value is what it cited before.
 # A register cites one tree: all its findings use the current lines or all use the
 # old ones. A register that records `decisionTree` was built after the rewrite and
-# may cite only the current lines.
+# may cite only the lines of the tree it records (see TREE_SHA_BEFORE_HOST_VARIANT).
 # The next change that moves cited lines, or renames the tree, must not refuse the
 # registers built before it: choose the lines a register may cite by the sha256 in
 # its `decisionTree`, keeping one table of citations per recorded tree. A rename

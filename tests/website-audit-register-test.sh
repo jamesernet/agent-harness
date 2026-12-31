@@ -461,15 +461,37 @@ grep -q 'records the decision tree' <<<"$out" || fail "the old lines under decis
 # A register that records the tree as it stood before the host-variant step (#821)
 # cites that tree's lines, which a later tree moved: accepted under that hash,
 # refused under today's, and refused for a line that belongs to another check.
+# Each check's citation from that time is pinned here as copied from register.py
+# at b029010, not derived from the shift in register.py, so a wrong shift fails.
 python3 - "$REG" "$tmp/reg.bak" "$tmp" <<'PY' || fail "the pre-host-variant fixtures could not be built"
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("register", sys.argv[1])
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+BEFORE_HOST_VARIANT = {
+    "status_not_200": "37-38", "redirect_chain": "37", "robots_is_html": "34",
+    "robots_blocks_everything": "47", "robots_blocks_this_path": "47",
+    "meta_noindex": "58", "header_noindex": "58", "meta_nofollow": "61",
+    "meta_nosnippet": "62", "header_nosnippet": "62", "meta_noarchive": "62",
+    "url_absent_from_sitemap": "79", "sitemap_invalid": "76-78", "lang_missing": "169",
+    "title_missing": "170", "title_over_60": "172", "description_missing": "173",
+    "description_over_160": "175", "canonical_missing": "177",
+    "canonical_conflicting": "94-96", "og_incomplete": "178", "og_image_relative": "180",
+    "no_structured_data": "206-210", "invalid_jsonld_present": "191",
+    "microdata_only": "201", "jsonld_and_microdata_both": "204", "graph_unwired": "223",
+    "graph_dangling_refs": "223", "bad_context": "216", "http_context": "216",
+    "suspect_type_casing": "217", "likely_js_rendered": "245", "thin_raw_text": "245-258",
+    "h1_missing": "248", "h1_multiple": "248", "heading_levels_skipped": "251",
+    "no_semantic_landmarks": "255", "images_missing_alt": "259",
+    "table_without_headers": "260",
+}
+wrong = [c for c, r in m.RULES.items()
+         if m._lines_before_host_variant(r["source"].split(":", 1)[1]) != BEFORE_HOST_VARIANT.get(c)]
+if wrong:
+    sys.exit("the host-variant shift does not give the b029010 citation of: " + ", ".join(wrong))
 reg = json.load(open(sys.argv[2]))
 for f in reg["findings"]:
-    lines = m.RULES[f["measuredBy"]["check"]]["source"].split(":", 1)[1]
-    f["severitySource"] = m.TREE + ":" + m._lines_before_host_variant(lines)
+    f["severitySource"] = m.TREE + ":" + BEFORE_HOST_VARIANT[f["measuredBy"]["check"]]
 moved = [f for f in reg["findings"] if f["severitySource"] != m.RULES[f["measuredBy"]["check"]]["source"]]
 if not moved:
     sys.exit("no finding in the fixture cites a line the host-variant step moved")
