@@ -18,28 +18,42 @@ context, and changes nothing outside its own scratch space:
   place of [get-second-opinion](../get-second-opinion/)'s own.
 
 A read-only run of the other agent cannot run the suite or a mutation, so it
-works in a throwaway copy of the pull request's head, the only place it may
-write. From Claude Code:
+works in a throwaway copy of the pull request's head. From Claude Code, run
+this from the worktree, with `direnv exec .` before `gh` where
+[get-second-opinion](../get-second-opinion/) says the login is routed:
 
 ```sh
 work="$(mktemp -d)"
 git clone --quiet --no-local "<worktree>" "$work/copy"
 git -C "$work/copy" checkout --quiet --detach <head-sha>
 git -C "$work/copy" remote remove origin
-gh pr view <n> --json body -q .body > "$work/claims.md"
+mkdir "$work/tmp"
+gh pr view <n> -R <owner/repo> --json body -q .body > "$work/claims.md"
+[ -s "$work/claims.md" ] || echo "no claims: stop" >&2
 git -C "<worktree>" diff <base-sha>...<head-sha> > "$work/pr.diff"
+off=(); for f in apps plugins remote_plugin browser_use browser_use_external \
+  computer_use in_app_browser in_app_local_automation memories \
+  image_generation; do off+=(--disable "$f"); done
 codex exec -m <paired model> -C "$work/copy" --sandbox workspace-write \
-  --ephemeral -o "$work/verdict.md" "<the brief>"
+  --ignore-user-config --ignore-rules "${off[@]}" \
+  -c sandbox_workspace_write.network_access=false -c 'web_search="disabled"' \
+  -c sandbox_workspace_write.exclude_slash_tmp=true \
+  -c sandbox_workspace_write.exclude_tmpdir_env_var=true \
+  -c "shell_environment_policy.set.TMPDIR=\"$work/tmp\"" \
+  --add-dir "$work/tmp" --ephemeral -o "$work/verdict.md" "<the brief>" </dev/null
 ```
 
-The run has no network, so the brief points it at `$work/claims.md` and
-`$work/pr.diff` in place of `gh pr view`, and its second line reads: *Write
-only inside this copy and `$(mktemp -d)`: no git command that writes, no
-network, no GitHub.* The sandbox refuses writes under the copy's `.git`, so a
-mutation is undone by saving the file first and copying it back, not with
-`git checkout`. After the run, check `git -C "<worktree>" status --short` is
-as it was, then discard `$work`. From Codex no command for Claude Code has
-been tried yet: ask before launching one.
+These are the limits `agent-harness delegate` sets for Codex: the user's
+Codex config and the features that act outside the sandbox are off, and the
+run can write only to the copy and `$work/tmp`, which is its `TMPDIR`. Stop if
+`claims.md` is empty. The run has no network, so the brief points it at
+`$work/claims.md` and `$work/pr.diff` in place of `gh pr view`, and its second
+line reads: *Write only inside this copy and `$TMPDIR`: no git command that
+writes, no network, no GitHub.* The sandbox refuses writes under the copy's
+`.git`, so a mutation is undone by saving the file under `$TMPDIR` first and
+copying it back, not with `git checkout`. After the run, check
+`git -C "<worktree>" status --short` is as it was, then discard `$work`. From
+Codex no command for Claude Code has been tried yet: ask before launching one.
 
 A run of any other family, such as Grok, Gemini or a local model, is an
 advisory opinion and never the verdict. This session posts the verdict either
