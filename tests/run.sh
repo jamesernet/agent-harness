@@ -68,12 +68,15 @@ trap 'rm -rf "$SUITE_TMP"' EXIT
 
 # xargs (BSD and GNU alike) bounds the concurrency without `wait -n`, which the
 # macOS /bin/bash 3.2 lacks. The child always exits 0: a failure is recorded as
-# a marker file, so xargs never stops early and every test reports.
+# a marker file, so xargs never stops early and every test reports. Each file's
+# elapsed seconds are kept, so a CI log shows where a shard's time went (#756).
 printf '%s\0' "${test_files[@]}" |
   xargs -0 -n 1 -P "$jobs" bash -c '
     name="$(basename "$1")"
     home="$(mktemp -d "$SUITE_TMP/home.XXXXXX")"
+    start="$(date +%s)"
     HOME="$home" bash "$1" >"$SUITE_TMP/$name.log" 2>&1 || : >"$SUITE_TMP/$name.failed"
+    echo "$(($(date +%s) - start))" >"$SUITE_TMP/$name.seconds"
   ' run-test
 
 failed=""
@@ -82,6 +85,12 @@ for test_file in "${test_files[@]}"; do
   cat "$SUITE_TMP/$name.log"
   [[ ! -e "$SUITE_TMP/$name.failed" ]] || failed="$failed $name"
 done
+
+echo "test file times (seconds, slowest first):"
+for test_file in "${test_files[@]}"; do
+  name="$(basename "$test_file")"
+  printf '%6s %s\n' "$(cat "$SUITE_TMP/$name.seconds")" "$name"
+done | sort -rn
 
 if [[ -n "$failed" ]]; then
   echo "failed:$failed" >&2

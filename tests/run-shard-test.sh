@@ -3,6 +3,8 @@ set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-shard-test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
+# The "unset" case below must not inherit a shard from whoever runs this file.
+unset TESTS_SHARD
 
 fail() {
   echo "run shard test: $*" >&2
@@ -22,7 +24,8 @@ done
 printf 'exit 1\n' >>"$tmp/suite/e-test.sh"
 
 # Runs the suite with TESTS_SHARD set to $1 (unset when $1 is "-"), and prints
-# its exit status, then the names of the tests that ran.
+# its exit status, then the names of the tests that ran, then the path of the
+# runner's output.
 run_shard() {
   local ran="$tmp/ran.$RANDOM$RANDOM" status=0
   mkdir "$ran"
@@ -34,6 +37,7 @@ run_shard() {
   printf '%s\n' "$status"
   (cd "$ran" && shopt -s nullglob && for f in *-test.sh; do printf "%s " "$f"; done)
   echo
+  printf '%s\n' "$ran.out"
 }
 
 all='a-test.sh b-test.sh c-test.sh d-test.sh e-test.sh '
@@ -42,6 +46,12 @@ for value in - 1/1; do
   out="$(run_shard "$value")"
   [[ "$(sed -n 2p <<<"$out")" == "$all" ]] || fail "TESTS_SHARD=$value did not run every test: $out"
   [[ "$(sed -n 1p <<<"$out")" -ne 0 ]] || fail "TESTS_SHARD=$value passed with a failing test"
+  # After the suite, each file that ran is listed with its elapsed seconds.
+  log="$(sed -n 3p <<<"$out")"
+  grep -q '^test file times' "$log" || fail "TESTS_SHARD=$value printed no file times"
+  for name in $all; do
+    grep -Eq "^ *[0-9]+ $name\$" "$log" || fail "TESTS_SHARD=$value printed no time for $name"
+  done
 done
 
 one="$(run_shard 1/2)"
@@ -58,6 +68,7 @@ dupes="$(printf '%s\n' $ran_one $ran_two | LC_ALL=C sort | uniq -d)"
 for out in "$one" "$two"; do
   if [[ "$(sed -n 2p <<<"$out")" == *e-test.sh* ]]; then
     [[ "$(sed -n 1p <<<"$out")" -ne 0 ]] || fail "the shard with the failing test passed"
+    grep -q 'failed: e-test.sh' "$(sed -n 3p <<<"$out")" || fail "the failing shard did not name e-test.sh"
   else
     [[ "$(sed -n 1p <<<"$out")" -eq 0 ]] || fail "a shard without the failing test failed: $out"
   fi
@@ -67,6 +78,7 @@ for value in 0/2 3/2 1/0 2 abc 1/2/3; do
   out="$(run_shard "$value")"
   [[ "$(sed -n 1p <<<"$out")" -ne 0 ]] || fail "TESTS_SHARD='$value' was accepted"
   [[ -z "$(sed -n 2p <<<"$out" | tr -d ' ')" ]] || fail "TESTS_SHARD='$value' ran tests: $out"
+  ! grep -q '^test file times' "$(sed -n 3p <<<"$out")" || fail "TESTS_SHARD='$value' printed file times"
 done
 
 echo "test runner shards: passed"
