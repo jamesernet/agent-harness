@@ -786,8 +786,10 @@ flowchart TD
     tier -- "No, not declared, or<br/>session tier unknown" --> ask
 ```
 
-*The check as designed in `bin/models.sh`; draft, for review, 30 Dec 2026.
-Baseline: `2a42d84`, `bin/models.sh` and `rules/subagent-models.md`.*
+*The check as built in `bin/models.sh`; draft, for review, 30 Dec 2026.
+Baseline: `4718b86`, `bin/models.sh` and `rules/subagent-models.md`, the first
+read against the code since #794 created `bin/models.sh`: every node and edge
+was read against `cmd_check`, and each holds.*
 
 **Who reads it.** The rule tells a session to run the check, with `--session`,
 before launching a model outside Claude and Codex. get-second-opinion runs it

@@ -62,17 +62,20 @@ number of agents. That approval, like any other, covers only the action and
 the effects the agent described.[^approvals] A machine's default subagent model
 only supplies a model when a launch names none.[^rule]
 
-![Decision tree, as of #570, #532 and #427: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours and comparing the other agent's models by tier, or asks the user when none can be named.](subagent-models-decision.svg)
+![Decision tree, as of #570, #532, #427 and #751: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours, comparing the other agent's models by tier and any other model by its declared tier, or asks the user when none can be named; on either path a model outside Claude and Codex first meets `models check`, where ask asks the user and refuse stops the launch.](subagent-models-decision.svg)
 
-*The rule's decision tree, as designed; draft, for review, 29 Dec 2026.
-Baseline: `3c65a77`, `rules/subagent-models.md` and `agents/README.md`, which
+*The rule's decision tree, as designed; draft, for review, 29 Dec 2026, updated 30 Dec 2026.
+Baseline: `4718b86`, `rules/subagent-models.md` and `agents/README.md`, which
 gives the pins; re-checked after #607 added the orchestrator, a main session
 that the tree does not size and that changed no subagent's pin, and it still
 holds. The first decision also asks about a run of the other coding agent: the
 text equivalent has described that path since #579, and the image now draws
-it. Re-checked after #751 gave models outside Claude and Codex a declared tier
-and a data rule: the size check still holds, and covers them through
-`models check`, whose own tree is in `docs/operations.md`.*
+it. Re-checked at `4718b86` after #794 gave models outside Claude and Codex a declared tier
+and a data rule: the other nodes still hold. The green node for the smallest
+capable model now gives such a model its declared tier and says that `models check`
+comes first, where ask asks the user and refuse stops; the amber node says the
+check applies on the ask path too. Rendered
+in Chrome at 940 px, at twice that and on a dark page.*
 
 A run of the other coding agent, through [delegation](delegation.md) or a second
 opinion, is work no role covers: `agent-harness delegate` requires `--model`,
@@ -87,7 +90,8 @@ key `llmctx.modelTiers` names. `agent-harness models check` reads that
 declaration and the repository's work context, and gives one verdict: run,
 ask or refuse. A hosted model needs code egress allowed, and only a model
 declared local runs where egress is off. get-second-opinion runs the check
-before asking Grok, and `delegate --local` refuses what it refuses.[^tiers]
+before asking Grok, and `delegate --local` refuses what it refuses.[^tiers] The
+check's own decision tree is in [Model tiers](../../operations.md#model-tiers).
 
 ## Where each setting lives
 
@@ -99,13 +103,15 @@ person's choice, so it lives in their workstation overlay, not here. The owner's
 overlay sets `gpt-6-luna` at medium effort; it is private, so this page does not
 link it.
 
-![Where each setting is defined and installed, as designed at agent-harness 57d2663: build-adapters writes a link to rules/subagent-models.md into Claude's CLAUDE.md and Codex's AGENTS.md, read when work is delegated; agents install copies agents/*.md to Claude as Markdown and renders only reviewer and scout as TOML for Codex, where reviewer pins gpt-6.1-sol at high effort and scout pins gpt-6-luna; the orchestrator, a Claude main-session role pinned to fable, is copied with the other definitions and has no Codex counterpart; a personal overlay outside this repository sets Codex's [agents] default for a subagent that names no model, not checked here. The agent-harness pieces reach a machine only after a release is pinned and installed.](subagent-models-placement.svg)
+![Where each setting is defined and installed, as designed at agent-harness 4718b86: build-adapters writes a link to rules/subagent-models.md into Claude's CLAUDE.md and Codex's AGENTS.md, read when work is delegated; agents install copies agents/*.md to Claude as Markdown and renders only reviewer and scout as TOML for Codex, where reviewer pins gpt-6.1-sol at high effort and scout pins gpt-6-luna; the orchestrator, a Claude main-session role pinned to fable, is copied with the other definitions and has no Codex counterpart; a personal overlay outside this repository sets Codex's [agents] default for a subagent that names no model, not checked here. The agent-harness pieces reach a machine only after a release is pinned and installed.](subagent-models-placement.svg)
 
 *Where each setting is defined and installed, as designed; draft, for review,
-29 Dec 2026. Baseline: `57d2663`, `rules/subagent-models.md`,
+29 Dec 2026. Baseline: `4718b86`, `rules/subagent-models.md`,
 `bin/build-adapters.sh`, `bin/lib/agents.sh`, `agents/README.md` and
 `agents/orchestrator.md`; re-checked after #607 added the orchestrator, and
-again at `57d2663`, where #742 changed only a cleanup trap in `bin/build-adapters.sh`. The
+again at `57d2663`, where #742 changed only a cleanup trap in `bin/build-adapters.sh`;
+re-checked at `4718b86`, where #794 added to the rule a bullet on models outside Claude
+and Codex but changed no pin and not which file the adapters link, so no node changes. The
 overlay's part comes from outside this repository and was not checked; its
 arrow is dashed. Rendered in Chrome at 920 px and at twice that.*
 
