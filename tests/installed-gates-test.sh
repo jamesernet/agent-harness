@@ -106,5 +106,9 @@ git config --global --add llmctx.accountRoute "acme=~/repos/acme"
 want deny account-gate.sh "$(jq -nc --arg c "$HOME" --arg f "$HOME/repos/acme/app/x.py" \
   '{tool_name:"Edit",session_id:"t",tool_input:{file_path:$f},cwd:$c}')" \
   "an edit under a path routed to another account"
+# Its matcher carries every tool its case judges, MultiEdit included (#811).
+jq -e '[.hooks.PreToolUse[] | select(any(.hooks[]; .command | endswith("/account-gate.sh"))) | .matcher]
+  == ["Edit|Write|NotebookEdit|MultiEdit|Bash|Read|Grep|Glob"]' "$settings" >/dev/null ||
+  fail "the account gate is not registered for MultiEdit beside the tools it judges"
 
 echo "installed-gates tests: passed"

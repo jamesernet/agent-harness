@@ -127,6 +127,12 @@ denied "$(run "$(notebook_payload "$HOME/repos/acme/app/b.ipynb" "$HOME/repos/pe
 [[ -z "$(run "$(notebook_payload "$HOME/repos/personal/b.ipynb" "$HOME/repos/acme/app")")" ]] ||
   fail "a NotebookEdit to a personal notebook, from a routed directory, was denied"
 
+# A MultiEdit is judged as an Edit (#811), as the outward gate already judges it.
+denied "$(run "$(payload MultiEdit "$HOME/repos/acme/app/x.py" "$HOME/repos/personal")")" ||
+  fail "a MultiEdit to a routed file, from a personal directory, was not denied"
+[[ -z "$(run "$(payload MultiEdit "$HOME/repos/personal/x.py" "$HOME/repos/acme/app")")" ]] ||
+  fail "a MultiEdit to a personal file, from a routed directory, was denied"
+
 denied "$(run "$(payload Bash "" "$HOME/repos/acme/app")")" || fail "Bash with cwd under a routed path was not denied"
 
 # A relative file_path resolves against the payload cwd.

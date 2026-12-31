@@ -105,8 +105,11 @@ if [[ -n "$LLMCTX_READ_TOOL" ]]; then
 else
   llmctx_target_tool "$tool"
 fi
+# MultiEdit is judged as an Edit, as the outward gate judges it (#811). No
+# Claude Code session on this machine lists a MultiEdit tool; the case is here
+# because target.sh still maps the name, so a runner that sends it is judged.
 case "$LLMCTX_TOOL" in
-  Edit | Write | NotebookEdit | Bash | Read | Grep | Glob) ;;
+  Edit | Write | NotebookEdit | MultiEdit | Bash | Read | Grep | Glob) ;;
   unknown)
     llmctx_target_unknown_tool_reason account-gate.sh "$tool"
     jq -n --arg r "$LLMCTX_TOOL_REASON" \
