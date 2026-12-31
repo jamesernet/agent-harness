@@ -247,11 +247,17 @@ llmctx_target_canonical() {
 #     where the text says. Bash's `cd` refuses it, so for a Bash call this
 #     refuses a command that would fail.
 #
-# This follows both, as often as they recur, and gives up after 40 links, as
-# the kernel does, printing the path it has. It is not llmctx_target_canonical's
-# job because the other callers need the link itself: `rm -rf <link>` removes
-# the link and not what it points at, so irreversible-gate.sh judges where the
-# link is. Only account-gate.sh calls this, and it judges the named path first.
+# This follows both, as often as they recur, and gives up after 40 passes,
+# about the kernel's own limit on links (32 on macOS, 40 on Linux), printing the
+# path it has. A link's target is resolved as the kernel resolves it, through
+# the directories that exist, so `cd -P`: in `dl/../x.py`, where `dl` is itself
+# a link, `..` is the parent of where `dl` points, not of `dl`.
+#
+# It is not llmctx_target_canonical's job, because the other callers need a
+# link to a file kept as written: `rm -rf <link>` removes the link and not what
+# it points at, and irreversible-gate.sh judges the link's own place. A final
+# link to a directory is already resolved there, as it was before this
+# function. Only account-gate.sh calls this, and it judges the named path first.
 llmctx_target_reached() { # <absolute path>
   local p="$1" dir rest comp out hops parts=()
   for ((hops = 0; hops < 40; hops++)); do
@@ -261,7 +267,7 @@ llmctx_target_reached() { # <absolute path>
       rest="/$(basename "$dir")$rest"
       dir="$(dirname "$dir")"
     done
-    if [[ ! -d "$dir" ]] || ! dir="$(cd "$dir" 2>/dev/null && pwd -P)"; then
+    if [[ ! -d "$dir" ]] || ! dir="$(cd -P "$dir" 2>/dev/null && pwd -P)"; then
       break
     fi
     out=""

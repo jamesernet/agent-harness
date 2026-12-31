@@ -762,6 +762,12 @@ want_reached "missing/.." "$reach/home/routed/app/x.py" "$p/missing/../../routed
 want_reached "missing/./.. then a symlink" "$reach/home/routed/app/x.py" "$p/missing/./../abs.py"
 want_reached "missing/.. into a symlinked directory" "$reach/home/routed/app/x.py" "$p/missing/../dir-link/app/x.py"
 want_reached "a missing tail kept" "$p/a/b/c.py" "$p/a/x/../b/c.py"
+# A link's target is resolved as the kernel resolves it: `..` after a linked
+# directory is the parent of where that directory points.
+mkdir -p "$reach/home/routed/app/sub"
+ln -s "$reach/home/routed/app/sub" "$p/sub-link"
+ln -s sub-link/../x.py "$p/through-link.py"
+want_reached "a link whose target climbs out of a linked directory" "$reach/home/routed/app/x.py" "$p/through-link.py"
 want_reached "climb past the root" "/llmctx-no-such-dir" "/../../llmctx-no-such-dir"
 # A symlink loop cannot be reached; the answer is a path, not a hang.
 [[ -n "$(llmctx_target_reached "$p/loop-a")" ]] || fail "reached, symlink loop: printed nothing"
