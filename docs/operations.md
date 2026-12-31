@@ -939,7 +939,12 @@ README's quick start does.
    this object.
 7. Let tag CI verify the tag and portable suite before workstation automation adopts it.
    If one of its macOS jobs is lost the same way, rerun it before anything
-   adopts the tag.
+   adopts the tag. Tag CI also follows the README quick start from a clean
+   clone and fails on any `doctor` finding not on the list in its "Follow the
+   README quick start" step (#778). A release that adds a `doctor` check a
+   runner cannot pass needs a line on that list first. A manual run of `ci` on
+   the commit runs the same step before the tag exists. If it fails on a
+   pushed tag, nothing adopts that tag: fix it and release a patch.
 8. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
    with no arguments walks only global `llmctx.repo` registrations, including
    private Git includes, and prints `current`, `refreshed` or `installed` per repository
