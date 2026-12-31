@@ -23,8 +23,14 @@ set -euo pipefail
 #
 # WHAT IT CANNOT CATCH, stated plainly: quota is consumed by MODEL calls, and a
 # PreToolUse hook runs after the first of those. This fails the session fast, at
-# the first write, rather than preventing the first request. Early enough to stop
-# a long run landing on the wrong account; not a billing boundary.
+# the first read or write, rather than preventing the first request. Reads are
+# Read, Grep and Glob (#791); a Bash read is judged as any Bash call is, by the
+# directory it acts on, so `cat` of a routed file from outside the tree passes.
+# A Grep or Glob is judged by where its search starts, so one that starts in an
+# unrouted directory above a routed tree (Grep with no path from ~/repos, or a
+# Glob such as ~/repos/*/app/**) descends into that tree and passes too.
+# Early enough to stop a long run landing on the wrong account; not a billing
+# boundary.
 # account-notice.sh says the same thing at session start, before the first
 # prompt, through the same library; a SessionStart hook cannot refuse anything,
 # so this hook remains the gate.
@@ -87,10 +93,17 @@ active_dir="$(llmctx_routes_active_dir)"
 input="$(cat)"
 tool="$(printf '%s' "$input" | jq -r '.tool_name // ""')"
 # Another runner's name for a tool is judged as the Claude tool it stands for,
-# and a name nobody knows asks (#698); bin/lib/target.sh says why.
-llmctx_target_tool "$tool"
+# and a name nobody knows asks (#698); bin/lib/target.sh says why. Reads are
+# judged too (#791), through a classification of their own that no other gate
+# uses, so the other gates still treat a read as nothing to judge.
+llmctx_target_read_tool "$tool"
+if [[ -n "$LLMCTX_READ_TOOL" ]]; then
+  LLMCTX_TOOL="$LLMCTX_READ_TOOL"
+else
+  llmctx_target_tool "$tool"
+fi
 case "$LLMCTX_TOOL" in
-  Edit | Write | NotebookEdit | Bash) ;;
+  Edit | Write | NotebookEdit | Bash | Read | Grep | Glob) ;;
   unknown)
     llmctx_target_unknown_tool_reason account-gate.sh "$tool"
     jq -n --arg r "$LLMCTX_TOOL_REASON" \
@@ -122,6 +135,30 @@ if [[ -z "$target" && "$tool" == "Bash" ]]; then
   # yields nothing there, so this falls back to the payload cwd rather than
   # matching a route on the strength of a path nobody wrote.
   target="$(llmctx_target_from_command "$cmd")"
+fi
+# Read names a file and Grep a path, both read above; a Grep or Glob without a
+# path searches the session's directory, the fallback below. A Glob pattern
+# can carry a directory of its own, absolute or climbing out with `..`, and
+# that directory is where it searches, so it is the one judged.
+# A pattern that can leave that directory after a glob character searches
+# somewhere this gate cannot name, so it asks, as it does for a tool it does
+# not know (#698).
+if [[ "$tool" == "Glob" ]]; then
+  pattern="$(printf '%s' "$input" | jq -r '.tool_input.pattern // ""')"
+  if llmctx_target_glob_wanders "$pattern"; then
+    reason="account-gate.sh cannot tell which directory the Glob pattern \`$pattern\` searches: after a glob character it climbs with \`..\` or names a path inside braces. Account routes are configured on this machine, so it asks rather than let the search through unjudged.
+
+If the pattern does not reach a tree routed to another Claude account, approve it. Otherwise, start the pattern with the literal directory it searches."
+    jq -n --arg r "$reason" \
+      '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r}}'
+    exit 0
+  fi
+  base="$(llmctx_target_glob_base "$pattern")"
+  case "$base" in
+    "") ;;
+    /* | \~ | \~/*) target="$base" ;;
+    *) target="${target:-$cwd}/$base" ;;
+  esac
 fi
 [[ -n "$target" ]] || target="$cwd"
 target="$(expand_home "$target")"

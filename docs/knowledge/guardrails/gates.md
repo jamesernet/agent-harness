@@ -78,16 +78,20 @@ after the commit that source is pinned at.[^adr4]
 | Gate | Runs before | Judges |
 |---|---|---|
 | `branch-gate.sh` | edits, writes and shell commands | whether the work is on a protected branch |
-| `account-gate.sh` | edits, writes and shell commands | whether this path is routed to another account |
+| `account-gate.sh` | edits, writes, reads (Read, Grep, Glob) and shell commands | whether this path is routed to another account |
 | `irreversible-gate.sh` | shell commands | whether the command destroys something |
 | `outward-gate.sh` | shell commands, and edits and writes | whether a push or a GitHub write is covered by a grant |
 
 The branch gate obeys the `branchPolicy` setting, one of `off`, `remind`, `ask`
 or `deny`.[^readme]
 
-The account gate reads routes declared in global Git configuration. A write
-under a routed path from any other account is refused at the first tool call.
-An unrouted path is nobody's business. It is not a billing boundary: by the time
+The account gate reads routes declared in global Git configuration. A read or
+a write under a routed path from any other account is refused at the first tool
+call.[^account] Some reads still pass: a Bash read by absolute path from outside
+the routed tree, a Grep or Glob whose search starts in an unrouted directory
+above a routed tree, and a tool the gate does not match, such as WebFetch.
+`docs/operations.md` lists them all.[^readme] An unrouted
+path is nobody's business. It is not a billing boundary: by the time
 it fires, the session is already open on the wrong login.[^readme]
 
 The irreversible gate judges the action, not the branch: force push, hard reset,
