@@ -78,14 +78,14 @@ Worked example, jamesernet.com, 2026-12-30:
 |---|---|---|
 | `https://jamesernet.com/` | 200 | 200 |
 | `https://www.jamesernet.com/` | 522, the CDN could not reach an origin | 301 to `https://jamesernet.com/` |
-| `http://www.jamesernet.com/` | 522 | 301 to `https://jamesernet.com/`, or to the https variant first |
+| `http://www.jamesernet.com/` | 522 | 301 to `https://jamesernet.com/`, in one hop |
 
 Cause: the `www` DNS record pointed at the host, but `www` was not a domain the host served.
 P1 on `https://www.jamesernet.com/`. Over 30 days every 5xx the zone served was on `www`;
 most were scanners, and about 200 were browsers requesting `/`. An audit of the apex alone
-would have passed. Fix: `https://www.jamesernet.com/*` → `https://jamesernet.com/$1`, 301,
-query string kept. The "after" column is the expected result of that rule, not a
-re-measurement.
+would have passed. Fix: `http*://www.jamesernet.com/*` → `https://jamesernet.com/${2}`, 301,
+query string kept, so both schemes go straight to the canonical host. Both columns are
+measured; after the fix, `http://www.jamesernet.com/field-notes/?a=1` also kept its query.
 
 ## Gate 1 — Crawlable and indexable
 
