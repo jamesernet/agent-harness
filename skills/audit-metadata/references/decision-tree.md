@@ -57,10 +57,10 @@ against the host you were given, which is the canonical one unless the site says
 
 - **Every request serves the canonical host, or reaches it through a 301 or 308 that keeps
   the path and query string:** pass.
-- **The variant answers 5xx, fails TLS (`000`, exit 35 or 60), or times out (`000`, exit
-  28):** P1. The canonical host is unaffected, so this is not P0, but every visitor and link
-  that uses the other form gets an error page. It is invisible from the canonical host
-  alone; it shows up in CDN request analytics, which is worth asking for.
+- **The variant answers 5xx, or gives no response for any reason but DNS (`000` with any
+  exit other than 6: TLS is 35 or 60, a timeout 28, a refused connection 7):** P1. The
+  canonical host is unaffected, so this is not P0, but every visitor using the other form
+  gets an error page. It shows up in CDN request analytics, which is worth asking for.
 - **Both hosts serve 200 with no redirect:** P2, the site is served twice. Note whether
   `rel=canonical` names one host. That softens it for search, not for people or caches.
 - **302 or 307 where a permanent move is meant:** P2.
