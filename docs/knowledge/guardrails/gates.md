@@ -200,10 +200,10 @@ flowchart TB
 ```
 
 *The checks as built, for a Claude Code session in this repository; draft, for
-review, 27 Dec 2026. Baseline: `273db6a`, `claude/settings.json`,
+review, 27 Dec 2026. Baseline: `4718b86`, `claude/settings.json`,
 `bin/git-hooks/pre-commit`, `bin/git-hooks/pre-commit-local.agent-harness` and
 `.github/workflows/ci.yml`; branch protection and rulesets read through the
-GitHub API on the same day. Every edge is a process step and every edge is
+GitHub API on the same day. Re-checked at `4718b86` after #795 split the macOS tests between two jobs: the `ci` job still needs every job, so no node changes. Every edge is a process step and every edge is
 established. Mermaid draws one arrowhead style. "Asks" is the default `ask`
 policy; under `deny` a gate refuses instead, and under `off` it stays silent.
 The secret scan runs only where gitleaks is installed. Not shown: a standing

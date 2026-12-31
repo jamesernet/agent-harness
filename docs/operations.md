@@ -787,7 +787,8 @@ flowchart TD
 ```
 
 *The check as designed in `bin/models.sh`; draft, for review, 30 Dec 2026.
-Baseline: `2a42d84`, `bin/models.sh` and `rules/subagent-models.md`.*
+Baseline: `4718b86`, `bin/models.sh` and `rules/subagent-models.md`; every node and edge
+was read against `cmd_check` at that commit, and each still holds.*
 
 **Who reads it.** The rule tells a session to run the check, with `--session`,
 before launching a model outside Claude and Codex. get-second-opinion runs it

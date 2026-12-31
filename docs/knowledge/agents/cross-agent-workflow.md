@@ -47,9 +47,9 @@ flowchart TB
     B -->|"Reads before acting"| T
 ```
 
-*Routes as built at `2a42d84`; draft, for review, 27 Dec 2026. Baseline:
-`2a42d84`, `bin/agent-msg.sh`, `bin/agent-delegate.sh`,
-`rules/handoff-and-briefs.md` and `rules/session-messages.md`. Re-checked at `7d094db` after #732 added to the handoff rule a claim an orchestrator makes for its implementer; no node changes. Re-checked at `661c0d0` after #761 added `delegate codex --local`: the child's sandbox still has network access off, and `delegate` refuses a `CODEX_OSS_BASE_URL` that is not loopback; the node describes the child's sandbox, so no node changes. Re-checked at `2a42d84` after #777 refused a set `CODEX_EXEC_SERVER_URL` for every Codex child, so a remote executor cannot run the child's commands outside its sandbox; no node changes. Either agent can
+*Routes as built at `4718b86`; draft, for review, 27 Dec 2026. Baseline:
+`4718b86`, `bin/agent-msg.sh`, `bin/agent-delegate.sh`,
+`rules/handoff-and-briefs.md` and `rules/session-messages.md`. Re-checked at `7d094db` after #732 added to the handoff rule a claim an orchestrator makes for its implementer; no node changes. Re-checked at `661c0d0` after #761 added `delegate codex --local`: the child's sandbox still has network access off, and `delegate` refuses a `CODEX_OSS_BASE_URL` that is not loopback; the node describes the child's sandbox, so no node changes. Re-checked at `2a42d84` after #777 refused a set `CODEX_EXEC_SERVER_URL` for every Codex child, so a remote executor cannot run the child's commands outside its sandbox; no node changes. Re-checked at `4718b86` after #794 made `delegate --local` run `models check` and refuse on its refusal, before the child starts; the child's sandbox and the patch route are unchanged, so no node changes. Either agent can
 be session A or B. Not shown: B's replies, which take the same `msg` route back,
 the report the delegate helper prints beside the patch, and the hooks and gates
 inside each session. Every edge is solid: each route was checked against the code.
