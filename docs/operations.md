@@ -899,6 +899,45 @@ page is empty on purpose (#730): do not create a GitHub Release. Go by the
 tags, newest first with `git tag --list 'v*' --sort=-version:refname`, as the
 README's quick start does.
 
+**What a release may not break.** From v1.0.0, a release within a major
+version keeps the compatibility surface working: the installer, the
+`agent-harness` and `bin/worktree.sh` subcommands with their flags, the
+`.llmctx.json` keys, the `llmctx.*` Git configuration keys, the work-context
+file keys, and the listed fields of `--json` output. The list is in
+[`tests/compatibility-surface-test.sh`](../tests/compatibility-surface-test.sh)
+and nowhere else. Until v1.0.0, a minor release may still change the surface,
+and its tag subject says so.
+
+Within a major version, a release does not remove or rename anything on the
+surface, or change what it means. Such a change goes through a deprecation
+that lasts at least one minor release, with a warning when the old form is
+used, or waits for the next major version. Adding is allowed: a subcommand, a
+flag, a key or a JSON field. A JSON field joins the list when a consumer
+outside this repository starts reading it. The harness's own skills ship in
+the same release as the commands they read, so they need no promise.
+
+`schemaVersion` is the version of the `.llmctx.json` format, not of the
+release. An optional key added under the rule leaves it at `1`. A release
+within a major version reads every `schemaVersion` the release before it read.
+A format an older reader would misread needs a new `schemaVersion`, and
+dropping the old one waits for the next major version.
+
+Everything else is internal and may change in any release: the files under
+`rules/`, `skills/`, `standards/` and `templates/`, every other script under
+`bin/`, and any output that is not a listed JSON field. The work-context keys
+stay on the surface, though the example file that shows them is under
+`templates/`.
+
+The test fails when a listed name is gone, so a deliberate break edits the
+list in the same change, where review sees it. It runs the read-only commands
+for the JSON fields and the policy keys `explain` resolves, and checks the
+rest in the code. A comment, a double-quoted message with a space in it or,
+outside the two work-context readers, a heredoc that names a key does not count
+as reading it, though a single-quoted or unquoted message still does. Two other
+gaps remain. A name that is still there but now means something else passes,
+and a flag that two `bin/worktree.sh` subcommands share is checked once for the
+whole file. A review of a change to the surface checks both.
+
 1. Run `bin/diagram-sources.sh` on the commit to be released. It lists each
    diagram whose caption cites a path that changed after the caption's
    `Baseline:` commit, with the commits that changed it. It exits 0 whatever
@@ -922,6 +961,8 @@ README's quick start does.
    - Write the subject as `Agent Harness vX.Y.Z: <what changed, as a claim>`.
      Nothing parses it, which is how one tag went out with a placeholder for a
      subject and another with only its version.
+     Where the release deprecates or breaks anything on the compatibility
+     surface, the subject says so.
    - So far a new capability has been a minor version, and a fix or a
      documentation change a patch.
    - A pushed tag is never replaced. A machine that already fetched it refuses
