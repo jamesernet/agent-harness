@@ -128,6 +128,7 @@ jobs:
           # check fails the step; a new doctor check that a runner cannot pass
           # needs a line here before the next tag.
           EXPECTED_FINDINGS: |
+            NOT_VERIFIED codex-guidance-coverage the installer writes Codex skills to ~/.codex/skills, not the documented ~/.agents/skills, and doctor does not verify Codex's discovery
         run: |
           work="$(mktemp -d)"
           # Nothing the installer writes may land outside $work: the home
