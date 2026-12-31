@@ -140,7 +140,7 @@ For more detail, see the [command reference](docs/operations.md#daily-commands),
 
 ## Contribute and maintain
 
-Read [Contributing](CONTRIBUTING.md) and run `just check` with just and uv.
+Read [Contributing](CONTRIBUTING.md) and run `just check` with just.
 [Report vulnerabilities privately](SECURITY.md#reporting-a-vulnerability).
 
 The [operations guide](docs/operations.md) covers [concurrent work](docs/operations.md#safe-multi-agent-work),

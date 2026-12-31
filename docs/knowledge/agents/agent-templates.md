@@ -32,7 +32,6 @@ Rules that apply to every agent do not belong in a template. They live in
 [tool adapter](../language/tool-adapter.md).[^templates]
 
 The harness installs none of these; compare
-[managed agents](managed-agents.md). Several personas run together are a
-[team](teams.md).
+[managed agents](managed-agents.md).
 
 [^templates]: Agent templates, `templates/agents/README.md`.

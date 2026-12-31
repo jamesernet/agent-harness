@@ -75,8 +75,8 @@ content across those boundaries.
 
 ## Verify the change
 
-Run `just check` (requires just and uv) before opening a pull request. It
-runs these checks; the opinion-gallery suite must run, and a skip is not a pass:
+Run `just check` (requires just) before opening a pull request. It
+runs these checks:
 
 ```sh
 bin/lint-skills.sh

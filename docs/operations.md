@@ -811,17 +811,12 @@ rule's. `models pairing` prints the pairing from the tiers the check applies,
 and `tests/models-test.sh` fails when it differs from the rule's prose; the
 test also checks the tier of each Claude and Codex name form through the check.
 
-## Teams
+## Opinion gallery
 
-`templates/teams/` holds copyable multi-persona teams with their own runtime, as
-against the single-file agent templates in `templates/agents/`. The first is
-`templates/teams/opinion-gallery/`: four or five AI personas read a
-news feed on an org's behalf, stay quiet by default, draft when one has a
-strong opinion, debate once when two flag the same story, and hand the result
-to a person as a drafts directory and a GitHub Issue. It is model-agnostic
-(any OpenAI-compatible endpoint, a local model, or the Anthropic SDK) and it
-never publishes. The pattern lives here; a real org's contract lives in its
-own repo. See `templates/teams/opinion-gallery/README.md`.
+The opinion gallery, in which AI personas read a news feed on an org's behalf
+and hand drafts to a person, is its own repository:
+[opinion-gallery](https://github.com/jamesernet/opinion-gallery). An org
+installs it as a package from a release tag. [ADR-007](https://github.com/jamesernet/agent-harness/issues/803) records the move.
 
 ## Org profiles
 

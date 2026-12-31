@@ -188,8 +188,7 @@ refusals. Where that is so, this page says so rather than claim more.
 
 **RM3. Role agents with scoped context.**
 *Started:* independent reviewers that advise and never merge, and that name
-what they did not reach (`agents/README.md`), and a multi-reviewer team
-template (`templates/teams/opinion-gallery`). The challenger pattern is
+what they did not reach (`agents/README.md`). The challenger pattern is
 [#220](https://github.com/jamesernet/agent-harness/issues/220).
 
 **RM4. Screens built from shared components.**

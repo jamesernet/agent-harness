@@ -74,14 +74,10 @@ repository or its content is public; the operator owns that publication choice.
   `vendor.lock.json`; updates are explicit and reviewed as executable guidance.
 - Releases are immutable inputs to workstation automation. Consumers install a
   tested tag, never a floating branch.
-- `templates/teams/opinion-gallery/` is a starter that an org copies out. It writes only to a
-  drafts directory and GitHub Issues; publishing is a human act. The only org
-  contract shipped here is the public `emergentlabs` example, built from
-  `brand/`; feed lists, reviewers and private knowledge stay in the org's repo.
 - `templates/` and examples are generic by construction: placeholder names such
   as `acme` and `example.com`, never the name of a client, a private
-  repository, an account or a machine. Public names are fine: the
-  `emergentlabs` example above, or a link to a public repository. A filled-in
+  repository, an account or a machine. Public names are fine, such as
+  a link to a public repository. A filled-in
   instance lives in the private overlay or the project that owns it.
 - The issue tracker is public too. Issue, PR and comment text follows the same
   rule as the tree: no client, private repository, account or machine names, and

@@ -85,7 +85,7 @@ jobs:
         run: bin/lint-skills.sh
       - name: Verify vendor lock
         run: bin/vendor-check.sh
-      - name: Install uv (templates/teams/opinion-gallery tests)
+      - name: Install uv (knowledge library validation in the knowledge tests)
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: "0.14.0"

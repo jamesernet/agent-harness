@@ -48,7 +48,7 @@ session messages and materials flow are read at the triggers the
 [tool adapter](tool-adapter.md) names.[^delivery] A skill is a procedure for a
 task, and a skill that names a format keeps it: the standard governs what that
 format leaves open. An
-[agent template](agent-template-and-team.md) is a persona copied into a project.
+[agent template](agent-template.md) is a persona copied into a project.
 
 "Standard" was already in loose use for two other things, and one meaning per
 term is the rule.[^adr] What `agent-harness repo diff` compares a repository against is
