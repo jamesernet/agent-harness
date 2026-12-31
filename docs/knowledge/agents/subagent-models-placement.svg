@@ -61,5 +61,5 @@
 <text x="40" y="884" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Shows the design, not an installation. The Gemini and Grok adapters link the rule the same way and are</text>
 <text x="40" y="904" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">not drawn. A release reaches a machine once it is pinned and installed.</text>
 <text x="40" y="926" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">The orchestrator, a Claude main-session role on fable, is copied with the rest; Codex has none.</text>
-<text x="40" y="948" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Baseline: agent-harness 4718b86, 30 Dec 2026. Status: draft, for review.</text>
+<text x="40" y="948" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#475569" text-anchor="start">Baseline: agent-harness 184ea75, 31 Dec 2026. Status: draft, for review.</text>
 </svg>

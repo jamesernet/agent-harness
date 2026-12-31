@@ -787,9 +787,12 @@ flowchart TD
 ```
 
 *The check as built in `bin/models.sh`; draft, for review, 30 Dec 2026.
-Baseline: `4718b86`, `bin/models.sh` and `rules/subagent-models.md`, the first
-read against the code since #794 created `bin/models.sh`: every node and edge
-was read against `cmd_check`, and each holds.*
+Baseline: `184ea75`, `bin/models.sh` and `rules/subagent-models.md`. First
+read against the code at `4718b86`, since #794 created `bin/models.sh`: every
+node and edge was read against `cmd_check`, and each holds. Re-checked at
+`184ea75`: #819 added to the rule a force check before a gating launch, which
+this check does not take part in, and `bin/models.sh` is unchanged, so no node
+changes.*
 
 **Who reads it.** The rule tells a session to run the check, with `--session`,
 before launching a model outside Claude and Codex. get-second-opinion runs it
