@@ -20,6 +20,15 @@ at launch, and never let one inherit your model silently.
   one.
   The `reviewer` and `integration-reviewer` agents count as gating roles.
   A managed orchestrator running as the main session is a main session.
+- **A merge-gating review may be a run of the other coding agent**: Codex
+  reviewing a Claude session's work, or Claude a Codex session's. It runs on
+  the other tool's model at the session model's tier in the pairing below,
+  named at launch, and needs no question, as a native gating launch needs
+  none. Only the main session launches it. If the other tool cannot run a
+  model at that tier, or the session model has no tier, ask. It is briefed
+  as any gating review is, read-only and with no authoring context, and the
+  session posts its verdict. A run of any other family is never a gating
+  review.
 - **A per-PR review of a pull request that has already merged gates no merge**, so it
   is not sized as a gating launch. Size it as work no role covers: ask before
   running it on a model equal to or larger than yours,
@@ -50,7 +59,7 @@ at launch, and never let one inherit your model silently.
   and follow its verdict: `run` goes ahead, `ask` asks, `refuse` stops. It
   also applies the work context's data rule: a hosted model needs code egress
   allowed, and only a model declared local runs where egress is off.
-- A run of the other coding agent, through `agent-harness delegate` or
-  get-second-opinion, is a subagent too, and no role covers it. Name its model
-  with that tool's option (`agent-harness delegate` requires `--model`) and
-  compare it with yours by tier.
+- Any other run of the other coding agent, through `agent-harness delegate`
+  or get-second-opinion, is a subagent too, and no role covers it. Name its
+  model with that tool's option (`agent-harness delegate` requires `--model`)
+  and compare it with yours by tier.

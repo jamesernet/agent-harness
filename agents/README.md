@@ -96,7 +96,10 @@ session runs on a larger model; the stated budgets, about 25 calls for a
 verdict and 15 or fewer for a re-review of a fix, are what bound it. The
 pin is for a verdict that gates a merge. A review of a pull request that
 has already merged gates none, so the caller asks before running it on a model
-equal to or larger than its own (decided 2026-12-18, #426).
+equal to or larger than its own (decided 2026-12-18, #426). A run of the
+other coding agent may give that verdict in its place: Codex for a Claude
+session, Claude for a Codex one, on the other tool's model at the session
+model's tier, launched without asking (decided 2026-12-29, #741; #750).
 
 `integration-reviewer` keeps the main session model because its verdict gates
 closing a parent plan ([#532](https://github.com/jamesernet/agent-harness/issues/532)).
