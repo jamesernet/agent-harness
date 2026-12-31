@@ -458,6 +458,32 @@ grep -q 'both before and after' <<<"$out" || fail "the mixed citations were not 
 cp "$tmp/tree-field-old-lines.json" "$reg"
 if out="$(check 2>&1)"; then fail "check passed pre-lists lines in a register that records the current tree"; fi
 grep -q 'records the decision tree' <<<"$out" || fail "the old lines under decisionTree were not explained: $out"
+# A register that records the tree as it stood before the host-variant step (#821)
+# cites that tree's lines, which a later tree moved: accepted under that hash,
+# refused under today's, and refused for a line that belongs to another check.
+python3 - "$REG" "$tmp/reg.bak" "$tmp" <<'PY' || fail "the pre-host-variant fixtures could not be built"
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("register", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+reg = json.load(open(sys.argv[2]))
+for f in reg["findings"]:
+    lines = m.RULES[f["measuredBy"]["check"]]["source"].split(":", 1)[1]
+    f["severitySource"] = m.TREE + ":" + m._lines_before_host_variant(lines)
+moved = [f for f in reg["findings"] if f["severitySource"] != m.RULES[f["measuredBy"]["check"]]["source"]]
+if not moved:
+    sys.exit("no finding in the fixture cites a line the host-variant step moved")
+reg["decisionTree"]["sha256"] = m.TREE_SHA_BEFORE_HOST_VARIANT
+json.dump(reg, open(sys.argv[3] + "/before-host-variant.json", "w"))
+PY
+cp "$tmp/before-host-variant.json" "$reg"
+out="$(check 2>&1)" || fail "check rejected a register citing the tree from before the host-variant step: $out"
+jq '.decisionTree.sha256 = "0000000000000000000000000000000000000000000000000000000000000000"' \
+  "$tmp/before-host-variant.json" >"$reg"
+if check >/dev/null 2>&1; then fail "check passed the old lines under a tree hash that is not the old tree's"; fi
+jq '(.findings[] | select(.id == "metadata/home/images_missing_alt") | .severitySource)
+    = "audit-metadata/references/decision-tree.md:260"' "$tmp/before-host-variant.json" >"$reg"
+if check >/dev/null 2>&1; then fail "check passed a pre-host-variant line that belongs to another check"; fi
 # A decisionTree that is present must be well formed. null is not the same as
 # absent, so it cannot open the way to pre-lists lines, and the hash is hex.
 jq '.decisionTree = null' "$tmp/before-lists.json" >"$reg"

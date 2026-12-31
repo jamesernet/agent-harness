@@ -15,7 +15,7 @@ The layers depend on each other. Report them in dependency order and say plainly
 downstream finding is moot:
 
 ```
-Gate 0  Reachable      → can a crawler get the file at all?
+Gate 0  Reachable      → can a crawler get the file at all, on both host variants?
 Gate 1  Crawlable      → is this URL allowed and indexable?
 Gate 2  AI posture     → are AI/answer crawlers allowed, and is that intentional?
 Gate 3  Agent surface  → llms.txt present and well-formed?

@@ -37,6 +37,56 @@ is a branch under its parent.
 Also at this gate: does the page itself return 200? A `noindex`-free page that 404s, redirects
 in a chain, or returns 200 with an empty shell is a Gate 0 problem wearing a Gate 6 costume.
 
+### Host variant
+
+The robots.txt fetch above answers for one host. A site is also reached by its other form:
+`www.` for an apex, or the apex for a `www.` host. Derive that variant, then request `/` and
+one deep path on both hosts, over both `https` and `http`, without following redirects, and
+record each status and `Location`. This is a manual fetch, like robots.txt: `inventory.py`
+reads saved files, and this step needs live requests it would not make.
+
+```bash
+for h in example.com www.example.com; do for s in https http; do
+  curl -s -o /dev/null -w "$s://$h/deep/path?q=1  %{http_code}  %{redirect_url}\n" \
+    --max-time 10 "$s://$h/deep/path?q=1"
+done; done
+```
+
+Run it for `/` as well. Read the results against the host you were given, which is the
+canonical one unless the site says otherwise:
+
+- **Every request serves the canonical host, or reaches it through a 301 or 308 that keeps
+  the path and query string:** pass.
+- **The variant answers 5xx, fails TLS, or times out:** P1. The canonical host is
+  unaffected, so this is not P0, but every visitor and link that uses the other form gets an
+  error page. This is invisible from the canonical host alone; it shows up in CDN request
+  analytics, which is worth asking for.
+- **Both hosts serve 200 with no redirect:** P2, the site is served twice. Note whether
+  `rel=canonical` names one host. That softens it for search, not for people or caches.
+- **302 or 307 where a permanent move is meant:** P2.
+- **The redirect drops the path or query string,** so every deep link lands on the home
+  page: P2.
+- **The variant has no DNS record:** not measured; say so. A site may choose to have no
+  `www`. It is a finding only if the site links or advertises that form.
+
+Name the failing URL and its status. The fix is the redirect, stated as source pattern →
+target, 301, query string kept.
+
+Worked example, jamesernet.com, 2026-12-30:
+
+| Request | Before | After the fix |
+|---|---|---|
+| `https://jamesernet.com/` | 200 | 200 |
+| `https://www.jamesernet.com/` | 522, the CDN could not reach an origin | 301 to `https://jamesernet.com/` |
+| `http://www.jamesernet.com/` | 522 | 301 to `https://jamesernet.com/`, or to the https variant first |
+
+Cause: the `www` DNS record pointed at the host, but `www` was not a domain the host served.
+P1 on `https://www.jamesernet.com/`. Over 30 days every 5xx the zone served was on `www`;
+most were scanners, and about 200 were browsers requesting `/`. An audit of the apex alone
+would have passed. Fix: `https://www.jamesernet.com/*` → `https://jamesernet.com/$1`, 301,
+query string kept. The "after" column is the expected result of that rule, not a
+re-measurement.
+
 ## Gate 1 — Crawlable and indexable
 
 Crawlable and indexable are different. Confusing them produces the most common self-inflicted
