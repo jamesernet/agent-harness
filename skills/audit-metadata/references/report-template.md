@@ -23,6 +23,7 @@ is a legitimate and useful verdict.]
 | Gate | Layer | Status |
 |---|---|---|
 | 0 | Reachable | ✅ / ⚠️ / ❌ / not checked |
+| 0 | Host variant (www / apex) | ✅ / ⚠️ / ❌ / not measured |
 | 1 | Crawlable & indexable | |
 | 2 | AI crawler posture | |
 | 3 | llms.txt | |
