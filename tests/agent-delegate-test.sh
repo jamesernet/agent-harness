@@ -544,6 +544,65 @@ expect_refused "--local without a provider" "ollama or lmstudio"
 run_raw codex "$wt" "$brief" --local ollama
 expect_refused "--local without --model" "--model is required"
 
+# A local model meets the work context's data rule (#751): where egress is off,
+# only a model this machine declares local runs. The files need Python 3.11+.
+python_bin="$(command -v python3)" || fail "python3 is required"
+ln -s "$python_bin" "$stub/python3"
+printf '[ai]\nallow_code_egress = false\n' >"$tmp/no-egress.toml"
+git -C "$repo" config llmctx.contextProfile "$tmp/no-egress.toml"
+fresh_worktree
+run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "an undeclared local model where egress is off" "not declared local"
+printf '[[model]]\nfamily = "fixture"\nname = "local-model"\nhosting = "local"\ntier = "haiku"\n' >"$tmp/tiers.toml"
+git config --global llmctx.modelTiers "$tmp/tiers.toml"
+fresh_worktree
+run codex "$wt" "$brief" --local ollama --model local-model
+[[ $rc == 0 ]] || fail "a declared local model where egress is off: rc=$rc $err"
+printf '[[model]]\nfamily = "fixture"\nname = "local-model"\nhosting = "hosted"\ntier = "haiku"\n' >"$tmp/tiers.toml"
+fresh_worktree
+run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "a model declared hosted where egress is off" "is hosted"
+# A warning on stderr before the verdict, or output with no verdict, still
+# refuses: delegate reads the verdict from stdout and runs only on run or ask.
+cp -R "$SRC/bin" "$tmp/noisy-bin"
+mv "$tmp/noisy-bin/models.sh" "$tmp/noisy-bin/models-real.sh"
+# shellcheck disable=SC2016 # the stub expands $0 when it runs, not here
+printf '#!/usr/bin/env bash\necho "bash: warning: setlocale: LC_ALL: cannot change locale" >&2\nexec "$(dirname "$0")/models-real.sh" "$@"\n' >"$tmp/noisy-bin/models.sh"
+chmod +x "$tmp/noisy-bin/models.sh"
+noisy_run() {
+  rc=0
+  (cd "$repo" && PATH="$stub:/usr/bin:/bin" "$tmp/noisy-bin/agent-harness" delegate "$@") >"$tmp/out" 2>"$tmp/err" || rc=$?
+  err="$(cat "$tmp/err")"
+}
+fresh_worktree
+noisy_run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "a refusal after a warning on stderr" "is hosted"
+printf '#!/usr/bin/env bash\necho "unexpected output"\n' >"$tmp/noisy-bin/models.sh"
+fresh_worktree
+noisy_run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "models check output with no verdict" "gave no verdict"
+printf '#!/usr/bin/env bash\necho "verdict: runx"\n' >"$tmp/noisy-bin/models.sh"
+fresh_worktree
+noisy_run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "a verdict line that is neither run nor ask" "gave no verdict"
+printf 'not toml [' >"$tmp/tiers.toml"
+fresh_worktree
+run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "an unreadable declaration" "llmctx.modelTiers"
+git config --global --unset llmctx.modelTiers
+printf '[ai]\nallow_code_egress = true\n' >"$tmp/no-egress.toml"
+fresh_worktree
+run codex "$wt" "$brief" --local ollama --model local-model
+[[ $rc == 0 ]] || fail "an undeclared local model where egress is allowed: rc=$rc $err"
+# The data rule is for models outside Claude and Codex: a hosted Codex child
+# under the same work context runs as before.
+printf '[ai]\nallow_code_egress = false\n' >"$tmp/no-egress.toml"
+fresh_worktree
+run codex "$wt" "$brief"
+[[ $rc == 0 ]] || fail "a Codex child was refused by the data rule: rc=$rc $err"
+git -C "$repo" config --unset llmctx.contextProfile
+rm "$stub/python3"
+
 for mode in crash iserror badjson badshape; do
   fresh_worktree
   echo "$mode" >"$tmp/child-mode"

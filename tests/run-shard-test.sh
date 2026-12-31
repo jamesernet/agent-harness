@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-shard-test.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+
+fail() {
+  echo "run shard test: $*" >&2
+  exit 1
+}
+
+mkdir -p "$tmp/suite"
+cp "$SRC/tests/run.sh" "$tmp/suite/run.sh"
+# Five probes, each marking that it ran. The last one fails, so a shard that
+# holds it must exit non-zero and name it.
+for name in a b c d e; do
+  cat >"$tmp/suite/$name-test.sh" <<'EOF'
+#!/usr/bin/env bash
+: >"$SHARD_RAN/$(basename "$0")"
+EOF
+done
+printf 'exit 1\n' >>"$tmp/suite/e-test.sh"
+
+# Runs the suite with TESTS_SHARD set to $1 (unset when $1 is "-"), and prints
+# its exit status, then the names of the tests that ran.
+run_shard() {
+  local ran="$tmp/ran.$RANDOM$RANDOM" status=0
+  mkdir "$ran"
+  if [[ "$1" == - ]]; then
+    SHARD_RAN="$ran" bash "$tmp/suite/run.sh" >"$ran.out" 2>&1 || status=$?
+  else
+    SHARD_RAN="$ran" TESTS_SHARD="$1" bash "$tmp/suite/run.sh" >"$ran.out" 2>&1 || status=$?
+  fi
+  printf '%s\n' "$status"
+  (cd "$ran" && shopt -s nullglob && for f in *-test.sh; do printf "%s " "$f"; done)
+  echo
+}
+
+all='a-test.sh b-test.sh c-test.sh d-test.sh e-test.sh '
+
+for value in - 1/1; do
+  out="$(run_shard "$value")"
+  [[ "$(sed -n 2p <<<"$out")" == "$all" ]] || fail "TESTS_SHARD=$value did not run every test: $out"
+  [[ "$(sed -n 1p <<<"$out")" -ne 0 ]] || fail "TESTS_SHARD=$value passed with a failing test"
+done
+
+one="$(run_shard 1/2)"
+two="$(run_shard 2/2)"
+ran_one="$(sed -n 2p <<<"$one")"
+ran_two="$(sed -n 2p <<<"$two")"
+[[ -n "${ran_one// /}" && -n "${ran_two// /}" ]] || fail "a shard ran nothing: 1/2 [$ran_one] 2/2 [$ran_two]"
+union="$(printf '%s\n' $ran_one $ran_two | LC_ALL=C sort | tr '\n' ' ')"
+[[ "$union" == "$all" ]] || fail "shards 1/2 and 2/2 did not cover every test once: [$ran_one] [$ran_two]"
+dupes="$(printf '%s\n' $ran_one $ran_two | LC_ALL=C sort | uniq -d)"
+[[ -z "$dupes" ]] || fail "a test ran in both shards: $dupes"
+
+# The shard holding the failing probe fails and names it; the other passes.
+for out in "$one" "$two"; do
+  if [[ "$(sed -n 2p <<<"$out")" == *e-test.sh* ]]; then
+    [[ "$(sed -n 1p <<<"$out")" -ne 0 ]] || fail "the shard with the failing test passed"
+  else
+    [[ "$(sed -n 1p <<<"$out")" -eq 0 ]] || fail "a shard without the failing test failed: $out"
+  fi
+done
+
+for value in 0/2 3/2 1/0 2 abc 1/2/3; do
+  out="$(run_shard "$value")"
+  [[ "$(sed -n 1p <<<"$out")" -ne 0 ]] || fail "TESTS_SHARD='$value' was accepted"
+  [[ -z "$(sed -n 2p <<<"$out" | tr -d ' ')" ]] || fail "TESTS_SHARD='$value' ran tests: $out"
+done
+
+echo "test runner shards: passed"

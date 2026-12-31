@@ -30,6 +30,26 @@ installed release. The file is not loaded into every session. If the path
 cannot be read, the agent says so and does not describe its work as following
 the standard.
 
+### Which date goes in a client report?
+
+Before writing a client report, follow the adapter's link to
+[Written deliverables](written-deliverables.md). Then read the project's
+`docs/standards/written-deliverables.md` and any client file it inherits.
+
+The [Fabrikam Outdoor example](../templates/deliverables/examples/docs-standards-written-deliverables.md)
+quotes the opening words of the prose date rule in version 1.0. They still match
+[section 9](written-deliverables.md#9-dates-numbers-and-money) in 1.2.
+If no [higher requirement](#when-something-else-disagrees) sets the date style,
+the project wins for prose. Write “The sale ended Dec 12, 2026.” Keep
+`2026-12-12` in tables and the “As of” field.
+
+[The standards test](../tests/standards-test.sh) checks the adapter link.
+It never reads the report. If the prose says “12 Dec 2026”, the
+[independent reviewer](written-deliverables.md#11-quality-check) asks for a
+correction and rechecks it before approval. Name the reviewer in both
+“Checked by” and “Coverage and limits”. In the coverage section, say what they
+checked and what they left unchecked.
+
 ## What a standard asks of you
 
 A standard on `main` is one this repository recommends: the default wherever

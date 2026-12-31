@@ -5,7 +5,7 @@ function calling, no code execution, no search grounding. It cannot read,
 run or write anything, so it is read-only by construction.
 
 Before anything is sent, the script stops when the repository's work context
-forbids code egress, when a bound context has not been approved by the user
+forbids code egress, when it does not say and the user has not approved
 (--context-approved), when the request is over --max-bytes, or when
 GEMINI_API_KEY is not set. Run it from the repository root.
 """
@@ -41,7 +41,7 @@ def git(*args):
 
 
 def check_context(approved):
-    """Apply the work context's code-egress rule, as the skill does for Grok."""
+    """Apply the work context's code-egress rule, whatever the model's declaration."""
     result = git("config", "--path", "--get", "llmctx.contextProfile")
     # Exit 1 is "not set". Any other failure, such as a config file git cannot
     # parse, could hide a binding, so it stops rather than counting as unbound.
@@ -71,11 +71,14 @@ def check_context(approved):
         die(invalid)
     if egress is not None and type(egress) is not bool:
         die(invalid)
+    # The data rule of #751: egress allowed runs, egress off stops, and a
+    # context that does not say asks.
     if egress is False:
         die("this repository's work context does not allow code egress: stop")
-    if not approved:
-        die("this repository is bound to a work context: ask the user before sending "
-            "its content to Google, then rerun with --context-approved")
+    if egress is None and not approved:
+        die("this repository's work context does not say whether code may leave this "
+            "machine: ask the user before sending its content to Google, then rerun "
+            "with --context-approved")
 
 
 def build_contents(brief, paths, max_bytes):

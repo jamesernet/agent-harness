@@ -140,14 +140,19 @@ out="$(run GEMINI_API_KEY="$key" -- "${base[@]}" --context-approved)"
 sent && fail "a no-egress context sent a request"
 grep -q 'does not allow code egress' <<<"$out" || fail "the egress stop was not named: $out"
 
-# 4. A context that allows egress is bound: stop until the user has approved.
+# 4. The data rule of #751: a context that allows egress sends without asking;
+#    one that does not say stops until the user has approved.
 printf '[ai]\nallow_code_egress = true\n' >"$tmp/egress.toml"
 git -C "$repo" config llmctx.contextProfile "$tmp/egress.toml"
 out="$(run GEMINI_API_KEY="$key" -- "${base[@]}")"
-sent && fail "a bound context sent a request without approval"
+sent || fail "a context that allows egress sent nothing: $out"
+printf '[context]\nid = "unsaid"\n' >"$tmp/unsaid.toml"
+git -C "$repo" config llmctx.contextProfile "$tmp/unsaid.toml"
+out="$(run GEMINI_API_KEY="$key" -- "${base[@]}")"
+sent && fail "a context that does not say sent a request without approval"
 grep -q -- '--context-approved' <<<"$out" || fail "the unapproved stop did not say how to approve: $out"
 out="$(run GEMINI_API_KEY="$key" -- "${base[@]}" --context-approved)"
-sent || fail "an approved bound context sent nothing: $out"
+sent || fail "an approved context that does not say sent nothing: $out"
 
 # 5. An unreadable context file stops without quoting it.
 printf '[ai]\nallow_code_egress = "secret-value"\n' >"$tmp/bad.toml"

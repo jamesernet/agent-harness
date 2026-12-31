@@ -77,6 +77,8 @@ bin/agent-harness publish sync [--check] [--consumer <name> [--root <path>]] [--
 bin/agent-harness msg <session> <type> [args] [--from <name>]
 bin/agent-harness msg --print-from
 bin/agent-harness delegate <claude|codex> <worktree> <brief-file> --model <model> [--budget <usd>] [--timeout <seconds>] [--local <ollama|lmstudio>]
+bin/agent-harness models check <model> [--session <model>] [--repo <dir>]
+bin/agent-harness models list
 bin/agent-harness session-title <name>
 ```
 
@@ -612,7 +614,8 @@ bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-c
 - the repository has submodules: a child could point a submodule's `.git` file at a directory it controls, and the next `git status` would run a filter planted there;
 - the brief is empty;
 - the child is Codex and `CODEX_EXEC_SERVER_URL` is set, even empty: a remote executor would run its commands outside the sandbox described below (#771);
-- `--local` is given for a Claude child or names a provider other than `ollama` or `lmstudio`; or, with `--local`, `CODEX_OSS_BASE_URL` points anywhere but `localhost`, `127.0.0.1` or `[::1]`, or `CODEX_OSS_PORT` is not a port number.
+- `--local` is given for a Claude child or names a provider other than `ollama` or `lmstudio`; or, with `--local`, `CODEX_OSS_BASE_URL` points anywhere but `localhost`, `127.0.0.1` or `[::1]`, or `CODEX_OSS_PORT` is not a port number;
+- with `--local`, `models check` refuses the model: the work context turns code egress off and this machine does not declare the model local, or the file `llmctx.modelTiers` names cannot be read (#751).
 
 It runs the child in one of two ways:
 - **Codex:** `codex exec --sandbox workspace-write` with the network and web search off. It also runs without the account's `config.toml` (its MCP servers) or execpolicy rules, and with the features whose tools act outside the sandbox turned off: ChatGPT apps, plugins, browser and computer use, automations, memories and image generation. Its writable roots are the worktree and a private temporary directory; `/tmp` and `$TMPDIR` are excluded. A linked worktree's git metadata lives in the main `.git`, outside those roots.
@@ -635,7 +638,7 @@ Afterwards the helper checks what the child left behind:
 
 The caller reads the patch, applies it with `git apply --index` in a worktree of its own, and verifies, commits and publishes there (the `delegate-to-other-agent` skill). It runs nothing in the child's worktree, only removes it. Files git ignores, and anything else the child left there, never run with the caller's access, nor does a process that slipped out of the child's group.
 
-**A local model.** `--local ollama` or `--local lmstudio` runs a Codex child on a model served on this machine (#752). It keeps every flag of a hosted Codex run, including `--ignore-user-config`, and adds Codex's `--oss --local-provider <provider>` and `model_provider`. No profile file is read, because `delegate` passes no `--profile` and ignores the user config. Codex picks the endpoint: its default port (11434 for Ollama, 1234 for LM Studio), `CODEX_OSS_PORT`, or `CODEX_OSS_BASE_URL`. `delegate` checks only those two variables, refuses `CODEX_EXEC_SERVER_URL` as for any Codex child, and runs the child without the `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` variables (either case), since a proxy could carry a loopback request elsewhere. It does not inspect system or managed Codex configuration, which could still set a provider. `--model` names a model installed on that server; whether the server pulls a missing model instead of failing has not been observed. A server that is down fails the run, and `delegate` does not retry it. Whether Codex itself can fall back to a hosted provider when the local server is down has not been observed.
+**A local model.** `--local ollama` or `--local lmstudio` runs a Codex child on a model served on this machine (#752). It keeps every flag of a hosted Codex run, including `--ignore-user-config`, and adds Codex's `--oss --local-provider <provider>` and `model_provider`. No profile file is read, because `delegate` passes no `--profile` and ignores the user config. Codex picks the endpoint: its default port (11434 for Ollama, 1234 for LM Studio), `CODEX_OSS_PORT`, or `CODEX_OSS_BASE_URL`. `delegate` checks only those two variables, refuses `CODEX_EXEC_SERVER_URL` as for any Codex child, and runs the child without the `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` variables (either case), since a proxy could carry a loopback request elsewhere. It does not inspect system or managed Codex configuration, which could still set a provider. `--model` names a model installed on that server; whether the server pulls a missing model instead of failing has not been observed. A server that is down fails the run, and `delegate` does not retry it. Whether Codex itself can fall back to a hosted provider when the local server is down has not been observed. A local model is outside Claude and Codex, so `delegate` also runs `models check` on it ([Model tiers](#model-tiers)) and refuses what that refuses: where the work context turns code egress off, a model this machine does not declare local.
 
 From inside Codex's sandbox, `claude` cannot reach its sign-in, so run `delegate` outside it.
 
@@ -725,6 +728,88 @@ in the binding and defaults to the context ID when omitted. The command refuses
 `mode` remains accepted, including refusal of `mode = "disabled"`.
 `client apply` remains a compatibility alias, and the older `[ai]` model-policy
 input remains accepted. Retiring its example does not retire that behavior.
+
+## Model tiers
+
+The subagent-model rule ranks Claude and Codex models in public. Any other
+model, such as Grok, Gemini or a local model, has a tier only where the owner
+of this machine declares one (#741, decisions 3 to 5; #751). The declaration is
+a private TOML file named by the machine-local Git key `llmctx.modelTiers`:
+
+```sh
+git config --global llmctx.modelTiers /absolute/path/to/model-tiers.toml
+```
+
+`templates/model-tiers.example.toml` shows the format. Each `[[model]]` has
+exactly `family`, `name`, `hosting` (`hosted` or `local`) and `tier`, the Claude
+tier it is treated as (`fable`, `opus`, `sonnet` or `haiku`). The file holds no
+endpoint, may not name a Claude or Codex model, and declares each model once.
+A file that breaks any of these is refused whole, and its contents are never
+printed.
+
+**`agent-harness models check <model> [--session <model>] [--repo <dir>]`**
+prints a verdict on its first line, `run`, `ask` or `refuse`, then the
+declaration and one reason per line. A refusal outranks an ask, and an ask
+outranks a run. It applies two rules:
+
+- **The data rule,** from the repository's work context
+  (`llmctx.contextProfile`). A model declared local may run where code egress
+  is off, but only through an endpoint on this machine that fails closed. Any
+  other model needs `[ai] allow_code_egress = true`: `false` refuses it, and
+  no value asks. A repository with no work context skips this rule. A work
+  context that cannot be read refuses, as does a binding git cannot read, such
+  as a path it cannot expand, and `--repo` must name a directory.
+- **The tier rule,** with `--session`. A declared model in a lower tier than
+  the session's model runs without asking. A declared model in the same tier
+  or above asks, and so does an undeclared one, or a session model the rule
+  does not rank. Without `--session` the tier is not compared.
+
+```mermaid
+flowchart TD
+    accTitle: How agent-harness models check reaches its verdict, as designed
+    accDescr: The check first reads the declaration file. If llmctx.modelTiers is set but the file cannot be read or is invalid, the verdict is refuse. Next it reads the repository's work context. A work context that cannot be read refuses. With no work context it goes straight to the tier rule. With one, a model declared local goes to the tier rule; any other model is refused where allow_code_egress is false, asks where it is not set, and goes to the tier rule where it is true. In the tier rule, without --session the verdict is run, covering the data rule only. With --session, a model declared in a lower tier than the session's runs; otherwise it asks.
+    start(["models check &lt;model&gt;"]) --> file{"Is llmctx.modelTiers<br/>set and readable?"}
+    file -- "Set, but unreadable or invalid" --> refuse(["refuse"])
+    file -- "Unset, or readable" --> context{"Work context?"}
+    context -- "Cannot be read" --> refuse
+    context -- "None" --> session{"--session given?"}
+    context -- "Read" --> local{"Declared local?"}
+    local -- "Yes" --> session
+    local -- "No, or not declared" --> egress{"allow_code_egress?"}
+    egress -- "false" --> refuse
+    egress -- "Not set" --> ask(["ask"])
+    egress -- "true" --> session
+    session -- "No" --> dataonly(["run, data rule only"])
+    session -- "Yes" --> tier{"Declared, in a lower<br/>tier than the session's?"}
+    tier -- "Yes" --> run(["run"])
+    tier -- "No, not declared, or<br/>session tier unknown" --> ask
+```
+
+*The check as designed in `bin/models.sh`; draft, for review, 30 Dec 2026.
+Baseline: `2a42d84`, `bin/models.sh` and `rules/subagent-models.md`.*
+
+**Who reads it.** The rule tells a session to run the check, with `--session`,
+before launching a model outside Claude and Codex. get-second-opinion runs it
+before asking Grok, after reading the work context itself, since the Grok CLI
+always sends to xAI: egress off stops, and a context that does not allow it
+asks, whatever the check says. `delegate codex --local` runs it
+without `--session`, since the session's own check comes first, and runs the
+child only on `run` or `ask`: it cannot ask, so anything else refuses.
+`agent-harness models list` prints each declared model as name, family, hosting
+and tier, and `doctor` reports that list as its `model-tiers` check, failing on
+a file it cannot read. Both read the key from outside any repository, so a key
+in system config counts.
+
+**What it does not do.** A declaration is enough for delegated slices and
+advisory opinions, whose results a Claude or Codex gating review still checks.
+It does not let another family give a gating review: that would need a
+recorded probe pass at that tier for that model version (#741, decision 5),
+and no family has one. The check does not see which endpoint a CLI will call;
+for a local model, `delegate --local` is what keeps the endpoint on this
+machine. The Claude and Codex tiers in `bin/models.sh` are a copy of the
+rule's. `models pairing` prints the pairing from the tiers the check applies,
+and `tests/models-test.sh` fails when it differs from the rule's prose; the
+test also checks the tier of each Claude and Codex name form through the check.
 
 ## Teams
 
@@ -831,11 +916,11 @@ README's quick start does.
    - Before creating it, fetch tags and run `git tag --contains <commit>`. With
      several sessions at work another may already have released that commit,
      and a second tag would release nothing new.
-   - Check that commit's own `main` CI run, and its macOS job in particular,
-     because pull requests run Linux only. If the job ended with "The hosted
-     runner lost communication with the server", it has no result and no log.
-     Rerun it with `gh run rerun <run-id> --failed`, and tag only after it
-     passes. A later commit's pass does not stand in for it (#748).
+   - Check that commit's own `main` CI run, and its two macOS jobs in
+     particular, because pull requests run Linux only. If a job ended with
+     "The hosted runner lost communication with the server", it has no result
+     and no log. Rerun it with `gh run rerun <run-id> --failed`, and tag only
+     after it passes. A later commit's pass does not stand in for it (#748).
    - Write the subject as `Agent Harness vX.Y.Z: <what changed, as a claim>`.
      Nothing parses it, which is how one tag went out with a placeholder for a
      subject and another with only its version.
@@ -858,8 +943,8 @@ README's quick start does.
    tag push means something else already published it, so check that it is
    this object.
 7. Let tag CI verify the tag and portable suite before workstation automation adopts it.
-   If its macOS job is lost the same way, rerun it before anything adopts the
-   tag.
+   If one of its macOS jobs is lost the same way, rerun it before anything
+   adopts the tag.
 8. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
    with no arguments walks only global `llmctx.repo` registrations, including
    private Git includes, and prints `current`, `refreshed` or `installed` per repository

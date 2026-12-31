@@ -1,0 +1,31 @@
+# Model tiers — this machine's private tiers for models outside Claude and Codex.
+#
+# Keep the real file out of every repository, and name it in machine-local Git
+# configuration:
+#   git config --global llmctx.modelTiers /absolute/path/to/model-tiers.toml
+#
+# The subagent-model rule ranks Claude and Codex models itself, so this file
+# may not name them. Any other model has a tier only if it is listed here; an
+# unlisted one asks before it is launched. Read by
+# `agent-harness models check`, get-second-opinion, `agent-harness delegate`
+# and `agent-harness doctor`.
+#
+# Each [[model]] has exactly these four keys, and nothing else: in particular
+# no endpoint, URL or key, since `delegate` and the CLIs choose the endpoint.
+#   family   who makes it, for the reader: grok, gemini, qwen
+#   name     the model name exactly as the CLI or local server takes it
+#   hosting  hosted (runs on a provider's servers) or local (on this machine)
+#   tier     the Claude tier it is treated as: fable, opus, sonnet or haiku.
+#            A working judgment, as the rule's own pairing is.
+
+[[model]]
+family = "examplehosted"
+name = "example-hosted-model"
+hosting = "hosted"
+tier = "sonnet"
+
+[[model]]
+family = "examplelocal"
+name = "example-local-model:30b"
+hosting = "local"
+tier = "haiku"

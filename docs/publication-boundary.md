@@ -46,11 +46,13 @@ flowchart TB
     C -->|"Hook refresh uses llmctx.repo"| H
 ```
 
-*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83`;
+*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `661c0d0`;
 sources: `bin/bootstrap.sh`, `bin/build-adapters.sh`, `bin/lib/publish.sh`,
 `bin/publish-sync.sh`, `bin/install-git-hooks.sh` and
 `skills/setup-harness/SKILL.md`. The figure describes
-ownership and explicit operations, not an observed installation or publication.*
+ownership and explicit operations, not an observed installation or publication. Re-checked at `661c0d0`: #755's squash merge left the earlier baseline,
+`99f74ddf`, off `main`, and #763's reporting sentences in
+`skills/setup-harness/SKILL.md` change no node.*
 
 The important crossings are untrusted contribution to executable guidance,
 public source to a privileged local installation, and consumer-owned target
@@ -124,7 +126,7 @@ unverified source.
 ## Setup interview boundary model
 
 **Status:** for review, draft 1 · **As of:** 2026-12-29 ·
-**Baseline:** `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83` (interview source) ·
+**Baseline:** `969bc9e` (interview source, as merged by #755) ·
 **Scope:** private fragment/note preparation only · **Author:** Codex
 
 The adopter supplies account names, paths and preferences. Repository files and
@@ -154,9 +156,11 @@ flowchart TB
     I -->|"Prepares only approved contained files"| F
 ```
 
-*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `99f74ddf2cd602d87fdfd6856d3a0bfcfd770d83` plus
+*Data flow as designed; draft, for review, 29 Dec 2026. Baseline: `661c0d0` plus
 `skills/setup-harness/SKILL.md`. The diagram describes a
-model-followed procedure, not sandbox enforcement or observed activation.*
+model-followed procedure, not sandbox enforcement or observed activation. Re-checked at `661c0d0`: #755's squash merge left the earlier baseline,
+`99f74ddf`, off `main`, and #763's reporting sentences in
+`skills/setup-harness/SKILL.md` change no node.*
 
 Text equivalent: public instructions guide a local agent; private answers and
 observed configuration stay private. Only the adopter authorizes the exact two

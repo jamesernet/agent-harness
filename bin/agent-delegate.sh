@@ -75,7 +75,9 @@ child is refused while CODEX_EXEC_SERVER_URL is set.
            CODEX_OSS_BASE_URL on localhost, 127.0.0.1 or [::1], picks the
            endpoint. A base URL on another host is refused, and proxy
            variables are dropped. System and managed Codex config are not
-           checked.
+           checked. The model meets `agent-harness models check`: where the
+           work context turns code egress off, only a model this machine
+           declares local runs.
 EOF
 }
 
@@ -184,6 +186,23 @@ common_dir="$(cd "$wt" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"
 rm -f "$wt.patch"
 # Named by the caller, so the child does not inherit a model silently (#379).
 [[ -n "$model" ]] || refuse "--model is required: name the child's model, the smallest that can do the slice"
+# A local model is outside Claude and Codex, so it meets the work context's
+# data rule (#751): where code egress is off, only a model this machine
+# declares local runs. This script cannot ask, so it acts on a refusal only;
+# the session's own check, with its tier, comes before it calls delegate.
+# Only stdout carries the verdict, and anything but run or ask refuses, so a
+# warning on stderr cannot move a refusal off the line read.
+if [[ -n "$local_provider" ]]; then
+  data_rule="$("$SCRIPT_DIR/models.sh" check "$model" --repo "$wt")" ||
+    refuse "cannot check $model against the work context: models check exited $?"
+  case "$(head -n 1 <<<"$data_rule")" in
+    "verdict: run" | "verdict: ask") ;;
+    "verdict: refuse")
+      refuse "$model may not run here: $(sed -n 's/^reason: //p' <<<"$data_rule" | paste -sd ';' - | sed 's/;/; /g')"
+      ;;
+    *) refuse "cannot check $model against the work context: models check gave no verdict" ;;
+  esac
+fi
 own=""
 own="$(git rev-parse --show-toplevel 2>/dev/null)" && own="$(cd "$own" && pwd -P)"
 [[ "$own" != "$wt" ]] || refuse "'$wt' is your own checkout; give the child a worktree of its own"
