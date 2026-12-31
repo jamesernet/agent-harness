@@ -29,8 +29,10 @@ git -C "$work/copy" checkout --quiet --detach <head-sha>
 git -C "$work/copy" remote remove origin
 mkdir "$work/tmp"
 gh pr view <n> -R <owner/repo> --json body -q .body > "$work/claims.md"
-[ -s "$work/claims.md" ] || echo "no claims: stop" >&2
+[ -s "$work/claims.md" ] || { echo "no claims: stop" >&2; exit 1; }
 git -C "<worktree>" diff <base-sha>...<head-sha> > "$work/pr.diff"
+[ -z "${CODEX_EXEC_SERVER_URL+set}" ] ||
+  { echo "CODEX_EXEC_SERVER_URL is set: stop" >&2; exit 1; }
 off=(); for f in apps plugins remote_plugin browser_use browser_use_external \
   computer_use in_app_browser in_app_local_automation memories \
   image_generation; do off+=(--disable "$f"); done
@@ -44,9 +46,10 @@ codex exec -m <paired model> -C "$work/copy" --sandbox workspace-write \
 ```
 
 These are the limits `agent-harness delegate` sets for Codex: the user's
-Codex config and the features that act outside the sandbox are off, and the
-run can write only to the copy and `$work/tmp`, which is its `TMPDIR`. Stop if
-`claims.md` is empty. The run has no network, so the brief points it at
+Codex config and the features that act outside the sandbox are off, a set
+`CODEX_EXEC_SERVER_URL` stops the block, since a remote executor would run
+the commands outside the sandbox, and the run can write only to the copy and
+`$work/tmp`, which is its `TMPDIR`. An empty `claims.md` stops it too. The run has no network, so the brief points it at
 `$work/claims.md` and `$work/pr.diff` in place of `gh pr view`, and its second
 line reads: *Write only inside this copy and `$TMPDIR`: no git command that
 writes, no network, no GitHub.* The sandbox refuses writes under the copy's
