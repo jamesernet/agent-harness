@@ -4,39 +4,54 @@
 # Machine-local binding, also usable from a path-scoped Git include. This
 # library reads only an explicit file; it never scans workstation or sources it.
 
+# Runs git with the repository-local variables (GIT_DIR and the rest) cleared,
+# so a hook or shell that inherited another repository's cannot change which
+# binding is read.
+llmctx_context_policy_git() { # <root> <git arguments...>
+  local root="$1" variable
+  shift
+  (
+    while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
+    git -C "$root" "$@" 2>/dev/null
+  )
+}
+
 llmctx_context_policy_load() {
-  local root="$1" file variable
+  local root="$1" file raw rc=0
   LLMCTX_CONTEXT_POLICY_STATE=absent
   LLMCTX_CONTEXT_POLICY_ERROR=""
   LLMCTX_CONTEXT_POLICY_JSON='{}'
-  file="$(
-    while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
-    git -C "$root" config --path --get llmctx.contextProfile 2>/dev/null
-  )" || {
-    # Exit 1 is an unset key. Any other failure, such as a path git cannot
-    # expand, is a binding that cannot be read, not the absence of one.
-    [[ $? -eq 1 ]] || {
-      LLMCTX_CONTEXT_POLICY_STATE=invalid
-      LLMCTX_CONTEXT_POLICY_ERROR="cannot read llmctx.contextProfile: git config failed"
+  local unreadable="cannot read llmctx.contextProfile: git config failed"
+  # The raw value comes first. Exit 1 is an unset key. Any other failure, such
+  # as a config file git cannot parse, is a binding that cannot be read.
+  raw="$(llmctx_context_policy_git "$root" config --get llmctx.contextProfile)" || rc=$?
+  [[ $rc -eq 1 ]] && return 0
+  if [[ $rc -ne 0 ]]; then
+    LLMCTX_CONTEXT_POLICY_STATE=invalid
+    LLMCTX_CONTEXT_POLICY_ERROR="$unreadable"
+    return 0
+  fi
+  LLMCTX_CONTEXT_POLICY_STATE=invalid
+  if [[ "$raw" == ":(optional)"* ]]; then
+    # git skips an :(optional) value whose file is missing, and returns an
+    # earlier value from a wider scope, or none (#824). The last value is still
+    # the binding, and its file has gone, so expand it here and require it.
+    file="$(llmctx_context_policy_git "$root" -c "llmctx.contextprofileoptional=${raw#":(optional)"}" \
+      config --path --get llmctx.contextprofileoptional)" || {
+      LLMCTX_CONTEXT_POLICY_ERROR="$unreadable"
       return 0
     }
-    # git also exits 1 for an :(optional) path whose file is missing (#824).
-    # The binding is there and its file is gone, which is not no work context.
-    local raw rc=0
-    raw="$(
-      while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
-      git -C "$root" config --get llmctx.contextProfile 2>/dev/null
-    )" || rc=$?
-    if [[ $rc -ne 0 && $rc -ne 1 ]]; then
-      LLMCTX_CONTEXT_POLICY_STATE=invalid
-      LLMCTX_CONTEXT_POLICY_ERROR="cannot read llmctx.contextProfile: git config failed"
-    elif [[ "$raw" == ":(optional)"* ]]; then
-      LLMCTX_CONTEXT_POLICY_STATE=invalid
+    if [[ "$file" == /* && ! -f "$file" ]]; then
       LLMCTX_CONTEXT_POLICY_ERROR="llmctx.contextProfile is an :(optional) path whose file is missing"
+      return 0
     fi
-    return 0
-  }
-  LLMCTX_CONTEXT_POLICY_STATE=invalid
+  else
+    # A path git cannot expand, such as an unknown ~user, fails here.
+    file="$(llmctx_context_policy_git "$root" config --path --get llmctx.contextProfile)" || {
+      LLMCTX_CONTEXT_POLICY_ERROR="$unreadable"
+      return 0
+    }
+  fi
   if [[ "$file" != /* || ! -f "$file" ]]; then
     LLMCTX_CONTEXT_POLICY_ERROR="llmctx.contextProfile must name an existing absolute TOML path"
     return 0

@@ -180,6 +180,22 @@ optional_present="$(repo optional-present)"
 git -C "$optional_present" config llmctx.contextProfile ":(optional)$tmp/egress-off.toml"
 check "$optional_present" grok-fixture --session opus
 verdict_is "an :(optional) binding to a file that exists" refuse "turns code egress off"
+# Where a wider scope also binds a file, git skips the missing :(optional)
+# value and returns the wider one with exit 0. The narrower binding still wins.
+git config --global llmctx.contextProfile "$tmp/egress-on.toml"
+check "$optional_missing" grok-fixture
+verdict_is "an :(optional) binding to a missing file over a wider binding" refuse "optional"
+git -C "$optional_missing" config --add llmctx.contextProfile "$tmp/egress-on.toml"
+check "$optional_missing" grok-fixture
+verdict_is "a later binding in the same file wins over a missing :(optional) one" run
+git -C "$optional_missing" config --unset-all llmctx.contextProfile
+git -C "$optional_missing" config llmctx.contextProfile ":(optional)$tmp/no-such-context.toml"
+git config --global --unset llmctx.contextProfile
+# A tilde after the prefix is expanded the way --path expands it.
+optional_tilde="$(repo optional-tilde)"
+git -C "$optional_tilde" config llmctx.contextProfile ':(optional)~/no-such-context-824.toml'
+check "$optional_tilde" grok-fixture
+verdict_is "an :(optional) binding with a tilde to a missing file" refuse "optional"
 # A refusal outranks a smaller tier.
 check "$egress_off" grok-fixture --session fable
 verdict_is "refuse outranks run" refuse

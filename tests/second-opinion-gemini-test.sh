@@ -174,6 +174,14 @@ for profile in "$tmp/unparsable.toml" "$tmp/missing.toml" "" ":(optional)$tmp/mi
   grep -q 'secret-marker' <<<"$out" && fail "the context file's contents were printed: $out"
   grep -q 'work-context file' <<<"$out" || fail "the context profile '$profile' was not named invalid: $out"
 done
+# Where a wider scope binds a file that allows egress, git skips the missing
+# :(optional) value and returns the wider one. The narrower binding still wins.
+printf '[ai]\nallow_code_egress = true\n' >"$tmp/wide.toml"
+printf '[llmctx]\n\tcontextProfile = %s\n' "$tmp/wide.toml" >"$tmp/wide.gitconfig"
+git -C "$repo" config llmctx.contextProfile ":(optional)$tmp/missing.toml"
+out="$(run GEMINI_API_KEY="$key" GIT_CONFIG_GLOBAL="$tmp/wide.gitconfig" -- "${base[@]}")"
+sent && fail "a missing :(optional) binding over a wider egress-allowed binding sent a request"
+grep -q ':(optional) path' <<<"$out" || fail "the missing :(optional) binding was not named: $out"
 git -C "$repo" config --unset llmctx.contextProfile
 
 # 5b. A git config that cannot be read stops, rather than passing as unbound.
