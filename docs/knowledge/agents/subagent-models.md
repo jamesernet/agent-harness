@@ -24,6 +24,9 @@ sources:
   - id: cross
     resource: https://github.com/jamesernet/agent-harness/issues/379
     title: "agent-harness delegate and get-second-opinion can name the child's model"
+  - id: force
+    resource: https://github.com/jamesernet/agent-harness/issues/568#issuecomment-8236475068
+    title: "Native measurement of CLAUDE_CODE_SUBAGENT_MODEL_FORCE on Claude Code 2.1.352"
   - id: tiers
     resource: https://github.com/jamesernet/agent-harness/issues/751
     title: "Models outside Claude and Codex get a tier from private per-machine configuration"
@@ -49,9 +52,10 @@ launch with the session model named, passed at launch or pinned by their role,
 whether or not a default subagent model is configured. That needs no question;
 if neither way is possible, or the role pins a different model, the agent
 asks.[^rule] On Claude Code, the agent first checks that
-`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset, and asks if it is set: measured
-on 2.1.352, it made the default subagent model replace a role's pin and its
-`inherit`, the merge-gating reviewer's included (#568).[^rule] On Codex, a model passed at launch does not change a pinned
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset, and asks if it is set:
+measured on 2.1.352 with it set to `1`, it made the default subagent model
+replace a role's pin and its `inherit`, the merge-gating reviewer's
+included.[^force] On Codex, a model passed at launch does not change a pinned
 role's model at all.[^codex-pin] `agents/README.md` records why each gating
 role keeps the session model.[^agents] A per-PR review of a pull request that has
 already merged gates no merge, so it is not sized as a gating launch: it is sized as
@@ -134,6 +138,9 @@ size.[^rule]
 [^approvals]: Behavioral guidelines, `rules/behavioral-guidelines.md`, the Approvals
     rule.
 [^cross]: Issue #379, the model option for a run of the other coding agent.
+[^force]: Issue #568, a native measurement on Claude Code 2.1.352: with the value
+    `1`, the default subagent model replaced `reviewer`'s `inherit` and
+    `prose-reviewer`'s `sonnet` pin; with the value `opus`, nothing moved.
 [^tiers]: Issue #751, per-machine tiers and the data rule for models outside Claude
     and Codex, from #741 decisions 3 to 5.
 [^codex-pin]: Issue #427, four Codex 0.178.0 runs in its `multi_agent` mode (not

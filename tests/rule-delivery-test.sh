@@ -80,7 +80,8 @@ for phrase in ('sized by its role, not by whoever launches it',
                'even through a role that pins or inherits',
                'If you can do neither, or the role pins',
                'smallest model that can do', 'equal to or larger',
-               'fresh reviewer', 'gpt-6.3'):
+               'fresh reviewer', 'gpt-6.3',
+               'CLAUDE_CODE_SUBAGENT_MODEL_FORCE'):
     assert phrase in detail, f'on-demand model rule omits required policy: {phrase}'
 assert words(detail) > 200, 'on-demand rule lost substantive policy detail'
 PY
