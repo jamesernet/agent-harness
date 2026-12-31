@@ -96,6 +96,14 @@ class HookBenchmarkTests(unittest.TestCase):
             parser = shutil.which("jq")
             self.assertIsNotNone(parser, "jq is required for hook benchmark tests")
             (tools / "jq").symlink_to(parser)
+            # A stub, as the next test uses. Otherwise PATH finds /usr/bin/git,
+            # which on macOS is the xcrun shim, and git init through it timed
+            # out at the 10 s limit on loaded CI (#817).
+            git_calls = Path(tmp) / "git-calls"
+            (tools / "git").write_text(
+                f"#!/bin/sh\nprintf 'call\\n' >>{shlex.quote(str(git_calls))}\n", encoding="utf-8",
+            )
+            (tools / "git").chmod(0o755)
             root, home = Path(tmp) / "source", Path(tmp) / "home"
             home.mkdir()
             for relative in benchmark.HOOKS.values():
@@ -110,6 +118,7 @@ class HookBenchmarkTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
             self.assertEqual(set(result["hooks"]), set(benchmark.HOOKS))
+            self.assertTrue(git_calls.exists(), "measure() ran a git other than tools/git")
 
     def test_parser_path_preserves_symlink_parent_components(self):
         with tempfile.TemporaryDirectory() as tmp:

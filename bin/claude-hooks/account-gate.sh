@@ -45,7 +45,10 @@ set -euo pipefail
 #
 # KNOWN LIMIT: paths are compared after resolving symlinks and `..` through the
 # deepest ancestor that exists, so a routed tree reached through a symlink or a
-# relative path is still caught. Case is not folded: on a case-insensitive
+# relative path is still caught. Where the call reaches somewhere else, through
+# a symlink in the last component or a `..` after a directory that does not
+# exist, that place is judged too (#810). A hard link to a routed file is not
+# caught: no path names it. Case is not folded: on a case-insensitive
 # volume, `~/Repos/acme` and `~/repos/acme` are one directory and this hook
 # treats them as two. Route the spelling your shell actually uses.
 #
@@ -102,8 +105,11 @@ if [[ -n "$LLMCTX_READ_TOOL" ]]; then
 else
   llmctx_target_tool "$tool"
 fi
+# MultiEdit is judged as an Edit, as the outward gate judges it (#811). No
+# Claude Code session on this machine lists a MultiEdit tool; the case is here
+# because target.sh still maps the name, so a runner that sends it is judged.
 case "$LLMCTX_TOOL" in
-  Edit | Write | NotebookEdit | Bash | Read | Grep | Glob) ;;
+  Edit | Write | NotebookEdit | MultiEdit | Bash | Read | Grep | Glob) ;;
   unknown)
     llmctx_target_unknown_tool_reason account-gate.sh "$tool"
     jq -n --arg r "$LLMCTX_TOOL_REASON" \
@@ -167,15 +173,28 @@ target="$(canonical "$target")"
 
 # Anything inside the active account's own config directory is that account's
 # business — including the sentinel file this hook tells you to touch.
-case "$target" in
-  "$active_dir" | "$active_dir"/*) exit 0 ;;
-esac
-
-# Everything that decides whether this write belongs to another account is one
-# library call, shared with account-notice.sh. Silence is "cannot tell" or
+# Everything else that decides whether this call belongs to another account is
+# one library call, shared with account-notice.sh. Silence is "cannot tell" or
 # "nothing to say"; the library's header lists which cases, and every one of
 # them fails open.
-verdict="$(llmctx_routes_judge "$target")"
+judge() { # <canonical path>
+  case "$1" in
+    "$active_dir" | "$active_dir"/*) return 0 ;;
+  esac
+  llmctx_routes_judge "$1"
+}
+verdict="$(judge "$target")"
+# The call can land somewhere other than the path it names: through a symlink
+# in the last component, or a `<name>/..` after a directory that does not
+# exist (#810). That place is judged too, after the named path, so a refusal
+# the named path gives is unchanged.
+if [[ -z "$verdict" ]]; then
+  reached="$(llmctx_target_reached "$target")"
+  if [[ "$reached" != "$target" ]]; then
+    verdict="$(judge "$reached")"
+    [[ -z "$verdict" ]] || target="$reached"
+  fi
+fi
 [[ -n "$verdict" ]] || exit 0
 IFS=$'\t' read -r route_name route_path expected_dir active_name _ <<<"$verdict"
 

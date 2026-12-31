@@ -14,7 +14,7 @@ This checkout's own Git hooks are the branch backstop, `pre-commit.local` (skill
 
 Installation covers every registered Claude account, not only `~/.claude`. Register one with `bin/agent-harness account add <name> <dir>` before installing; `~/.claude` is always covered as `default`. In `doctor --json`, the default account keeps the `claude-skills` check id and each additional account appears as `claude-skills[<name>]`, so existing consumers are unaffected and a lagging second account cannot hide behind an aggregate result.
 
-The `claude-model` check, named per account the same way, reports what each account's `settings.json` declares, and names that file: `model`, `effortLevel`, any `availableModels`/`maxEffortLevel` ceiling, and the default subagent model, read from the file's own `env.CLAUDE_CODE_SUBAGENT_MODEL` and never from the shell that runs `doctor`. It always passes: those keys are machine-local and this repository does not manage them, and a session it cannot observe is not a warning. A missing file, a key the file does not set (shown as `unset`), and a file that could not be read are each reported differently.
+The `claude-model` check, named per account the same way, reports what each account's `settings.json` declares, and names that file: `model`, `effortLevel`, any `availableModels`/`maxEffortLevel` ceiling, and the default subagent model, read from the file's own `env.CLAUDE_CODE_SUBAGENT_MODEL` and never from the shell that runs `doctor`, and `env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `env.CLAUDE_CODE_SUBAGENT_EFFORT` the same way. Set to `1`, the force variable made that default replace `prose-reviewer`'s pinned `sonnet` and the merge-gating `reviewer`'s `inherit`, measured on Claude Code 2.1.352 (#568). The subagent effort is reported as declared; whether it reaches a subagent could not be observed. It always passes: those keys are machine-local and this repository does not manage them, and a session it cannot observe is not a warning. A missing file, a key the file does not set (shown as `unset`), and a file that could not be read are each reported differently.
 
 Each `claude-model` line ends `what a session runs is not verified`, except one for a file that could not be read, because `doctor` reads that one file and nothing else. The model and effort a session actually uses can still be changed by the environment it was launched with (`ANTHROPIC_MODEL` or `CLAUDE_CODE_SUBAGENT_MODEL` exported in the shell, for example), by a project's `.claude/settings.json` or `.claude/settings.local.json`, by a `--model` flag or an agent's own `model`, and by `/model` or an effort change inside the session. So `unset` means the file sets nothing, not that a session runs the default. To see what a session runs, ask it: `/status` names its model.
 
@@ -181,7 +181,7 @@ A repository with its own `.envrc` needs `source_up_if_exists` as its first line
 git config --global --add llmctx.accountRoute acme=~/repos/github.com/acme
 ```
 
-A read or a write under a routed path from any other account is refused at the first tool call, with the fix in the message. It judges Edit, Write and NotebookEdit by the file they name; Read by its file, and Grep and Glob by their `path`, or the session's directory without one; a Glob pattern that carries a directory of its own, absolute or climbing out with `..`, by that directory, and it asks when a pattern can leave that directory after a glob character, as `*/../x/**` or `{../x,y}/**` can; and Bash by the directory a statement-initial `cd` or a `git -C` lands in, else the session's directory. So these reads still pass: a Bash read by absolute path from outside the routed tree, such as `cat <routed>/file` from a personal directory; a Grep or Glob whose search starts in an unrouted directory above a routed tree, such as a Grep with no path from `~/repos`, or a Glob whose first wildcard comes before the routed directory, such as `~/repos/*/app/**`, since the gate judges where a search starts and not every directory it descends into; any tool the gate does not match, such as WebFetch and MCP tools; and, as for an edit, a file reached through a symlink to the file itself, or a path with `..` after a directory that does not exist. Routes-only and symmetric: an unrouted path is nobody's business, so the client account can still edit a personal repo. It fails fast rather than early — quota is consumed by model calls and a `PreToolUse` hook runs after the first one. `<account>/hooks/account-notice.sh` is the early word from the other side: it runs at session start, before the first prompt, reads the same routes through the same library, and when the session's directory is routed to another account it tells the person and the agent at once, with the same fix. A `SessionStart` hook cannot refuse anything, so the gate is still what refuses; neither is a billing boundary, since the session was already opened on the wrong login. Suspend both deliberately with `touch <account>/.allow-cross-account`. `agent-harness doctor` reports the routes, refuses one that names an unregistered account, and names every repository `.envrc` under a routed tree that never runs `source_up_if_exists`, because that file shadows the routing silently.
+A read or a write under a routed path from any other account is refused at the first tool call, with the fix in the message. It judges Edit, Write, NotebookEdit and MultiEdit by the file they name; Read by its file, and Grep and Glob by their `path`, or the session's directory without one; a Glob pattern that carries a directory of its own, absolute or climbing out with `..`, by that directory, and it asks when a pattern can leave that directory after a glob character, as `*/../x/**` or `{../x,y}/**` can; and Bash by the directory a statement-initial `cd` or a `git -C` lands in, else the session's directory. So these reads still pass: a Bash read by absolute path from outside the routed tree, such as `cat <routed>/file` from a personal directory; a Grep or Glob whose search starts in an unrouted directory above a routed tree, such as a Grep with no path from `~/repos`, or a Glob whose first wildcard comes before the routed directory, such as `~/repos/*/app/**`, since the gate judges where a search starts and not every directory it descends into; and any tool the gate does not match, such as WebFetch and MCP tools. A call is judged by the path it names and then, where that differs, by the place it reaches: through a symlink in the last component, or a `..` after a directory that does not exist. Routes-only and symmetric: an unrouted path is nobody's business, so the client account can still edit a personal repo. It fails fast rather than early — quota is consumed by model calls and a `PreToolUse` hook runs after the first one. `<account>/hooks/account-notice.sh` is the early word from the other side: it runs at session start, before the first prompt, reads the same routes through the same library, and when the session's directory is routed to another account it tells the person and the agent at once, with the same fix. A `SessionStart` hook cannot refuse anything, so the gate is still what refuses; neither is a billing boundary, since the session was already opened on the wrong login. Suspend both deliberately with `touch <account>/.allow-cross-account`. `agent-harness doctor` reports the routes, refuses one that names an unregistered account, and names every repository `.envrc` under a routed tree that never runs `source_up_if_exists`, because that file shadows the routing silently.
 
 The AWS half uses the machine-local `llmctx.contextProfile` binding described
 under Environments. `<account>/hooks/environment-notice.sh` compares `AWS_PROFILE` and
@@ -899,6 +899,45 @@ page is empty on purpose (#730): do not create a GitHub Release. Go by the
 tags, newest first with `git tag --list 'v*' --sort=-version:refname`, as the
 README's quick start does.
 
+**What a release may not break.** From v1.0.0, a release within a major
+version keeps the compatibility surface working: the installer, the
+`agent-harness` and `bin/worktree.sh` subcommands with their flags, the
+`.llmctx.json` keys, the `llmctx.*` Git configuration keys, the work-context
+file keys, and the listed fields of `--json` output. The list is in
+[`tests/compatibility-surface-test.sh`](../tests/compatibility-surface-test.sh)
+and nowhere else. Until v1.0.0, a minor release may still change the surface,
+and its tag subject says so.
+
+Within a major version, a release does not remove or rename anything on the
+surface, or change what it means. Such a change goes through a deprecation
+that lasts at least one minor release, with a warning when the old form is
+used, or waits for the next major version. Adding is allowed: a subcommand, a
+flag, a key or a JSON field. A JSON field joins the list when a consumer
+outside this repository starts reading it. The harness's own skills ship in
+the same release as the commands they read, so they need no promise.
+
+`schemaVersion` is the version of the `.llmctx.json` format, not of the
+release. An optional key added under the rule leaves it at `1`. A release
+within a major version reads every `schemaVersion` the release before it read.
+A format an older reader would misread needs a new `schemaVersion`, and
+dropping the old one waits for the next major version.
+
+Everything else is internal and may change in any release: the files under
+`rules/`, `skills/`, `standards/` and `templates/`, every other script under
+`bin/`, and any output that is not a listed JSON field. The work-context keys
+stay on the surface, though the example file that shows them is under
+`templates/`.
+
+The test fails when a listed name is gone, so a deliberate break edits the
+list in the same change, where review sees it. It runs the read-only commands
+for the JSON fields and the policy keys `explain` resolves, and checks the
+rest in the code. A comment, a double-quoted message with a space in it or,
+outside the two work-context readers, a heredoc that names a key does not count
+as reading it, though a single-quoted or unquoted message still does. Two other
+gaps remain. A name that is still there but now means something else passes,
+and a flag that two `bin/worktree.sh` subcommands share is checked once for the
+whole file. A review of a change to the surface checks both.
+
 1. Run `bin/diagram-sources.sh` on the commit to be released. It lists each
    diagram whose caption cites a path that changed after the caption's
    `Baseline:` commit, with the commits that changed it. It exits 0 whatever
@@ -922,6 +961,8 @@ README's quick start does.
    - Write the subject as `Agent Harness vX.Y.Z: <what changed, as a claim>`.
      Nothing parses it, which is how one tag went out with a placeholder for a
      subject and another with only its version.
+     Where the release deprecates or breaks anything on the compatibility
+     surface, the subject says so.
    - So far a new capability has been a minor version, and a fix or a
      documentation change a patch.
    - A pushed tag is never replaced. A machine that already fetched it refuses

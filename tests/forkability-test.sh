@@ -55,6 +55,7 @@ allow=(
   "bin/lib/target.sh"                                             # llmctx-hook ownership marker: preserve for compatible upgrades; changing it requires explicit ownership migration
   "bin/lib/publish.sh"                                            # public ADR link: a fork keeps the rationale or substitutes its decision record
   "docs/command-execution.md"                                     # upstream parser/workstation issue references: a fork keeps provenance or replaces its tracking
+  "skills/audit-metadata/references/decision-tree.md"             # worked example names the author's own domain, a public site: a fork substitutes its own example or drops it
   "skills/README.md"                                              # clone URL: a fork edits it
   "skills/setup-harness/SKILL.md"                                 # public operations-reference link: a fork keeps the rationale or substitutes its own command reference
   "skills/setup-harness/DECISIONS.md"                             # ADR-006 citation: a fork keeps the public rationale or substitutes its setup decision
