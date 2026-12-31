@@ -1,0 +1,16 @@
+# The slowest test files, slowest first. tests/run.sh deals these to CI's
+# shards before the rest, alternating, so no shard collects several of them.
+# The order comes from the per-file times a CI run prints after the suite
+# (macOS job logs, December 2026, #756). Re-check them when a shard runs long.
+outward-gate-test.sh
+doctor-test.sh
+gate-forms-test.sh
+skills-install-test.sh
+irreversible-gate-test.sh
+codex-hook-trust-test.sh
+skill-scenarios-test.sh
+agent-delegate-test.sh
+account-notice-test.sh
+brand-tokens-test.sh
+repo-knowledge-test.sh
+lint-skills-test.sh
