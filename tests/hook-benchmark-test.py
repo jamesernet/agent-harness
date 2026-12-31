@@ -39,8 +39,8 @@ class HookBenchmarkTests(unittest.TestCase):
                 benchmark.measure(root, 1, root)
             self.assertEqual(len(run.call_args_list), len(benchmark.HOOKS) + 5)
             # A hook run keeps the short deadline that catches a hung hook. The
-            # setup around it gets a longer one: a git init on a loaded macOS
-            # runner once took past ten seconds (#816).
+            # setup around it gets a longer one: on a macOS CI runner the first
+            # /usr/bin/git call, through the xcrun shim, took 16 s (#816).
             hooks = {str(root / relative) for relative in benchmark.HOOKS.values()}
             self.assertGreater(benchmark.SETUP_TIMEOUT_SECONDS, benchmark.TIMEOUT_SECONDS)
             for call in run.call_args_list:
