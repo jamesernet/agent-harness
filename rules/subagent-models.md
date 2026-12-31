@@ -14,7 +14,10 @@ at launch, and never let one inherit your model silently.
   design-it-twice agents. Always launch them with the session model named,
   whether or not a default subagent model is configured: pass it at launch, or
   use a role that pins it. If you can do neither, or the role pins a model
-  other than the session's, ask.
+  other than the session's, ask. On Claude Code, first check that
+  `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset in your environment: set, it
+  can replace a role's pin and its `inherit` with the default subagent model
+  (#568), so ask before launching a gating role.
 - **Only the main session launches a gating role.** A subagent that needs a
   gating review or a design reports back, and the session above it dispatches
   one.
