@@ -87,7 +87,7 @@ Baseline: `f92f645`, `rules/subagent-models.md` and `agents/README.md`, which
 gives the pins. Re-checked at `f92f645`: #819 made a gating launch on Claude
 Code ask when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set, and the gating box now
 says so; #800 changed `agents/README.md`'s text on force and effort but no pin.
-At `8c800a9`, as #750 changes them: the first decision no longer sends a
+Re-checked at `8c800a9`, as #750 changes the rule and README: the first decision no longer sends a
 merge-gating review by the other coding agent to the size check, and the gating
 box names that run's model, the other tool's at the session's tier, asks where
 there is none, and never takes another family. Earlier re-checks still hold:
@@ -138,7 +138,8 @@ and Codex but changed no pin and not which file the adapters link, so no node ch
 and at `8c800a9` for #750, which adds a bullet on cross-tool gating reviews and moves
 no setting; and at `f92f645`, where #800 and #819 added text on the force
 variable to `agents/README.md` and the rule but changed no pin and no adapter
-link, so no node changes. The figure does not draw the private model-tier declaration #751 added,
+link, and #800, #797 and #820 changed other sections of `docs/operations.md`,
+not Model tiers, so no node changes. The figure does not draw the private model-tier declaration #751 added,
 which `docs/operations.md` "Model tiers" describes. The
 overlay's part comes from outside this repository and was not checked; its
 arrow is dashed. Rendered in Chrome at 920 px and at twice that.*

@@ -85,7 +85,7 @@ changes. Re-checked at `b8ab8c7`: #806 changed the account gate and the Provider
 accounts section, not the install or verify steps, so no node changes.
 Re-checked at `f92f645`: #800 added fields to doctor's `claude-model` line and
 described them in the install and verify section, #797 changed the Release
-section, #814 a Model tiers caption, and `034182c` the account gate under
+section, #814 a Model tiers caption, and #820 the account gate under
 `bin/` and its Provider accounts paragraph. `install.sh` is unchanged and
 `doctor` is still run separately after install, so no node changes.
 Verification is a separate command run by the adopter. Codex hook trust is a

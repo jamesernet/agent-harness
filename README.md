@@ -96,7 +96,7 @@ only the Release and Safe multi-agent work sections of `docs/operations.md`, so
 no node changes. Re-checked at `b8ab8c7`: #806 changed only its Provider accounts
 section, so no node changes. Re-checked at `f92f645`: #800 changed the Install and
 verify section, #797 the Release section, #814 a Model tiers caption and the
-account-gate change `034182c` the Provider accounts section, so no node
+account gate change #820 the Provider accounts section, so no node
 changes.
 The arrows show inputs. They offer no guarantee of authentication or account isolation.*
 
