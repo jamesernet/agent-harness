@@ -84,7 +84,7 @@ comes first, where ask asks the user and refuse stops; the amber node says the
 check applies on the ask path too. Re-checked at `184ea75` after #819 made a
 gating launch on Claude Code ask when `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set:
 the green gating node now says so, and the other nodes still hold. #800 changed
-the README's text on force and effort but no pin. Rendered in Chrome at 940 px
+`agents/README.md`'s text on force and effort but no pin. Rendered in Chrome at 940 px
 and at twice that.*
 
 A run of the other coding agent, through [delegation](delegation.md) or a second
