@@ -9,8 +9,10 @@ set -euo pipefail
 # Read-only commands run, in an isolated home and Git configuration: the JSON
 # fields come from real output, and the policy keys `explain` resolves are read
 # back through it. The rest is checked in the code, read without heredocs,
-# comments or prose messages, and only in the forms the scripts read with: a
-# usage line, a comment or an error message that names a key is not a reader.
+# comments or double-quoted strings with a space in them, and only in the forms
+# the scripts read with. A usage line in a heredoc, a comment or a double-quoted
+# message that names a key is not a reader; a single-quoted or unquoted message
+# still counts as one.
 # No subcommand is run to see that it answers, because some act on any
 # argument: `install --help` installs. A name that is still there but means
 # something else passes, and a flag two `worktree.sh` subcommands share is
