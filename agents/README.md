@@ -61,8 +61,8 @@ here sets them:
   chose for that account with `/model`. That is machine-local on purpose; a
   managed default would fight a per-session choice. `agent-harness doctor` reports
   what each account's `settings.json` declares for model, effort, any ceiling
-  and the default subagent model (`claude-model`), and says when two accounts
-  differ. It does not verify what a session runs.
+  and the default subagent model, whether it is forced and the subagent
+  effort (`claude-model`), and says when two accounts differ. It does not verify what a session runs.
 - **A ceiling**, where one applies, is written per account by
   `agent-harness context apply` (`availableModels`, `maxEffortLevel`).
 - **A subagent launched without a role**, such as the built-in
@@ -74,10 +74,17 @@ here sets them:
   live in the workstation overlay, not here (#533). Measured on Claude Code
   2.1.352 with the variable set to `haiku` in a `sonnet` session: a
   `general-purpose` launch naming no model ran on `haiku`, while `reviewer`'s
-  `inherit` stayed on `sonnet` and a pinned role kept its pin. So the variable
-  does not move the merge-gating reviewer. `agent-harness doctor` reports both
-  defaults for each account. A default only supplies a model when a launch
-  names none; the launch is still sized against its caller (#530).
+  `inherit` stayed on `sonnet` and a pinned role kept its pin. So, while
+  `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset, the variable does not move the
+  merge-gating reviewer. With it set to `1`, the default replaced both:
+  measured on 2.1.352 with the default `opus` in a `haiku` session,
+  `reviewer`'s `inherit` and `prose-reviewer`'s `sonnet` pin both ran on
+  `opus`; set to `opus`, it moved nothing. Whether it also replaces a model
+  passed at launch was not measured (#568). `agent-harness doctor` reports
+  both defaults for each account, and for Claude Code the force variable and
+  `CLAUDE_CODE_SUBAGENT_EFFORT` as declared; whether that effort reaches a
+  subagent could not be observed (#568). A default only supplies a model when
+  a launch names none; the launch is still sized against its caller (#530).
 
 For delegated work, the shared rule (`rules/subagent-models.md`) sizes a
 subagent by its role, not by whoever launches it (decided 2026-12-23, #530). A role runs on the
@@ -100,10 +107,15 @@ the session model's tier, launched without asking, in a throwaway copy of
 the pull request's head (decided 2026-12-29, #741; #750). The pin is for a
 verdict that gates a merge. A review of a pull request that has already
 merged gates none, so the caller asks before running it on a model equal to
-or larger than its own (decided 2026-12-18, #426).
+or larger than its own (decided 2026-12-18, #426). On Claude Code,
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` with a default subagent model other than
+the session's replaces this `inherit` with that default (measured on 2.1.352,
+#568), so the reviewer then runs on the default, not the session model.
 
 `integration-reviewer` keeps the main session model because its verdict gates
 closing a parent plan ([#532](https://github.com/jamesernet/agent-harness/issues/532)).
+It pins `inherit` too, so force probably moves it the same way; that is
+inferred from `reviewer`'s result, not measured (#568).
 It judges the PR set against the parent's criteria, including already-merged
 children, with a 25-call budget. This is a named role under the role-based model rule. A managed orchestrator running as the main session may
 dispatch it; a subagent reports the need back. Its `READY-TO-CLOSE` or
