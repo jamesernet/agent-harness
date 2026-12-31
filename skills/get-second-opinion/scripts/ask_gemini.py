@@ -27,21 +27,34 @@ def die(message):
     sys.exit(1)
 
 
+def git(*args):
+    """Run git on the repository in the current directory.
+
+    git's repo-local variables, such as GIT_DIR, are cleared first, as
+    bin/lib/context-policy.sh does: one inherited from a hook or a shell would
+    make git read another repository's binding.
+    """
+    names = subprocess.run(["git", "rev-parse", "--local-env-vars"],
+                           capture_output=True, text=True).stdout.split()
+    env = {k: v for k, v in os.environ.items() if k not in names}
+    return subprocess.run(["git", *args], capture_output=True, text=True, env=env)
+
+
 def check_context(approved):
     """Apply the work context's code-egress rule, as the skill does for Grok."""
-    result = subprocess.run(
-        ["git", "config", "--path", "--get", "llmctx.contextProfile"],
-        capture_output=True, text=True,
-    )
+    result = git("config", "--path", "--get", "llmctx.contextProfile")
     # Exit 1 is "not set". Any other failure, such as a config file git cannot
     # parse, could hide a binding, so it stops rather than counting as unbound.
+    if result.returncode not in (0, 1):
+        die("cannot read llmctx.contextProfile from git config: stop")
+    # The binding belongs to a repository. Outside one there is nothing to
+    # check, and the files sent may still come from a bound repository.
+    if git("rev-parse", "--is-inside-work-tree").returncode != 0:
+        die("run this from inside the repository whose content you send: stop")
     if result.returncode == 1:
         return
-    if result.returncode != 0:
-        die("cannot read llmctx.contextProfile from git config: stop")
+    # An empty value is invalid, not unbound: it may override a wider binding.
     path = result.stdout.strip()
-    if not path:
-        return
     invalid = "the work-context file named by llmctx.contextProfile is unreadable or invalid: stop"
     if not os.path.isabs(path) or not os.path.isfile(path):
         die(invalid)
@@ -104,9 +117,14 @@ def main():
     from google.genai import types
 
     # A billed call: no SDK retries, so a lost response is not charged twice.
+    # The Gemini API endpoint is pinned: GOOGLE_GENAI_USE_VERTEXAI and
+    # GOOGLE_GEMINI_BASE_URL would otherwise send the content elsewhere.
     client = genai.Client(
         api_key=key,
-        http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1)),
+        vertexai=False,
+        http_options=types.HttpOptions(
+            base_url="https://generativelanguage.googleapis.com/",
+            retry_options=types.HttpRetryOptions(attempts=1)),
     )
     response = client.models.generate_content(
         model=args.model,

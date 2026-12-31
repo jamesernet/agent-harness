@@ -23,7 +23,7 @@ The brief is all the other agent knows. Include:
 
 Grok in plan mode does not run a shell command that needs approval in a one-shot run, because it cannot ask, so expect no `git diff` or `git log` from it. Write what it needs to a file outside the repository (`diff="$(mktemp)"; git diff origin/main...HEAD > "$diff"`, or plain `git diff` for uncommitted work), name that file in the brief, and tell it to read files only.
 
-Gemini reads nothing itself. Attach the diff file and the rules file with `--file`, and any other file the question needs. It sees only what you send.
+Gemini reads nothing itself, links included. Attach the diff file and the rules file with `--file`, and any other file the question needs, such as the issue's text saved with `gh issue view`. It sees only what you send.
 
 Leave out your own conclusion. An agent handed a hypothesis tends to return it confirmed. Ask for findings with `file:line` evidence, each marked verified or inferred, and a one-line verdict.
 
@@ -104,7 +104,9 @@ uv run --no-project --python '>=3.11' --with google-genai==3.12.0 python -I \
 rm -f "$diff"
 ```
 
-The script sends the brief and the files as text in one request with no tools: no function calling, no code execution and no search grounding. So Gemini cannot read, run or write anything. It stops before sending when the request is over 200,000 bytes, and says how much it would send. Send less, or ask the user before raising `--max-bytes`. It prints the token counts the API reports; pass them on to the user, since the call is billed per token.
+`<skill>` is this skill's directory. Run the command from the repository root: the script refuses to run outside a repository, because the work-context binding it checks belongs to one.
+
+The script sends the brief and the files as text in one request with no tools: no function calling, no code execution and no search grounding. So Gemini cannot read, run or write anything. The client is pinned to the Gemini API endpoint, so `GOOGLE_GENAI_USE_VERTEXAI` or `GOOGLE_GEMINI_BASE_URL` in the environment cannot send the content elsewhere. It stops before sending when the request is over 200,000 bytes, and says how much it would send. Send less, or ask the user before raising `--max-bytes`. It prints the token counts the API reports; pass them on to the user, since the call is billed per token.
 
 Any of these calls can take minutes. Run it in the background where your tools allow.
 

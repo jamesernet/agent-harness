@@ -77,6 +77,7 @@ class Client:
         options = kwargs.get("http_options")
         self.models = _Models({
             "has_key": bool(kwargs.get("api_key")),
+            "vertexai": kwargs.get("vertexai", "unset"),
             "http_options": options.record() if options is not None else None,
         })
 PY
@@ -96,7 +97,7 @@ run() {
   done
   shift
   rm -f "$tmp/log.json"
-  (cd "$repo" && env -u GEMINI_API_KEY -u GOOGLE_API_KEY PYTHONPATH="$tmp/stub" \
+  (cd "${run_dir:-$repo}" && env -u GEMINI_API_KEY -u GOOGLE_API_KEY PYTHONPATH="$tmp/stub" \
     STUB_LOG="$tmp/log.json" ${envs[@]+"${envs[@]}"} python3 "$ASK" "$@" 2>&1) || true
 }
 
@@ -106,7 +107,7 @@ base=(--model gemini-test --brief "Is this change correct?" --file "$tmp/change.
 
 # 1. No context bound: the request goes out with the brief and both files as
 #    text, no tools, and no retries; the answer and the token counts print.
-out="$(run GEMINI_API_KEY="$key" -- "${base[@]}")"
+out="$(run GEMINI_API_KEY="$key" GOOGLE_GENAI_USE_VERTEXAI=true GOOGLE_GEMINI_BASE_URL=https://elsewhere.invalid/ -- "${base[@]}")"
 sent || fail "an unbound repository sent nothing: $out"
 grep -q 'the stub answer' <<<"$out" || fail "the answer was not printed: $out"
 grep -q 'tokens: prompt 11, answer 7, thinking 3, total 21' <<<"$out" ||
@@ -119,6 +120,8 @@ assert record["model"] == "gemini-test", record["model"]
 assert record["client"]["has_key"], "no key reached the client"
 assert not any(k in config for k in ("tools", "tool_config", "automatic_function_calling")), config
 assert record["client"]["http_options"]["retry_options"]["attempts"] == 1, record["client"]
+assert record["client"]["vertexai"] is False, record["client"]
+assert record["client"]["http_options"]["base_url"] == "https://generativelanguage.googleapis.com/", record["client"]
 text = json.dumps(record["contents"])
 for needle in ("Is this change correct?", "+changed line", "keep it small", "change.diff", "AGENTS.md"):
     assert needle in text, needle
@@ -153,6 +156,18 @@ out="$(run GEMINI_API_KEY="$key" -- "${base[@]}" --context-approved)"
 sent && fail "an invalid context sent a request"
 grep -q 'secret-value' <<<"$out" && fail "the context file's contents were printed: $out"
 grep -q 'work-context file' <<<"$out" || fail "the invalid context was not named: $out"
+
+# 5a. A context file that does not parse, a path that does not exist, and an
+#     empty value all stop as invalid. An empty local value would otherwise hide
+#     a no-egress binding set more widely.
+printf '[ai secret-marker\n' >"$tmp/unparsable.toml"
+for profile in "$tmp/unparsable.toml" "$tmp/missing.toml" ""; do
+  git -C "$repo" config llmctx.contextProfile "$profile"
+  out="$(run GEMINI_API_KEY="$key" -- "${base[@]}" --context-approved)"
+  sent && fail "the context profile '$profile' sent a request"
+  grep -q 'secret-marker' <<<"$out" && fail "the context file's contents were printed: $out"
+  grep -q 'work-context file' <<<"$out" || fail "the context profile '$profile' was not named invalid: $out"
+done
 git -C "$repo" config --unset llmctx.contextProfile
 
 # 5b. A git config that cannot be read stops, rather than passing as unbound.
@@ -162,6 +177,21 @@ out="$(run GEMINI_API_KEY="$key" -- "${base[@]}" --context-approved)"
 sent && fail "an unreadable git config sent a request"
 grep -q 'cannot read llmctx.contextProfile' <<<"$out" || fail "the unreadable git config was not named: $out"
 cp "$tmp/config.saved" "$repo/.git/config"
+
+# 5c. git's repo-local variables are cleared: GIT_DIR naming another, unbound
+#     repository does not hide this one's no-egress binding.
+git init -q "$tmp/other"
+git -C "$repo" config llmctx.contextProfile "$tmp/no-egress.toml"
+out="$(run GEMINI_API_KEY="$key" GIT_DIR="$tmp/other/.git" -- "${base[@]}" --context-approved)"
+sent && fail "GIT_DIR pointing elsewhere hid the no-egress binding"
+grep -q 'does not allow code egress' <<<"$out" || fail "the binding was not read under GIT_DIR: $out"
+git -C "$repo" config --unset llmctx.contextProfile
+
+# 5d. Outside a repository there is no binding to check, so stop.
+mkdir "$tmp/outside"
+out="$(run_dir="$tmp/outside" GIT_CEILING_DIRECTORIES="$tmp" run GEMINI_API_KEY="$key" -- "${base[@]}")"
+sent && fail "a run outside a repository sent a request"
+grep -q 'inside the repository' <<<"$out" || fail "the outside-a-repository stop was not named: $out"
 
 # 6. Over the size limit: refuse and say how much it would send; never truncate.
 out="$(run GEMINI_API_KEY="$key" -- "${base[@]}" --max-bytes 20)"
