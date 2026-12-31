@@ -258,6 +258,9 @@ jq -e 'any(.checks[]; .id == "codex-global-guidance" and (.detail | contains("is
 # table (#533). They never fail; a file that cannot be read is not verified,
 # not reported as unset.
 defaults_of() { jq -r '.checks[] | select(.id == "codex-subagent-defaults") | .status + " " + .detail' "$tmp/subagent-defaults.json"; }
+# Without Python 3.11 the finding says what clears it, and that it only reports (#815).
+python_remedy="install Python 3.11 or later to report them; this check only reports, so doctor does not fail on it"
+remedy_of() { jq -r '.checks[] | select(.id == "codex-subagent-defaults") | .remediation' "$tmp/subagent-defaults.json"; }
 codex_config="$test_home/.codex/config.toml"
 [[ ! -e "$codex_config" ]] || cp -p "$codex_config" "$tmp/config.toml.saved"
 # Run the real embedded Python with only tomllib made unavailable. A shim
@@ -275,6 +278,8 @@ HOME="$test_home" PATH="$tmp/no-tomllib/bin:$PATH" PYTHONPATH="$tmp/no-tomllib/m
   DOCTOR_TEST_PYTHON="$python_bin" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" || true
 [[ "$(defaults_of)" == "NOT_VERIFIED this python3 has no tomllib, which needs Python 3.11 or later; default subagent model and effort not reported" ]] ||
   fail "no-tomllib fallback did not report NOT_VERIFIED: $(defaults_of)"
+[[ "$(remedy_of)" == "$python_remedy" ]] ||
+  fail "no-tomllib fallback did not say what clears it: $(remedy_of)"
 
 # Keep doctor's shell dependencies available while leaving python3 off PATH.
 mkdir -p "$tmp/no-python"
@@ -288,6 +293,8 @@ fi
 HOME="$test_home" PATH="$tmp/no-python" "$copy/bin/agent-harness" doctor --json >"$tmp/subagent-defaults.json" || true
 [[ "$(defaults_of)" == "NOT_VERIFIED python3 is not available to read $codex_config; default subagent model and effort not reported" ]] ||
   fail "no-python3 fallback did not report NOT_VERIFIED: $(defaults_of)"
+[[ "$(remedy_of)" == "$python_remedy" ]] ||
+  fail "no-python3 fallback did not say what clears it: $(remedy_of)"
 
 if python3 -c 'import tomllib' 2>/dev/null; then
   rm -f "$codex_config"
