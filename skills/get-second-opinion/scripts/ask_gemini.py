@@ -58,6 +58,13 @@ def check_context(approved):
     if git("rev-parse", "--is-inside-work-tree").returncode != 0:
         die("run this from inside the repository whose content you send: stop")
     if result.returncode == 1:
+        # git also exits 1 for an :(optional) path whose file is missing: the
+        # binding is there and its file is gone, which is not "not set".
+        raw = git("config", "--get", "llmctx.contextProfile")
+        if raw.returncode not in (0, 1):
+            die("cannot read llmctx.contextProfile from git config: stop")
+        if raw.stdout.startswith(":(optional)"):
+            die("llmctx.contextProfile is an :(optional) path whose work-context file is missing: stop")
         return
     # An empty value is invalid, not unbound: it may override a wider binding.
     path = result.stdout.strip()

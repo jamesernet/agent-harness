@@ -162,11 +162,12 @@ sent && fail "an invalid context sent a request"
 grep -q 'secret-value' <<<"$out" && fail "the context file's contents were printed: $out"
 grep -q 'work-context file' <<<"$out" || fail "the invalid context was not named: $out"
 
-# 5a. A context file that does not parse, a path that does not exist, and an
-#     empty value all stop as invalid. An empty local value would otherwise hide
-#     a no-egress binding set more widely.
+# 5a. A context file that does not parse, a path that does not exist, an
+#     empty value and an :(optional) path to a missing file all stop as
+#     invalid. An empty local value would otherwise hide a no-egress binding set
+#     more widely, and git reads the missing :(optional) file as unset (#824).
 printf '[ai secret-marker\n' >"$tmp/unparsable.toml"
-for profile in "$tmp/unparsable.toml" "$tmp/missing.toml" ""; do
+for profile in "$tmp/unparsable.toml" "$tmp/missing.toml" "" ":(optional)$tmp/missing.toml"; do
   git -C "$repo" config llmctx.contextProfile "$profile"
   out="$(run GEMINI_API_KEY="$key" -- "${base[@]}" --context-approved)"
   sent && fail "the context profile '$profile' sent a request"

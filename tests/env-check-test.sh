@@ -561,6 +561,11 @@ run "$d"
 git -C "$d" config llmctx.contextProfile '~nosuchuser-fixture/policy.toml'
 run "$d"
 [[ "$status" -eq 1 && "$output" == *"cannot read llmctx.contextProfile"* ]] || fail "an unexpandable policy binding passed: $output"
+# git reads an :(optional) path to a missing file as an unset key (#824). The
+# binding is still there, so it cannot be read; it is not a missing policy.
+git -C "$d" config llmctx.contextProfile ":(optional)$tmp/no-such-policy.toml"
+run "$d"
+[[ "$status" -eq 1 && "$output" == *"CONFLICT context:policy"* && "$output" == *"optional"* ]] || fail "an :(optional) binding to a missing file passed as no policy: $output"
 
 # An explicit target must not borrow another repository's context binding
 # from Git variables inherited by a hook or shell.

@@ -18,7 +18,22 @@ llmctx_context_policy_load() {
     [[ $? -eq 1 ]] || {
       LLMCTX_CONTEXT_POLICY_STATE=invalid
       LLMCTX_CONTEXT_POLICY_ERROR="cannot read llmctx.contextProfile: git config failed"
+      return 0
     }
+    # git also exits 1 for an :(optional) path whose file is missing (#824).
+    # The binding is there and its file is gone, which is not no work context.
+    local raw rc=0
+    raw="$(
+      while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
+      git -C "$root" config --get llmctx.contextProfile 2>/dev/null
+    )" || rc=$?
+    if [[ $rc -ne 0 && $rc -ne 1 ]]; then
+      LLMCTX_CONTEXT_POLICY_STATE=invalid
+      LLMCTX_CONTEXT_POLICY_ERROR="cannot read llmctx.contextProfile: git config failed"
+    elif [[ "$raw" == ":(optional)"* ]]; then
+      LLMCTX_CONTEXT_POLICY_STATE=invalid
+      LLMCTX_CONTEXT_POLICY_ERROR="llmctx.contextProfile is an :(optional) path whose file is missing"
+    fi
     return 0
   }
   LLMCTX_CONTEXT_POLICY_STATE=invalid

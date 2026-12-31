@@ -170,6 +170,16 @@ unexpandable_ctx="$(repo unexpandable)"
 git -C "$unexpandable_ctx" config llmctx.contextProfile '~nosuchuser-fixture/off.toml'
 check "$unexpandable_ctx" not-declared
 verdict_is "a work-context path git cannot expand" refuse "cannot read llmctx.contextProfile"
+# git reads an :(optional) path whose file is missing as an unset key (#824).
+# That is a binding whose file has gone, not the absence of a work context.
+optional_missing="$(repo optional-missing)"
+git -C "$optional_missing" config llmctx.contextProfile ":(optional)$tmp/no-such-context.toml"
+check "$optional_missing" grok-fixture
+verdict_is "an :(optional) binding to a missing file" refuse "optional"
+optional_present="$(repo optional-present)"
+git -C "$optional_present" config llmctx.contextProfile ":(optional)$tmp/egress-off.toml"
+check "$optional_present" grok-fixture --session opus
+verdict_is "an :(optional) binding to a file that exists" refuse "turns code egress off"
 # A refusal outranks a smaller tier.
 check "$egress_off" grok-fixture --session fable
 verdict_is "refuse outranks run" refuse
