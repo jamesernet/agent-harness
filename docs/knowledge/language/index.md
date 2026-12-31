@@ -13,7 +13,7 @@ identifier contradicts it, the concept says so.
 - [Tool adapter](tool-adapter.md): The generated instruction file in each account that carries the shared rules to one tool.
 - [Bundle](bundle.md): A named set of skills installed together; the unit of selection, as distinct from a family in the catalogue.
 - [Mirror and publish](mirror-and-publish.md): Publish is the act of copying public text into another repository; a mirror is the copy that results.
-- [Agent template and team](agent-template-and-team.md): An agent template is one persona copied into a project; a team is several personas run together by their own code.
+- [Agent template](agent-template.md): An agent template is one persona copied into a project.
 - [Deliverable standard](deliverable-standard.md): A document under standards that says how one kind of deliverable is made, read on demand; the only thing the word standard names here.
 - [Words that are always qualified](qualified-words.md): Profile, context, policy, hook, target and standard each had several meanings; the qualified forms that replace them, and those for agent and brief where they could be misread.
 - [Claim](claim.md): The comment that tells every other session a ticket is taken, and why the comment, not the assignee, says whose it is.
@@ -26,7 +26,7 @@ Each term links to the concept that defines it, wherever in the library that
 concept lives. This list holds no definitions of its own.
 
 - account: [Account](account.md)
-- agent template: [Agent template and team](agent-template-and-team.md)
+- agent template: [Agent template](agent-template.md)
 - backstop: [Gate, notice and backstop](gate-notice-backstop.md)
 - base-merge proof: [Verdict](verdict.md)
 - brief (agent, working, reviewer, org or animation): [Words that are always qualified](qualified-words.md)
@@ -50,7 +50,6 @@ concept lives. This list holds no definitions of its own.
 - session: [Words that are always qualified](qualified-words.md), and how one is reached in [Session messages](../agents/session-messages.md)
 - session preflight: [Session preflight](../environments/session-preflight.md)
 - subagent: [Words that are always qualified](qualified-words.md), and its model in [Subagent models](../agents/subagent-models.md)
-- team: [Agent template and team](agent-template-and-team.md)
 - tool adapter: [Tool adapter](tool-adapter.md)
 - verdict: [Verdict](verdict.md)
 - work context: [Work context](work-context.md)

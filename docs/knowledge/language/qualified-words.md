@@ -36,9 +36,6 @@ sources:
   - id: implementer
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/agents/implementer.md
     title: "Managed implementer agent"
-  - id: teams
-    resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/templates/teams/opinion-gallery/README.md
-    title: "opinion-gallery"
   - id: motion
     resource: https://github.com/jamesernet/agent-harness/blob/b125f0831b473bbc4fe67c740a413e791ecb2693/skills/create-motion/SKILL.md
     title: "create-motion, code animation"
@@ -80,12 +77,11 @@ read, write the qualified form.
 | session | one running conversation of a coding agent, reached by its name ([Session messages](../agents/session-messages.md)) | "agent" for one running conversation |
 | subagent | a run that a session starts for one task, such as a reviewer; a run of the other coding agent through `agent-harness delegate` or a second opinion counts as one too[^subagent-rule] | "agent" for that run |
 | [managed agent](../agents/managed-agents.md) | a subagent definition under `agents/` that install puts in each account | "agent" for the definition |
-| [agent template](agent-template-and-team.md) | a persona a project copies into its own agent directory | "agent" or "agent profile" for the copied file |
+| [agent template](agent-template.md) | a persona a project copies into its own agent directory | "agent" or "agent profile" for the copied file |
 | ticket | the issue or pull request an agent works from, and the source of truth | a bare "brief" for the issue |
 | agent brief | the structured comment posted on the ticket when it is ready for an agent, which is the contract | a bare "brief" for the comment |
 | working brief | a copy committed under `docs/briefs/` in a repository that keeps one | a bare "brief" for the file |
 | reviewer brief; the brief for a delegated child, an implementer or a second opinion | the prompt or file a fresh subagent starts from | a bare "brief" for that prompt |
-| org brief | `shared.md` in the opinion-gallery team, which every persona reads | "team brief" |
 | animation brief | the design spec `create-motion` writes before a code animation | a bare "brief" for the spec |
 
 The rules name the agent brief two ways: the handoff rule says it is the
@@ -100,9 +96,8 @@ agent is written out, because it starts from nothing else: a reviewer brief
 quotes the pull request's claims and every open finding it must test, and a
 delegation brief states the slice and links the ticket.[^rmq-brief][^delegate]
 An implementer brief is the implementer's contract, which it may not
-widen.[^implementer] The org brief and the animation brief are neither: one
-belongs to the team's own runtime, the other specifies a piece of
-work.[^teams][^motion]
+widen.[^implementer] The animation brief is neither: it specifies a piece of
+work.[^motion]
 
 Where a frozen identifier uses one of these words in the old sense, the
 identifier stays and the prose uses the qualified form. See
@@ -118,5 +113,4 @@ identifier stays and the prose uses the qualified form. See
 [^subagent-rule]: Subagent models rule, `rules/subagent-models.md`.
 [^triage-brief]: Writing agent briefs, `skills/triage/AGENT-BRIEF.md`.
 [^policy]: Repository policy, the briefs key, `docs/repository-policy.md`.
-[^teams]: opinion-gallery, `templates/teams/opinion-gallery/README.md`.
 [^motion]: create-motion, code animation, `skills/create-motion/SKILL.md`.

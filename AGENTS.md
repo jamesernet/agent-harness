@@ -34,7 +34,7 @@ no longer in the tree; it cannot tell when a concept has stopped being true.
 
 ## Verification
 
-Run `just check` (requires just and uv) before considering a change complete.
+Run `just check` (requires just) before considering a change complete.
 It runs these existing checks:
 
 ```sh
@@ -43,9 +43,6 @@ bin/vendor-check.sh
 tests/run.sh
 pre-commit run --all-files
 ```
-
-`tests/run.sh` includes the `templates/teams/opinion-gallery` pytest suite when `uv` is on
-PATH and prints a skip otherwise; a skip is not a pass.
 
 Run `actionlint .github/workflows/ci.yml` when changing CI. Run
 `bin/agent-harness repo diff .` when changing repository-policy conventions.

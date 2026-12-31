@@ -64,7 +64,6 @@ allow=(
   "standards/accessibility.md"                                    # public evidence for the screen-reader pass recorded as its first use on real work: a fork keeps the citation or substitutes its own evidence
   "standards/written-deliverables.md"                             # public evidence for the upstream trial and owner calibration: a fork keeps the citations or substitutes its own evidence
   "templates/prompts/worked-examples.md"                          # historical public harness cases: a fork keeps their source citations or substitutes its own examples
-  "templates/teams/opinion-gallery/src/opinion_gallery/feeds.py"  # the feed reader's User-Agent names the repository: a fork renames it
   "tests/forkability-test.sh"                                     # this file
   "tests/fixtures/queue-overlap/510-published-stack.json"         # immutable upstream historical replay and evidence provenance: a fork keeps these identifiers with the fixture, or replaces the complete historical case
   "tests/queue-overlap-test.sh"                                   # repository identity in the historical replay: a fork keeps it aligned with the upstream fixture, or updates both for a replacement case
