@@ -166,7 +166,7 @@ llmctx_routes_judge() { # <absolute path>
 }
 
 # One story whichever hook spoke first: the notice says it at session start,
-# the guard at the first write, and the person should not read two versions.
+# the guard at the first read or write, and the person should not read two versions.
 llmctx_routes_fix_text() { # <route path> <active name> <active dir>
   local route_path="$1" active_name="$2" active_dir="$3"
   cat <<EOF

@@ -78,16 +78,20 @@ after the commit that source is pinned at.[^adr4]
 | Gate | Runs before | Judges |
 |---|---|---|
 | `branch-gate.sh` | edits, writes and shell commands | whether the work is on a protected branch |
-| `account-gate.sh` | edits, writes and shell commands | whether this path is routed to another account |
+| `account-gate.sh` | edits, writes, reads (Read, Grep, Glob) and shell commands | whether this path is routed to another account |
 | `irreversible-gate.sh` | shell commands | whether the command destroys something |
 | `outward-gate.sh` | shell commands, and edits and writes | whether a push or a GitHub write is covered by a grant |
 
 The branch gate obeys the `branchPolicy` setting, one of `off`, `remind`, `ask`
 or `deny`.[^readme]
 
-The account gate reads routes declared in global Git configuration. A write
-under a routed path from any other account is refused at the first tool call.
-An unrouted path is nobody's business. It is not a billing boundary: by the time
+The account gate reads routes declared in global Git configuration. A read or
+a write under a routed path from any other account is refused at the first tool
+call.[^account] Some reads still pass: a Bash read by absolute path from outside
+the routed tree, a Grep or Glob whose search starts in an unrouted directory
+above a routed tree, and a tool the gate does not match, such as WebFetch.
+`docs/operations.md` lists them all.[^readme] An unrouted
+path is nobody's business. It is not a billing boundary: by the time
 it fires, the session is already open on the wrong login.[^readme]
 
 The irreversible gate judges the action, not the branch: force push, hard reset,
@@ -196,10 +200,10 @@ flowchart TB
 ```
 
 *The checks as built, for a Claude Code session in this repository; draft, for
-review, 27 Dec 2026. Baseline: `273db6a`, `claude/settings.json`,
+review, 27 Dec 2026. Baseline: `b8ab8c7`, `claude/settings.json`,
 `bin/git-hooks/pre-commit`, `bin/git-hooks/pre-commit-local.agent-harness` and
 `.github/workflows/ci.yml`; branch protection and rulesets read through the
-GitHub API on the same day. Every edge is a process step and every edge is
+GitHub API on the same day. Re-checked at `4718b86` after #795 split the macOS tests between two jobs and #808 renamed a step: the `ci` job still needs every job, so no node changes. Re-checked at `46e344a` after #802 added a README quick-start step to the existing `portable` job, on tags and manual runs only: `ci` still needs every job, so no node changes. Re-checked at `b8ab8c7` after #806 made the account gate judge Read, Grep and Glob too: the diagram follows a change on its way to `main`, which a read does not make, and the gate node still names the account gate, so no node changes. Every edge is a process step and every edge is
 established. Mermaid draws one arrowhead style. "Asks" is the default `ask`
 policy; under `deny` a gate refuses instead, and under `off` it stays silent.
 The secret scan runs only where gitleaks is installed. Not shown: a standing

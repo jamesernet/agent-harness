@@ -157,8 +157,26 @@ esac
 report="$("$STUB_DIR/stub-bin/child-act" "$PWD")"
 jq -cn --argjson r "$report" '{type:"result",subtype:"success",is_error:false,structured_output:$r}'
 EOF
-chmod +x "$stub/codex" "$stub/claude" "$stub/child-act"
+# curl plays the local Ollama server that --local ollama asks for its models
+# (#788): it records the options and URL it was given, then answers from
+# server-mode. up prints tags.json, down fails to connect as curl does, and
+# garbage, empty and notarray answer with something that is not Ollama's list.
+cat >"$stub/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$STUB_DIR/curl-args"
+case "$(cat "$STUB_DIR/server-mode")" in
+  down) echo "curl: (7) Failed to connect to localhost port 11434" >&2; exit 7 ;;
+  garbage) echo '<html>not ollama</html>' ;;
+  empty) ;;
+  notarray) echo '{"models":{"name":"child-model"}}' ;;
+  *) cat "$STUB_DIR/tags.json" ;;
+esac
+EOF
+chmod +x "$stub/codex" "$stub/claude" "$stub/child-act" "$stub/curl"
 export STUB_DIR="$tmp"
+# tags <name...>: the names the stub server lists. Ollama shows a tag on each;
+# by default the stub lists the exact names the cases ask for.
+tags() { jq -cn '{models: [$ARGS.positional[] | {name: ., model: .}]}' --args "$@" >"$tmp/tags.json"; }
 
 # A repository with two linked worktrees: one on a feature branch for the
 # child, one on main.
@@ -187,8 +205,10 @@ fresh_worktree() {
     git -C "$repo" branch -q -D "$b" 2>/dev/null || true
   done
   git -C "$repo" worktree add -q -b feature/7-child "$wt" main
-  rm -f "$tmp/child-args" "$tmp/child-calls" "$tmp/child-proxy" "$tmp/child-depth" "$tmp/child-pwd" "$tmp/child-schema" "$tmp/pwned" "$wt.patch"
+  rm -f "$tmp/child-args" "$tmp/child-calls" "$tmp/child-proxy" "$tmp/child-depth" "$tmp/child-pwd" "$tmp/child-schema" "$tmp/pwned" "$wt.patch" "$tmp/curl-args"
   echo ok >"$tmp/child-mode"
+  echo up >"$tmp/server-mode"
+  tags child-model local-model
 }
 
 # run <args...>: sets out, err and rc; runs from the main checkout
@@ -526,12 +546,75 @@ fresh_worktree
 CODEX_EXEC_SERVER_URL=https://executor.example.com run claude "$wt" "$brief"
 [[ $rc == 0 ]] || fail "a claude child was refused for CODEX_EXEC_SERVER_URL: rc=$rc $err"
 
-# A local server that is down is a failed run, reported once, never retried.
+# A local child that fails is a failed run, reported once, never retried.
 fresh_worktree
 echo crash >"$tmp/child-mode"
 run codex "$wt" "$brief" --local ollama
 [[ $rc == 1 && "$err" == *"child failed"* ]] || fail "codex --local crash: rc=$rc $err"
 [[ "$(wc -l <"$tmp/child-calls" | tr -d ' ')" == 1 ]] || fail "codex --local crash: the child ran more than once"
+
+# Ollama pulls a model it does not have from its registry when Codex asks for
+# it (#788), so --local ollama asks the endpoint Codex will use which models it
+# has, with no proxy, and refuses before any child runs unless the model is one.
+fresh_worktree
+run codex "$wt" "$brief" --local ollama
+[[ $rc == 0 ]] || fail "a model the server lists was refused: rc=$rc $err"
+[[ "$(tail -n 1 "$tmp/curl-args")" == http://localhost:11434/api/tags ]] ||
+  fail "the default endpoint was not asked: $(cat "$tmp/curl-args")"
+contains "$tmp/curl-args" --noproxy
+[[ "$(head -n 1 "$tmp/curl-args")" == -q ]] || fail "curl may read a ~/.curlrc: $(head -n 1 "$tmp/curl-args")"
+for pair in "CODEX_OSS_PORT=11500 http://localhost:11500/api/tags" \
+  "CODEX_OSS_BASE_URL=http://127.0.0.1:1234/v1 http://127.0.0.1:1234/api/tags" \
+  "CODEX_OSS_BASE_URL=http://[::1]:11434 http://[::1]:11434/api/tags" \
+  "CODEX_OSS_BASE_URL=http://localhost http://localhost/api/tags" \
+  "CODEX_OSS_BASE_URL=http://localhost:11434/v1/ http://localhost:11434/api/tags" \
+  "CODEX_OSS_BASE_URL=http://localhost:8080/ollama/v1 http://localhost:8080/ollama/api/tags"; do
+  fresh_worktree
+  setting="${pair%% *}"
+  export "${setting?}"
+  run codex "$wt" "$brief" --local ollama
+  unset "${setting%%=*}"
+  [[ $rc == 0 && "$(tail -n 1 "$tmp/curl-args")" == "${pair##* }" ]] ||
+    fail "$setting: expected ${pair##* }, rc=$rc, asked $(tail -n 1 "$tmp/curl-args" 2>/dev/null)"
+done
+# The name must be the one the server lists, tag included: Codex is not known
+# to read a name without a tag as its latest, so such a name could be pulled.
+for model in local-model:7b local-model:latest hf.co/user/repo:q4; do
+  fresh_worktree
+  tags local-model:7b local-model:latest hf.co/user/repo:q4
+  run codex "$wt" "$brief" --local ollama --model "$model"
+  [[ $rc == 0 ]] || fail "a model the server lists ($model) was refused: rc=$rc $err"
+done
+fresh_worktree
+tags local-model:latest
+run codex "$wt" "$brief" --local ollama --model local-model
+expect_refused "a name the server lists only as its latest" "--model local-model:latest"
+for model in local-model local-model:13b other-model hf.co/user/repo; do
+  fresh_worktree
+  tags local-model:7b hf.co/user/repo:q4
+  run codex "$wt" "$brief" --local ollama --model "$model"
+  expect_refused "a model the server lacks ($model)" "ollama pull $model"
+done
+fresh_worktree
+echo down >"$tmp/server-mode"
+run codex "$wt" "$brief" --local ollama
+expect_refused "a server that is down" "no Ollama model list came from http://localhost:11434/api/tags"
+fresh_worktree
+for answer in garbage empty notarray; do
+  fresh_worktree
+  echo "$answer" >"$tmp/server-mode"
+  run codex "$wt" "$brief" --local ollama
+  expect_refused "a server that answers $answer" "did not list its models"
+done
+# LM Studio's handling of a missing model was not observed, so it is not
+# checked; nor is a hosted run.
+for args in "--local lmstudio" ""; do
+  fresh_worktree
+  echo down >"$tmp/server-mode"
+  # shellcheck disable=SC2086 # args is split on purpose
+  run codex "$wt" "$brief" $args
+  [[ $rc == 0 && ! -f "$tmp/curl-args" ]] || fail "codex ${args:-hosted}: the model check ran or refused: rc=$rc $err"
+done
 
 # --local is for codex, names a provider Codex supports, and keeps --model required.
 fresh_worktree

@@ -47,7 +47,74 @@ jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$out" | grep 'routed to
 [[ -z "$(run "$(payload Edit "$HOME/repos/personal/x.py" "$HOME")" "$HOME/.claude-acme")" ]] ||
   fail "unrouted path was judged (guard must be routes-only)"
 
-[[ -z "$(run "$(payload Read "$HOME/repos/acme/app/x.py" "$HOME")")" ]] || fail "Read was judged"
+# Reads are judged as writes are (#791): a session on the wrong account must
+# not read a routed tree into its context. Read names its file in file_path;
+# Grep and Glob name a directory in an optional path, and search the session's
+# directory without one.
+read_payload() { # <tool> <cwd> <tool_input json>
+  jq -cn --arg t "$1" --arg c "$2" --argjson i "$3" '{tool_name:$t, session_id:"test", cwd:$c, tool_input:$i}'
+}
+routed="$HOME/repos/acme/app"
+personal="$HOME/repos/personal"
+read_calls() { # <dir> -> one "<label>|<tool>|<cwd>|<tool_input json>" per call that reads <dir>
+  printf '%s\n' \
+    "Read|Read|$HOME|{\"file_path\":\"$1/x.py\"}" \
+    "Grep with a path|Grep|$HOME|{\"pattern\":\"x\",\"path\":\"$1\"}" \
+    "Grep without a path|Grep|$1|{\"pattern\":\"x\"}" \
+    "Glob with a path|Glob|$HOME|{\"pattern\":\"**/*.py\",\"path\":\"$1\"}" \
+    "Glob without a path|Glob|$1|{\"pattern\":\"**/*.py\"}" \
+    "Glob with an absolute pattern|Glob|$HOME|{\"pattern\":\"$1/**/*.py\"}"
+}
+while IFS='|' read -r label tool cwd input; do
+  denied "$(run "$(read_payload "$tool" "$cwd" "$input")")" ||
+    fail "$label under another account's route was not denied"
+done < <(read_calls "$routed")
+while IFS='|' read -r label tool cwd input; do
+  [[ -z "$(run "$(read_payload "$tool" "$cwd" "$input")")" ]] ||
+    fail "$label in an unrouted path was judged"
+done < <(read_calls "$personal")
+while IFS='|' read -r label tool cwd input; do
+  [[ -z "$(run "$(read_payload "$tool" "$cwd" "$input")" "$HOME/.claude-acme")" ]] ||
+    fail "$label under its own account's route was denied"
+done < <(read_calls "$routed")
+touch "$HOME/.claude/.allow-cross-account"
+while IFS='|' read -r label tool cwd input; do
+  [[ -z "$(run "$(read_payload "$tool" "$cwd" "$input")")" ]] ||
+    fail "$label under another account's route was denied with the sentinel present"
+done < <(read_calls "$routed")
+rm "$HOME/.claude/.allow-cross-account"
+# A Glob pattern's leading directory is where it searches, so a relative one
+# that climbs out of an unrouted path into a routed tree is judged there, and
+# one that stays inside a routed tree's unrouted neighbour is not.
+denied "$(run "$(read_payload Glob "$personal" '{"pattern":"../acme/**"}')")" ||
+  fail "a Glob pattern climbing from an unrouted path into a routed tree was not denied"
+[[ -z "$(run "$(read_payload Glob "$HOME" "{\"pattern\":\"$personal/*.py\",\"path\":\"$routed\"}")")" ]] ||
+  fail "a Glob whose absolute pattern leaves a routed path was judged by the path"
+# A pattern that can leave its leading directory after a glob character, by a
+# `..` or by a path inside braces, searches somewhere the gate cannot name, so
+# it asks, as it does for a tool it does not know (#698). A brace that only
+# lists file endings is an ordinary pattern and stays silent.
+asked() { jq -e '.hookSpecificOutput.permissionDecision == "ask"' <<<"$1" >/dev/null 2>&1; }
+for pattern in "{../acme,x}/**" "*/../../acme/**" "{$routed,/tmp}/**/*.py"; do
+  asked "$(run "$(read_payload Glob "$personal" "{\"pattern\":\"$pattern\"}")")" ||
+    fail "a Glob pattern the gate cannot place, $pattern, did not ask"
+done
+[[ -z "$(run "$(read_payload Glob "$personal" '{"pattern":"src/**/*.{ts,tsx}"}')")" ]] ||
+  fail "a Glob pattern whose braces list file endings was judged"
+# Grok's read tools, from the guide Grok 1.0.122 ships (10-hooks.md, "Tool
+# Name Aliases"): it maps a Read, Grep or Glob matcher onto them, so the gate
+# must know them or it would ask before every read. Their input fields are not
+# captured; these cases use Claude Code's.
+for case in "read_file|{\"file_path\":\"$routed/x.py\"}" "grep|{\"pattern\":\"x\",\"path\":\"$routed\"}" \
+  "list_dir|{\"path\":\"$routed\"}" "List|{\"path\":\"$routed\"}"; do
+  denied "$(run "$(read_payload "${case%%|*}" "$HOME" "${case#*|}")")" ||
+    fail "Grok's ${case%%|*} under another account's route was not denied"
+  [[ -z "$(run "$(read_payload "${case%%|*}" "$HOME" "${case#*|}")" "$HOME/.claude-acme")" ]] ||
+    fail "Grok's ${case%%|*} under its own account's route was denied"
+done
+# A tool the gate does not match stays unjudged.
+[[ -z "$(run "$(read_payload WebFetch "$routed" '{"url":"https://example.com"}')")" ]] ||
+  fail "WebFetch from a routed directory was judged"
 
 # A Claude Code NotebookEdit names its file in notebook_path (#727), and is
 # judged by that file, as an Edit is.

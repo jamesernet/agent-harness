@@ -181,7 +181,7 @@ A repository with its own `.envrc` needs `source_up_if_exists` as its first line
 git config --global --add llmctx.accountRoute acme=~/repos/github.com/acme
 ```
 
-A write under a routed path from any other account is refused at the first tool call, with the fix in the message. Routes-only and symmetric: an unrouted path is nobody's business, so the client account can still edit a personal repo. It fails fast rather than early — quota is consumed by model calls and a `PreToolUse` hook runs after the first one. `<account>/hooks/account-notice.sh` is the early word from the other side: it runs at session start, before the first prompt, reads the same routes through the same library, and when the session's directory is routed to another account it tells the person and the agent at once, with the same fix. A `SessionStart` hook cannot refuse anything, so the gate is still what refuses; neither is a billing boundary, since the session was already opened on the wrong login. Suspend both deliberately with `touch <account>/.allow-cross-account`. `agent-harness doctor` reports the routes, refuses one that names an unregistered account, and names every repository `.envrc` under a routed tree that never runs `source_up_if_exists`, because that file shadows the routing silently.
+A read or a write under a routed path from any other account is refused at the first tool call, with the fix in the message. It judges Edit, Write and NotebookEdit by the file they name; Read by its file, and Grep and Glob by their `path`, or the session's directory without one; a Glob pattern that carries a directory of its own, absolute or climbing out with `..`, by that directory, and it asks when a pattern can leave that directory after a glob character, as `*/../x/**` or `{../x,y}/**` can; and Bash by the directory a statement-initial `cd` or a `git -C` lands in, else the session's directory. So these reads still pass: a Bash read by absolute path from outside the routed tree, such as `cat <routed>/file` from a personal directory; a Grep or Glob whose search starts in an unrouted directory above a routed tree, such as a Grep with no path from `~/repos`, or a Glob whose first wildcard comes before the routed directory, such as `~/repos/*/app/**`, since the gate judges where a search starts and not every directory it descends into; any tool the gate does not match, such as WebFetch and MCP tools; and, as for an edit, a file reached through a symlink to the file itself, or a path with `..` after a directory that does not exist. Routes-only and symmetric: an unrouted path is nobody's business, so the client account can still edit a personal repo. It fails fast rather than early — quota is consumed by model calls and a `PreToolUse` hook runs after the first one. `<account>/hooks/account-notice.sh` is the early word from the other side: it runs at session start, before the first prompt, reads the same routes through the same library, and when the session's directory is routed to another account it tells the person and the agent at once, with the same fix. A `SessionStart` hook cannot refuse anything, so the gate is still what refuses; neither is a billing boundary, since the session was already opened on the wrong login. Suspend both deliberately with `touch <account>/.allow-cross-account`. `agent-harness doctor` reports the routes, refuses one that names an unregistered account, and names every repository `.envrc` under a routed tree that never runs `source_up_if_exists`, because that file shadows the routing silently.
 
 The AWS half uses the machine-local `llmctx.contextProfile` binding described
 under Environments. `<account>/hooks/environment-notice.sh` compares `AWS_PROFILE` and
@@ -615,7 +615,8 @@ bin/agent-harness delegate codex ../agent-harness-worktrees/feature-317-schema-c
 - the brief is empty;
 - the child is Codex and `CODEX_EXEC_SERVER_URL` is set, even empty: a remote executor would run its commands outside the sandbox described below (#771);
 - `--local` is given for a Claude child or names a provider other than `ollama` or `lmstudio`; or, with `--local`, `CODEX_OSS_BASE_URL` points anywhere but `localhost`, `127.0.0.1` or `[::1]`, or `CODEX_OSS_PORT` is not a port number;
-- with `--local`, `models check` refuses the model: the work context turns code egress off and this machine does not declare the model local, or the file `llmctx.modelTiers` names cannot be read (#751).
+- with `--local`, `models check` refuses the model: the work context turns code egress off and this machine does not declare the model local, or the file `llmctx.modelTiers` names cannot be read (#751);
+- with `--local ollama`, the endpoint Codex will use returns no Ollama model list, or does not list the model under the name given, tag included: Ollama would download a missing model from its registry (#788).
 
 It runs the child in one of two ways:
 - **Codex:** `codex exec --sandbox workspace-write` with the network and web search off. It also runs without the account's `config.toml` (its MCP servers) or execpolicy rules, and with the features whose tools act outside the sandbox turned off: ChatGPT apps, plugins, browser and computer use, automations, memories and image generation. Its writable roots are the worktree and a private temporary directory; `/tmp` and `$TMPDIR` are excluded. A linked worktree's git metadata lives in the main `.git`, outside those roots.
@@ -638,7 +639,7 @@ Afterwards the helper checks what the child left behind:
 
 The caller reads the patch, applies it with `git apply --index` in a worktree of its own, and verifies, commits and publishes there (the `delegate-to-other-agent` skill). It runs nothing in the child's worktree, only removes it. Files git ignores, and anything else the child left there, never run with the caller's access, nor does a process that slipped out of the child's group.
 
-**A local model.** `--local ollama` or `--local lmstudio` runs a Codex child on a model served on this machine (#752). It keeps every flag of a hosted Codex run, including `--ignore-user-config`, and adds Codex's `--oss --local-provider <provider>` and `model_provider`. No profile file is read, because `delegate` passes no `--profile` and ignores the user config. Codex picks the endpoint: its default port (11434 for Ollama, 1234 for LM Studio), `CODEX_OSS_PORT`, or `CODEX_OSS_BASE_URL`. `delegate` checks only those two variables, refuses `CODEX_EXEC_SERVER_URL` as for any Codex child, and runs the child without the `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` variables (either case), since a proxy could carry a loopback request elsewhere. It does not inspect system or managed Codex configuration, which could still set a provider. `--model` names a model installed on that server; whether the server pulls a missing model instead of failing has not been observed. A server that is down fails the run, and `delegate` does not retry it. Whether Codex itself can fall back to a hosted provider when the local server is down has not been observed. A local model is outside Claude and Codex, so `delegate` also runs `models check` on it ([Model tiers](#model-tiers)) and refuses what that refuses: where the work context turns code egress off, a model this machine does not declare local.
+**A local model.** `--local ollama` or `--local lmstudio` runs a Codex child on a model served on this machine (#752). It keeps every flag of a hosted Codex run, including `--ignore-user-config`, and adds Codex's `--oss --local-provider <provider>` and `model_provider`. No profile file is read, because `delegate` passes no `--profile` and ignores the user config. Codex picks the endpoint: its default port (11434 for Ollama, 1234 for LM Studio), `CODEX_OSS_PORT`, or `CODEX_OSS_BASE_URL`. `delegate` checks only those two variables, refuses `CODEX_EXEC_SERVER_URL` as for any Codex child, and runs the child without the `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` variables (either case), since a proxy could carry a loopback request elsewhere. It does not inspect system or managed Codex configuration, which could still set a provider. `--model` names a model installed on that server. On the #752 trial, recorded on #788, Ollama pulled a missing model from its registry when Codex asked for it (about 600 MB in 15 seconds) and the run went ahead. Only loopback was contacted, so no code or prompt left the machine, but the run depended on the network and used disk without notice. So with `--local ollama`, `delegate` first asks the same endpoint for its models (`GET /api/tags`, with no proxy). It refuses, before any child runs, when no model list comes back, when the answer is not Ollama's model list, or when the model is not listed. The name must be the one the server lists, tag included (`llama3.2:latest`, not `llama3.2`): Codex is not known to read a name without a tag as its latest, so it could still ask for a pull. Pull the model first with `ollama pull <model>`. LM Studio was not tried, so its handling of a missing model is unobserved and `delegate` does not check it. On the same trial, a server that was down failed the run at Codex's setup, and the child opened no network connection (sampled every 50 ms), so there was no fallback to a hosted provider. `delegate` does not retry a failed run. A local model is outside Claude and Codex, so `delegate` also runs `models check` on it ([Model tiers](#model-tiers)) and refuses what that refuses: where the work context turns code egress off, a model this machine does not declare local.
 
 From inside Codex's sandbox, `claude` cannot reach its sign-in, so run `delegate` outside it.
 
@@ -785,8 +786,10 @@ flowchart TD
     tier -- "No, not declared, or<br/>session tier unknown" --> ask
 ```
 
-*The check as designed in `bin/models.sh`; draft, for review, 30 Dec 2026.
-Baseline: `2a42d84`, `bin/models.sh` and `rules/subagent-models.md`.*
+*The check as built in `bin/models.sh`; draft, for review, 30 Dec 2026.
+Baseline: `4718b86`, `bin/models.sh` and `rules/subagent-models.md`, the first
+read against the code since #794 created `bin/models.sh`: every node and edge
+was read against `cmd_check`, and each holds.*
 
 **Who reads it.** The rule tells a session to run the check, with `--session`,
 before launching a model outside Claude and Codex. get-second-opinion runs it
@@ -811,17 +814,12 @@ rule's. `models pairing` prints the pairing from the tiers the check applies,
 and `tests/models-test.sh` fails when it differs from the rule's prose; the
 test also checks the tier of each Claude and Codex name form through the check.
 
-## Teams
+## Opinion gallery
 
-`templates/teams/` holds copyable multi-persona teams with their own runtime, as
-against the single-file agent templates in `templates/agents/`. The first is
-`templates/teams/opinion-gallery/`: four or five AI personas read a
-news feed on an org's behalf, stay quiet by default, draft when one has a
-strong opinion, debate once when two flag the same story, and hand the result
-to a person as a drafts directory and a GitHub Issue. It is model-agnostic
-(any OpenAI-compatible endpoint, a local model, or the Anthropic SDK) and it
-never publishes. The pattern lives here; a real org's contract lives in its
-own repo. See `templates/teams/opinion-gallery/README.md`.
+The opinion gallery, in which AI personas read a news feed on an org's behalf
+and hand drafts to a person, is its own repository:
+[opinion-gallery](https://github.com/jamesernet/opinion-gallery). An org
+installs it as a package from a release tag. [ADR-007](https://github.com/jamesernet/agent-harness/issues/803) records the move.
 
 ## Org profiles
 
@@ -944,7 +942,12 @@ README's quick start does.
    this object.
 7. Let tag CI verify the tag and portable suite before workstation automation adopts it.
    If one of its macOS jobs is lost the same way, rerun it before anything
-   adopts the tag.
+   adopts the tag. Tag CI also follows the README quick start from a clean
+   clone and fails on any `doctor` finding not on the list in its "Follow the
+   README quick start" step (#778). A release that adds a `doctor` check a
+   runner cannot pass needs a line on that list first. A manual run of `ci` on
+   the commit runs the same step before the tag exists. If it fails on a
+   pushed tag, nothing adopts that tag: fix it and release a patch.
 8. Refresh the estate's git hooks from the released checkout: `bin/install-git-hooks.sh`
    with no arguments walks only global `llmctx.repo` registrations, including
    private Git includes, and prints `current`, `refreshed` or `installed` per repository

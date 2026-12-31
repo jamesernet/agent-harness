@@ -1043,6 +1043,52 @@ llmctx_target_tool() { # <tool_name>
   esac
 }
 
+# llmctx_target_read_tool sets LLMCTX_READ_TOOL to the Claude Code read tool a
+# name stands for (Read, Grep or Glob), or to nothing. Only account-gate.sh
+# calls it, because only that gate judges reads (#791). llmctx_target_tool
+# still calls these names `other`, so the branch, irreversible and outward
+# gates see them exactly as before.
+#
+# Grok's names come from the guide Grok 1.0.122 ships (10-hooks.md, "Tool Name
+# Aliases"): read_file for Read, grep for Grep, and list_dir, with its client
+# name List, for Glob and LS. Grok maps a Read, Grep or Glob matcher onto them,
+# so a gate that called them `unknown` would ask before every read. No live
+# run has captured them or their input fields.
+# shellcheck disable=SC2034 # account-gate.sh reads what it sets
+llmctx_target_read_tool() { # <tool_name>
+  case "$1" in
+    Read | Grep | Glob) LLMCTX_READ_TOOL="$1" ;;
+    read_file) LLMCTX_READ_TOOL=Read ;;
+    grep) LLMCTX_READ_TOOL=Grep ;;
+    list_dir | List) LLMCTX_READ_TOOL=Glob ;;
+    *) LLMCTX_READ_TOOL="" ;;
+  esac
+}
+
+# The directory a glob pattern starts from: everything before the first path
+# component holding a glob character, without its trailing slash, or nothing
+# when the first component already holds one. `/a/b/**/*.py` gives `/a/b`,
+# `../x/*.md` gives `../x`, and `*.py` gives nothing.
+llmctx_target_glob_base() { # <pattern>
+  local literal="${1%%[*?[{]*}"
+  [[ "$literal" == "$1" ]] && literal="$(dirname -- "$1")/"
+  [[ "$literal" == */* ]] || return 0
+  literal="${literal%/*}"
+  printf '%s\n' "${literal:-/}"
+}
+
+# Whether the part of a pattern after its leading directory can leave that
+# directory: a `..` component, or braces holding a slash, such as
+# `*/../../x/**` or `{../x,y}/**`. The base then does not say where the pattern
+# searches. Braces listing file endings, as in `**/*.{ts,tsx}`, stay inside.
+llmctx_target_glob_wanders() { # <pattern>
+  local base rest="$1"
+  base="$(llmctx_target_glob_base "$1")"
+  [[ -n "$base" ]] && rest="${1#"$base"}"
+  [[ "/$rest/" == */../* ]] && return 0
+  [[ "$rest" =~ \{[^}]*/ ]]
+}
+
 # The reason a gate gives when it asks on an unknown tool, set in
 # LLMCTX_TOOL_REASON.
 # shellcheck disable=SC2034 # the gates that call this read what it sets

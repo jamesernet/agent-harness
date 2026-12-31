@@ -73,8 +73,8 @@ A ceiling on models, where one applies, is not set here. It is written per
 account from a [work-context file](../environments/work-context-file.md).
 
 Not to be confused with an
-[agent template or a team](../language/agent-template-and-team.md), which are
-copied out and never installed.
+[agent template](../language/agent-template.md), which is copied out and never
+installed.
 
 [^agents]: Agents reference, `agents/README.md`.
 [^ops]: Operations reference, Skills and provenance, `docs/operations.md`.

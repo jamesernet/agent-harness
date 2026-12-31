@@ -22,8 +22,7 @@ The parts a person reads or uses:
   agents build for other people, so the
   [accessibility standard](standards/accessibility.md) tells an agent what to
   build and how to check it.
-- **Templates:** starters copied into other projects. The opinion-gallery
-  template writes Markdown drafts; it has no web interface.
+- **Templates:** starters copied into other projects.
 
 The repository has no web interface of its own.
 

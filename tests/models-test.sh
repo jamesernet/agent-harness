@@ -114,7 +114,7 @@ for session in haiku claude-haiku-5-5 'haiku[1m]' gpt-6-luna gpt-6 gpt-5 gpt-5.5
   check "$plain" qwen-fixture:30b --session "$session"
   verdict_is "a $session session ranks haiku" ask "haiku is not below the session's haiku"
 done
-for session in fable claude-fable-5-2 gpt-6.3 gpt-6.3-mini; do
+for session in fable claude-fable-5-2 'fable[1m]' gpt-6.3 gpt-6.3-mini; do
   check "$plain" gemini-fixture --session "$session"
   verdict_is "a $session session ranks fable" run "opus is below the session's fable"
 done

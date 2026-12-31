@@ -61,9 +61,11 @@ Validated shims are another option for editors, with different environment
 propagation limits. See [mise's agent guidance](https://mise.jdx.dev/agents.html).
 Runtime activation does not authorize a cloud role or select a provider account.
 
-For this repository, `just check` needs just, Bash, Git, jq, Node, Python, uv and
+For this repository, `just check` needs just, Bash, Git, jq, Node, Python and
 pre-commit. It runs the existing lint, vendor, complete test and quality commands.
-It requires uv so the opinion-gallery Python suite cannot silently be skipped.
+The knowledge tests also validate the knowledge library when uv, or Python with
+the pinned validation dependencies, is present, and say they skipped it
+otherwise. CI installs uv, so the validation always runs there.
 Run `actionlint .github/workflows/ci.yml` when changing CI and
 `bin/agent-harness repo diff .` when changing repository-policy conventions, as
 AGENTS.md requires.

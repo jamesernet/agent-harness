@@ -303,8 +303,14 @@ top-level keys in a separate file named for the profile, rather than nested
 `[profiles.name]` tables. Select that profile with `--profile`, plus `--oss`,
 `--local-provider` and an explicit `--model` naming a model installed on that
 server. The generated profile selects the local provider explicitly; a missing
-server or model must be a failed trial, never an automatic retry on a remote
-provider. [Codex profiles and local providers](https://learn.chatgpt.com/docs/config-file/config-advanced)
+server must be a failed trial, never an automatic retry on a remote provider;
+on the #752 trial a stopped Ollama server failed at Codex's setup with no
+hosted fallback (#788). A missing model is not a failure: Ollama pulled one
+from its registry when Codex asked for it, so pull the model yourself before
+the trial, and name it as the server lists it, tag included.
+`agent-harness delegate --local ollama` checks for it and refuses; a direct
+profile run does not. LM Studio's handling of a missing model was
+not tried. [Codex profiles and local providers](https://learn.chatgpt.com/docs/config-file/config-advanced)
 
 The output disables web search and command-sandbox network access. Those
 settings do not prove that configured connectors, built-in tools, telemetry or

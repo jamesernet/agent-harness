@@ -34,9 +34,12 @@ flowchart LR
     G3["Reviewable changes"] -->|"Uses"| M3["Isolated work and review"]
 ```
 
-*Design intent, for review, 27 Dec 2026. Baseline: `273db6a`,
+*Design intent, for review, 27 Dec 2026. Baseline: `5af801f`,
 [operating principles, Part I](agentic-operating-principles.md#part-i--principles) and the
 [Git workflow](../rules/git-workflow.md) for isolated work.
+Re-checked at `5af801f` after #786 rewrote Part I as nine principles: 04, 06 and 09
+still name shared standards, loading only what a task needs, and review separate
+from authorship, so no node changes.
 This maps goals to mechanisms, not measured productivity or complete enforcement.*
 
 Rules supply defaults; project instructions supply specifics. Standards are
@@ -63,12 +66,23 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path as designed, for review, 30 Dec 2026. Baseline: `2a42d84`,
+*Successful adoption path as designed, for review, 30 Dec 2026. Baseline: `b8ab8c7`,
 [installation entry point](../install.sh), [installation and diagnostic implementations](../bin/)
 and [verification guidance](operations.md#install-and-verify).
 The directory citation includes component installers and shared helpers in release re-checks.
 Re-checked at `2a42d84`. Changes since `57d2663` to delegation and release
-checks leave the install and verification steps unchanged.
+checks leave the install and verification steps unchanged. Re-checked at `5af801f`:
+#793 changed how `bin/lib/skills.sh` hashes a skill directory, not its result or
+any install or doctor step, so no node changes. Re-checked at `4718b86`: #794 added
+a `model-tiers` check to `bin/doctor.sh`, added `bin/models.sh`, changed the `bin/agent-harness` dispatch
+and the delegation and work-context helpers under `bin/`, and changed other sections of
+`docs/operations.md`; #795 changed only release steps and #808 only the Teams
+section. `install.sh` and the verification section are unchanged, and `doctor`
+is still run separately after install, so no node changes. Re-checked at
+`46e344a`: #802 changed the Release section and #809 the Ollama check in
+`bin/agent-delegate.sh` and the Safe multi-agent work section, so no node
+changes. Re-checked at `b8ab8c7`: #806 changed the account gate and the Provider
+accounts section, not the install or verify steps, so no node changes.
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
