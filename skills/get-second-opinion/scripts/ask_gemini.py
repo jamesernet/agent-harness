@@ -8,6 +8,11 @@ Before anything is sent, the script stops when the repository's work context
 forbids code egress, when it does not say and the user has not approved
 (--context-approved), when the request is over --max-bytes, or when
 GEMINI_API_KEY is not set. Run it from the repository root.
+
+Of the work-context file it checks only that [ai] is a table and that
+allow_code_egress is a boolean or absent. `agent-harness models check`, which
+the skill runs first, validates the rest of the file; this script does not
+replace it.
 """
 
 import argparse
