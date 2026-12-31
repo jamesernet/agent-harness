@@ -18,7 +18,7 @@
 <text x="270" y="458" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#142B49" text-anchor="middle">or design-it-twice?</text>
 <line x1="420" y1="445" x2="500" y2="445" stroke="#64748B" stroke-width="1.75" marker-end="url(#open)"/>
 <text x="460.0" y="436" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#142B49" text-anchor="middle">Yes</text>
-<rect x="500" y="380" width="400" height="152" rx="10" fill="#ECF1E9" stroke="#447625" stroke-width="1.5"/>
+<rect x="500" y="380" width="400" height="140" rx="10" fill="#ECF1E9" stroke="#447625" stroke-width="1.5"/>
 <text x="520" y="420" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="600" fill="#142B49" text-anchor="start">Gating role: the session model</text>
 <text x="520" y="442" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#142B49" text-anchor="start">Claude Code, force variable set: ask first.</text>
 <text x="520" y="464" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#142B49" text-anchor="start">Name the session model at launch, or use a</text>
