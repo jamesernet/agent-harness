@@ -74,8 +74,8 @@ Re-checked at `2a42d84`. Changes since `57d2663` to delegation and release
 checks leave the install and verification steps unchanged. Re-checked at `5af801f`:
 #793 changed how `bin/lib/skills.sh` hashes a skill directory, not its result or
 any install or doctor step, so no node changes. Re-checked at `4718b86`: #794 added
-a `model-tiers` check to `bin/doctor.sh` and #795 and #808 changed only release and
-test steps; `install.sh` and the verification section are unchanged, and `doctor`
+a `model-tiers` check to `bin/doctor.sh` and #795 changed only release steps and #808 only the Teams
+section of `docs/operations.md`; `install.sh` and the verification section are unchanged, and `doctor`
 is still run separately after install, so no node changes.
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
