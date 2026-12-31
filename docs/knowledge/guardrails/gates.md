@@ -87,8 +87,10 @@ or `deny`.[^readme]
 
 The account gate reads routes declared in global Git configuration. A read or
 a write under a routed path from any other account is refused at the first tool
-call.[^account] A Bash read by absolute path from outside the routed tree, and a
-tool the gate does not match, such as WebFetch, still pass.[^readme] An unrouted
+call.[^account] Some reads still pass: a Bash read by absolute path from outside
+the routed tree, a Grep or Glob whose search starts in an unrouted directory
+above a routed tree, and a tool the gate does not match, such as WebFetch.
+`docs/operations.md` lists them all.[^readme] An unrouted
 path is nobody's business. It is not a billing boundary: by the time
 it fires, the session is already open on the wrong login.[^readme]
 

@@ -26,6 +26,9 @@ set -euo pipefail
 # the first read or write, rather than preventing the first request. Reads are
 # Read, Grep and Glob (#791); a Bash read is judged as any Bash call is, by the
 # directory it acts on, so `cat` of a routed file from outside the tree passes.
+# A Grep or Glob is judged by where its search starts, so one that starts in an
+# unrouted directory above a routed tree (Grep with no path from ~/repos, or a
+# Glob such as ~/repos/*/app/**) descends into that tree and passes too.
 # Early enough to stop a long run landing on the wrong account; not a billing
 # boundary.
 # account-notice.sh says the same thing at session start, before the first
