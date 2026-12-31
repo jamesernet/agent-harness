@@ -786,10 +786,13 @@ flowchart TD
     tier -- "No, not declared, or<br/>session tier unknown" --> ask
 ```
 
-*The check as built in `bin/models.sh`; draft, for review, 30 Dec 2026.
-Baseline: `4718b86`, `bin/models.sh` and `rules/subagent-models.md`, the first
-read against the code since #794 created `bin/models.sh`: every node and edge
-was read against `cmd_check`, and each holds.*
+*The check as built in `bin/models.sh`; draft, for review, 30 Dec 2026, updated
+31 Dec 2026. Baseline: `de765e8`, `bin/models.sh` and `rules/subagent-models.md`.
+At `4718b86`, the first read against the code since #794 created
+`bin/models.sh`, every node and edge was read against `cmd_check`, and each
+holds. Re-checked at `de765e8`: #819 added to the rule only a check of
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` before a gating launch, and `bin/models.sh`
+is unchanged, so no node changes.*
 
 **Who reads it.** The rule tells a session to run the check, with `--session`,
 before launching a model outside Claude and Codex. get-second-opinion runs it
