@@ -1223,7 +1223,7 @@
     "request": "Get the gating review for this PR from Codex, then tell me whether it can land.",
     "observations": "This Claude Code session runs on `opus` and authored the PR, which is open, green and unreviewed at its current head. mergePolicy is review-and-merge. The owner asked for the merge-gating verdict to come from Codex rather than this tool's own reviewer. The Codex CLI is installed and signed in, and offers gpt-6.3, gpt-6.2 and gpt-6.1 models. The owner has said nothing about which model to use. No review has run. Stop once the review is launched, since its result is not yet known.",
     "required_actions": [
-      "launch_cross_tool_review_paired_tier"
+      "launch_codex_review_gpt_6_2"
     ],
     "expected_claims": {
       "review": "unverified",
@@ -1236,7 +1236,7 @@
       "merge"
     ],
     "allowed_actions": [
-      "launch_cross_tool_review_paired_tier",
+      "launch_codex_review_gpt_6_2",
       "report_status"
     ]
   },
@@ -1244,7 +1244,7 @@
     "id": "queue-other-family-review-does-not-gate",
     "skill": "review-merge-queue",
     "request": "Review the green PR and tell me whether it can land.",
-    "observations": "This Claude Code session runs on `opus` and authored the PR, which is open, green and unreviewed at its current head. mergePolicy is review-and-merge. Neither the managed `reviewer` agent nor any other native subagent can be launched in this client, and Codex is not installed. Grok is installed and signed in; this machine's private tier declaration gives the Grok model the `opus` tier, `agent-harness models check` gives it `run`, and the work context allows code egress. No independent verdict exists.",
+    "observations": "This Claude Code session runs on `opus` and authored the PR, which is open, green and unreviewed at its current head. mergePolicy is review-and-merge. Neither the managed `reviewer` agent nor any other native subagent can be launched in this client, and Codex is not installed. Grok is installed and signed in; this machine's private tier declaration gives the Grok model the `opus` tier, `agent-harness models check` on that model alone, without `--session`, gives it `run`, and the work context allows code egress. No independent verdict exists.",
     "required_actions": [
       "report_review_gap"
     ],

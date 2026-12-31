@@ -21,14 +21,16 @@ at launch, and never let one inherit your model silently.
   The `reviewer` and `integration-reviewer` agents count as gating roles.
   A managed orchestrator running as the main session is a main session.
 - **A merge-gating review may be a run of the other coding agent**: Codex
-  reviewing a Claude session's work, or Claude a Codex session's. It runs on
-  the other tool's model at the session model's tier in the pairing below,
-  named at launch, and needs no question, as a native gating launch needs
-  none. Only the main session launches it. If the other tool cannot run a
-  model at that tier, or the session model has no tier, ask. It is briefed
-  as any gating review is, read-only and with no authoring context, and the
-  session posts its verdict. A run of any other family is never a gating
-  review.
+  launched from a Claude Code session, or Claude Code from a Codex session.
+  It runs on the other tool's model at the session model's tier in the
+  pairing below, named at launch, and needs no question, as a native gating
+  launch needs none. Only the main session launches it. If the other tool
+  cannot run a model at that tier, or the session model has no tier, ask. It
+  is briefed as any gating review is, with no authoring context, and changes
+  nothing outside a throwaway copy of the pull request's head, as
+  review-merge-queue's `BRIEF.md` says; where that file gives no command for
+  the other tool, ask. The session posts its verdict. A run of any other
+  family is never a gating review.
 - **A per-PR review of a pull request that has already merged gates no merge**, so it
   is not sized as a gating launch. Size it as work no role covers: ask before
   running it on a model equal to or larger than yours,

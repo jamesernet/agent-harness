@@ -7,16 +7,39 @@ written as "review this PR".
 
 ## Who the reviewer is
 
-Step 3's reviewer takes one of two forms. Each is fresh, read-only and gets no
-authoring context:
+Step 3's reviewer takes one of two forms. Each is fresh, gets no authoring
+context, and changes nothing outside its own scratch space:
 
 - the managed `reviewer` agent where it is installed, or this tool's nearest
-  independent equivalent;
+  independent equivalent, read-only, with fixtures under `$(mktemp -d)`;
 - a run of the other coding agent, Codex from Claude Code or Claude Code from
   Codex, on the model the subagent-model rule pairs with the session model's
-  tier. It is named at launch and launched without asking, through
-  [get-second-opinion](../get-second-opinion/)'s read-only commands, with this
-  brief in place of that skill's own.
+  tier. It is named at launch and launched without asking, with this brief in
+  place of [get-second-opinion](../get-second-opinion/)'s own.
+
+A read-only run of the other agent cannot run the suite or a mutation, so it
+works in a throwaway copy of the pull request's head, the only place it may
+write. From Claude Code:
+
+```sh
+work="$(mktemp -d)"
+git clone --quiet --no-local "<worktree>" "$work/copy"
+git -C "$work/copy" checkout --quiet --detach <head-sha>
+git -C "$work/copy" remote remove origin
+gh pr view <n> --json body -q .body > "$work/claims.md"
+git -C "<worktree>" diff <base-sha>...<head-sha> > "$work/pr.diff"
+codex exec -m <paired model> -C "$work/copy" --sandbox workspace-write \
+  --ephemeral -o "$work/verdict.md" "<the brief>"
+```
+
+The run has no network, so the brief points it at `$work/claims.md` and
+`$work/pr.diff` in place of `gh pr view`, and its second line reads: *Write
+only inside this copy and `$(mktemp -d)`: no git command that writes, no
+network, no GitHub.* The sandbox refuses writes under the copy's `.git`, so a
+mutation is undone by saving the file first and copying it back, not with
+`git checkout`. After the run, check `git -C "<worktree>" status --short` is
+as it was, then discard `$work`. From Codex no command for Claude Code has
+been tried yet: ask before launching one.
 
 A run of any other family, such as Grok, Gemini or a local model, is an
 advisory opinion and never the verdict. This session posts the verdict either
