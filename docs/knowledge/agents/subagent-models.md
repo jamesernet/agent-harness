@@ -69,7 +69,7 @@ number of agents. That approval, like any other, covers only the action and
 the effects the agent described.[^approvals] A machine's default subagent model
 only supplies a model when a launch names none.[^rule]
 
-![Decision tree, as of #570, #532, #427, #751 and #819: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model; on Claude Code the agent first checks that `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset and asks the user if it is set; otherwise the agent names it at launch or uses a role pinned to it, and asks if neither is possible or the role is pinned to another model; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours, comparing the other agent's models by tier and any other model by its declared tier, or asks the user when none can be named; on either path a model outside Claude and Codex first meets `models check`, where ask asks the user and refuse stops the launch.](subagent-models-decision.svg)
+![Decision tree, as of #570, #532, #427, #751 and #819: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model; on Claude Code the agent first checks that `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset and asks the user if it is set; then the agent names the session model at launch or uses a role pinned to it, and asks if neither is possible or the role is pinned to another model; a managed role launches on its pin whoever launches it, and asks above the pin; work no role covers launches the smallest capable model, smaller than yours, comparing the other agent's models by tier and any other model by its declared tier, or asks the user when none can be named; on either path a model outside Claude and Codex first meets `models check`, where ask asks the user and refuse stops the launch.](subagent-models-decision.svg)
 
 *The rule's decision tree, as designed; draft, for review, 29 Dec 2026, updated 31 Dec 2026.
 Baseline: `de765e8`, `rules/subagent-models.md` and `agents/README.md`, which
@@ -125,7 +125,8 @@ and Codex but changed no pin and not which file the adapters link, so no node ch
 re-checked at `de765e8`, where #819 described
 `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` in the rule and #800 in `agents/README.md`. It
 is a machine-local setting the diagram does not place, like Claude Code's default
-subagent model, `CLAUDE_CODE_SUBAGENT_MODEL`, and it changed no pin and no link, so no node changes. The
+subagent model, `CLAUDE_CODE_SUBAGENT_MODEL`. Neither PR changed a pin in `agents/` or which
+file the adapters link, so no node changes. The
 overlay's part comes from outside this repository and was not checked; its
 arrow is dashed. Rendered in Chrome at 920 px and at twice that.*
 
