@@ -7,14 +7,18 @@ set -euo pipefail
 # see it. A deprecated name stays listed until it is removed.
 #
 # Read-only commands run, in an isolated home and Git configuration: the JSON
-# fields come from real output, and the policy keys `explain` resolves are read
-# back through it. The rest is checked in the code, only in the forms the
-# scripts read with, and read without comments or double-quoted strings with a
-# space in them. Heredocs are dropped too, except in the two work-context
-# readers, which read their keys in a heredoc. So a comment, a double-quoted
-# message with a space in it or, outside those two readers, a heredoc that
-# names a key is not a reader; a single-quoted or unquoted message still counts
-# as one.
+# fields come from real output, the policy keys `explain` resolves are read
+# back through it, and each work-context key bin/lib/context-policy.sh loads is
+# written alone to a file and read back through that library. The rest is
+# checked in the code, only in the forms the scripts read with, and read
+# without comments or double-quoted strings with a space in them, taking quotes
+# as the shell does; a substitution inside such a string stays code. Heredocs
+# are dropped too, except for the work-context check, since context-policy.sh
+# reads its keys in one. So a comment, a double-quoted message with a space in
+# it or, outside that check, a heredoc that names a key is not a reader; a
+# single-quoted or unquoted message still counts as one. A jq filter in double
+# quotes with a space in it, such as ".key // empty", reads as a message and
+# does not count either: write the filter in single quotes.
 # No subcommand is run to see that it answers, because some act on any
 # argument: `install --help` installs. A name that is still there but means
 # something else passes, and a flag two `worktree.sh` subcommands share is
@@ -119,6 +123,17 @@ EXPLAINED = {
     "protectedBranches": (["trunk"], "trunk"),
 }
 CONTEXT_READERS = ("bin/lib/context-policy.sh", "bin/context-apply.sh")
+# The work-context keys bin/lib/context-policy.sh loads, with the field it
+# loads each into and a value written alone to a file, then read back.
+LOADED = {
+    "context.id": ("contextId", "surface-context"),
+    "cloud.aws_profile": ("awsReadProfile", "surface-read"),
+    "cloud.aws_write_profile": ("awsWriteProfile", "surface-write"),
+    "aws.default_profile": ("awsReadProfile", "surface-read"),
+    "aws.write_profile": ("awsWriteProfile", "surface-write"),
+    "ai.allow_code_egress": ("allowCodeEgress", True),
+    "ai.agents_allowed": ("agentsAllowed", True),
+}
 DOC = "docs/operations.md"
 
 problems = []
@@ -128,20 +143,79 @@ def text(relative):
     return (root / relative).read_text(encoding="utf-8", errors="replace")
 
 
-QUOTED = re.compile(r'"(?:[^"\\\n]|\\.|\\$)*("|$)', re.M)
-
-
-def _substitutions_unquoted(line):
-    """Drop the quotes around each "$(...)", so the command inside stays code."""
-    out, i = [], 0
-    while (j := line.find('"$(', i)) >= 0:
-        depth, k = 1, j + 3
-        while k < len(line) and depth:
-            depth += {"(": 1, ")": -1}.get(line[k], 0)
+def _substitution_end(line, start):
+    """The index just past the `)` that closes the `$(` at start."""
+    depth, k, quote = 1, start + 2, None
+    while k < len(line) and depth:
+        c = line[k]
+        if quote:
+            if c == "\\" and quote == '"':
+                k += 1
+            elif c == quote:
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c == "\\":
             k += 1
-        out.append(line[i:j] + " $(" + line[j + 3:k])
-        i = k + 1 if line[k:k + 1] == '"' else k
-    return "".join(out) + line[i:]
+        else:
+            depth += {"(": 1, ")": -1}.get(c, 0)
+        k += 1
+    return k
+
+
+def _messages_dropped(line, in_message):
+    """One line, read left to right as the shell reads quotes, with each
+    double-quoted message replaced by "" and the substitutions in it kept as
+    code. A `"` inside single quotes opens nothing. in_message says a message
+    runs on from the line before; the result says whether one runs on past
+    this line."""
+    if not in_message and '"' not in line:
+        return line, False
+    out, i, n = [], 0, len(line)
+    start, literal, subs, prose = (0, [], [], True) if in_message else (None, [], [], False)
+    while i < n:
+        c = line[i]
+        if start is None:
+            if c == "\\":
+                out.append(line[i:i + 2])
+                i += 2
+            elif c == "'":
+                end = line.find("'", i + 1)
+                end = n if end < 0 else end + 1
+                out.append(line[i:end])
+                i = end
+            elif c == '"':
+                start, literal, subs, prose = i, [], [], False
+                i += 1
+            else:
+                out.append(c)
+                i += 1
+            continue
+        if c == "\\":
+            literal.append(line[i:i + 2])
+            i += 2
+        elif line.startswith("$(", i):
+            end = _substitution_end(line, i)
+            subs.append(line[i:end])
+            i = end
+        elif c == '"':
+            if prose or re.search(r"\s", "".join(literal)):
+                out.append('""' + "".join(" " + sub for sub in subs))
+            else:
+                out.append(line[start:i + 1])
+            start = None
+            i += 1
+        else:
+            literal.append(c)
+            i += 1
+    if start is None:
+        return "".join(out), False
+    # A message that runs on holds a newline; one word that does not is code.
+    if prose or re.search(r"\s", "".join(literal)):
+        out.append("".join(" " + sub for sub in subs))
+        return "".join(out), True
+    out.append(line[start:])
+    return "".join(out), False
 
 
 def code(source, heredocs=False):
@@ -153,24 +227,10 @@ def code(source, heredocs=False):
         source = re.sub(r"<<-?\s*'?(\w+)'?.*?^\s*\1\s*$", "", source, flags=re.S | re.M)
     lines, in_message = [], False
     for line in source.splitlines():
-        if in_message:
-            close = re.search(r'(?<!\\)"', line)
-            if not close:
-                continue
-            line, in_message = line[close.end():], False
-        if line.lstrip().startswith("#"):
+        if not in_message and line.lstrip().startswith("#"):
             continue
-        kept, i = [], 0
-        line = _substitutions_unquoted(line)
-        for match in QUOTED.finditer(line):
-            quoted = match.group(0)
-            prose = re.search(r"\s", quoted) is not None
-            kept.append(line[i:match.start()] + ('""' if prose else quoted))
-            i = match.end()
-            if not match.group(1):
-                in_message = prose
-        kept.append(line[i:])
-        lines.append(re.sub(r"\s#\s.*$", "", "".join(kept)))
+        line, in_message = _messages_dropped(line, in_message)
+        lines.append(re.sub(r"\s#\s.*$", "", line))
     return "\n".join(lines)
 
 
@@ -255,7 +315,7 @@ for name, tokens in SURFACE["agent-harness"].items():
         for other, other_body in CODE.items():
             if re.search(tok(pathlib.PurePath(other).name), body):
                 scope[other] = other_body
-    arm_reads_word = "${2:-}" in arm.group(2)
+    arm_reads_word = re.search(r"\$\{?2(?!\d)", arm.group(2)) is not None
     for token in tokens:
         where = [arm.group(2)] if arm_reads_word and not token.startswith("-") else scope.values()
         if not re.search(tok(token), lines):
@@ -336,6 +396,31 @@ for name in SURFACE["work-context"] if len(readers) == len(CONTEXT_READERS) else
     if not reads:
         problems.append(f"neither work-context reader reads `{name}`")
 
+# Matching a key and its table in the code cannot tell whether they are still
+# read together, so each key the library loads is read back through it (#804).
+for name in set(LOADED) - set(SURFACE["work-context"]):
+    problems.append(f"LOADED names `{name}`, which is not on the work-context list")
+for name, (field, value) in LOADED.items() if RUN_COMMANDS else []:
+    section, key = name.split(".")
+    repo = scratch / f"context-{name}"
+    git("init", "-q", str(repo))
+    profile = scratch / f"context-{name}.toml"
+    profile.write_text(f"[{section}]\n{key} = {json.dumps(value)}\n", encoding="utf-8")
+    git("-C", str(repo), "config", "llmctx.contextProfile", str(profile))
+    result = subprocess.run(
+        ["bash", "-c", 'source "$1" && llmctx_context_policy_load "$2" && '
+         'printf "%s\\n%s" "$LLMCTX_CONTEXT_POLICY_STATE" "$LLMCTX_CONTEXT_POLICY_JSON"',
+         "load", str(root / "bin/lib/context-policy.sh"), str(repo)],
+        env=ENV, capture_output=True, text=True, timeout=60)
+    state, _, loaded = result.stdout.partition("\n")
+    try:
+        got = json.loads(loaded).get(field)
+    except ValueError:
+        got = None
+    if state != "loaded" or got != value:
+        problems.append(f"bin/lib/context-policy.sh does not read the work-context key `{name}` back: "
+                        f"state {state or result.stderr.strip()!r}, `{field}` = {got!r}")
+
 # JSON fields, from real output.
 for command, fields in SURFACE["json"].items() if RUN_COMMANDS else []:
     args = [str(policy_repo) if word == "<repo>" else word for word in command.split()]
@@ -388,6 +473,7 @@ fixture_git -c user.name=fixture -c user.email=fixture@example.invalid -c core.h
 
 fixture() {
   fixture_git checkout -q -- .
+  fixture_git clean -fdxq
   rm -rf "$tmp/scratch"
   mkdir -p "$tmp/scratch"
 }
@@ -398,6 +484,12 @@ expect_failure() {
   local out
   if out="$(check "$tmp/tree" "$tmp/scratch" "$1" 2>&1)"; then fail "$2 passed"; fi
   case "$out" in *"$3"*) ;; *) fail "$2 was not named: $out" ;; esac
+}
+
+# expect_pass <case>: a refactor that keeps every reader must still pass.
+expect_pass() {
+  local out
+  out="$(check "$tmp/tree" "$tmp/scratch" static 2>&1)" || fail "$1 failed: $out"
 }
 
 mkdir -p "$tmp/real"
@@ -414,6 +506,11 @@ expect_failure static "a removed subcommand" "no longer dispatches \`queue\`"
 fixture
 edit "$tmp/tree/bin/agent-harness" '[[ "${2:-}" == "sync" ]]' '[[ "${2:-}" == "run" ]]'
 expect_failure static "a word the dispatcher no longer takes" "nothing \`agent-harness publish\` runs parses \`sync\`"
+
+# The arm reads the next word however `$2` is spelled (#804).
+fixture
+edit "$tmp/tree/bin/agent-harness" '[[ "${2:-}" == "sync" ]]' '[[ "${2-}" == "run" ]]'
+expect_failure static "a word dropped from an arm that spells \$2 another way" "nothing \`agent-harness publish\` runs parses \`sync\`"
 
 fixture
 edit "$tmp/tree/bin/agent-harness" "check | explain | session) ;;" "check | session) ;;"
@@ -443,6 +540,22 @@ fixture
 edit "$tmp/tree/bin/env-check.sh" "--get llmctx.secretBoundCommand 2>" "--get llmctx.secretBound 2>"
 expect_failure static "a Git key left only in messages" "\`llmctx.secretBoundCommand\`"
 
+# Harmless refactors of that one reader still pass (#804): a substitution
+# inside a longer double-quoted word is code, and a `"` inside single quotes
+# on the line before opens no message.
+fixture
+edit "$tmp/tree/bin/env-check.sh" \
+  '  git -C "$root" config --global --includes --path --get llmctx.secretBoundCommand 2>/dev/null' \
+  '  printf %s "${LLMCTX_BOUND:-$(git -C "$root" config --global --includes --path --get llmctx.secretBoundCommand 2>/dev/null)}"'
+expect_pass "a reader inside \${X:-\$(...)}"
+
+fixture
+edit "$tmp/tree/bin/env-check.sh" \
+  '  git -C "$root" config --global --includes --path --get llmctx.secretBoundCommand 2>/dev/null' \
+  "  printf '%s' \"\$root\" | tr -d '\"' >/dev/null
+  git -C \"\$root\" config --global --includes --path --get llmctx.secretBoundCommand 2>/dev/null"
+expect_pass "a reader after a line with a quote in single quotes"
+
 # A comment and an error message still name these.
 fixture
 edit "$tmp/tree/bin/worktree.sh" "(.strandedExempt // [])" "(.strandedExempted // [])"
@@ -471,6 +584,12 @@ fixture
 edit "$tmp/tree/bin/context-apply.sh" 'policy_raw="$(claude_key policy)"' 'policy_raw="$(claude_key policies)"'
 expect_failure static "a common-named work-context key no reader reads" "\`providers.claude.policy\`"
 
+# The key and its table are both still named, in the validation and the call,
+# but the legacy table is no longer read (#804).
+fixture
+edit "$tmp/tree/bin/lib/context-policy.sh" 'old = name("aws", legacy)' 'old = None'
+expect_failure full "a legacy work-context table no longer read" "\`aws.default_profile\`"
+
 fixture
 edit "$tmp/tree/bin/repo-diff.sh" "compliant:\$compliant" "ok:\$compliant"
 expect_failure full "a dropped JSON field" "no longer prints the field \`compliant\`"
@@ -478,5 +597,11 @@ expect_failure full "a dropped JSON field" "no longer prints the field \`complia
 fixture
 edit "$tmp/tree/docs/operations.md" "tests/compatibility-surface-test.sh" "tests/surface.sh"
 expect_failure static "a doc that no longer points here" "no longer points at this test"
+
+# A file a case creates does not outlive the case (#804).
+fixture
+: >"$tmp/tree/bin/created-by-a-case"
+fixture
+[[ ! -e "$tmp/tree/bin/created-by-a-case" ]] || fail "the fixture reset kept a file a case created"
 
 echo "compatibility surface test passed"

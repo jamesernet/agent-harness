@@ -930,13 +930,17 @@ stay on the surface, though the example file that shows them is under
 
 The test fails when a listed name is gone, so a deliberate break edits the
 list in the same change, where review sees it. It runs the read-only commands
-for the JSON fields and the policy keys `explain` resolves, and checks the
-rest in the code. A comment, a double-quoted message with a space in it or,
-outside the two work-context readers, a heredoc that names a key does not count
-as reading it, though a single-quoted or unquoted message still does. Two other
-gaps remain. A name that is still there but now means something else passes,
-and a flag that two `bin/worktree.sh` subcommands share is checked once for the
-whole file. A review of a change to the surface checks both.
+for the JSON fields and the policy keys `explain` resolves, reads each
+work-context key `bin/lib/context-policy.sh` loads back from a file that holds
+only that key, and checks the rest in the code. A comment, a double-quoted
+message with a space in it or, outside the work-context check, a heredoc that
+names a key does not count as reading it, though a single-quoted or unquoted
+message still does. A jq filter in double quotes with a space in it, such as
+`".key // empty"`, reads as such a message and does not count either: write
+the filter in single quotes. Two other gaps remain. A name that is still there
+but now means something else passes, and a flag that two `bin/worktree.sh`
+subcommands share is checked once for the whole file. A review of a change to
+the surface checks both.
 
 1. Run `bin/diagram-sources.sh` on the commit to be released. It lists each
    diagram whose caption cites a path that changed after the caption's
