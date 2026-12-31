@@ -13,6 +13,8 @@ If skipping this test matters, require it in the project's CI.
 ## Quick start
 
 On macOS or Linux, install Git, Bash, jq and either `shasum` or `sha256sum`.
+Python 3.11 or later is optional. With it, `doctor` verifies two Codex checks
+that it otherwise reports as NOT_VERIFIED.
 Clone to a stable path. Some installed instructions refer back to files here.
 
 ```sh

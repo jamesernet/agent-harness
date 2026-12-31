@@ -902,8 +902,10 @@ check_codex_hook_trust() { # <codex home> <check id>
 # a Python without tomllib is not verified rather than taken as unset.
 check_codex_subagent_defaults() { # <Codex home> <check id>
   local config="$1/config.toml" id="$2" summary rc=0
+  # What clears a missing or too-old Python, and that nothing fails meanwhile (#815).
+  local python_remedy="install Python 3.11 or later to report them; this check only reports, so doctor does not fail on it"
   if ! command -v python3 >/dev/null 2>&1; then
-    add_check "$id" NOT_VERIFIED "python3 is not available to read $config; default subagent model and effort not reported" ""
+    add_check "$id" NOT_VERIFIED "python3 is not available to read $config; default subagent model and effort not reported" "$python_remedy"
     return
   fi
   summary="$(
@@ -936,6 +938,7 @@ PYTHON
     0) add_check "$id" PASS "$summary in $config; a profile or -c override can still change it at launch" "" ;;
     3) add_check "$id" PASS "no config.toml at $config, so no default subagent model or effort is set" "" ;;
     4) add_check "$id" NOT_VERIFIED "$config could not be read (${summary:-error}); default subagent model and effort not reported" "check the file's permissions and TOML syntax" ;;
+    5) add_check "$id" NOT_VERIFIED "$summary; default subagent model and effort not reported" "$python_remedy" ;;
     *) add_check "$id" NOT_VERIFIED "${summary:-$config could not be read}; default subagent model and effort not reported" "" ;;
   esac
 }
