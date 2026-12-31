@@ -5,6 +5,23 @@ reviews on 2026-11-11 produced findings in proportion to how specific their
 brief was, and the two that hit the turn limit without reporting were the two
 written as "review this PR".
 
+## Who the reviewer is
+
+Step 3's reviewer takes one of two forms. Each is fresh, read-only and gets no
+authoring context:
+
+- the managed `reviewer` agent where it is installed, or this tool's nearest
+  independent equivalent;
+- a run of the other coding agent, Codex from Claude Code or Claude Code from
+  Codex, on the model the subagent-model rule pairs with the session model's
+  tier. It is named at launch and launched without asking, through
+  [get-second-opinion](../get-second-opinion/)'s read-only commands, with this
+  brief in place of that skill's own.
+
+A run of any other family, such as Grok, Gemini or a local model, is an
+advisory opinion and never the verdict. This session posts the verdict either
+way.
+
 ## The contract
 
 **The PR body is the falsification target, not the summary.** A body that

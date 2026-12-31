@@ -141,14 +141,8 @@ raises the cap; `/review-merge-queue 113` reviews exactly that PR.
 
 ### 3. One fresh reviewer per PR
 
-The reviewer is fresh, read-only and has no authoring context, in one of two
-forms: the managed `reviewer` agent where it is installed, or this tool's
-nearest independent equivalent; or a run of the other coding agent (Codex from
-Claude Code, Claude Code from Codex) on the model the subagent-model rule pairs
-with the session model's tier, launched without asking through
-[get-second-opinion](../get-second-opinion/)'s read-only commands and briefed
-per BRIEF. A run of any other family is advisory, never the verdict.
-`/code-review` in the authoring session is the
+The reviewer is the managed `reviewer` agent where it is installed, or the
+nearest independent equivalent. `/code-review` in the authoring session is the
 author's own pre-publication pass ([grab](../grab/) step 5); it comes before
 this verdict and does not replace it.
 
