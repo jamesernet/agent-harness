@@ -86,11 +86,12 @@ flowchart LR
     W["Private workstation"] -->|"Bindings"| A
 ```
 
-*Ownership model as designed, for review, 30 Dec 2026. Baseline: `4718b86`.
+*Ownership model as designed, for review, 30 Dec 2026. Baseline: `46e344a`.
 The [Work contexts](docs/operations.md#work-contexts) section is unchanged since
 the original baseline `57d2663`. Re-checked at `4718b86`: #808 changed only the
 Verification section of the [project instructions](AGENTS.md), which no longer
-names `uv`, so no node changes.
+names `uv`, so no node changes. Re-checked at `46e344a`: #802 and #809 changed
+only the Release and Safe multi-agent work sections of `docs/operations.md`.
 The arrows show inputs. They offer no guarantee of authentication or account isolation.*
 
 ## What an agent reads
