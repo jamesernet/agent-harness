@@ -1,6 +1,6 @@
 ---
 name: get-second-opinion
-description: Ask the other coding agent on this machine (Codex from Claude Code, Claude Code from Codex, or Grok when the user names it) for an independent, read-only second opinion on a diff, a design or a diagnosis, then report where the two agree and disagree. Use when the user asks for a second opinion or a cross-check, says "ask Codex", "ask Claude", "ask Grok", or "what would Codex/Claude/Grok say", or wants another model to review a change before it ships. Not for handing work to another agent (delegate-to-other-agent hands it one slice; a whole ticket is a handoff on the ticket), and never a way to make changes through the other agent.
+description: Ask the other coding agent on this machine (Codex from Claude Code, Claude Code from Codex, or Grok or Gemini when the user names it) for an independent, read-only second opinion on a diff, a design or a diagnosis, then report where the two agree and disagree. Use when the user asks for a second opinion or a cross-check, says "ask Codex", "ask Claude", "ask Grok", "ask Gemini", or "what would Codex/Claude/Grok/Gemini say", or wants another model to review a change before it ships. Not for handing work to another agent (delegate-to-other-agent hands it one slice; a whole ticket is a handoff on the ticket), and never a way to make changes through the other agent.
 ---
 
 # Get a second opinion
@@ -9,9 +9,11 @@ The other agent reads and answers; it never changes the repository. Everything b
 
 ## 1. Which agent is the other one
 
-From Claude Code, ask Codex. From Codex, ask Claude Code. Ask Grok only when the user names it. If the CLI is not on `PATH` (`command -v codex`, `command -v claude`, `command -v grok`), say so and stop. Do not install it.
+From Claude Code, ask Codex. From Codex, ask Claude Code. Ask Grok or Gemini only when the user names it. If the CLI is not on `PATH` (`command -v codex`, `command -v claude`, `command -v grok`), say so and stop. Do not install it. Gemini has no CLI here: it is one API call, and needs `uv` on `PATH` and `GEMINI_API_KEY` set. If the key is not set, say so and stop. Ask the user to set it themselves, and never print it.
 
 Before asking Grok, run `git config --path --get llmctx.contextProfile` in the repository. The Grok CLI always sends to xAI, whatever this machine declares about the model, so read `[ai] allow_code_egress` in the work-context file it names yourself. If it is `false`, stop. If the command names a file whose value is not `true`, or a file you cannot read, or prints an error, ask the user before sending this repository's content to xAI, even if the check below says `run`. If it prints nothing, the repository has no work context. Then pick its model (`grok models` lists them) and run `agent-harness models check <model> --session <your model>` in the repository. It reads the tier this machine declares for that model, if any, and the repository's work context, which says whether code may leave the machine. On `refuse`, stop and give its reason. On `ask`, give the user its reasons and ask before sending this repository's content to xAI. On `run`, go on.
+
+Before asking Gemini, pick its model and run the same `agent-harness models check <model> --session <your model>` in the repository. On `refuse`, stop and give its reason. On `ask`, give the user its reasons and ask before sending this repository's content to Google. On `run`, go on. The Gemini API always sends to Google, whatever this machine declares about the model, so `ask_gemini.py` also applies the work context's data rule itself before it sends anything. It stops where `[ai] allow_code_egress` is `false`, or where the binding cannot be read. Where the work context does not say, it stops until you pass `--context-approved`, once the user has said yes.
 
 ## 2. Write the brief
 
@@ -23,13 +25,15 @@ The brief is all the other agent knows. Include:
 
 Grok in plan mode does not run a shell command that needs approval in a one-shot run, because it cannot ask, so expect no `git diff` or `git log` from it. Write what it needs to a file outside the repository (`diff="$(mktemp)"; git diff origin/main...HEAD > "$diff"`, or plain `git diff` for uncommitted work), name that file in the brief, and tell it to read files only.
 
+Gemini reads nothing itself, links included. Attach the diff file and the rules file with `--file`, and any other file the question needs, such as the issue's text saved with `gh issue view`. It sees only what you send.
+
 Leave out your own conclusion. An agent handed a hypothesis tends to return it confirmed. Ask for findings with `file:line` evidence, each marked verified or inferred, and a one-line verdict.
 
 ## 3. Run it read-only
 
 Run from the repository root. Where the repository's login is routed by direnv, prefix the command with `direnv exec .` so the call uses the same account as this session.
 
-Name the other agent's model, never its account default. Pick the smallest model that can judge this question, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session the largest you may pick without asking is a gpt-6.1 model such as `gpt-6.1-sol`; from a gpt-6.2 session, `sonnet`. Ask the user before a model in your tier or above. The rule gives a Grok model a tier only where this machine declares one; section 1's `models check` says whether the model you picked may run without asking.
+Name the other agent's model, never its account default. Pick the smallest model that can judge this question, in a lower tier than yours: the global Subagent models rule pairs the two tools' models by tier. From an `opus` session the largest you may pick without asking is a gpt-6.1 model such as `gpt-6.1-sol`; from a gpt-6.2 session, `sonnet`. Ask the user before a model in your tier or above. The rule gives a Grok or Gemini model a tier only where this machine declares one; section 1's `models check` says whether the model you picked may run without asking.
 
 **From Claude Code, ask Codex:**
 
@@ -90,9 +94,25 @@ The `read-only` sandbox is what keeps Grok out of the repository; plan mode only
 
 `grok inspect --json` also lists Claude Code's user configuration as Grok's: `~/.claude/CLAUDE.md`, its hooks and its permission rules. Those hooks run under Grok, the harness gates among them: seen in a trusted folder, and Grok's hooks guide says a one-shot run runs your own hooks in any folder. Do not count on the gates: before #698 they did not recognize Grok's own tool names, such as `search_replace` and `run_terminal_command`, and an edit on a protected branch and a push both went ahead. They now judge those names as the Claude tools they stand for, but no Grok run has shown the fixed gates acting.
 
+**Ask Gemini:**
+
+Google's terms (effective 23 Mar 2026) say that on an unpaid tier, human reviewers may read what you send and Google uses it to improve its products. On a paid tier it is not used that way, and it is logged for a limited time to detect abuse. The script cannot tell which tier the key is on. Unless the user has said the key is paid, ask before sending anything that is not public. From Codex, ask the user first too: this was checked from Claude Code only, and Codex's sandbox probably blocks the network.
+
+```sh
+diff="$(mktemp)"; git diff origin/main...HEAD > "$diff"
+uv run --no-project --python '>=3.11' --with google-genai==3.12.0 python -I \
+  <skill>/scripts/ask_gemini.py --model <model> --brief "<brief>" \
+  --file "$diff" --file AGENTS.md
+rm -f "$diff"
+```
+
+`<skill>` is this skill's directory. Run the command from the repository root: the script refuses to run outside a repository, because the work-context binding it checks belongs to one.
+
+The script sends the brief and the files as text in one request with no tools: no function calling, no code execution and no search grounding. So Gemini cannot read, run or write anything. The client is pinned to the Gemini API endpoint, so `GOOGLE_GENAI_USE_VERTEXAI` or `GOOGLE_GEMINI_BASE_URL` in the environment cannot send the content elsewhere. It stops before sending when the request is over 200,000 bytes, and says how much it would send. Send less, or ask the user before raising `--max-bytes`. It prints the token counts the API reports; pass them on to the user, since the call is billed per token.
+
 Any of these calls can take minutes. Run it in the background where your tools allow.
 
-Never pass `--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox`, `--always-approve`, a writable sandbox or another sandbox profile, or another permission mode. If the answer says the other agent needed to change something to check it, report that as a finding rather than widening its access.
+Never pass `--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox`, `--always-approve`, a writable sandbox or another sandbox profile, or another permission mode. Never give Gemini a tool, code execution or search grounding. If the answer says the other agent needed to change something to check it, report that as a finding rather than widening its access.
 
 ## 4. Report
 
