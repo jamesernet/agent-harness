@@ -8,9 +8,13 @@ set -euo pipefail
 #
 # Read-only commands run, in an isolated home and Git configuration: the JSON
 # fields come from real output, and the policy keys `explain` resolves are read
-# back through it. The rest is checked in the code. No subcommand is run to see
-# that it answers, because some act on any argument: `install --help` installs.
-# A name that is still there but means something else passes.
+# back through it. The rest is checked in the code, read without heredocs,
+# comments or prose messages, and only in the forms the scripts read with: a
+# usage line, a comment or an error message that names a key is not a reader.
+# No subcommand is run to see that it answers, because some act on any
+# argument: `install --help` installs. A name that is still there but means
+# something else passes, and a flag two `worktree.sh` subcommands share is
+# checked once, against the whole file.
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=fixtures/copy-source-tree.sh
 source "$SRC/tests/fixtures/copy-source-tree.sh"
@@ -23,7 +27,7 @@ fail() {
 }
 
 check() {
-  python3 - "$1" "$2" <<'PYTHON'
+  python3 - "$1" "$2" "${3:-full}" <<'PYTHON'
 import json
 import os
 import pathlib
@@ -33,6 +37,8 @@ import sys
 
 root = pathlib.Path(sys.argv[1]).resolve()
 scratch = pathlib.Path(sys.argv[2]).resolve()
+# `static` skips the commands; a failure case that edits only code uses it.
+RUN_COMMANDS = sys.argv[3] != "static"
 
 # The surface. Each name comes with what it promises: a subcommand with its
 # words and flags, a policy key with the value `explain` reads back.
@@ -118,15 +124,57 @@ def text(relative):
     return (root / relative).read_text(encoding="utf-8", errors="replace")
 
 
-def code(source):
-    """The source without its heredocs, so usage text is not read as parsing."""
-    return re.sub(r"<<-?\s*'?(\w+)'?.*?^\s*\1\s*$", "", source, flags=re.S | re.M)
+QUOTED = re.compile(r'"(?:[^"\\\n]|\\.|\\$)*("|$)', re.M)
+
+
+def _substitutions_unquoted(line):
+    """Drop the quotes around each "$(...)", so the command inside stays code."""
+    out, i = [], 0
+    while (j := line.find('"$(', i)) >= 0:
+        depth, k = 1, j + 3
+        while k < len(line) and depth:
+            depth += {"(": 1, ")": -1}.get(line[k], 0)
+            k += 1
+        out.append(line[i:j] + " $(" + line[j + 3:k])
+        i = k + 1 if line[k:k + 1] == '"' else k
+    return "".join(out) + line[i:]
+
+
+def code(source, heredocs=False):
+    """The source as a reader sees it: no comments or prose messages, and no
+    heredocs unless asked, since most hold usage text (some hold a program).
+    A double-quoted string with a space in it is a message, also where it runs
+    on over the next lines."""
+    if not heredocs:
+        source = re.sub(r"<<-?\s*'?(\w+)'?.*?^\s*\1\s*$", "", source, flags=re.S | re.M)
+    lines, in_message = [], False
+    for line in source.splitlines():
+        if in_message:
+            close = re.search(r'(?<!\\)"', line)
+            if not close:
+                continue
+            line, in_message = line[close.end():], False
+        if line.lstrip().startswith("#"):
+            continue
+        kept, i = [], 0
+        line = _substitutions_unquoted(line)
+        for match in QUOTED.finditer(line):
+            quoted = match.group(0)
+            prose = re.search(r"\s", quoted) is not None
+            kept.append(line[i:match.start()] + ('""' if prose else quoted))
+            i = match.end()
+            if not match.group(1):
+                in_message = prose
+        kept.append(line[i:])
+        lines.append(re.sub(r"\s#\s.*$", "", "".join(kept)))
+    return "\n".join(lines)
 
 
 BIN = {
     path.relative_to(root).as_posix(): path.read_text(encoding="utf-8", errors="replace")
     for path in sorted((root / "bin").rglob("*")) if path.is_file()
 }
+CODE = {path: code(body) for path, body in BIN.items()}
 
 
 def tok(token):
@@ -138,7 +186,7 @@ def parsed(token, sources):
     quoted = rf"[\"']?{re.escape(token)}[\"']?"
     pattern = (rf"(?:^|\|)\s*{quoted}\s*(?:\)|\|)|==\s*{quoted}(?![\w-])"
                rf"|add_argument\(\s*[\"']{re.escape(token)}[\"']")
-    return any(re.search(pattern, code(body), re.M) for body in sources)
+    return any(re.search(pattern, body, re.M) for body in sources)
 
 
 def isolated_env():
@@ -176,9 +224,10 @@ for name, subcommand in SURFACE["installer"].items():
 # words and flags, and each of those parsed somewhere under bin/.
 dispatcher = text("bin/agent-harness")
 help_text = run("--help").stdout
+dispatcher_code = code(dispatcher)
 for name, tokens in SURFACE["agent-harness"].items():
     # The arm runs to the next line at the top-level arms' indent: the next arm or esac.
-    arm = re.search(rf"^(\s*){re.escape(name)}\)\n(.*?)(?=^\1\S)", dispatcher, re.S | re.M)
+    arm = re.search(rf"^(\s*){re.escape(name)}\)\n(.*?)(?=^\1\S)", dispatcher_code, re.S | re.M)
     if not arm:
         problems.append(f"bin/agent-harness no longer dispatches `{name}`")
         continue
@@ -192,24 +241,29 @@ for name, tokens in SURFACE["agent-harness"].items():
     if not lines:
         problems.append(f"`agent-harness --help` no longer lists `{name}`")
         continue
-    # The dispatcher arm, the scripts it runs and the scripts those name.
+    # The dispatcher arm, the scripts it runs and the scripts those run, by
+    # name in their code. Where the arm itself reads the next word, a word
+    # must be parsed there: a script further down never sees one it refused.
     scope = {"bin/agent-harness": arm.group(2)}
     for target in targets:
-        body = BIN.get(f"bin/{target}", "")
+        body = CODE.get(f"bin/{target}", "")
         scope[f"bin/{target}"] = body
-        for other, other_body in BIN.items():
-            if re.search(tok(pathlib.PurePath(other).name), code(body)):
+        for other, other_body in CODE.items():
+            if re.search(tok(pathlib.PurePath(other).name), body):
                 scope[other] = other_body
+    arm_reads_word = "${2:-}" in arm.group(2)
     for token in tokens:
+        where = [arm.group(2)] if arm_reads_word and not token.startswith("-") else scope.values()
         if not re.search(tok(token), lines):
             problems.append(f"`agent-harness --help` no longer shows `{token}` for `{name}`")
-        elif not parsed(token, scope.values()):
+        elif not parsed(token, where):
             problems.append(f"nothing `agent-harness {name}` runs parses `{token}`")
 
 # worktree.sh: dispatched, in the header with its flags, each flag parsed.
 worktree = text("bin/worktree.sh")
+worktree_code = CODE["bin/worktree.sh"]
 for name, flags in SURFACE["worktree.sh"].items():
-    if not re.search(rf"^\s*{re.escape(name)}\)", worktree, re.M):
+    if not re.search(rf"^\s*{re.escape(name)}\)", worktree_code, re.M):
         problems.append(f"bin/worktree.sh no longer dispatches `{name}`")
     header = "\n".join(re.findall(rf"^#\s+worktree\.sh {re.escape(name)}(?:\s.*)?$", worktree, re.M))
     if not header:
@@ -218,18 +272,22 @@ for name, flags in SURFACE["worktree.sh"].items():
     for flag in flags:
         if not re.search(tok(flag), header):
             problems.append(f"bin/worktree.sh's header no longer shows `{flag}` for `{name}`")
-        elif not parsed(flag, [worktree]):
+        elif not parsed(flag, [worktree_code]):
             problems.append(f"bin/worktree.sh no longer parses `{flag}` (`{name}`)")
 
-# .llmctx.json keys: read somewhere under bin/; the explained ones read back.
+# .llmctx.json keys: read, as a jq path, `declared <key>` or has("<key>"), by a
+# script that opens .llmctx.json. The explained ones are read back below too.
+policy_readers = [body for body in CODE.values() if "llmctx.json" in body]
 for key in SURFACE[".llmctx.json"]:
-    if not any(re.search(rf"[.\"']{re.escape(key)}(?![\w])", body) for body in BIN.values()):
-        problems.append(f"no script under bin/ reads the `.llmctx.json` key `{key}`")
+    form = (rf"(?<![\w.])\.{re.escape(key)}(?![\w])|declared\s+[\"']?{re.escape(key)}(?![\w])"
+            rf"|has\(\s*\"{re.escape(key)}\"\s*\)")
+    if not any(re.search(form, body) for body in policy_readers):
+        problems.append(f"no script that opens .llmctx.json reads its key `{key}`")
 
-# Git keys: read somewhere under bin/.
+# Git keys: named in code under bin/, outside comments and messages.
 for key in SURFACE["git"]:
     needle = "llmctxGrant" if key == "branch.<branch>.llmctxGrant" else key
-    if not any(re.search(rf"{re.escape(needle)}(?![\w])", body) for body in BIN.values()):
+    if not any(re.search(rf"(?<![\w]){re.escape(needle)}(?![\w-])", body) for body in CODE.values()):
         problems.append(f"no script under bin/ reads the Git key `{key}`")
 
 
@@ -244,30 +302,38 @@ def explained(source, repo, wanted):
 
 
 policy_repo = scratch / "policy-repo"
-git("init", "-q", str(policy_repo))
-policy = {"schemaVersion": 1, **{key: value for key, (value, _) in EXPLAINED.items()}}
-(policy_repo / ".llmctx.json").write_text(json.dumps(policy) + "\n", encoding="utf-8")
-explained("file", policy_repo, "repo-policy")
+if RUN_COMMANDS:
+    git("init", "-q", str(policy_repo))
+    policy = {"schemaVersion": 1, **{key: value for key, (value, _) in EXPLAINED.items()}}
+    (policy_repo / ".llmctx.json").write_text(json.dumps(policy) + "\n", encoding="utf-8")
+    explained("file", policy_repo, "repo-policy")
 
-git_repo = scratch / "git-repo"
-git("init", "-q", str(git_repo))
-for key, (value, _) in EXPLAINED.items():
-    git("-C", str(git_repo), "config", f"llmctx.{key}", " ".join(value) if isinstance(value, list) else value)
-explained("git", git_repo, "git-local")
+    git_repo = scratch / "git-repo"
+    git("init", "-q", str(git_repo))
+    for key, (value, _) in EXPLAINED.items():
+        git("-C", str(git_repo), "config", f"llmctx.{key}", " ".join(value) if isinstance(value, list) else value)
+    explained("git", git_repo, "git-local")
 
-# Work-context keys: the section and the key both appear in a reader.
-for name in SURFACE["work-context"]:
+# Work-context keys: a reader asks for the key by name. A [providers.claude]
+# key is read as `claude_key <key>`; any other as a quoted name or an awk
+# `<key>[[:space:]]*=`, in a reader that also names its table.
+readers = [code(BIN[r], heredocs=True) for r in CONTEXT_READERS if r in BIN]
+if len(readers) != len(CONTEXT_READERS):
+    problems.append("a work-context reader is missing; update CONTEXT_READERS in this test")
+for name in SURFACE["work-context"] if len(readers) == len(CONTEXT_READERS) else []:
     section, key = name.rsplit(".", 1)
     table = section.rsplit(".", 1)[-1]
-    readers = [text(r) for r in CONTEXT_READERS if (root / r).is_file()]
-    if len(readers) != len(CONTEXT_READERS):
-        problems.append("a work-context reader is missing; update CONTEXT_READERS in this test")
-        break
-    if not any(re.search(tok(key), r) and re.search(tok(table), r) for r in readers):
+    if section == "providers.claude":
+        reads = [r for r in readers if re.search(rf"claude_key\s+[\"']?{re.escape(key)}[\"']?(?![\w])", r)]
+    else:
+        key_form = rf"[\"']{re.escape(key)}[\"']|(?<![\w]){re.escape(key)}\[\[:space:\]\]\*="
+        table_form = rf"[\"']{re.escape(table)}[\"']|\\\[{re.escape(table)}\\\]|(?<![\w])in_{re.escape(table)}(?![\w])"
+        reads = [r for r in readers if re.search(key_form, r) and re.search(table_form, r)]
+    if not reads:
         problems.append(f"neither work-context reader reads `{name}`")
 
 # JSON fields, from real output.
-for command, fields in SURFACE["json"].items():
+for command, fields in SURFACE["json"].items() if RUN_COMMANDS else []:
     args = [str(policy_repo) if word == "<repo>" else word for word in command.split()]
     result = run(*args)
     try:
@@ -303,25 +369,31 @@ path.write_text(source.replace(old, new), encoding="utf-8")
 PYTHON
 }
 
-# A fixture is a committed copy of the source, so `version --json` has a
-# revision to report. Its Git runs with the isolated configuration and no hooks.
+# The fixture is a committed copy of the source, so `version --json` has a
+# revision to report, built once and reset between cases. Its Git runs with the
+# isolated configuration and no hooks.
+fixture_git() {
+  GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1 git -C "$tmp/tree" "$@"
+}
+copy_source_tree "$SRC" "$tmp/tree" bin docs install.sh standards rules skills templates vendor .llmctx.json
+: >"$tmp/gitconfig"
+fixture_git init -q
+fixture_git add -A
+fixture_git -c user.name=fixture -c user.email=fixture@example.invalid -c core.hooksPath=/dev/null \
+  -c commit.gpgsign=false commit -q -m fixture
+
 fixture() {
-  rm -rf "$tmp/tree" "$tmp/scratch"
+  fixture_git checkout -q -- .
+  rm -rf "$tmp/scratch"
   mkdir -p "$tmp/scratch"
-  copy_source_tree "$SRC" "$tmp/tree" bin docs install.sh standards rules skills templates vendor .llmctx.json
-  : >"$tmp/gitconfig"
-  GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1 git -C "$tmp/tree" init -q
-  GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1 git -C "$tmp/tree" add -A
-  GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1 git -C "$tmp/tree" \
-    -c user.name=fixture -c user.email=fixture@example.invalid -c core.hooksPath=/dev/null \
-    -c commit.gpgsign=false commit -q -m fixture
 }
 
-# expect_failure <case> <expected text>: the fixture must fail, naming it.
+# expect_failure <mode> <case> <expected text>: the edited fixture must fail,
+# naming it. A case whose edit touches only code runs `static`.
 expect_failure() {
   local out
-  if out="$(check "$tmp/tree" "$tmp/scratch" 2>&1)"; then fail "$1 passed"; fi
-  case "$out" in *"$2"*) ;; *) fail "$1 was not named: $out" ;; esac
+  if out="$(check "$tmp/tree" "$tmp/scratch" "$1" 2>&1)"; then fail "$2 passed"; fi
+  case "$out" in *"$3"*) ;; *) fail "$2 was not named: $out" ;; esac
 }
 
 mkdir -p "$tmp/real"
@@ -333,36 +405,74 @@ out="$(check "$tmp/tree" "$tmp/scratch" 2>&1)" || fail "an untouched fixture fai
 
 fixture
 edit "$tmp/tree/bin/agent-harness" "  queue)" "  retired-queue)"
-expect_failure "a removed subcommand" "no longer dispatches \`queue\`"
+expect_failure static "a removed subcommand" "no longer dispatches \`queue\`"
+
+fixture
+edit "$tmp/tree/bin/agent-harness" '[[ "${2:-}" == "sync" ]]' '[[ "${2:-}" == "run" ]]'
+expect_failure static "a word the dispatcher no longer takes" "nothing \`agent-harness publish\` runs parses \`sync\`"
+
+fixture
+edit "$tmp/tree/bin/agent-harness" "check | explain | session) ;;" "check | session) ;;"
+expect_failure static "a word dropped from a nested case" "nothing \`agent-harness env\` runs parses \`explain\`"
 
 fixture
 edit "$tmp/tree/bin/doctor.sh" "--quiet)" "--silent)"
-expect_failure "a flag its subcommand no longer parses" "nothing \`agent-harness doctor\` runs parses \`--quiet\`"
+expect_failure static "a flag its subcommand no longer parses" "nothing \`agent-harness doctor\` runs parses \`--quiet\`"
+
+# build-adapters.sh parses its own --check, and context-apply.sh names it only in a comment.
+fixture
+edit "$tmp/tree/bin/context-apply.sh" "    --check) check=1 ;;" "    --dry-run) check=1 ;;"
+expect_failure static "a flag parsed only by a script a comment names" "nothing \`agent-harness client\` runs parses \`--check\`"
 
 fixture
 edit "$tmp/tree/bin/worktree.sh" "#   worktree.sh sweep" "#   worktree.sh prune"
-expect_failure "a worktree.sh subcommand gone from its header" "header no longer lists \`sweep\`"
+expect_failure static "a worktree.sh subcommand gone from its header" "header no longer lists \`sweep\`"
 
 fixture
 find "$tmp/tree/bin" -type f -exec grep -l 'llmctx\.sessionCode' {} + | while IFS= read -r file; do
   edit "$file" "llmctx.sessionCode" "llmctx.sessionLabel"
 done
-expect_failure "a Git key no script reads" "\`llmctx.sessionCode\`"
+expect_failure static "a Git key no script reads" "\`llmctx.sessionCode\`"
+
+# Its other mentions are error messages.
+fixture
+edit "$tmp/tree/bin/env-check.sh" "--get llmctx.secretBoundCommand 2>" "--get llmctx.secretBound 2>"
+expect_failure static "a Git key left only in messages" "\`llmctx.secretBoundCommand\`"
+
+# A comment and an error message still name these.
+fixture
+edit "$tmp/tree/bin/worktree.sh" "(.strandedExempt // [])" "(.strandedExempted // [])"
+expect_failure static "a policy key left only in a comment" "reads its key \`strandedExempt\`"
+
+fixture
+edit "$tmp/tree/bin/repo-diff.sh" 'briefs="$(declared briefs)"' 'briefs="$(declared briefing)"'
+expect_failure static "a policy key left only in messages" "reads its key \`briefs\`"
+
+# session-title.sh reads .hooks from Claude settings, not from .llmctx.json.
+fixture
+edit "$tmp/tree/bin/install-git-hooks.sh" "then .hooks else" "then .hookz else"
+edit "$tmp/tree/bin/repo-diff.sh" 'hooks_owner="$(declared hooks)"' 'hooks_owner="$(declared hookz)"'
+expect_failure static "a policy key read only from another file" "reads its key \`hooks\`"
 
 fixture
 edit "$tmp/tree/bin/lib/policy.sh" "'.mergePolicy // empty'" "'.mergeRule // empty'"
-expect_failure "a policy key explain no longer reads" "\`explain mergePolicy\` does not read the \`.llmctx.json\` key"
+expect_failure full "a policy key explain no longer reads" "\`explain mergePolicy\` does not read the \`.llmctx.json\` key"
 
 fixture
 edit "$tmp/tree/bin/lib/context-policy.sh" "allow_code_egress" "allow_egress"
-expect_failure "a work-context key no reader reads" "\`ai.allow_code_egress\`"
+expect_failure static "a work-context key no reader reads" "\`ai.allow_code_egress\`"
+
+# `policy` is a common word in the reader.
+fixture
+edit "$tmp/tree/bin/context-apply.sh" 'policy_raw="$(claude_key policy)"' 'policy_raw="$(claude_key policies)"'
+expect_failure static "a common-named work-context key no reader reads" "\`providers.claude.policy\`"
 
 fixture
 edit "$tmp/tree/bin/repo-diff.sh" "compliant:\$compliant" "ok:\$compliant"
-expect_failure "a dropped JSON field" "no longer prints the field \`compliant\`"
+expect_failure full "a dropped JSON field" "no longer prints the field \`compliant\`"
 
 fixture
 edit "$tmp/tree/docs/operations.md" "tests/compatibility-surface-test.sh" "tests/surface.sh"
-expect_failure "a doc that no longer points here" "no longer points at this test"
+expect_failure static "a doc that no longer points here" "no longer points at this test"
 
 echo "compatibility surface test passed"

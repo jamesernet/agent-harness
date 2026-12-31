@@ -848,8 +848,11 @@ stay on the surface, though the example file that shows them is under
 The test fails when a listed name is gone, so a deliberate break edits the
 list in the same change, where review sees it. It runs the read-only commands
 for the JSON fields and the policy keys `explain` resolves, and checks the
-rest in the code. A name that is still there but now means something else
-passes it. A review of a change to the surface checks that.
+rest in the code, where a comment, a usage line or an error message that names
+a key does not count as reading it. Two gaps remain. A name that is still there
+but now means something else passes, and a flag that two `bin/worktree.sh`
+subcommands share is checked once for the whole file. A review of a change to
+the surface checks both.
 
 1. Run `bin/diagram-sources.sh` on the commit to be released. It lists each
    diagram whose caption cites a path that changed after the caption's
