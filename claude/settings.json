@@ -12,7 +12,7 @@
         ]
       },
       {
-        "matcher": "Edit|Write|NotebookEdit|Bash|Read|Grep|Glob",
+        "matcher": "Edit|Write|NotebookEdit|MultiEdit|Bash|Read|Grep|Glob",
         "hooks": [
           {
             "type": "command",
