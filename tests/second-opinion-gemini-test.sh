@@ -162,15 +162,32 @@ sent && fail "an invalid context sent a request"
 grep -q 'secret-value' <<<"$out" && fail "the context file's contents were printed: $out"
 grep -q 'work-context file' <<<"$out" || fail "the invalid context was not named: $out"
 
-# 5a. A context file that does not parse, a path that does not exist, and an
-#     empty value all stop as invalid. An empty local value would otherwise hide
-#     a no-egress binding set more widely.
+# 5a. A context file that does not parse, a path that does not exist, an
+#     empty value and an :(optional) path to a missing file all stop as
+#     invalid. An empty local value would otherwise hide a no-egress binding set
+#     more widely, and git reads the missing :(optional) file as unset (#824).
 printf '[ai secret-marker\n' >"$tmp/unparsable.toml"
-for profile in "$tmp/unparsable.toml" "$tmp/missing.toml" ""; do
+for profile in "$tmp/unparsable.toml" "$tmp/missing.toml" "" ":(optional)$tmp/missing.toml"; do
   git -C "$repo" config llmctx.contextProfile "$profile"
   out="$(run GEMINI_API_KEY="$key" -- "${base[@]}" --context-approved)"
   sent && fail "the context profile '$profile' sent a request"
   grep -q 'secret-marker' <<<"$out" && fail "the context file's contents were printed: $out"
+  grep -q 'work-context file' <<<"$out" || fail "the context profile '$profile' was not named invalid: $out"
+done
+# Where a wider scope binds a file that allows egress, git skips the missing
+# :(optional) value and returns the wider one. The narrower binding still wins.
+printf '[ai]\nallow_code_egress = true\n' >"$tmp/wide.toml"
+printf '[llmctx]\n\tcontextProfile = %s\n' "$tmp/wide.toml" >"$tmp/wide.gitconfig"
+git -C "$repo" config llmctx.contextProfile ":(optional)$tmp/missing.toml"
+out="$(run GEMINI_API_KEY="$key" GIT_CONFIG_GLOBAL="$tmp/wide.gitconfig" -- "${base[@]}")"
+sent && fail "a missing :(optional) binding over a wider egress-allowed binding sent a request"
+grep -q ':(optional) path' <<<"$out" || fail "the missing :(optional) binding was not named: $out"
+# A path with a leading space is not absolute, as the shell loader and models
+# check read it. The script must not strip the space and send.
+for profile in " $tmp/wide.toml" ":(optional) $tmp/wide.toml"; do
+  git -C "$repo" config llmctx.contextProfile "$profile"
+  out="$(run GEMINI_API_KEY="$key" -- "${base[@]}")"
+  sent && fail "the context profile '$profile' was read without its leading space and sent a request"
   grep -q 'work-context file' <<<"$out" || fail "the context profile '$profile' was not named invalid: $out"
 done
 git -C "$repo" config --unset llmctx.contextProfile

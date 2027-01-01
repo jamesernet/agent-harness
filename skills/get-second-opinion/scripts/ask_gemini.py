@@ -48,19 +48,40 @@ def git(*args):
 
 def check_context(approved):
     """Apply the work context's code-egress rule, whatever the model's declaration."""
-    result = git("config", "--path", "--get", "llmctx.contextProfile")
+    unreadable = "cannot read llmctx.contextProfile from git config: stop"
+    raw = git("config", "--get", "llmctx.contextProfile")
     # Exit 1 is "not set". Any other failure, such as a config file git cannot
     # parse, could hide a binding, so it stops rather than counting as unbound.
-    if result.returncode not in (0, 1):
-        die("cannot read llmctx.contextProfile from git config: stop")
+    if raw.returncode not in (0, 1):
+        die(unreadable)
     # The binding belongs to a repository. Outside one there is nothing to
     # check, and the files sent may still come from a bound repository.
     if git("rev-parse", "--is-inside-work-tree").returncode != 0:
         die("run this from inside the repository whose content you send: stop")
-    if result.returncode == 1:
+    if raw.returncode == 1:
         return
-    # An empty value is invalid, not unbound: it may override a wider binding.
-    path = result.stdout.strip()
+    value = raw.stdout.rstrip("\n")
+    if value.startswith(":(optional)"):
+        # git skips an :(optional) value whose file is missing, and returns an
+        # earlier value from a wider scope, or none. The last value is still the
+        # binding and its file has gone, so expand it here and require it.
+        prefix = len(":(optional)")
+        result = git("-c", "llmctx.contextprofileoptional=" + value[prefix:],
+                     "config", "--path", "--get", "llmctx.contextprofileoptional")
+        if result.returncode != 0:
+            die(unreadable)
+        path = result.stdout.rstrip("\n")
+        if os.path.isabs(path) and not os.path.isfile(path):
+            die("llmctx.contextProfile is an :(optional) path whose work-context file is missing: stop")
+    else:
+        # A path git cannot expand, such as an unknown ~user, fails here.
+        result = git("config", "--path", "--get", "llmctx.contextProfile")
+        if result.returncode != 0:
+            die(unreadable)
+        # An empty value is invalid, not unbound: it may override a wider binding.
+        path = result.stdout.rstrip("\n")
+    # Only git's trailing newline is dropped, as the shell loader's $(...) does,
+    # so a path with a leading space is not absolute here either.
     invalid = "the work-context file named by llmctx.contextProfile is unreadable or invalid: stop"
     if not os.path.isabs(path) or not os.path.isfile(path):
         die(invalid)
