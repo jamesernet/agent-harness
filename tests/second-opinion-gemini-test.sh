@@ -182,6 +182,14 @@ git -C "$repo" config llmctx.contextProfile ":(optional)$tmp/missing.toml"
 out="$(run GEMINI_API_KEY="$key" GIT_CONFIG_GLOBAL="$tmp/wide.gitconfig" -- "${base[@]}")"
 sent && fail "a missing :(optional) binding over a wider egress-allowed binding sent a request"
 grep -q ':(optional) path' <<<"$out" || fail "the missing :(optional) binding was not named: $out"
+# A path with a leading space is not absolute, as the shell loader and models
+# check read it. The script must not strip the space and send.
+for profile in " $tmp/wide.toml" ":(optional) $tmp/wide.toml"; do
+  git -C "$repo" config llmctx.contextProfile "$profile"
+  out="$(run GEMINI_API_KEY="$key" -- "${base[@]}")"
+  sent && fail "the context profile '$profile' was read without its leading space and sent a request"
+  grep -q 'work-context file' <<<"$out" || fail "the context profile '$profile' was not named invalid: $out"
+done
 git -C "$repo" config --unset llmctx.contextProfile
 
 # 5b. A git config that cannot be read stops, rather than passing as unbound.

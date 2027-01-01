@@ -70,7 +70,7 @@ def check_context(approved):
                      "config", "--path", "--get", "llmctx.contextprofileoptional")
         if result.returncode != 0:
             die(unreadable)
-        path = result.stdout.strip()
+        path = result.stdout.rstrip("\n")
         if os.path.isabs(path) and not os.path.isfile(path):
             die("llmctx.contextProfile is an :(optional) path whose work-context file is missing: stop")
     else:
@@ -79,7 +79,9 @@ def check_context(approved):
         if result.returncode != 0:
             die(unreadable)
         # An empty value is invalid, not unbound: it may override a wider binding.
-        path = result.stdout.strip()
+        path = result.stdout.rstrip("\n")
+    # Only git's trailing newline is dropped, as the shell loader's $(...) does,
+    # so a path with a leading space is not absolute here either.
     invalid = "the work-context file named by llmctx.contextProfile is unreadable or invalid: stop"
     if not os.path.isabs(path) or not os.path.isfile(path):
         die(invalid)
