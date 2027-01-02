@@ -11,14 +11,18 @@ set -euo pipefail
 # back through it, and each work-context key bin/lib/context-policy.sh loads is
 # written alone to a file and read back through that library. The rest is
 # checked in the code, only in the forms the scripts read with, and read
-# without comments or double-quoted strings with a space in them, taking quotes
-# as the shell does; a substitution inside such a string stays code. Heredocs
-# are dropped too, except for the work-context check, since context-policy.sh
-# reads its keys in one. So a comment, a double-quoted message with a space in
-# it or, outside that check, a heredoc that names a key is not a reader; a
-# single-quoted or unquoted message still counts as one. A jq filter in double
+# without comments or double-quoted strings with a space in them, reading
+# quotes roughly as the shell does; a substitution inside such a string stays
+# code. Heredocs are dropped too, except for the work-context check, since
+# context-policy.sh reads its keys in one. So a comment, a double-quoted message
+# with a space in it or, outside that check, a heredoc that names a key is not
+# a reader; a single-quoted or unquoted message still counts as one. A jq filter in double
 # quotes with a space in it, such as ".key // empty", reads as a message and
-# does not count either: write the filter in single quotes.
+# does not count either: write the filter in single quotes. The quote reading
+# is approximate: it does not follow backticks, a `"` nested in a substitution
+# inside a message, or a substitution that runs over lines, as in x="$(
+# followed by the command; a `case` inside a substitution inside a message
+# reads as prose.
 # No subcommand is run to see that it answers, because some act on any
 # argument: `install --help` installs. A name that is still there but means
 # something else passes, and a flag two `worktree.sh` subcommands share is
@@ -124,15 +128,16 @@ EXPLAINED = {
 }
 CONTEXT_READERS = ("bin/lib/context-policy.sh", "bin/context-apply.sh")
 # The work-context keys bin/lib/context-policy.sh loads, with the field it
-# loads each into and a value written alone to a file, then read back.
+# loads each into and the values written alone to a file, one at a time, then
+# read back. A flag is written both ways, so one hard-coded either way fails.
 LOADED = {
-    "context.id": ("contextId", "surface-context"),
-    "cloud.aws_profile": ("awsReadProfile", "surface-read"),
-    "cloud.aws_write_profile": ("awsWriteProfile", "surface-write"),
-    "aws.default_profile": ("awsReadProfile", "surface-read"),
-    "aws.write_profile": ("awsWriteProfile", "surface-write"),
-    "ai.allow_code_egress": ("allowCodeEgress", True),
-    "ai.agents_allowed": ("agentsAllowed", True),
+    "context.id": ("contextId", ("surface-context",)),
+    "cloud.aws_profile": ("awsReadProfile", ("surface-read",)),
+    "cloud.aws_write_profile": ("awsWriteProfile", ("surface-write",)),
+    "aws.default_profile": ("awsReadProfile", ("surface-read",)),
+    "aws.write_profile": ("awsWriteProfile", ("surface-write",)),
+    "ai.allow_code_egress": ("allowCodeEgress", (True, False)),
+    "ai.agents_allowed": ("agentsAllowed", (True, False)),
 }
 DOC = "docs/operations.md"
 
@@ -210,8 +215,9 @@ def _messages_dropped(line, in_message):
             i += 1
     if start is None:
         return "".join(out), False
-    # A message that runs on holds a newline; one word that does not is code.
-    if prose or re.search(r"\s", "".join(literal)):
+    # A string left open runs on to the next line, so it holds a newline and
+    # is a message, one word before it or more.
+    if prose or "".join(literal).strip():
         out.append("".join(" " + sub for sub in subs))
         return "".join(out), True
     out.append(line[start:])
@@ -400,26 +406,30 @@ for name in SURFACE["work-context"] if len(readers) == len(CONTEXT_READERS) else
 # read together, so each key the library loads is read back through it (#804).
 for name in set(LOADED) - set(SURFACE["work-context"]):
     problems.append(f"LOADED names `{name}`, which is not on the work-context list")
-for name, (field, value) in LOADED.items() if RUN_COMMANDS else []:
+for name, (field, values) in LOADED.items() if RUN_COMMANDS else []:
     section, key = name.split(".")
-    repo = scratch / f"context-{name}"
-    git("init", "-q", str(repo))
-    profile = scratch / f"context-{name}.toml"
-    profile.write_text(f"[{section}]\n{key} = {json.dumps(value)}\n", encoding="utf-8")
-    git("-C", str(repo), "config", "llmctx.contextProfile", str(profile))
-    result = subprocess.run(
-        ["bash", "-c", 'source "$1" && llmctx_context_policy_load "$2" && '
-         'printf "%s\\n%s" "$LLMCTX_CONTEXT_POLICY_STATE" "$LLMCTX_CONTEXT_POLICY_JSON"',
-         "load", str(root / "bin/lib/context-policy.sh"), str(repo)],
-        env=ENV, capture_output=True, text=True, timeout=60)
-    state, _, loaded = result.stdout.partition("\n")
-    try:
-        got = json.loads(loaded).get(field)
-    except ValueError:
-        got = None
-    if state != "loaded" or got != value:
-        problems.append(f"bin/lib/context-policy.sh does not read the work-context key `{name}` back: "
-                        f"state {state or result.stderr.strip()!r}, `{field}` = {got!r}")
+    for index, value in enumerate(values):
+        repo = scratch / f"context-{name}-{index}"
+        git("init", "-q", str(repo))
+        profile = scratch / f"context-{name}-{index}.toml"
+        profile.write_text(f"[{section}]\n{key} = {json.dumps(value)}\n", encoding="utf-8")
+        git("-C", str(repo), "config", "llmctx.contextProfile", str(profile))
+        result = subprocess.run(
+            ["bash", "-c", 'source "$1"; llmctx_context_policy_load "$2"; '
+             'printf "%s\\n%s\\n%s" "$LLMCTX_CONTEXT_POLICY_STATE" "$LLMCTX_CONTEXT_POLICY_ERROR" '
+             '"$LLMCTX_CONTEXT_POLICY_JSON"',
+             "load", str(root / "bin/lib/context-policy.sh"), str(repo)],
+            env=ENV, capture_output=True, text=True, timeout=60)
+        state, error, loaded = (result.stdout.split("\n", 2) + ["", ""])[:3]
+        try:
+            output = json.loads(loaded)
+        except ValueError:
+            output = None
+        got = output.get(field) if isinstance(output, dict) else None
+        if state != "loaded" or got != value:
+            problems.append(f"bin/lib/context-policy.sh does not read the work-context key `{name}` = "
+                            f"{json.dumps(value)} back: state {state!r}, "
+                            f"error {(error or result.stderr.strip())!r}, `{field}` = {got!r}")
 
 # JSON fields, from real output.
 for command, fields in SURFACE["json"].items() if RUN_COMMANDS else []:
@@ -539,6 +549,12 @@ expect_failure static "a Git key no script reads" "\`llmctx.sessionCode\`"
 fixture
 edit "$tmp/tree/bin/env-check.sh" "--get llmctx.secretBoundCommand 2>" "--get llmctx.secretBound 2>"
 expect_failure static "a Git key left only in messages" "\`llmctx.secretBoundCommand\`"
+
+# The grant key's one reader renamed; a hint that runs on over two lines,
+# opening with one word, still names it (#804).
+fixture
+edit "$tmp/tree/bin/claude-hooks/outward-gate.sh" '--get-all "branch.$BRANCH.llmctxGrant"' '--get-all "branch.$BRANCH.llmctxAllow"'
+expect_failure static "a Git key left only in a message that runs on" "\`branch.<branch>.llmctxGrant\`"
 
 # Harmless refactors of that one reader still pass (#804): a substitution
 # inside a longer double-quoted word is code, and a `"` inside single quotes
