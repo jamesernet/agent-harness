@@ -66,7 +66,8 @@ on a feature branch (worktree.sh new makes one), never your own checkout.
 Prints the child's report as JSON on stdout. Writes the child's changes as a
 patch to <worktree>.patch: read it, apply it with git apply --index in a
 worktree of your own, and run nothing in the child's worktree. A Codex
-child is refused while CODEX_EXEC_SERVER_URL is set.
+child is refused while CODEX_EXEC_SERVER_URL is set, and for a worktree under
+/tmp or $TMPDIR, where its sandbox lets it write nothing.
 
 --model    the child's model, as its CLI names it (sonnet, gpt-6.1-sol).
            Required: a child never runs on its account's default model.
@@ -188,6 +189,22 @@ common_dir="$(cd "$wt" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"
 # A patch from an earlier run must not be mistaken for this one's, even when
 # this run is refused.
 rm -f "$wt.patch"
+# A Codex child's sandbox excludes /tmp and $TMPDIR (below). A worktree under
+# /tmp gave a child that could write nothing and a run that exited 0 with an
+# empty patch (#787); $TMPDIR is refused on the same reading. The /tmp paths
+# come from AGENT_HARNESS_DELEGATE_TMP_ROOTS, colon-separated, only so the
+# test can keep its fixture under /tmp: setting it skips this check and gives
+# the child no more access.
+if [[ "$agent" == codex ]]; then
+  IFS=: read -r -a tmp_roots <<<"${AGENT_HARNESS_DELEGATE_TMP_ROOTS-/tmp:/private/tmp}"
+  [[ -z "${TMPDIR:-}" ]] || tmp_roots+=("$TMPDIR")
+  for root in ${tmp_roots[@]+"${tmp_roots[@]}"}; do
+    [[ -n "$root" && -d "$root" ]] || continue
+    root="$(cd "$root" && pwd -P)"
+    [[ "$wt" != "$root" && "$wt" != "$root"/* ]] ||
+      refuse "'$wt' is under $root, where a Codex child cannot write; make the worktree with worktree.sh new, which puts it beside the repository"
+  done
+fi
 # Named by the caller, so the child does not inherit a model silently (#379).
 [[ -n "$model" ]] || refuse "--model is required: name the child's model, the smallest that can do the slice"
 # A local model is outside Claude and Codex, so it meets the work context's
