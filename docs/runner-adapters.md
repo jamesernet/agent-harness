@@ -1,6 +1,6 @@
 # Runner adapters keep inference and permission policy separate
 
-**Status:** for review, draft 6 · **As of:** 2026-12-29 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6`, Grok 1.0.122 against `main` at `39373a0` for the live checks and the Gemini protocol references below · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery, live Grok checks and qualification recipes · **Author:** Codex; live Grok checks by Claude Code
+**Status:** for review, draft 6 · **As of:** 2026-12-29 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6`, Grok 1.0.122 against `main` at `39373a0` for the live checks and the Gemini protocol references below, and against v0.44.0 on 2 Jan 2027 for the fixed gates · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery, live Grok checks and qualification recipes · **Author:** Codex; live Grok checks by Claude Code
 
 The harness supplies portable instructions and inspectable integration output.
 The runner executes tools, an inference provider serves a model, and a private
@@ -237,6 +237,18 @@ platform; they are not a sandbox guarantee.
   the session, "Always allow" for a command, always-approve mode), so a person
   can approve past them. A one-shot `-p --always-approve` run refused the call
   and still exited 0 (#698). This was a probe hook, not the fixed gates.
+- **The fixed gates refuse Grok's calls.** On 2 Jan 2027, with v0.44.0
+  installed, one-shot `-p --always-approve` runs in a trusted throwaway
+  repository with a local bare remote showed the following (#698):
+  - The branch gate refused a file edit on `main` under `branchPolicy=ask`.
+    With the policy `off`, the same edit ran.
+  - The outward gate refused `git push`, and its reason named the hook.
+  - The irreversible gate refused `git reset --hard`, and the uncommitted work
+    survived.
+  - Grok's "Hooks loaded with 6 errors" note means only that it ignores the
+    hooks' `statusMessage` field, and the hooks still run.
+  - Not reached: the account gate, which needs account routes, and the tool
+    names `hashline_edit`, `StrReplace`, `EditNotebook` and `Shell`.
 - **Plan mode** stopped a file write only because the model followed its
   instruction; no tool was refused. Its instructions also permit writes to a
   plan file. In a one-shot run it does not run a shell command that needs
