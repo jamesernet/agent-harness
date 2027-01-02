@@ -217,7 +217,8 @@ resolve_skills() {
   if [[ "$spec" == all ]]; then
     cp "$available" "$skill_names"
     LC_ALL=C sort -o "$skill_names" "$skill_names"
-    # `all` is everything this repository ships EXCEPT what bills money. The
+    # `all` is everything this repository ships EXCEPT a skill whose every run
+    # bills money (bundles.conf's `metered`). The
     # subtraction is code rather than a line in bundles.conf because `all` does
     # not read that file, which is how "opt-in, never bundled by default" came
     # to be true of a bundle nobody had selected and false of the default.
