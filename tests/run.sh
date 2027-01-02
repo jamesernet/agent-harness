@@ -83,10 +83,14 @@ export PYTHONDONTWRITEBYTECODE=1
 
 # Test files run side by side, one per CPU; TESTS_JOBS=1 runs them one at a
 # time. Each gets its own HOME, so no test can see another's leftovers, and its
-# output is held back and printed in the order above once every test has
-# finished.
+# own TMPDIR, so a temporary directory a test never removes goes with the suite
+# directory instead of piling up in the caller's (#842). Its output is held back
+# and printed in the order above once every test has finished.
 jobs="${TESTS_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
-SUITE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/harness-suite.XXXXXX")"
+# macOS's TMPDIR ends in a slash. Left on, it puts a // in every test's TMPDIR,
+# and a test that compares a mktemp path with one a hook printed then fails.
+suite_parent="${TMPDIR:-/tmp}"
+SUITE_TMP="$(mktemp -d "${suite_parent%/}/harness-suite.XXXXXX")"
 export SUITE_TMP
 trap 'rm -rf "$SUITE_TMP"' EXIT
 
@@ -98,8 +102,9 @@ printf '%s\0' "${test_files[@]}" |
   xargs -0 -n 1 -P "$jobs" bash -c '
     name="$(basename "$1")"
     home="$(mktemp -d "$SUITE_TMP/home.XXXXXX")"
+    tmpdir="$(mktemp -d "$SUITE_TMP/tmp.XXXXXX")"
     start="$(date +%s)"
-    HOME="$home" bash "$1" >"$SUITE_TMP/$name.log" 2>&1 || : >"$SUITE_TMP/$name.failed"
+    HOME="$home" TMPDIR="$tmpdir" bash "$1" >"$SUITE_TMP/$name.log" 2>&1 || : >"$SUITE_TMP/$name.failed"
     echo "$(($(date +%s) - start))" >"$SUITE_TMP/$name.seconds"
   ' run-test
 
