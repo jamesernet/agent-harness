@@ -117,8 +117,8 @@ Any other model, such as Grok, Gemini or a local model, has a tier only where
 the owner's private, per-machine declaration gives it one, in the file the Git
 key `llmctx.modelTiers` names. `agent-harness models check` reads that
 declaration and the repository's work context, and gives one verdict: run,
-ask or refuse. A hosted model needs code egress allowed, and only a model
-declared local runs where egress is off. get-second-opinion runs the check
+ask or refuse. Where the work context turns code egress off, only a model
+declared local runs; where it does not say, the verdict is ask. get-second-opinion runs the check
 before asking Grok, and `delegate --local` refuses what it refuses.[^tiers] The
 check's own decision tree is in [Model tiers](../../operations.md#model-tiers).
 

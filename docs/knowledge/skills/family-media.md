@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Media skills
-description: The one family kept out of all because it bills per use, installed only when its bundle is named.
+description: The one family the all bundle leaves out, because it bills per use; installed only when its bundle is named.
 tags: [skills, family, media]
 generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft

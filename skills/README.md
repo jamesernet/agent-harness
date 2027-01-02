@@ -222,7 +222,10 @@ Everything else is self-contained.
   `--local` a model server on this machine.
 - **review-product-ux** drives a browser with whatever page-driving tool the
   agent has; in Claude Code, the Chrome extension.
-- **web-perf** needs the Chrome DevTools MCP server, which it checks for first.
+- **repo-knowledge**'s optional validation kit needs PyYAML and a Markdown
+  parser, installed in the repository's own Python environment.
+- **web-perf** checks first for browser and trace tools such as the Chrome
+  DevTools MCP server; without them it says which measurements it could not take.
 
 ## Bundles
 
