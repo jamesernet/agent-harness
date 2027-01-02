@@ -16,13 +16,15 @@ set -euo pipefail
 # code. Heredocs are dropped too, except for the work-context check, since
 # context-policy.sh reads its keys in one. So a comment, a double-quoted message
 # with a space in it or, outside that check, a heredoc that names a key is not
-# a reader; a single-quoted or unquoted message still counts as one. A jq filter in double
-# quotes with a space in it, such as ".key // empty", reads as a message and
-# does not count either: write the filter in single quotes. The quote reading
-# is approximate: it does not follow backticks, a `"` nested in a substitution
-# inside a message, or a substitution that runs over lines, as in x="$(
-# followed by the command; a `case` inside a substitution inside a message
-# reads as prose.
+# a reader; a single-quoted or unquoted message still counts as one. A jq
+# filter in double quotes with a space in it, such as ".key // empty", reads as
+# a message and does not count either: write the filter in single quotes. The
+# quote reading is approximate. It does not follow backticks or a `"` nested in
+# a substitution inside a message. A message opened with nothing before the
+# line's end, as in x=" followed by lines of text, reads as code. Text before a
+# substitution that runs over lines, as in x="a $( followed by the command,
+# makes the command read as prose, and so does a `case` inside a substitution
+# inside a message.
 # No subcommand is run to see that it answers, because some act on any
 # argument: `install --help` installs. A name that is still there but means
 # something else passes, and a flag two `worktree.sh` subcommands share is
