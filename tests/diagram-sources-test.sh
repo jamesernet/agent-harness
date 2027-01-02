@@ -397,6 +397,169 @@ listed "docs/tail-1.md:3: baseline $base" || fail "a later definition of an SVG 
 listed "docs/tail-2.md:3: baseline $base" || fail "a later definition of an SVG with a query does not replace the one before it"
 listed "19 of 19 diagrams cite a path changed since their baseline; 0 cannot be checked" || fail "the reference-image summary miscounts"
 
+# --- a link to a Markdown heading compares only that section (#836) ---------
+# A caption that links `ops.md#deploy` rests on the Deploy section, not on the
+# rest of the file: an edit elsewhere in it does not list the diagram.
+repo="$work/sections"
+git init -q -b main "$repo"
+mkdir -p "$repo/docs" "$repo/src"
+# The lines of ops.md a test edits, set before each write_ops.
+ops_heading=Deploy ops_deploy='Deploy steps.' ops_nested='Roll back.' ops_after='After the fence.'
+ops_other='Other text.' ops_later=''
+write_ops() {
+  # shellcheck disable=SC2016 # Markdown backticks, not commands
+  {
+    printf '# Ops\n\nIntro.\n\n## %s\n\n%s\n\n### Rollback\n\n%s\n\n' "$ops_heading" "$ops_deploy" "$ops_nested"
+    printf '```sh\n## not a heading\n```\n\n%s\n\n## Other notes\n\n%s\n\n' "$ops_after" "$ops_other"
+    printf '## Install: and verify!\n\nSteps.\n\n## Twice\n\nFirst.\n\n## Twice\n\nSecond.\n'
+    [[ -z "$ops_later" ]] || printf '\n## Later\n\n%s\n' "$ops_later"
+  } >"$repo/docs/ops.md"
+}
+write_ops
+printf '# Still\n\nNever edited.\n' >"$repo/docs/still.md"
+echo one >"$repo/src/tool.sh"
+base="$(commit 'Sources as drawn')"
+# shellcheck disable=SC2016
+{
+  printf '![A](f.svg)\n\n*Baseline: `%s`, [deploy](ops.md#deploy).*\n\n' "$base"
+  printf '![B](f.svg)\n\n*Baseline: `%s`, [other](ops.md#other-notes).*\n\n' "$base"
+  printf '![C](f.svg)\n\n*Baseline: `%s`, [deploy](ops.md#deploy) and [the file](ops.md).*\n\n' "$base"
+  printf '![D](f.svg)\n\n*Baseline: `%s`, [install](ops.md#install-and-verify).*\n\n' "$base"
+  printf '![E](f.svg)\n\n*Baseline: `%s`, [second](ops.md#twice-1).*\n\n' "$base"
+  printf '![F](f.svg)\n\n*Baseline: `%s`, [line](../src/tool.sh#L1).*\n\n' "$base"
+  printf '![G](f.svg)\n\n*Baseline: `%s`, [gone](ops.md#no-such-heading).*\n\n' "$base"
+  printf '![H](f.svg)\n\n*Baseline: `%s`, [still](still.md#nope).*\n\n' "$base"
+  printf '![I](f.svg)\n\n*Baseline: `%s`, [later](ops.md#later).*\n\n' "$base"
+  printf '![J](f.svg)\n\n*Baseline: `%s`, [deploy](ops.md#Deploy), [again](ops.md#deploy) and `src/tool.sh`.*\n' "$base"
+} >"$repo/docs/page.md"
+touch "$repo/docs/f.svg"
+commit 'Diagrams citing sections' >/dev/null
+
+ops_other='Other text, edited.' ops_later='Added after the baseline.'
+write_ops
+commit 'Edit outside the Deploy section' >/dev/null
+echo two >"$repo/src/tool.sh"
+commit 'Edit the tool' >/dev/null
+run
+[[ "$rc" -eq 0 ]] || fail "the report exited $rc on section citations"
+section_commits() { # <line of the diagram's entry>
+  awk -v at="docs/page.md:$1:" 'index($0, at) == 1 { on = 1; next } /^[^ ]/ { on = 0 } on' "$work/out"
+}
+listed "docs/page.md:1:" && fail "an edit outside a cited section lists the diagram"
+listed "docs/page.md:5: baseline $base" || fail "an edit inside a cited section does not list the diagram"
+listed "changed: docs/ops.md#other-notes" || fail "the changed section is not named"
+listed "docs/page.md:9: baseline $base" || fail "a file cited whole as well as by a section is compared by section only"
+listed "docs/page.md:13:" && fail "a heading with punctuation does not match its GitHub anchor"
+listed "docs/page.md:17:" && fail "a repeated heading's -1 anchor does not name the second one"
+listed "docs/page.md:21: baseline $base" || fail "an anchor on a file that is not Markdown narrows the comparison"
+listed "docs/page.md:25: its caption cites docs/ops.md#no-such-heading, a heading that is not in" || fail "a cited heading that is missing is not reported"
+listed "docs/page.md:29: its caption cites docs/still.md#nope, a heading that is not in HEAD" ||
+  fail "a missing heading in a file unchanged since the baseline is not reported"
+listed "docs/page.md:33: its caption cites docs/ops.md#later, a heading that is not in baseline $base" ||
+  fail "a heading missing only at the baseline is not reported"
+listed "docs/page.md:37: baseline $base" || fail "a section and a whole file cited together: the whole file's change is not listed"
+grep -q -x -F -- '  changed: src/tool.sh' "$work/out" || fail "an unchanged section is listed beside a changed file"
+section_commits 37 >"$work/section-37"
+grep -q -F 'Edit the tool' "$work/section-37" || fail "the commit that changed a file cited whole is not listed"
+grep -q -F 'Edit outside the Deploy section' "$work/section-37" && fail "a commit outside a cited section is listed beside a whole file"
+listed "4 of 10 diagrams cite a path changed since their baseline; 3 cannot be checked" || fail "the section summary miscounts"
+
+# A change in a subsection, under a deeper heading, is a change to the section;
+# a heading inside a code block is not a heading, so it ends nothing.
+ops_nested='Roll back, edited.'
+write_ops
+commit 'Edit the Rollback subsection' >/dev/null
+ops_after='After the fence, edited.'
+write_ops
+commit 'Edit after the fence' >/dev/null
+run
+listed "docs/page.md:1: baseline $base" || fail "an edit in a subsection does not list the section's diagram"
+listed "changed: docs/ops.md#deploy" || fail "the changed section is not named"
+section_commits 1 >"$work/section-1"
+grep -q -F 'Edit the Rollback subsection' "$work/section-1" || fail "the commit that changed the section is not listed under it"
+grep -q -F 'Edit after the fence' "$work/section-1" || fail "a fenced heading ended the section: a later edit in it is not listed"
+grep -q -F 'Edit outside the Deploy section' "$work/section-1" && fail "a commit that changed only another section is listed under it"
+section_commits 37 >"$work/section-37"
+grep -q -F 'Edit the Rollback subsection' "$work/section-37" || fail "a section's commit is not listed beside a whole file's"
+grep -q -F 'Edit the tool' "$work/section-37" || fail "a whole file's commit is not listed beside a section's"
+grep -q -x -F -- '  changed: src/tool.sh docs/ops.md#Deploy' "$work/out" || fail "an anchor cited in two cases is not one section"
+
+# A renamed heading leaves the section unfound at HEAD: it cannot be checked.
+ops_heading=Deploying
+write_ops
+commit 'Rename the Deploy heading' >/dev/null
+run
+listed "docs/page.md:1: its caption cites docs/ops.md#deploy, a heading that is not in HEAD" || fail "a renamed cited heading is not reported"
+
+# The section reader itself: fences of either kind and any length, HTML
+# comments and blocks, and setext headings, as GitHub reads them.
+# shellcheck source=bin/lib/diagram-captions.sh
+source "$SCRIPT_DIR/../bin/lib/diagram-captions.sh"
+cat >"$work/md" <<'EOF'
+# Top
+
+Intro
+over two lines
+
+Setext One
+==========
+
+````md
+```
+## not a heading
+```
+still fenced
+````
+
+~~~
+## tilde fenced
+```sh
+## still tilde fenced
+~~~
+
+```
+## backtick fenced
+```sh
+## an info string does not close a fence
+```
+
+<!-- a comment
+## hidden in a comment
+-->
+
+<details>
+## hidden in html
+</details>
+
+## Sub Two ##
+
+Sub body.
+
+Setext One
+----------
+
+Repeat.
+
+---
+
+    ## indented code
+
+## C# notes
+
+End.
+EOF
+section_of() { markdown_section "$1" <"$work/md"; }
+for gone in not-a-heading tilde-fenced still-tilde-fenced backtick-fenced an-info-string-does-not-close-a-fence \
+  hidden-in-a-comment hidden-in-html indented-code no-such-heading; do
+  section_of "$gone" >/dev/null && fail "the section reader finds a heading, #$gone, where GitHub sees none"
+done
+[[ "$(section_of top)" == $'# Top\n\nIntro\nover two lines' ]] || fail "a setext heading does not end a section, or its text stays in the one before"
+grep -q -F "Sub body." <<<"$(section_of setext-one)" || fail "a level-2 heading ends a level-1 setext section"
+[[ "$(section_of sub-two)" == $'## Sub Two ##\n\nSub body.' ]] || fail "closing #s are kept in the slug, or a setext heading does not end a section"
+[[ "$(section_of setext-one-1 | head -2)" == $'Setext One\n----------' ]] || fail "a repeated setext heading is not numbered"
+[[ "$(section_of c-notes)" == $'## C# notes\n\nEnd.' ]] || fail "a # inside a heading's text is read as closing it"
+[[ "$(section_of SUB-TWO | head -1)" == '## Sub Two ##' ]] || fail "an anchor is matched in one case only"
+
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that
 # holds what its caption check needs, in a repository of its own.

@@ -161,22 +161,122 @@ normalize_path() {
   printf '%s%s\n' "${joined:-.}" "$trail"
 }
 
-# The caption's sources, one per line, as paths from the repository root:
-# links resolve from the page, code spans from the root. A URL, an anchor, a
-# branch, a glob or a home path is not a source.
+# The caption's sources, one per line, as paths from the repository root,
+# each followed by a tab and the heading anchor it cites, or nothing: links
+# resolve from the page, code spans from the root. A URL, an anchor alone, a
+# branch, a glob or a home path is not a source. An anchor is kept only on a
+# Markdown file, where it names a section; on any other file it is dropped, and
+# the file is cited whole (#836).
 # shellcheck disable=SC2016 # the backticks below are Markdown, not commands
-caption_sources() {
-  local page="$1" caption="$2" target span
+caption_source_refs() {
+  local page="$1" caption="$2" target span anchor
   while IFS= read -r target; do
     target="${target#<}" target="${target%>}" # a destination with a space is <bracketed>
+    anchor=""
+    [[ "$target" != *'#'* ]] || anchor="${target#*#}"
     target="${target%%#*}"
     case "$target" in '' | *://* | mailto:*) continue ;; esac
-    normalize_path "$(dirname "$page")/$target"
+    case "$target" in *.md | *.MD | *.Md | *.mD) ;; *) anchor="" ;; esac
+    printf '%s\t%s\n' "$(normalize_path "$(dirname "$page")/$target")" "$anchor"
   done < <(grep -oE '\]\([^)]+\)' <<<"$caption" | sed -e 's/^](//' -e 's/)$//' || true)
   while IFS= read -r span; do
     case "$span" in *[[:space:]]* | *'*'* | '~'* | *://* | origin/*) continue ;; */* | *.[A-Za-z]*) ;; *) continue ;; esac
-    normalize_path "$span"
+    printf '%s\t\n' "$(normalize_path "$span")"
   done < <(grep -oE '`[^`]+`' <<<"$caption" | tr -d '`' || true)
+}
+
+# The caption's sources as paths alone, one per line.
+caption_sources() {
+  caption_source_refs "$1" "$2" | cut -f1
+}
+
+# Prints the section of the Markdown on stdin that the heading anchor names:
+# its heading and every line up to the next heading of the same or a higher
+# level. The anchor is matched as GitHub derives one from a heading's text
+# (lower case, ASCII letters, digits, spaces, hyphens and underscores kept,
+# each space a hyphen, a repeated heading numbered -1, -2 and on), for ATX
+# (`## Text`) and setext (`Text` over `===` or `---`) headings alike. A line
+# inside a fenced code block, an HTML comment or an HTML block is not a
+# heading; an HTML block ends at a blank line, as GitHub ends one. Returns 1
+# when no heading matches, so a section that is gone is never read as one that
+# is unchanged. Letters outside ASCII are dropped from the slug, so an anchor
+# that holds one matches nothing and is reported as not there. Inline markup
+# is not rendered first: a heading that holds a link slugs its target too.
+markdown_section() {
+  awk -v want="$(tr '[:upper:]' '[:lower:]' <<<"$1")" '
+    function indent_off(s) { sub(/^ ? ? ?/, "", s); return s }
+    function run_of(s, c,   n) { n = 0; while (substr(s, n + 1, 1) == c) n++; return n }
+    function flush() { if (on && pn) printf "%s", pbuf; pbuf = ""; pn = 0; para = "" }
+    function slugify(t,   s, n) {
+      sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
+      s = tolower(t)
+      gsub(/[^a-z0-9 _-]/, "", s); gsub(/ /, "-", s)
+      if (s in seen) { n = ++seen[s]; s = s "-" n } else seen[s] = 0
+      return s
+    }
+    # A heading of this level and text: ends the section or starts it.
+    function heading(level, text,   s) {
+      if (on && level <= depth) { stop = 1; return 1 }
+      s = slugify(text)
+      if (!on && s == want) { on = 1; depth = level; found = 1 }
+      return 0
+    }
+    {
+      line = $0; t = indent_off(line)
+      if (fl) {
+        if (on) print line
+        n = run_of(t, fc)
+        if (n >= fl && substr(t, n + 1) ~ /^[ \t]*$/) fl = 0
+        next
+      }
+      if (comment) { if (on) print line; if (index(line, "-->")) comment = 0; next }
+      if (html) {
+        if (line !~ /^[ \t]*$/) { if (on) print line; next }
+        html = 0
+      }
+      if (line ~ /^[ \t]*$/) { flush(); run = ""; if (on) print line; next }
+      if (run == "para" && line ~ /^ ? ? ?(=+|-+)[ \t]*$/) {
+        if (heading(index(line, "=") ? 1 : 2, para)) exit
+        if (on) { printf "%s", pbuf; print line }
+        pbuf = ""; pn = 0; para = ""; run = ""
+        next
+      }
+      c = substr(t, 1, 1)
+      if (c == "`" || c == "~") {
+        n = run_of(t, c)
+        if (n >= 3 && (c == "~" || index(substr(t, n + 1), "`") == 0)) {
+          flush(); run = ""; fc = c; fl = n
+          if (on) print line
+          next
+        }
+      }
+      if (line ~ /^ ? ? ?#+([ \t]|$)/) {
+        level = run_of(t, "#")
+        if (level <= 6) {
+          flush(); run = ""
+          text = substr(t, level + 1)
+          sub(/[ \t]+#+[ \t]*$/, "", text)
+          if (heading(level, text)) exit
+          if (on) print line
+          next
+        }
+      }
+      if (run != "para" && t ~ /^<[A-Za-z\/?!]/) {
+        flush(); run = ""
+        if (substr(t, 1, 4) != "<!--") html = 1
+        else if (!index(substr(t, 5), "-->")) comment = 1
+        if (on) print line
+        next
+      }
+      tt = t; gsub(/[ \t]/, "", tt)
+      if (tt ~ /^(---+|\*\*\*+|___+)$/) { flush(); run = ""; if (on) print line; next }
+      if (t ~ /^([-*+]|[0-9]+[.)])([ \t]|$)/ || t ~ /^[>|]/) { flush(); run = "block"; if (on) print line; next }
+      if (run == "block") { if (on) print line; next }
+      if (run != "para" && line ~ /^(    |\t)/) { run = "code"; if (on) print line; next }
+      run = "para"; pbuf = pbuf line "\n"; pn++; para = para (pn > 1 ? " " : "") t
+    }
+    END { if (!stop) flush(); exit (found ? 0 : 1) }
+  '
 }
 
 # The caption's code spans that hold a space. caption_sources skips them, since
