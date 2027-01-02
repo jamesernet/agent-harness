@@ -90,8 +90,8 @@ here sets them:
 
 For delegated work, the shared rule (`rules/subagent-models.md`) sizes a
 subagent by its role, not by whoever launches it (decided 2026-12-23, #530). A role runs on the
-model this table pins, whoever launches it, without a question (on Claude
-Code, while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset, as above), and the user
+model this table pins (on Claude Code, while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`
+is unset, as above), whoever launches it, without a question, and the user
 is asked before a launch goes above that pin. Work no role covers keeps the
 earlier rule (#376): the smallest capable model, named explicitly and smaller
 than the caller's, with the user asked before an equal or larger one.
