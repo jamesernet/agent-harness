@@ -200,10 +200,10 @@ flowchart TB
 ```
 
 *The checks as built, for a Claude Code session in this repository; draft, for
-review, 27 Dec 2026. Baseline: `d643613`, `claude/settings.json`,
+review, 27 Dec 2026. Baseline: `841fec1`, `claude/settings.json`,
 `bin/git-hooks/pre-commit`, `bin/git-hooks/pre-commit-local.agent-harness` and
 `.github/workflows/ci.yml`; branch protection and rulesets read through the
-GitHub API on the same day. Re-checked at `4718b86` after #795 split the macOS tests between two jobs and #808 renamed a step: the `ci` job still needs every job, so no node changes. Re-checked at `46e344a` after #802 added a README quick-start step to the existing `portable` job, on tags and manual runs only: `ci` still needs every job, so no node changes. Re-checked at `b8ab8c7` after #806 made the account gate judge Read, Grep and Glob too: the diagram follows a change on its way to `main`, which a read does not make, and the gate node still names the account gate, so no node changes. Re-checked at `d643613` after #830 added MultiEdit to the account gate's matcher in `claude/settings.json`: a MultiEdit is an edit, which the gate node already says the account gate judges, so no node changes. Every edge is a process step and every edge is
+GitHub API on the same day. Re-checked at `4718b86` after #795 split the macOS tests between two jobs and #808 renamed a step: the `ci` job still needs every job, so no node changes. Re-checked at `46e344a` after #802 added a README quick-start step to the existing `portable` job, on tags and manual runs only: `ci` still needs every job, so no node changes. Re-checked at `b8ab8c7` after #806 made the account gate judge Read, Grep and Glob too: the diagram follows a change on its way to `main`, which a read does not make, and the gate node still names the account gate, so no node changes. Re-checked at `d643613` after #830 added MultiEdit to the account gate's matcher in `claude/settings.json`: a MultiEdit is an edit, which the gate node already says the account gate judges, so no node changes. Re-checked at `841fec1` after #846 added MultiEdit to the branch gate's matcher in `claude/settings.json`: the accDescr already says the branch gate judges edits, and a MultiEdit is one, so no node changes. Every edge is a process step and every edge is
 established. Mermaid draws one arrowhead style. "Asks" is the default `ask`
 policy; under `deny` a gate refuses instead, and under `off` it stays silent.
 The secret scan runs only where gitleaks is installed. Not shown: a standing

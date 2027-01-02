@@ -86,8 +86,9 @@ names none.[^rule]
 ![Decision tree, as of #570, #532, #427, #750, #751, #819 and #832: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent that does not gate a merge is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model, or on Claude Code if `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set, and a merge-gating review by the other coding agent runs on its model at the session model's tier, and asks where it has no model at that tier or the session model has none; a run of any other family never gates a merge; a managed role launches on its pin whoever launches it, and asks above the pin; on Claude Code, the pin holds while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset; work no role covers launches the smallest capable model, smaller than yours, comparing the other agent's models by tier and any other model by its declared tier, or asks the user when none can be named; on either path a model outside Claude and Codex first meets `models check`, where ask asks the user and refuse stops the launch.](subagent-models-decision.svg)
 
 *The rule's decision tree, as designed; draft, for review, 29 Dec 2026, updated 1 Jan 2027.
-Baseline: `f92f645`, `rules/subagent-models.md` and `agents/README.md`, which
-gives the pins. Changed for #832, as it qualifies the rule and README: the
+Baseline: `841fec1`, `rules/subagent-models.md` and `agents/README.md`, which
+gives the pins. Re-checked at `841fec1`: #840 is the change for #832 described
+next, and neither file has changed since, so no node changes. Changed for #832, as it qualifies the rule and README: the
 footer, the text equivalent and the alt text say that on Claude Code a pin holds
 while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset, and no node changes, since
 the agent's step is unchanged: it still launches the role without asking. Re-checked at `f92f645`: #819 made a gating launch on Claude

@@ -34,12 +34,15 @@ flowchart LR
     G3["Reviewable changes"] -->|"Uses"| M3["Isolated work and review"]
 ```
 
-*Design intent, for review, 27 Dec 2026. Baseline: `5af801f`,
+*Design intent, for review, 27 Dec 2026. Baseline: `841fec1`,
 [operating principles, Part I](agentic-operating-principles.md#part-i--principles) and the
 [Git workflow](../rules/git-workflow.md) for isolated work.
 Re-checked at `5af801f` after #786 rewrote Part I as nine principles: 04, 06 and 09
 still name shared standards, loading only what a task needs, and review separate
-from authorship, so no node changes.
+from authorship, so no node changes. Re-checked at `841fec1` after #849 reworded
+09: the author never judges its own change, a fresh reviewer does, and the merge
+waits for the owner's yes. Review is still separate from authorship, and 04 and
+06 are unchanged, so no node changes.
 This maps goals to mechanisms, not measured productivity or complete enforcement.*
 
 Rules supply defaults; project instructions supply specifics. Standards are
