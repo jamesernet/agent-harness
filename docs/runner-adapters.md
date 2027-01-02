@@ -217,9 +217,9 @@ platform; they are not a sandbox guarantee.
 - **Inherited hooks** run. In a trusted throwaway folder, the branch, account,
   irreversible and outward gates each ran on Grok's tool calls and logged
   `hook allowed`; an edit on `main` and a `git push` went ahead (#692). Grok
-  sends the gates Claude-shaped input with its own tool names,
-  `search_replace` and `run_terminal_command`, which the gates do not
-  recognize, so they return nothing. With only the tool name changed to
+  sent the gates Claude-shaped input with its own tool names,
+  `search_replace` and `run_terminal_command`, which the gates did not
+  then recognize, so they returned nothing. With only the tool name changed to
   `Edit` or `Bash`, the branch and outward gates answer `ask` (#698).
 - **Since #698** the gates judge Grok's names as the Claude tools they stand
   for: `run_terminal_command` and `Shell` as Bash; `search_replace`,

@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Media skills
-description: The one family that spends money, installed only when its bundle is named.
+description: The one family the all bundle leaves out, because it bills per use; installed only when its bundle is named.
 tags: [skills, family, media]
 generated: { by: claude-code/claude-fable-5-2, at: 2026-11-28T06:00:00Z }
 status: draft
@@ -19,7 +19,8 @@ sources:
 One skill today: `create-motion` makes short rendered video, longer videos
 planned shot by shot, and code animations that ship inside a page.[^catalogue]
 
-It is the only family that costs money per use. It needs an API key for the
+It is the one family kept apart because it bills per use; `get-second-opinion`,
+in the core bundle, also bills per token, but only on its Gemini route. It needs an API key for the
 model provider, and the video path has no free tier; a render is refused until
 the price it will bill has been confirmed back to it.[^catalogue][^setup]
 

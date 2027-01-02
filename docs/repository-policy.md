@@ -70,7 +70,7 @@ Two checks are positions a repository may reasonably take the other side of. Bot
 secret NAMES, tools and MCP server names a project needs — never a value and
 never a vault reference. The validator constrains every field, not only
 `secrets`: cloud keys and values must be plain identifiers, tools and MCP names
-plain slugs, and any string carrying a scheme, a host or a known credential shape is
+plain slugs, and any string carrying a scheme (`://`), an `@` or a known credential shape is
 rejected wherever it appears in the block. `target` must
 name a file in `targets/`. `agent-harness env check` reports whether the declaration
 resolves on this machine; `agent-harness env explain` prints it with the steps that

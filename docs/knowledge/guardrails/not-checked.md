@@ -54,7 +54,8 @@ nothing. Several things are left unchecked for that reason.[^readme]
 - `git rebase` and `git commit --amend`. They are the ordinary way to tidy a
   branch before review.[^policy]
 - A call to a connector (MCP) tool. The managed Claude Code settings attach the
-  gates to the shell and file-edit tools only, and declare no permission
+  gates to the shell and file-edit tools, and the account gate also to the
+  file-read tools, and declare no permission
   entries, and the Codex gate is attached to the shell tool alone, so a write
   made through a connector is judged by no harness gate: an email sent, a chat
   message posted, a database migration run or a file published. It rests on the
