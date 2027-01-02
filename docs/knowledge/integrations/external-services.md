@@ -34,6 +34,9 @@ outside, and the catalogue keeps the list for skills.[^catalogue]
 | Used by | Reaches | Needs |
 |---|---|---|
 | `create-motion` | Google's Gemini API, for video, images and animation code | `GEMINI_API_KEY` in the environment; the video path is paid[^motion] |
+| `get-second-opinion` | the other coding agent's command-line tool (Codex or Claude Code), and the Grok command-line tool or Google's Gemini API when the user names it | that tool signed in, or `GEMINI_API_KEY` for Gemini, which is billed per token; Grok and Gemini need code egress allowed in the work context |
+| `delegate codex --local` | a model server on this machine, Ollama or LM Studio | the server running on a loopback address |
+| `setup-org-profile` | the organization on GitHub | the `gh` command-line client with access to the org[^catalogue] |
 | the intake pipeline | an issue tracker | the `gh` or `glab` command-line client, or local Markdown[^catalogue] |
 | `site-visual-baseline` | a browser | a suitable project-supplied capture tool, otherwise Playwright[^catalogue] |
 | `review-product-ux` | a browser | whatever page-driving tool the agent has; in Claude Code, the Chrome extension[^ux] |

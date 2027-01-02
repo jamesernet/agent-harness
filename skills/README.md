@@ -211,6 +211,12 @@ Everything else is self-contained.
   copied on its own.
 - **The intake pipeline** assumes a tracker the `gh` or `glab` CLI can reach, or
   local markdown; `/setup-skills` asks which.
+- **get-second-opinion** runs the other coding agent's CLI, or the Grok CLI or
+  Google's Gemini API when the user names them. Grok and Gemini receive the
+  code, so they need code egress allowed in the work context; Gemini needs
+  `GEMINI_API_KEY` and is billed per token.
+- **create-motion** calls Google's Gemini API with `GEMINI_API_KEY`; its video
+  path is paid.
 
 ## Bundles
 
