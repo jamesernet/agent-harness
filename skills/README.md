@@ -57,7 +57,7 @@ does most of the work of making a skill fire. Skills marked
 `disable-model-invocation` are slash-only on purpose. For `triage`, `to-issues`,
 `grab`, `start-a-session`, `review-merge-queue` and `setup-org-profile` the reason is that they write
 to a tracker, start a branch or prepare a public page, and that should not happen because a sentence sounded like it;
-`setup-skills`, `handoff`, `close-out` and `improve-codebase-architecture` are slash-only
+`setup-skills`, `setup-harness`, `handoff`, `close-out` and `improve-codebase-architecture` are slash-only
 because each is a deliberate session-level act rather than a reaction to a
 phrase (`start-a-session` is both).
 
@@ -113,7 +113,7 @@ the source-backed library, and audit-docs-drift checks the docs the others read.
 | [diagnose-bugs](diagnose-bugs/) | `/diagnose-bugs` · auto | hard, flaky and performance bugs | no hypothesis until a fast, deterministic, red-capable command exists; then minimise, rank falsifiable hypotheses, instrument with tagged logs, fix with a regression test |
 | [audit-docs-drift](audit-docs-drift/) | `/audit-docs-drift` · auto | AGENTS.md, CLAUDE.md, README against the tree | a seven-stage resolver before anything is called broken, so the report is trusted; supporting [reference-taxonomy](audit-docs-drift/references/reference-taxonomy.md), [report-template](audit-docs-drift/references/report-template.md), [extract-refs.py](audit-docs-drift/scripts/extract-refs.py) |
 | [get-second-opinion](get-second-opinion/) | `/get-second-opinion` · auto | an independent read of a diff, design or diagnosis from the other coding agent on the machine (Codex from Claude Code, Claude Code from Codex, or Grok or Gemini when the user names it) | read-only by construction for Codex in its read-only sandbox and Claude in plan mode; Grok runs in its read-only sandbox, which still allows writes under `/tmp` and `~/.grok/`, so the skill refuses a repository under `/tmp` and withholds the answer if the checkout changes; those three each checked against a write attempt; Gemini gets one API call with no tools, so it can read only what the brief sends, and the script stops where the work context forbids code egress; a brief without the caller's conclusion, so the answer is not anchored; reports agreement and disagreement by name rather than merging them |
-| [delegate-to-other-agent](delegate-to-other-agent/) | `/delegate-to-other-agent` · auto | one slice of a claimed ticket handed to the other coding agent on the machine, through `agent-harness delegate` | the child runs in a worktree of its own, sandboxed from the network and the repository's `.git`, with no tools that act outside its sandbox, and may not delegate again; it refuses repositories with submodules; afterwards the helper fails the child if it touched the `.git` pointer or the git config, staged anything or moved the branch, and checks its report against a schema; its work comes back as a patch that you read, apply in your own worktree, and commit and publish under your own gates, running nothing in the child's worktree |
+| [delegate-to-other-agent](delegate-to-other-agent/) | `/delegate-to-other-agent` · auto | one slice of a claimed ticket handed to the other coding agent on the machine, or to a Codex child on a local model with `--local`, through `agent-harness delegate` | the child runs in a worktree of its own, sandboxed from the network and the repository's `.git`, with no tools that act outside its sandbox, and may not delegate again; it refuses repositories with submodules; afterwards the helper fails the child if it touched the `.git` pointer or the git config, staged anything or moved the branch, and checks its report against a schema; its work comes back as a patch that you read, apply in your own worktree, and commit and publish under your own gates, running nothing in the child's worktree |
 
 ### Intake pipeline
 
@@ -174,7 +174,7 @@ and a test checklist.
 
 ### Media
 
-Opt-in only, and the one family that spends money. Needs a Gemini API key, and
+Opt-in only, and the one family kept out of `all` because it bills per use. Needs a Gemini API key, and
 the video path has no free tier.
 
 | skill | invoke | focus | what it adds |
@@ -211,6 +211,21 @@ Everything else is self-contained.
   copied on its own.
 - **The intake pipeline** assumes a tracker the `gh` or `glab` CLI can reach, or
   local markdown; `/setup-skills` asks which.
+- **get-second-opinion** runs the other coding agent's CLI, or the Grok CLI or
+  Google's Gemini API when the user names them. Grok and Gemini receive the
+  code, so each stops where the work context forbids code egress and asks the
+  user where it does not say; Gemini needs `GEMINI_API_KEY` and is billed per
+  token.
+- **create-motion** calls Google's Gemini API with `GEMINI_API_KEY`; its video
+  path is paid.
+- **delegate-to-other-agent** runs the other coding agent's CLI, or with
+  `--local` a model server on this machine.
+- **review-product-ux** drives a browser with whatever page-driving tool the
+  agent has; in Claude Code, the Chrome extension.
+- **repo-knowledge**'s optional validation kit needs PyYAML and a Markdown
+  parser, installed in the repository's own Python environment.
+- **web-perf** checks first for browser and trace tools such as the Chrome
+  DevTools MCP server; without them it says which measurements it could not take.
 
 ## Bundles
 

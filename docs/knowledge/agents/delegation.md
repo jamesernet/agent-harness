@@ -52,11 +52,13 @@ or `--local lmstudio` adds Codex's own local provider to the same sandboxed
 run, with the account's config still ignored. The endpoint must be this
 machine, so `delegate` refuses a `CODEX_OSS_BASE_URL` whose host is not
 loopback, and runs the child without proxy variables. It does not read system
-or managed Codex configuration. A server that is down fails the run, which
+or managed Codex configuration. The model first meets `agent-harness models check`, and a `refuse` verdict
+stops the run. An LM Studio server that is down fails the run, which
 `delegate` does not retry.[^local] Ollama downloads a model it does not have when
 Codex asks for it, so with `--local ollama` the helper first asks the server for
-its models, and refuses when none come back or the model is not listed under
-the name given, tag included.[^missing]
+its models, and refuses when none come back, so a down Ollama server stops the run before
+the child starts, or when the model is not listed under the name given, tag
+included.[^missing]
 
 The child's report follows a fixed schema: a summary, the files changed, each
 check with its exit status, and open questions. Afterwards the helper fails a

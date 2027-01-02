@@ -12,6 +12,9 @@ sources:
   - id: lib
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/lib/context-session.sh
     title: "Session check library"
+  - id: loader
+    resource: https://github.com/jamesernet/agent-harness/blob/e335b7beb14b0b83e388759d86c3b59f6c03dc5f/bin/lib/context-policy.sh
+    title: "Work-context loader"
   - id: cmd
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/bin/env-session.sh
     title: "Session preflight command"
@@ -26,11 +29,13 @@ When a session opens in a directory bound to a
 [work-context file](work-context-file.md), the AWS variables in its environment
 are compared with what that work context allows.[^lib]
 
-It looks for three things: an AWS profile variable that names something other
+Among what it looks for: an AWS profile variable that names something other
 than the declared read-only AWS profile, credential variables that would
 override selection by profile, and a configuration file path pointing somewhere
 unusual. Only variable names are reported, never values. A directory with no
-binding is not judged.[^lib]
+binding is not judged. A binding that cannot be read, including an
+`:(optional)` path to a missing file, is not a missing binding: the check
+stops and `env session` exits non-zero.[^loader][^cmd]
 
 In every directory, bound or not, it also names environment variables whose
 names look like a production credential: `LIVE`, `PROD` or `PRODUCTION` as a
@@ -49,6 +54,7 @@ permissions and is not a substitute for isolating credentials on the machine,
 which is `workstation`'s job.[^readme]
 
 [^lib]: Session check library, `bin/lib/context-session.sh`.
+[^loader]: Work-context loader, `bin/lib/context-policy.sh`.
 [^cmd]: Session preflight command, `bin/env-session.sh`.
 [^readme]: Original README, Provider accounts; now in `docs/operations.md`, Provider accounts.
 [^builder]: Adapter and hook builder, `bin/build-adapters.sh`.

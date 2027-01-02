@@ -135,6 +135,19 @@ notebook_payload() { # <cwd> <notebook path>
   fail "denied a NotebookEdit to a notebook outside any repository"
 rm -rf "$outside"
 
+# A MultiEdit is judged by its file as an Edit is (#843), as the account and
+# outward gates judge it (#830).
+outside="$(mktemp -d)"
+multiedit_payload() { # <cwd> <file path>
+  jq -nc --arg c "$1" --arg f "$2" \
+    '{tool_name:"MultiEdit",session_id:"t",tool_input:{file_path:$f,edits:[{old_string:"a",new_string:"b"}]},cwd:$c}'
+}
+[[ "$(decision "$(multiedit_payload "$outside" "$repo/note.md")")" == deny ]] ||
+  fail "a MultiEdit to a file on main, from outside the repository, was not denied"
+[[ -z "$(hook_with "$(multiedit_payload "$repo" "$outside/note.md")")" ]] ||
+  fail "denied a MultiEdit to a file outside any repository"
+rm -rf "$outside"
+
 # Misfire 2: pushing a feature branch is how work is published. Naming an
 # unprotected ref must not be blocked just because the checkout sits on main.
 payload="$(jq -nc --arg c "$repo" \
