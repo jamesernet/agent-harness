@@ -66,7 +66,7 @@ stateDiagram-v2
     Installed --> Checked: Run doctor
 ```
 
-*Successful adoption path as designed, for review, 30 Dec 2026. Baseline: `d643613`,
+*Successful adoption path as designed, for review, 30 Dec 2026. Baseline: `ad0392d`,
 [installation entry point](../install.sh), [installation and diagnostic implementations](../bin/)
 and [verification guidance](operations.md#install-and-verify).
 The directory citation includes component installers and shared helpers in release re-checks.
@@ -92,7 +92,10 @@ Re-checked at `d643613`: #830 made the account gate under `bin/` judge a
 MultiEdit and changed its Provider accounts paragraph, #831 added a remedy to
 doctor's Codex subagent-defaults finding without changing its status, and #823
 changed a Model tiers caption. `install.sh` is unchanged and `doctor` is still
-run separately after install, so no node changes.
+run separately after install, so no node changes. Re-checked at `ad0392d`:
+#829 changed how `bin/lib/context-policy.sh` reads an `:(optional)` work-context
+binding. Neither installation nor `doctor` calls it; installation still copies
+it into the hooks as before, so no node changes.
 Verification is a separate command run by the adopter. Codex hook trust is a
 separate per-account step, described below.*
 
