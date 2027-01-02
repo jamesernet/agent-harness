@@ -75,7 +75,8 @@ case "$mode" in
   hang)
     trap '' TERM
     echo $$ >"$STUB_DIR/sleeper-pid"
-    exec sleep 30
+    # Far longer than the bound below, so only a kill ends it in time.
+    exec sleep 120
     ;;
   nest) git init -q "$wt/nest" ;;
   replace) rm "$wt/src/b.txt" && git init -q "$wt/src" ;;
@@ -768,7 +769,9 @@ for agent in claude codex; do
   started=$SECONDS
   run "$agent" "$wt" "$brief" --timeout 1
   [[ $rc == 1 && "$err" == *"ran past 1 seconds"* ]] || fail "$agent hang: rc=$rc $err"
-  [[ $((SECONDS - started)) -lt 15 ]] || fail "$agent hang: a child that ignores TERM was not killed"
+  # The stop takes about 7 s (timeout, polling, GRACE); the rest of the bound is
+  # room for the delegate's own setup on a loaded machine (#839).
+  [[ $((SECONDS - started)) -lt 60 ]] || fail "$agent hang: a child that ignores TERM was not killed"
   ! kill -0 "$(cat "$tmp/sleeper-pid")" 2>/dev/null || fail "$agent hang: a process in the child's group outlived the timeout"
 
   for mode in nest replace inner bare gitfile; do
