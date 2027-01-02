@@ -33,7 +33,7 @@ is the authority, and says what the mechanism misses.
 | R4. An agent never judges its own pull request, and the owner gives the merge | Gated for Claude Code (the merge) | the outward gate asks before a merge no `merge:N` grant covers; no check covers who judges the change |
 | R5. Every pull request traces to an issue | Enforced | CI's `pr-body` job (`bin/check-pr-body.sh`) |
 | R6. Decisions that would draw a "why?" get a decision record | Partial | CI's `pr-body` job, for `vendor.lock.json` or a new top-level directory |
-| R7. Context is layered and never duplicated downward | Partial | `repo diff` reports copied rules; the mirror drift and knowledge path checks |
+| R7. Context is layered and never duplicated downward | Partial | `pr-body` requires probe declarations; `repo diff` reports copied rules; the mirror drift and knowledge path checks |
 | R8. Destructive and outward actions stop and ask | Gated for Claude Code; partial for Codex | the irreversible and outward gates; the Codex gate refuses |
 | R9. Each piece of work defines its metrics before agents join it | Declared, by decision | nothing |
 | R10. Agents hold no production credentials for third-party services | Partial | the session-start environment notice names live-looking variables and warns |
@@ -110,7 +110,11 @@ normalizing whitespace ([#238](https://github.com/jamesernet/agent-harness/issue
 The `RESTATED` finding is report-only; it does not fail the command or detect
 paraphrases. The mirror drift check (`bin/agent-harness publish sync --check`)
 and knowledge path check (`tests/knowledge-test.sh`) catch stale copies and
-dead references. The `audit-docs-drift` skill audits the rest on request.
+dead references. CI's `pr-body` job also requires a
+`Probe: <skill> <passed>/<total>, <model>` line for each probed skill whose files
+change, or `No probe: <reason>` (`bin/check-pr-body.sh`). It checks the
+declaration and expected case count; it does not verify that a model ran or
+that every case passed. The `audit-docs-drift` skill audits the rest on request.
 
 **R8. Destructive and outward actions stop and ask.**
 *Gated for Claude Code:* `bin/claude-hooks/irreversible-gate.sh` and the
@@ -151,8 +155,10 @@ skill's steps 4 and 6.
 **R9. Each piece of work defines its metrics before agents join it.**
 *Declared, by decision:* nothing checks or reviews for it, and this repository
 adds no check ([#240](https://github.com/jamesernet/agent-harness/issues/240)).
-The harness has no notion of a piece of work to attach a check or template to,
-so each project records its own baseline in its own tracker.
+Each project records its own metrics baseline in its own tracker. The
+`orchestrate` skill tracks parent and child issues, acceptance evidence and
+tested heads. It does not collect R9's cycle time, escaped defects, review
+turnaround or the share of agent pull requests a person had to fix.
 
 **R10. Agents hold no production credentials for third-party services.**
 *Partial:* at session start, the Claude Code environment notice and
@@ -189,8 +195,12 @@ refusals. Where that is so, this page says so rather than claim more.
 *Status:* not started.
 
 **RM3. Role agents with scoped context.**
-*Started:* independent reviewers that advise and never merge, and that name
-what they did not reach (`agents/README.md`). The challenger pattern is
+*Started:* scoped briefs for scouts, implementers, researchers and independent
+reviewers (`agents/README.md`). The `orchestrate` skill coordinates child
+issues from a parent ledger and requires a fresh integration review before
+closing the parent (`skills/orchestrate/SKILL.md`). These are role and workflow
+instructions. RM3's completion criteria also require context packs, vote weights
+and a triage cycle with recorded votes. The challenger pattern is
 [#220](https://github.com/jamesernet/agent-harness/issues/220).
 
 **RM4. Screens built from shared components.**
