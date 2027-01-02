@@ -67,8 +67,11 @@ tool="$(printf '%s' "$input" | jq -r '.tool_name // ""')"
 # tool is judged as the Claude tool it stands for, and a name nobody knows
 # asks (#698); bin/lib/target.sh says why.
 llmctx_target_tool "$tool"
+# MultiEdit is judged as an Edit, as the account and outward gates judge it
+# (#843, #830). A Claude Code 2.1.352 session on this machine lists no
+# MultiEdit tool; the case is here because target.sh still maps the name.
 case "$LLMCTX_TOOL" in
-  Edit | Write | NotebookEdit | Bash) ;;
+  Edit | Write | NotebookEdit | MultiEdit | Bash) ;;
   unknown)
     llmctx_target_unknown_tool_reason branch-gate.sh "$tool"
     jq -n --arg r "$LLMCTX_TOOL_REASON" \
@@ -102,7 +105,7 @@ fi
 # commit`, which really does act on the session's repository.
 scope_dir=""
 case "$tool" in
-  Edit | Write | NotebookEdit)
+  Edit | Write | NotebookEdit | MultiEdit)
     target="$(printf '%s' "$input" | jq -r '.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // .tool_input.target_notebook // ""')"
     if [[ -n "$target" ]]; then
       [[ "$target" == /* ]] || target="$(printf '%s' "$input" | jq -r '.cwd // "."')/$target"

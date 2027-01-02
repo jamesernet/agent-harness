@@ -70,6 +70,10 @@ printf '%s\n' '{"schemaVersion":1,"profile":"client"}' >"$repo/.llmctx.json"
 want deny branch-gate.sh "$(jq -nc --arg c "$repo" --arg f "$repo/README.md" \
   '{tool_name:"Edit",session_id:"t",tool_input:{file_path:$f},cwd:$c}')" \
   "an edit on a protected branch of a client repository"
+# Its matcher carries every tool its case judges, MultiEdit included (#843).
+jq -e '[.hooks.PreToolUse[] | select(any(.hooks[]; .command | endswith("/branch-gate.sh"))) | .matcher]
+  == ["Edit|Write|NotebookEdit|MultiEdit|Bash"]' "$settings" >/dev/null ||
+  fail "the branch gate is not registered for MultiEdit beside the tools it judges"
 
 # The literal is split so this file can be edited by an agent without the gate
 # under test matching its own source.
