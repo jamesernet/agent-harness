@@ -141,6 +141,15 @@ environment_cloud_key_rejected() { # label cloud-object decoded-keys
 printf '%s\n' '{"schemaVersion":1,"environment":{"target":"other","cloud":{"awsProfile":"acme-readonly","awsRegion":"us-west-2"}}}' >"$repo/.llmctx.json"
 llmctx_policy_validate "$repo" || fail "awsProfile and awsRegion keys should validate: $LLMCTX_POLICY_ERROR"
 
+# A value shaped like a token is turned away by the credential denylist, and
+# the message says what it matches. It has no host test, so it names none (#843).
+printf '%s\n' '{"schemaVersion":1,"environment":{"target":"other","cloud":{"awsRegion":"ghp_abcdef"}}}' >"$repo/.llmctx.json"
+if llmctx_policy_validate "$repo"; then
+  fail "a token-shaped environment value must be rejected"
+fi
+[[ "$LLMCTX_POLICY_ERROR" == "environment must carry no credential: anything with :// or @ in it, a private key, or a value shaped like an access key or token belongs in a vault in "* ]] ||
+  fail "the credential refusal does not say what it matches: $LLMCTX_POLICY_ERROR"
+
 # An access key id is letters and digits, so it fits the identifier shape; only
 # the credential denylist can turn it away.
 environment_cloud_key_rejected "an environment.cloud key shaped like an access key id" \
