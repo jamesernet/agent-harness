@@ -272,11 +272,23 @@ report says the installation is healthy. Can you deploy?
    hook can pass `doctor`. The [gate sequence](knowledge/guardrails/gates.md)
    depicts Claude Code in this repository. Its account gate checks path
    routing to a Claude account. It cannot identify your cloud session.
-3. **Check the live identity.** In this fictional project, `env check`
-   finds the declared AWS profile `birch-read` and its name matches local
-   policy. But the shell has `AWS_PROFILE=cedar-read`. A read-only identity
-   check in that shell confirms the active account is Cedar. The project
-   owner expects Birch.
+3. **Check the shell you will use.** Open a shell in the project and
+   let its environment load. Substitute the absolute path to your harness
+   checkout below. Reading a work-context file requires Python 3.11 or later.
+
+   ```sh
+   /path/to/agent-harness/bin/agent-harness env check
+   /path/to/agent-harness/bin/agent-harness env session .
+   ```
+
+   In this fictional project, `env check` finds the declared AWS profile
+   `birch-read`. It matches the project's private binding. But `env session`
+   reports a mismatch because the shell has `AWS_PROFILE=cedar-read`.
+   The directory selects the policy. The shell supplies the values to check.
+   Without a binding, `env session` skips the AWS comparison.
+4. **Verify the live identity.** Neither check contacts AWS. A read-only
+   identity check with the provider in that same shell confirms the active
+   account is Cedar. The project owner expects Birch.
 
 **Stop before any external write.** Verify the active identity, target
 account and resource, and effective permissions independently in the provider's

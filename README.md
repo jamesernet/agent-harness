@@ -144,6 +144,18 @@ bin/agent-harness repo diff /path/to/repo
 bin/agent-harness env check /path/to/repo
 ```
 
+The project can name the right AWS profile while your shell selects another.
+Open a shell in the project, let its environment load, then run the
+harness command by its absolute path. Without a work-context binding,
+the AWS comparison is skipped.
+
+```sh
+/path/to/agent-harness/bin/agent-harness env session .
+```
+
+See [Check a second machine](docs/adoption.md#check-a-second-machine)
+for a mismatch that a healthy installation can miss.
+
 For more detail, see the [command reference](docs/operations.md#daily-commands),
 [account routing](docs/operations.md#provider-accounts) and
 [installation paths](docs/operations.md#data-flow).
