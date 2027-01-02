@@ -8,7 +8,7 @@
 # compared whole (#836).
 set -euo pipefail
 
-usage() { echo 'usage: bin/diagram-sources.sh  (run inside the repository to report on)' >&2; }
+usage() { echo 'usage: bin/diagram-sources.sh  (run inside the repository to report on; a caption link to path.md#heading cites that section)' >&2; }
 if [[ "$#" -ne 0 ]]; then
   usage
   exit 2
@@ -52,12 +52,15 @@ section_state() { # <from> <to> <path> <anchor>
 }
 
 # The commits since the baseline that changed a path cited whole, or the text
-# of a cited section; uses the caller's whole and sections arrays.
+# of a cited section; uses the caller's whole and sections arrays. A commit
+# with no parent compares against an empty tree, as git log does.
 changing_commits() { # <baseline>
-  local commit subject ref source anchor before after
+  local commit subject ref source anchor before after touched=""
+  if [[ "${#whole[@]}" -gt 0 ]]; then
+    touched="$(git --literal-pathspecs log --format=%h "$1..HEAD" -- "${whole[@]}")"
+  fi
   while IFS=' ' read -r commit subject; do
-    if [[ "${#whole[@]}" -gt 0 ]] &&
-      [[ -n "$(git --literal-pathspecs diff --name-only "$commit^" "$commit" -- "${whole[@]}" 2>/dev/null)" ]]; then
+    if grep -qxF -- "$commit" <<<"$touched"; then
       printf '%s %s\n' "$commit" "$subject"
       continue
     fi
@@ -113,8 +116,9 @@ while IFS=$'\t' read -r file line caption; do
   fi
   sources=() refs=()
   # Without its trailing slash, a cited path is compared as the file, directory
-  # or submodule it names: git diff matches no file by "file/" (#688).
-  while IFS= read -r ref; do refs+=("$ref"); done < <(caption_source_refs "$file" "$caption" | awk -F'\t' -v OFS='\t' '{ sub(/\/$/, "", $1) } !seen[$0]++')
+  # or submodule it names: git diff matches no file by "file/" (#688). GitHub
+  # matches an anchor in any case, so #Deploy and #deploy are one section.
+  while IFS= read -r ref; do refs+=("$ref"); done < <(caption_source_refs "$file" "$caption" | awk -F'\t' -v OFS='\t' '{ sub(/\/$/, "", $1) } !seen[$1 FS tolower($2)]++')
   while IFS= read -r source; do sources+=("$source"); done < <(printf '%s\n' ${refs[@]+"${refs[@]}"} | cut -f1 | awk 'NF && !seen[$0]++')
   # A path cited anywhere without an anchor is compared whole; one cited only
   # by heading anchors is compared section by section (#836).

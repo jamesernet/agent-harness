@@ -950,12 +950,17 @@ the surface checks both.
    `Baseline:` commit, with the commits that changed it. It exits 0 whatever
    it lists, and 1 only when it cannot read a page.
    - A link to a Markdown heading, such as `operations.md#release`, cites
-     only that section, up to the next heading of its level or above, so an
-     edit elsewhere in the file does not list the diagram. A missing heading
-     is reported as a diagram that cannot be checked.
+     only that section: its heading and every line up to the next heading of
+     its level or above. An edit elsewhere in the file does not list the
+     diagram. A missing heading is reported as a diagram that cannot be
+     checked.
+   - A caption is text in its page, so moving its baseline edits any section
+     that holds it. A diagram that cites a section holding its own caption, or
+     another diagram's, is listed again after every re-check of that caption.
+     Cite a section that holds no caption.
    - A path the caption names anywhere else, in a link without an anchor or
      in a code span, is compared whole. So a caption's re-check history names
-     a file it does not rest on in plain words, not in a code span.
+     in plain words a file it cites only by section, not in a code span.
 
    Re-check each listed diagram against its sources, node by node. Then fix
    it, or move its baseline to the commit checked and say in the caption that

@@ -192,41 +192,90 @@ caption_sources() {
 
 # Prints the section of the Markdown on stdin that the heading anchor names:
 # its heading and every line up to the next heading of the same or a higher
-# level. The anchor is matched as GitHub derives one from an ATX heading
+# level. The anchor is matched as GitHub derives one from a heading's text
 # (lower case, ASCII letters, digits, spaces, hyphens and underscores kept,
-# each space a hyphen, a repeated heading numbered -1, -2 and on). A heading
-# inside a fenced code block is not one. Returns 1 when no heading matches,
-# so a section that is gone is never read as one that is unchanged. Setext
-# headings and letters outside ASCII are not matched: such a citation is
-# reported as a heading that is not there, not compared wrongly.
+# each space a hyphen, a repeated heading numbered -1, -2 and on), for ATX
+# (`## Text`) and setext (`Text` over `===` or `---`) headings alike. A line
+# inside a fenced code block, an HTML comment or an HTML block is not a
+# heading; an HTML block ends at a blank line, as GitHub ends one. Returns 1
+# when no heading matches, so a section that is gone is never read as one that
+# is unchanged. Letters outside ASCII are dropped from the slug, so an anchor
+# that holds one matches nothing and is reported as not there. Inline markup
+# is not rendered first: a heading that holds a link slugs its target too.
 markdown_section() {
   awk -v want="$(tr '[:upper:]' '[:lower:]' <<<"$1")" '
-    function fence_of(s) { sub(/^ ? ? ?/, "", s); return substr(s, 1, 3) }
+    function indent_off(s) { sub(/^ ? ? ?/, "", s); return s }
+    function run_of(s, c,   n) { n = 0; while (substr(s, n + 1, 1) == c) n++; return n }
+    function flush() { if (on && pn) printf "%s", pbuf; pbuf = ""; pn = 0; para = "" }
+    function slugify(t,   s, n) {
+      sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
+      s = tolower(t)
+      gsub(/[^a-z0-9 _-]/, "", s); gsub(/ /, "-", s)
+      if (s in seen) { n = ++seen[s]; s = s "-" n } else seen[s] = 0
+      return s
+    }
+    # A heading of this level and text: ends the section or starts it.
+    function heading(level, text,   s) {
+      if (on && level <= depth) { stop = 1; return 1 }
+      s = slugify(text)
+      if (!on && s == want) { on = 1; depth = level; found = 1 }
+      return 0
+    }
     {
-      if (fence != "") {
-        if (fence_of($0) == fence) fence = ""
-        if (on) print
+      line = $0; t = indent_off(line)
+      if (fl) {
+        if (on) print line
+        n = run_of(t, fc)
+        if (n >= fl && substr(t, n + 1) ~ /^[ \t]*$/) fl = 0
         next
       }
-      f = fence_of($0)
-      if (f == "```" || f == "~~~") { fence = f; if (on) print; next }
-      if (match($0, /^ ? ? ?#+([ \t]|$)/)) {
-        text = $0; sub(/^ */, "", text)
-        level = 0
-        while (substr(text, level + 1, 1) == "#") level++
-        if (level <= 6) {
-          if (on && level <= depth) { found = 2; exit }
-          text = substr(text, level + 1)
-          sub(/[ \t]+#+[ \t]*$/, "", text); sub(/^[ \t]+/, "", text); sub(/[ \t]+$/, "", text)
-          slug = tolower(text)
-          gsub(/[^a-z0-9 _-]/, "", slug); gsub(/ /, "-", slug)
-          if (slug in seen) { n = ++seen[slug]; slug = slug "-" n } else seen[slug] = 0
-          if (!on && slug == want) { on = 1; depth = level; found = 1 }
+      if (comment) { if (on) print line; if (index(line, "-->")) comment = 0; next }
+      if (html) {
+        if (line !~ /^[ \t]*$/) { if (on) print line; next }
+        html = 0
+      }
+      if (line ~ /^[ \t]*$/) { flush(); run = ""; if (on) print line; next }
+      if (run == "para" && line ~ /^ ? ? ?(=+|-+)[ \t]*$/) {
+        if (heading(index(line, "=") ? 1 : 2, para)) exit
+        if (on) { printf "%s", pbuf; print line }
+        pbuf = ""; pn = 0; para = ""; run = ""
+        next
+      }
+      c = substr(t, 1, 1)
+      if (c == "`" || c == "~") {
+        n = run_of(t, c)
+        if (n >= 3 && (c == "~" || index(substr(t, n + 1), "`") == 0)) {
+          flush(); run = ""; fc = c; fl = n
+          if (on) print line
+          next
         }
       }
-      if (on) print
+      if (line ~ /^ ? ? ?#+([ \t]|$)/) {
+        level = run_of(t, "#")
+        if (level <= 6) {
+          flush(); run = ""
+          text = substr(t, level + 1)
+          sub(/[ \t]+#+[ \t]*$/, "", text)
+          if (heading(level, text)) exit
+          if (on) print line
+          next
+        }
+      }
+      if (run != "para" && t ~ /^<[A-Za-z\/?!]/) {
+        flush(); run = ""
+        if (substr(t, 1, 4) != "<!--") html = 1
+        else if (!index(substr(t, 5), "-->")) comment = 1
+        if (on) print line
+        next
+      }
+      tt = t; gsub(/[ \t]/, "", tt)
+      if (tt ~ /^(---+|\*\*\*+|___+)$/) { flush(); run = ""; if (on) print line; next }
+      if (t ~ /^([-*+]|[0-9]+[.)])([ \t]|$)/ || t ~ /^[>|]/) { flush(); run = "block"; if (on) print line; next }
+      if (run == "block") { if (on) print line; next }
+      if (run != "para" && line ~ /^(    |\t)/) { run = "code"; if (on) print line; next }
+      run = "para"; pbuf = pbuf line "\n"; pn++; para = para (pn > 1 ? " " : "") t
     }
-    END { exit (found ? 0 : 1) }
+    END { if (!stop) flush(); exit (found ? 0 : 1) }
   '
 }
 
