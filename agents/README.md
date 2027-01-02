@@ -83,12 +83,14 @@ here sets them:
   passed at launch was not measured (#568). `agent-harness doctor` reports
   both defaults for each account, and for Claude Code the force variable and
   `CLAUDE_CODE_SUBAGENT_EFFORT` as declared; whether that effort reaches a
-  subagent could not be observed (#568). A default only supplies a model when
-  a launch names none; the launch is still sized against its caller (#530).
+  subagent could not be observed (#568). While force is unset, a default only
+  supplies a model when a launch names none; the launch is still sized against
+  its caller (#530).
 
 For delegated work, the shared rule (`rules/subagent-models.md`) sizes a
 subagent by its role, not by whoever launches it (decided 2026-12-23, #530). A role runs on the
-model this table pins, whoever launches it, without a question, and the user
+model this table pins, whoever launches it, without a question (on Claude
+Code, while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset, as above), and the user
 is asked before a launch goes above that pin. Work no role covers keeps the
 earlier rule (#376): the smallest capable model, named explicitly and smaller
 than the caller's, with the user asked before an equal or larger one.
