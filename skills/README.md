@@ -174,7 +174,7 @@ and a test checklist.
 
 ### Media
 
-Opt-in only, and the one family that spends money. Needs a Gemini API key, and
+Opt-in only, and the one family kept out of `all` because it bills per use. Needs a Gemini API key, and
 the video path has no free tier.
 
 | skill | invoke | focus | what it adds |
@@ -213,10 +213,16 @@ Everything else is self-contained.
   local markdown; `/setup-skills` asks which.
 - **get-second-opinion** runs the other coding agent's CLI, or the Grok CLI or
   Google's Gemini API when the user names them. Grok and Gemini receive the
-  code, so they need code egress allowed in the work context; Gemini needs
-  `GEMINI_API_KEY` and is billed per token.
+  code, so each stops where the work context forbids code egress and asks the
+  user where it does not say; Gemini needs `GEMINI_API_KEY` and is billed per
+  token.
 - **create-motion** calls Google's Gemini API with `GEMINI_API_KEY`; its video
   path is paid.
+- **delegate-to-other-agent** runs the other coding agent's CLI, or with
+  `--local` a model server on this machine.
+- **review-product-ux** drives a browser with whatever page-driving tool the
+  agent has; in Claude Code, the Chrome extension.
+- **web-perf** needs the Chrome DevTools MCP server, which it checks for first.
 
 ## Bundles
 

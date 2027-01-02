@@ -24,6 +24,12 @@ sources:
   - id: ux
     resource: https://github.com/jamesernet/agent-harness/blob/fd55406ca66b8b87603ebb57481395be2ecefb1a/skills/review-product-ux/SKILL.md
     title: "review-product-ux skill"
+  - id: opinion
+    resource: https://github.com/jamesernet/agent-harness/blob/e335b7beb14b0b83e388759d86c3b59f6c03dc5f/skills/get-second-opinion/SKILL.md
+    title: "get-second-opinion skill"
+  - id: delegate
+    resource: https://github.com/jamesernet/agent-harness/blob/e335b7beb14b0b83e388759d86c3b59f6c03dc5f/bin/agent-delegate.sh
+    title: "Delegation helper"
 ---
 
 # External services
@@ -34,8 +40,8 @@ outside, and the catalogue keeps the list for skills.[^catalogue]
 | Used by | Reaches | Needs |
 |---|---|---|
 | `create-motion` | Google's Gemini API, for video, images and animation code | `GEMINI_API_KEY` in the environment; the video path is paid[^motion] |
-| `get-second-opinion` | the other coding agent's command-line tool (Codex or Claude Code), and the Grok command-line tool or Google's Gemini API when the user names it | that tool signed in, or `GEMINI_API_KEY` for Gemini, which is billed per token; Grok and Gemini need code egress allowed in the work context |
-| `delegate codex --local` | a model server on this machine, Ollama or LM Studio | the server running on a loopback address |
+| `get-second-opinion` | the other coding agent's command-line tool (Codex or Claude Code), and the Grok command-line tool or Google's Gemini API when the user names it | that tool signed in, or `GEMINI_API_KEY` for Gemini, which is billed per token; Grok and Gemini receive the code, so each stops where the work context forbids code egress and asks the user where it does not say[^opinion] |
+| `delegate codex --local` | a model server on this machine, Ollama or LM Studio | the server running on a loopback address, and a verdict other than `refuse` from `agent-harness models check`[^delegate] |
 | `setup-org-profile` | the organization on GitHub | the `gh` command-line client with access to the org[^catalogue] |
 | the intake pipeline | an issue tracker | the `gh` or `glab` command-line client, or local Markdown[^catalogue] |
 | `site-visual-baseline` | a browser | a suitable project-supplied capture tool, otherwise Playwright[^catalogue] |
@@ -67,3 +73,5 @@ matter; see [Account connectors](account-connectors.md).
 [^hook]: Git pre-commit backstop, `bin/git-hooks/pre-commit`.
 [^readme]: Original README, Provider accounts; now in `docs/operations.md`, Provider accounts.
 [^ux]: review-product-ux skill, `skills/review-product-ux/SKILL.md`.
+[^opinion]: get-second-opinion skill, `skills/get-second-opinion/SKILL.md`.
+[^delegate]: Delegation helper, `bin/agent-delegate.sh`.

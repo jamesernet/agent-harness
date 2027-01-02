@@ -21,7 +21,7 @@ sources:
 
 A project may list the MCP servers it expects, by name, in the `mcp` field of
 its [environment declaration](../environments/environment-declaration.md). The
-names are validated as plain slugs, and a string carrying a scheme, a host or a
+names are validated as plain slugs, and a string carrying a scheme (`://`), an `@` or a
 credential shape is rejected.[^policy]
 
 Naming a server is treated as a statement about where code may go. So an MCP
