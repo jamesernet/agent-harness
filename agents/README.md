@@ -15,7 +15,8 @@ session effort. Three reviewers for one essay on the largest model at the
 highest effort is the kind of spend nothing decides on purpose. An agent file
 is where the model, effort and turn budget get a default that travels with the
 work. A caller can still override these per invocation, so this is a default,
-not a cap. A `PreToolUse` hook on the Agent tool can deny a launch or rewrite
+not a cap; whether an override survives `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` on
+Claude Code was not measured (#568). A `PreToolUse` hook on the Agent tool can deny a launch or rewrite
 its model (measured on Claude Code 2.1.352, #534), but no such cap ships yet.
 
 | agent | Claude model | Codex model | Claude effort | turns | job |

@@ -8,7 +8,7 @@ at launch, and never let one inherit your model silently.
   larger than your own model. On Claude Code the pin holds while
   `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset: set to `1`, it made the
   default subagent model replace a pin (#568). `agent-harness doctor` reports
-  it for each account.
+  what each account's settings declare for it.
 - **Ask before launching a role above its pin.** Say what the task is, why the
   pin is not enough, which model you propose and how many agents.
 - **The gating roles' pin is the session model:** a fresh reviewer whose
@@ -46,7 +46,7 @@ at launch, and never let one inherit your model silently.
   yours. If you cannot select a smaller model, or cannot tell which model is
   smaller, ask. Do not fall back to your own model. A machine's default
   subagent model only supplies a model when a launch names none, on Claude
-  Code while force is unset; the launch is still measured against yours.
+  Code while that variable is unset; the launch is still measured against yours.
 - An approval covers only the action and the effects you described, as the
   behavioral guidelines' Approvals rule says of every approval. A missing tool
   or browser access is not a reason to upgrade the model without asking.

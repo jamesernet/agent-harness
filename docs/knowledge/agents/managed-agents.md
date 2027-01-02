@@ -28,7 +28,8 @@ one is updated or pruned.[^ops]
 Claude definitions exist because a skill that spawns subagents otherwise spawns
 them on the session's model at the session's effort. The agent file is where that work gets
 a default that travels with it. A caller can still override per call, so it is
-a default and not a cap; a hook that could enforce one is measured but not
+a default and not a cap (whether an override survives
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` on Claude Code was not measured); a hook that could enforce one is measured but not
 shipped.[^agents]
 
 The delegated roles are `scout` for read-only enumeration, `reviewer` for an independent

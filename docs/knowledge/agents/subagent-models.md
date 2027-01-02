@@ -43,10 +43,10 @@ sources:
 A subagent is sized by its role, not by whoever launches it (decided on
 #530).[^decision] A [managed agent](managed-agents.md) runs on the model the
 routing table in `agents/README.md` pins for it, whoever launches it and
-without a question, even when the pin is larger than the launcher's model. On Claude Code that
-holds while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset: set to `1`, it made
-the default subagent model replace a pin.[^force] The agent asks the user
-before a launch goes above that pin. A subagent never
+without a question, even when the pin is larger than the launcher's model.
+On Claude Code that holds while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset:
+set to `1`, it made the default subagent model replace a pin.[^force] The
+agent asks the user before a launch goes above that pin. A subagent never
 inherits the session's model silently.[^rule][^agents]
 
 The gating roles are pinned to the session model: a fresh reviewer whose
@@ -83,9 +83,9 @@ the effects the agent described.[^approvals] A machine's default subagent model
 only supplies a model when a launch names none, on Claude Code while force is
 unset.[^rule]
 
-![Decision tree, as of #570, #532, #427, #750, #751 and #819: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent that does not gate a merge is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model, or on Claude Code if `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set, and a merge-gating review by the other coding agent runs on its model at the session model's tier, and asks where it has no model at that tier or the session model has none; a run of any other family never gates a merge; a managed role launches on its pin whoever launches it, and asks above the pin, though on Claude Code the pin holds only while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset; work no role covers launches the smallest capable model, smaller than yours, comparing the other agent's models by tier and any other model by its declared tier, or asks the user when none can be named; on either path a model outside Claude and Codex first meets `models check`, where ask asks the user and refuse stops the launch.](subagent-models-decision.svg)
+![Decision tree, as of #570, #532, #427, #750, #751, #819 and #832: only the main session launches a gating role, the reviewer and integration-reviewer agents are gating roles, and a subagent that needs a gating review or a design reports back; a run of the other coding agent that does not gate a merge is covered by no role and goes straight to the size check; a per-PR review of a pull request that has already merged skips the role steps and goes straight to the size check; a reviewer, integration reviewer or design-it-twice agent runs on the session model, named at launch or by a role pinned to it, and asks if neither is possible or the role is pinned to another model, or on Claude Code if `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set, and a merge-gating review by the other coding agent runs on its model at the session model's tier, and asks where it has no model at that tier or the session model has none; a run of any other family never gates a merge; a managed role launches on its pin whoever launches it, and asks above the pin, though on Claude Code the pin holds while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset; work no role covers launches the smallest capable model, smaller than yours, comparing the other agent's models by tier and any other model by its declared tier, or asks the user when none can be named; on either path a model outside Claude and Codex first meets `models check`, where ask asks the user and refuse stops the launch.](subagent-models-decision.svg)
 
-*The rule's decision tree, as designed; draft, for review, 29 Dec 2026, updated 31 Dec 2026.
+*The rule's decision tree, as designed; draft, for review, 29 Dec 2026, updated 1 Jan 2027.
 Baseline: `f92f645`, `rules/subagent-models.md` and `agents/README.md`, which
 gives the pins. Changed for #832, as it qualifies the rule and README: the
 footer, the text equivalent and the alt text say that on Claude Code a pin holds
