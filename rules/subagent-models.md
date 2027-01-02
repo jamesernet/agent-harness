@@ -7,8 +7,9 @@ at launch, and never let one inherit your model silently.
   role's pin. Launch it without asking, even when the pin is equal to or
   larger than your own model. On Claude Code the pin holds while
   `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset: set to `1`, it made the
-  default subagent model replace a pin (#568). `agent-harness doctor` reports
-  what each account's settings declare for the force variable.
+  default subagent model replace a pin (#568). `doctor`, run with the
+  agent-harness command named in your tool adapter, reports what each
+  account's settings declare for the force variable.
 - **Ask before launching a role above its pin.** Say what the task is, why the
   pin is not enough, which model you propose and how many agents.
 - **The gating roles' pin is the session model:** a fresh reviewer whose
