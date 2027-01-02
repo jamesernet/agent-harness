@@ -17,7 +17,16 @@ AH="$SRC/bin/agent-harness"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/agent-delegate-test.XXXXXX")"
 tmp="$(cd "$tmp" && pwd -P)"
-trap 'rm -rf "$tmp"' EXIT
+tmp_fixture="" # a fixture under the real /tmp, made by the #787 cases
+trap 'rm -rf "$tmp" ${tmp_fixture:+"$tmp_fixture"}' EXIT
+
+# delegate refuses a Codex worktree under /tmp or $TMPDIR (#787), and $tmp is
+# under one of them. The fixture lives in $tmp, so delegate gets a TMPDIR of
+# its own beside it and a /tmp root that does not exist; the #787 cases put
+# both back.
+export TMPDIR="$tmp/tmpdir"
+mkdir "$TMPDIR"
+export AGENT_HARNESS_DELEGATE_TMP_ROOTS="$tmp/no-such-root"
 
 export GIT_CONFIG_GLOBAL="$tmp/global.gitconfig"
 : >"$GIT_CONFIG_GLOBAL"
@@ -328,6 +337,47 @@ git -C "$repo" checkout -q main
 git -C "$repo" worktree add -q -b feature/8-sub "$tmp/wt-sub" with-submodule
 run codex "$tmp/wt-sub" "$brief"
 expect_refused "a repository with submodules" "has submodules"
+
+# A worktree where a Codex child cannot write (#787): under /tmp, under
+# /private/tmp where it exists, and under $TMPDIR. Each is refused before the
+# child runs, and a patch left by an earlier run is removed.
+tmp_fixture="$(mktemp -d /tmp/agent-delegate-787.XXXXXX)"
+tmp_fixture="$(cd "$tmp_fixture" && pwd -P)"
+git -C "$repo" worktree add -q -b feature/787-tmp "$tmp_fixture/wt" main
+tmp_cases="defaults /tmp"
+[[ ! -d /private/tmp ]] || tmp_cases="$tmp_cases /private/tmp"
+for roots in $tmp_cases; do
+  [[ "$roots" != defaults ]] || roots=""
+  echo stale >"$tmp_fixture/wt.patch"
+  rc=0
+  (
+    cd "$repo"
+    if [[ -n "$roots" ]]; then export AGENT_HARNESS_DELEGATE_TMP_ROOTS="$roots"; else unset AGENT_HARNESS_DELEGATE_TMP_ROOTS; fi
+    PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$tmp_fixture/wt" "$brief" --model child-model
+  ) >/dev/null 2>"$tmp/err" || rc=$?
+  err="$(cat "$tmp/err")"
+  expect_refused "a worktree under ${roots:-the default /tmp roots}" "where a Codex child cannot write"
+  [[ ! -e "$tmp_fixture/wt.patch" ]] || fail "a worktree under ${roots:-/tmp}: an earlier patch was left"
+done
+
+mkdir "$tmp/tmpdir-root"
+git -C "$repo" worktree add -q -b feature/787-tmpdir "$tmp/tmpdir-root/wt" main
+rc=0
+(cd "$repo" && TMPDIR="$tmp/tmpdir-root" PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$tmp/tmpdir-root/wt" "$brief" --model child-model) >/dev/null 2>"$tmp/err" || rc=$?
+err="$(cat "$tmp/err")"
+expect_refused "a worktree under \$TMPDIR" "where a Codex child cannot write"
+
+# The roots are a colon-separated list; an empty or missing one is skipped.
+rc=0
+(cd "$repo" && AGENT_HARNESS_DELEGATE_TMP_ROOTS="::$tmp/no-such-root:$tmp/tmpdir-root" PATH="$stub:/usr/bin:/bin" "$AH" delegate codex "$tmp/tmpdir-root/wt" "$brief" --model child-model) >/dev/null 2>"$tmp/err" || rc=$?
+err="$(cat "$tmp/err")"
+expect_refused "a worktree under a root named in the list" "where a Codex child cannot write"
+
+# Only Codex excludes them: a Claude child still runs under /tmp.
+rc=0
+(cd "$repo" && unset AGENT_HARNESS_DELEGATE_TMP_ROOTS && PATH="$stub:/usr/bin:/bin" "$AH" delegate claude "$tmp_fixture/wt" "$brief" --model child-model) >/dev/null 2>"$tmp/err" || rc=$?
+[[ $rc == 0 ]] || fail "claude under /tmp: expected exit 0, got $rc ($(cat "$tmp/err"))"
+rm -f "$tmp/child-args" "$tmp/child-calls" "$tmp/child-depth" "$tmp/child-pwd" "$tmp/child-schema"
 
 echo dirty >"$wt/dirty.txt"
 run codex "$wt" "$brief"
