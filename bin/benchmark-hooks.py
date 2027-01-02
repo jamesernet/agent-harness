@@ -21,10 +21,16 @@ HOOKS = {
     "codex": "bin/codex-hooks/codex-gate.sh",
 }
 PAYLOAD = {"tool_name": "Bash", "tool_input": {"command": "git status --short"}}
+# A hook run gets TIMEOUT_SECONDS, so a hung hook fails the benchmark fast. The
+# setup around the runs (the jq preflight, the fixture git init, and the
+# revision, shell and status reads) is not what is measured and gets longer: on a
+# macOS CI runner the first /usr/bin/git call, through the xcrun shim, took 16 s
+# (#816).
 TIMEOUT_SECONDS = 10
+SETUP_TIMEOUT_SECONDS = 60
 
 
-def run_process(label, argv, *, timeout=TIMEOUT_SECONDS, allow_failure=False, **kwargs):
+def run_process(label, argv, *, timeout=SETUP_TIMEOUT_SECONDS, allow_failure=False, **kwargs):
     try:
         result = subprocess.run(
             argv,

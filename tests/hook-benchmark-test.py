@@ -38,8 +38,15 @@ class HookBenchmarkTests(unittest.TestCase):
                     mock.patch.object(benchmark.subprocess, "run", side_effect=self.fake_process) as run:
                 benchmark.measure(root, 1, root)
             self.assertEqual(len(run.call_args_list), len(benchmark.HOOKS) + 5)
+            # A hook run keeps the short deadline that catches a hung hook. The
+            # setup around it gets a longer one: on a macOS CI runner the first
+            # /usr/bin/git call, through the xcrun shim, took 16 s (#816).
+            hooks = {str(root / relative) for relative in benchmark.HOOKS.values()}
+            self.assertGreater(benchmark.SETUP_TIMEOUT_SECONDS, benchmark.TIMEOUT_SECONDS)
             for call in run.call_args_list:
-                self.assertEqual(call.kwargs.get("timeout"), benchmark.TIMEOUT_SECONDS, call)
+                want = benchmark.TIMEOUT_SECONDS if call.args[0][1:] and call.args[0][1] in hooks \
+                    else benchmark.SETUP_TIMEOUT_SECONDS
+                self.assertEqual(call.kwargs.get("timeout"), want, call)
                 self.assertTrue(all(Path(part).is_absolute() for part in call.kwargs["env"]["PATH"].split(os.pathsep)))
 
     def test_missing_or_broken_jq_fails_before_samples(self):
