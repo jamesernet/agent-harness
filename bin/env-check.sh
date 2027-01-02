@@ -116,7 +116,7 @@ if [[ "$mode" == "explain" ]]; then
   echo
   echo "Values behind these names live in a vault, and the binding between them"
   echo "lives in workstation. Everything above is a name the validator has"
-  echo "checked carries no scheme, host or credential shape."
+  echo "checked carries no scheme (://), no @ and no known credential shape."
   exit 0
 fi
 
