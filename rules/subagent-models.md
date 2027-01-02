@@ -46,7 +46,8 @@ at launch, and never let one inherit your model silently.
   yours. If you cannot select a smaller model, or cannot tell which model is
   smaller, ask. Do not fall back to your own model. A machine's default
   subagent model only supplies a model when a launch names none, on Claude
-  Code while that variable is unset; the launch is still measured against yours.
+  Code while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset; the launch is
+  still measured against yours.
 - An approval covers only the action and the effects you described, as the
   behavioral guidelines' Approvals rule says of every approval. A missing tool
   or browser access is not a reason to upgrade the model without asking.
