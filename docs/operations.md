@@ -788,12 +788,15 @@ flowchart TD
 ```
 
 *The check as built in `bin/models.sh`; draft, for review, 30 Dec 2026.
-Baseline: `f92f645`, `bin/models.sh` and `rules/subagent-models.md`. First
+Baseline: `841fec1`, `bin/models.sh` and `rules/subagent-models.md`. First
 read against the code at `4718b86`, since #794 created `bin/models.sh`: every
 node and edge was read against `cmd_check`, and each holds. Re-checked at
 `f92f645`: #819 added to the rule a force check before a gating launch, and
 #807 a bullet on merge-gating runs of the other coding agent. This check takes
-part in neither, and `bin/models.sh` is unchanged, so no node changes.*
+part in neither, and `bin/models.sh` is unchanged, so no node changes.
+Re-checked at `841fec1`: #840 added to the rule that on Claude Code a pin holds
+while `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is unset. The check reads no launch
+setting, and `bin/models.sh` is unchanged, so no node changes.*
 
 **Who reads it.** The rule tells a session to run the check, with `--session`,
 before launching a model outside Claude and Codex. get-second-opinion runs it
