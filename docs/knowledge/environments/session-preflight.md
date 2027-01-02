@@ -26,11 +26,13 @@ When a session opens in a directory bound to a
 [work-context file](work-context-file.md), the AWS variables in its environment
 are compared with what that work context allows.[^lib]
 
-It looks for three things: an AWS profile variable that names something other
+Among what it looks for: an AWS profile variable that names something other
 than the declared read-only AWS profile, credential variables that would
 override selection by profile, and a configuration file path pointing somewhere
 unusual. Only variable names are reported, never values. A directory with no
-binding is not judged.[^lib]
+binding is not judged. A binding that cannot be read, including an
+`:(optional)` path to a missing file, is not a missing binding: the check
+stops and `env session` exits non-zero.[^lib]
 
 In every directory, bound or not, it also names environment variables whose
 names look like a production credential: `LIVE`, `PROD` or `PRODUCTION` as a

@@ -57,7 +57,7 @@ does most of the work of making a skill fire. Skills marked
 `disable-model-invocation` are slash-only on purpose. For `triage`, `to-issues`,
 `grab`, `start-a-session`, `review-merge-queue` and `setup-org-profile` the reason is that they write
 to a tracker, start a branch or prepare a public page, and that should not happen because a sentence sounded like it;
-`setup-skills`, `handoff`, `close-out` and `improve-codebase-architecture` are slash-only
+`setup-skills`, `setup-harness`, `handoff`, `close-out` and `improve-codebase-architecture` are slash-only
 because each is a deliberate session-level act rather than a reaction to a
 phrase (`start-a-session` is both).
 

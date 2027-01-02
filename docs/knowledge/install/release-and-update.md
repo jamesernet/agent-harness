@@ -32,7 +32,7 @@ not to do.[^ops]
 
 A release is an immutable input to whatever automation installs it.[^boundary]
 The tag is signed and placed on the exact tested commit by hand; repository
-scripts create and push neither tags nor branches.[^ops]
+scripts create no tag and push neither tags nor branches.[^ops]
 
 One thing follows a release, and follows an update on each machine. Git hooks
 installed in other repositories live in `.git/`, which is never cloned, and

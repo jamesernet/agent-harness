@@ -22,8 +22,7 @@ another.[^conf]
 
 A **family** is something else: a heading in the catalogue that groups skills by
 subject, such as website audit or payments.[^catalogue] A family is for reading;
-a bundle is what an account gets. They overlap without matching, and "set" is
-not used for either.
+a bundle is what an account gets. They overlap without matching.
 
 How bundles are chosen per account is in [Bundles](../skills/bundles.md).
 
