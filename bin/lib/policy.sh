@@ -198,7 +198,7 @@ llmctx_policy_validate() {
       then "environment.skills must be a bundle name"
 
     elif [.environment | allstrings[] | select(cred)] | length > 0
-      then "environment must carry no credential: a key, a token or anything with a scheme or host in it belongs in a vault"
+      then "environment must carry no credential: anything with :// or @ in it, a private key, or a value shaped like an access key or token belongs in a vault"
     else "" end
   ' "$file" 2>/dev/null)"
   [[ -z "$invalid_environment" ]] || {
