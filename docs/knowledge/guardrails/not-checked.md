@@ -95,8 +95,9 @@ agent to stop and confirm before dropping a database or migrating a non-local
 environment.[^rules] They also say never to push or open a pull request without
 being asked: under Claude Code the outward gate stands behind that rule, and
 under any other tool only the prose does.[^rules][^adr4] The shared rules also
-require confirmation before history rewrites, including rebase and amend,
-although these hooks do not judge either command.[^rules] The hooks are the
+require confirmation before rewriting history that was pushed or that another
+session shares, a rebase or an amend included, although these hooks do not
+judge either command.[^rules] The hooks are the
 part that does not depend on an agent having read the rules; the actions they
 do check are in [Gates](gates.md).
 

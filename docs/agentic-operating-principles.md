@@ -105,7 +105,7 @@ Treat agent output as a claim that requires evidence. A passing test can hide a 
 
 ### 09. Separate authorship, review and merge authority.
 
-Someone other than the author should challenge the assumptions behind a change. The reviewer reports what they could verify. The owner controls the merge. The agent that wrote the change never merges it.
+Someone other than the author should challenge the assumptions behind a change. The author never judges its own change: a fresh reviewer does, and reports what they could verify. The merge waits for the owner's yes, given at the prompt or ahead of time by a grant or the repository's merge policy.
 
 > **In practice**
 >
@@ -146,9 +146,11 @@ New behavior ships with a test that failed before the change and passes after.
 A bug fix ships with a regression test that reproduces the bug. A test written
 after the code tends to describe what the code does, not what it should do.
 
-**R4. An agent does not merge its own pull request.**
+**R4. An agent never judges its own pull request, and the owner gives the merge.**
 A fresh reviewer, never the author's own context, judges a change, and the
-merge is the owner's to give. One session at a time merges into a repository.
+merge is the owner's to give: at the prompt, or ahead of time by a grant or the
+repository's merge policy. The session that runs the merge may be the
+author's; the owner's yes is what lets it. One session at a time merges into a repository.
 Another session that finds a pull request ready tells that session instead of
 merging, so two sessions never each merge what the other is still reading. One
 reviewer judges a head at a time. On a path the repository assigns to its
@@ -179,9 +181,11 @@ mirror of one source. A copy kept by hand in a lower layer drifts from its
 source, and then two layers disagree about what the rule says.
 
 **R8. Destructive and outward actions stop and ask.**
-Force pushes, hard resets and other history rewrites, including rebase and
-amend, force or remote branch deletions, and recursive deletes outside the
-repository need the owner's yes each time. A push, a merge, or a write to a
+Force pushes, hard resets, a rebase or an amend of history that was pushed or
+that another session shares, force or remote branch deletions, and recursive
+deletes outside the repository need the owner's yes each time. Rebasing or
+amending a branch that only this session has, and has not pushed, is ordinary
+tidying and needs none. A push, a merge, or a write to a
 pull request, an issue or the hosting service's API is outward: other people
 see it. It asks unless the owner has already
 said yes to that kind of action for that branch, and no such yes counts on a

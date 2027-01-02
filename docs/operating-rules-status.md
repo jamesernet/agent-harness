@@ -30,7 +30,7 @@ is the authority, and says what the mechanism misses.
 | R1. All work flows through pull requests | Enforced | GitHub branch protection on `main` requires a pull request whose `ci` passed, administrators included; locally, the branch gate and the Git pre-commit backstop warn by default, and refuse only under `deny` |
 | R2. No merge without green CI | Enforced | the required `ci` check |
 | R3. Tests precede implementation | Partial | CI's `pr-body` job, for a change under `bin/` or a skill's `scripts/` |
-| R4. An agent does not merge its own pull request | Gated for Claude Code | the outward gate asks before a merge no `merge:N` grant covers |
+| R4. An agent never judges its own pull request, and the owner gives the merge | Gated for Claude Code | the outward gate asks before a merge no `merge:N` grant covers |
 | R5. Every pull request traces to an issue | Enforced | CI's `pr-body` job (`bin/check-pr-body.sh`) |
 | R6. Decisions that would draw a "why?" get a decision record | Partial | CI's `pr-body` job, for `vendor.lock.json` or a new top-level directory |
 | R7. Context is layered and never duplicated downward | Partial | `repo diff` reports copied rules; the mirror drift and knowledge path checks |
@@ -62,7 +62,7 @@ skill's `scripts/` and nothing under `tests/`, unless its body has a line
 ordering, which no diff shows, stays with the `tdd` and `diagnose-bugs` skills
 and review. No coverage gate measures what the tests reach.
 
-**R4. An agent does not merge its own pull request.**
+**R4. An agent never judges its own pull request, and the owner gives the merge.**
 *Gated for Claude Code:* an agent cannot merge until the owner says yes, either
 once at the prompt or as a `merge:N` grant (`bin/claude-hooks/outward-gate.sh`).
 GitHub requires no approving review, so nothing requires a second party to
@@ -119,7 +119,7 @@ writes ([gates](knowledge/guardrails/gates.md)). Other `gh` writes, such as
 client are not judged. No grant covers `gh issue create`, `gh pr revert`,
 `gh issue delete|transfer|develop` or a `gh api` write, so those always get
 the policy ([repository policy](repository-policy.md)).
-Rebase and amend rely on the shared confirmation rule; neither hook judges them. Both ask
+A rebase or an amend of pushed or shared history relies on the shared confirmation rule; neither hook judges either command. Both ask
 under their default policy, `ask`. Under `deny` the irreversible gate refuses,
 and the outward gate refuses what no grant covers. A granted action still
 passes, except a merge under a standing merge hold, or one the gate could not

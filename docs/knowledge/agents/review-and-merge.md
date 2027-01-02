@@ -29,7 +29,8 @@ sources:
 # Review and merge
 
 Authorship, review and merge authority sit with different parties, so that an
-agent can write a change without being the one who judges or lands it.[^principles]
+agent can write a change without being the one who judges it, and the merge
+waits for the owner's yes.[^principles]
 The authoring session opens the pull request and states its claims. A fresh
 reviewer, never the authoring session's own context, is briefed to falsify
 those claims and reports a [verdict](../language/verdict.md) at one head.
