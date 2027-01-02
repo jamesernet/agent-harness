@@ -397,6 +397,69 @@ listed "docs/tail-1.md:3: baseline $base" || fail "a later definition of an SVG 
 listed "docs/tail-2.md:3: baseline $base" || fail "a later definition of an SVG with a query does not replace the one before it"
 listed "19 of 19 diagrams cite a path changed since their baseline; 0 cannot be checked" || fail "the reference-image summary miscounts"
 
+# --- a link to a Markdown heading compares only that section (#836) ---------
+# A caption that links `ops.md#deploy` rests on the Deploy section, not on the
+# rest of the file: an edit elsewhere in it does not list the diagram.
+repo="$work/sections"
+git init -q -b main "$repo"
+mkdir -p "$repo/docs" "$repo/src"
+write_ops() { # <deploy line> <nested line> <other line> [<deploy heading>]
+  # shellcheck disable=SC2016 # Markdown backticks, not commands
+  {
+    printf '# Ops\n\nIntro.\n\n## %s\n\n%s\n\n### Rollback\n\n%s\n\n' "${4:-Deploy}" "$1" "$2"
+    printf '```sh\n## not a heading\n```\n\n## Other notes\n\n%s\n\n' "$3"
+    printf '## Install: and verify!\n\nSteps.\n\n## Twice\n\nFirst.\n\n## Twice\n\nSecond.\n'
+  } >"$repo/docs/ops.md"
+}
+write_ops 'Deploy steps.' 'Roll back.' 'Other text.'
+echo one >"$repo/src/tool.sh"
+base="$(commit 'Sources as drawn')"
+# shellcheck disable=SC2016
+{
+  printf '![A](f.svg)\n\n*Baseline: `%s`, [deploy](ops.md#deploy).*\n\n' "$base"
+  printf '![B](f.svg)\n\n*Baseline: `%s`, [other](ops.md#other-notes).*\n\n' "$base"
+  printf '![C](f.svg)\n\n*Baseline: `%s`, [deploy](ops.md#deploy) and [the file](ops.md).*\n\n' "$base"
+  printf '![D](f.svg)\n\n*Baseline: `%s`, [install](ops.md#install-and-verify).*\n\n' "$base"
+  printf '![E](f.svg)\n\n*Baseline: `%s`, [second](ops.md#twice-1).*\n\n' "$base"
+  printf '![F](f.svg)\n\n*Baseline: `%s`, [line](../src/tool.sh#L1).*\n\n' "$base"
+  printf '![G](f.svg)\n\n*Baseline: `%s`, [gone](ops.md#no-such-heading).*\n' "$base"
+} >"$repo/docs/page.md"
+touch "$repo/docs/f.svg"
+commit 'Diagrams citing sections' >/dev/null
+
+write_ops 'Deploy steps.' 'Roll back.' 'Other text, edited.'
+commit 'Edit outside the Deploy section' >/dev/null
+echo two >"$repo/src/tool.sh"
+commit 'Edit the tool' >/dev/null
+run
+[[ "$rc" -eq 0 ]] || fail "the report exited $rc on section citations"
+listed "docs/page.md:1:" && fail "an edit outside a cited section lists the diagram"
+listed "docs/page.md:5: baseline $base" || fail "an edit inside a cited section does not list the diagram"
+listed "changed: docs/ops.md#other-notes" || fail "the changed section is not named"
+listed "docs/page.md:9: baseline $base" || fail "a file cited whole as well as by a section is compared by section only"
+listed "docs/page.md:13:" && fail "a heading with punctuation does not match its GitHub anchor"
+listed "docs/page.md:17:" && fail "a repeated heading's -1 anchor does not name the second one"
+listed "docs/page.md:21: baseline $base" || fail "an anchor on a file that is not Markdown narrows the comparison"
+listed "docs/page.md:25: its caption cites docs/ops.md#no-such-heading, a heading that is not in" || fail "a cited heading that is missing is not reported"
+listed "3 of 7 diagrams cite a path changed since their baseline; 1 cannot be checked" || fail "the section summary miscounts"
+
+# A change in a subsection, under a deeper heading, is a change to the section;
+# a heading inside a code block is not a heading, so it ends nothing.
+write_ops 'Deploy steps.' 'Roll back, edited.' 'Other text, edited.'
+commit 'Edit the Rollback subsection' >/dev/null
+run
+listed "docs/page.md:1: baseline $base" || fail "an edit in a subsection does not list the section's diagram"
+listed "changed: docs/ops.md#deploy" || fail "the changed section is not named"
+awk '/^docs\/page.md:1:/{on=1; next} /^[^ ]/{on=0} on' "$work/out" >"$work/section-1"
+grep -q -F 'Edit the Rollback subsection' "$work/section-1" || fail "the commit that changed the section is not listed under it"
+grep -q -F 'Edit outside the Deploy section' "$work/section-1" && fail "a commit that changed only another section is listed under it"
+
+# A renamed heading leaves the section unfound at HEAD: it cannot be checked.
+write_ops 'Deploy steps.' 'Roll back, edited.' 'Other text, edited.' 'Deploying'
+commit 'Rename the Deploy heading' >/dev/null
+run
+listed "docs/page.md:1: its caption cites docs/ops.md#deploy, a heading that is not in HEAD" || fail "a renamed cited heading is not reported"
+
 # --- the knowledge test fails on a page it cannot read, or a spaced source ----
 # The knowledge test reads only its own tree, so it runs here from a copy that
 # holds what its caption check needs, in a repository of its own.

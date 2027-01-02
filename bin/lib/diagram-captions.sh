@@ -161,22 +161,73 @@ normalize_path() {
   printf '%s%s\n' "${joined:-.}" "$trail"
 }
 
-# The caption's sources, one per line, as paths from the repository root:
-# links resolve from the page, code spans from the root. A URL, an anchor, a
-# branch, a glob or a home path is not a source.
+# The caption's sources, one per line, as paths from the repository root,
+# each followed by a tab and the heading anchor it cites, or nothing: links
+# resolve from the page, code spans from the root. A URL, an anchor alone, a
+# branch, a glob or a home path is not a source. An anchor is kept only on a
+# Markdown file, where it names a section; on any other file it is dropped, and
+# the file is cited whole (#836).
 # shellcheck disable=SC2016 # the backticks below are Markdown, not commands
-caption_sources() {
-  local page="$1" caption="$2" target span
+caption_source_refs() {
+  local page="$1" caption="$2" target span anchor
   while IFS= read -r target; do
     target="${target#<}" target="${target%>}" # a destination with a space is <bracketed>
+    anchor=""
+    [[ "$target" != *'#'* ]] || anchor="${target#*#}"
     target="${target%%#*}"
     case "$target" in '' | *://* | mailto:*) continue ;; esac
-    normalize_path "$(dirname "$page")/$target"
+    case "$target" in *.md | *.MD | *.Md | *.mD) ;; *) anchor="" ;; esac
+    printf '%s\t%s\n' "$(normalize_path "$(dirname "$page")/$target")" "$anchor"
   done < <(grep -oE '\]\([^)]+\)' <<<"$caption" | sed -e 's/^](//' -e 's/)$//' || true)
   while IFS= read -r span; do
     case "$span" in *[[:space:]]* | *'*'* | '~'* | *://* | origin/*) continue ;; */* | *.[A-Za-z]*) ;; *) continue ;; esac
-    normalize_path "$span"
+    printf '%s\t\n' "$(normalize_path "$span")"
   done < <(grep -oE '`[^`]+`' <<<"$caption" | tr -d '`' || true)
+}
+
+# The caption's sources as paths alone, one per line.
+caption_sources() {
+  caption_source_refs "$1" "$2" | cut -f1
+}
+
+# Prints the section of the Markdown on stdin that the heading anchor names:
+# its heading and every line up to the next heading of the same or a higher
+# level. The anchor is matched as GitHub derives one from an ATX heading
+# (lower case, ASCII letters, digits, spaces, hyphens and underscores kept,
+# each space a hyphen, a repeated heading numbered -1, -2 and on). A heading
+# inside a fenced code block is not one. Returns 1 when no heading matches,
+# so a section that is gone is never read as one that is unchanged. Setext
+# headings and letters outside ASCII are not matched: such a citation is
+# reported as a heading that is not there, not compared wrongly.
+markdown_section() {
+  awk -v want="$(tr '[:upper:]' '[:lower:]' <<<"$1")" '
+    function fence_of(s) { sub(/^ ? ? ?/, "", s); return substr(s, 1, 3) }
+    {
+      if (fence != "") {
+        if (fence_of($0) == fence) fence = ""
+        if (on) print
+        next
+      }
+      f = fence_of($0)
+      if (f == "```" || f == "~~~") { fence = f; if (on) print; next }
+      if (match($0, /^ ? ? ?#+([ \t]|$)/)) {
+        text = $0; sub(/^ */, "", text)
+        level = 0
+        while (substr(text, level + 1, 1) == "#") level++
+        if (level <= 6) {
+          if (on && level <= depth) { found = 2; exit }
+          text = substr(text, level + 1)
+          sub(/[ \t]+#+[ \t]*$/, "", text); sub(/^[ \t]+/, "", text); sub(/[ \t]+$/, "", text)
+          slug = tolower(text)
+          gsub(/[^a-z0-9 _-]/, "", slug); gsub(/ /, "-", slug)
+          if (slug in seen) { n = ++seen[slug]; slug = slug "-" n } else seen[slug] = 0
+          if (!on && slug == want) { on = 1; depth = level; found = 1 }
+        }
+      }
+      if (on) print
+    }
+    END { exit (found ? 0 : 1) }
+  '
 }
 
 # The caption's code spans that hold a space. caption_sources skips them, since

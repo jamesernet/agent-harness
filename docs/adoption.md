@@ -76,7 +76,7 @@ checks leave the install and verification steps unchanged. Re-checked at `5af801
 any install or doctor step, so no node changes. Re-checked at `4718b86`: #794 added
 a `model-tiers` check to `bin/doctor.sh`, added `bin/models.sh`, changed the `bin/agent-harness` dispatch
 and the delegation and work-context helpers under `bin/`, and changed other sections of
-`docs/operations.md`; #795 changed only release steps and #808 only the Teams
+the operations guide; #795 changed only release steps and #808 only the Teams
 section. `install.sh` and the verification section are unchanged, and `doctor`
 is still run separately after install, so no node changes. Re-checked at
 `46e344a`: #802 changed the Release section and #809 the Ollama check in
