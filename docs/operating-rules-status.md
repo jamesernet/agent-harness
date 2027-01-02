@@ -119,7 +119,7 @@ writes ([gates](knowledge/guardrails/gates.md)). Other `gh` writes, such as
 client are not judged. No grant covers `gh issue create`, `gh pr revert`,
 `gh issue delete|transfer|develop` or a `gh api` write, so those always get
 the policy ([repository policy](repository-policy.md)).
-A rebase or an amend of pushed or shared history relies on the shared confirmation rule; neither hook judges either command. Both ask
+A rebase or an amend of pushed or shared history relies on the shared confirmation rule; neither hook judges either command. Both gates ask
 under their default policy, `ask`. Under `deny` the irreversible gate refuses,
 and the outward gate refuses what no grant covers. A granted action still
 passes, except a merge under a standing merge hold, or one the gate could not

@@ -181,9 +181,9 @@ mirror of one source. A copy kept by hand in a lower layer drifts from its
 source, and then two layers disagree about what the rule says.
 
 **R8. Destructive and outward actions stop and ask.**
-Force pushes, hard resets, a rebase or an amend of history that was pushed or
-that another session shares, force or remote branch deletions, and recursive
-deletes outside the repository need the owner's yes each time. Rebasing or
+Force pushes, hard resets and other history rewrites, force or remote branch
+deletions, and recursive deletes outside the repository need the owner's yes
+each time. Rebasing or
 amending a branch that only this session has, and has not pushed, is ordinary
 tidying and needs none. A push, a merge, or a write to a
 pull request, an issue or the hosting service's API is outward: other people
