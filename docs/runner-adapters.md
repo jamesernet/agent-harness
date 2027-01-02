@@ -1,6 +1,6 @@
 # Runner adapters keep inference and permission policy separate
 
-**Status:** for review, draft 6 · **As of:** 2026-12-29 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6`, Grok 1.0.122 against `main` at `39373a0` for the live checks and the Gemini protocol references below, and against v0.44.0 on 2 Jan 2027 for the fixed gates · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery, live Grok checks and qualification recipes · **Author:** Codex; live Grok checks by Claude Code
+**Status:** for review, draft 6 · **As of:** 2027-01-02 · **Baseline:** `main` at `891badc` with the Gemini changes in this revision, upstream Grok source at `2bdd1d6`, Grok 1.0.122 against `main` at `39373a0` for the live checks and the Gemini protocol references below, and against v0.44.0 on 2 Jan 2027 for the fixed gates · **Scope:** runner outputs, manual Gemini hooks, isolated Grok discovery, live Grok checks and qualification recipes · **Author:** Codex; live Grok checks by Claude Code
 
 The harness supplies portable instructions and inspectable integration output.
 The runner executes tools, an inference provider serves a model, and a private
@@ -180,7 +180,7 @@ can gate project instructions, so a release requiring a trust grant may return
 qualifies those releases' instruction discovery; that remains a separate
 disposable-home native check using the selected release's verified trust flow.
 
-## Live Grok checks, 29 Dec 2026
+## Live Grok checks, 29 Dec 2026 and 2 Jan 2027
 
 Grok 1.0.122 (`6601fc1d2a9d`), macOS arm64, signed in with a subscription, in
 throwaway repositories (#687). These observations qualify one release on one
@@ -237,16 +237,20 @@ platform; they are not a sandbox guarantee.
   the session, "Always allow" for a command, always-approve mode), so a person
   can approve past them. A one-shot `-p --always-approve` run refused the call
   and still exited 0 (#698). This was a probe hook, not the fixed gates.
-- **The fixed gates refuse Grok's calls.** On 2 Jan 2027, with v0.44.0
-  installed, one-shot `-p --always-approve` runs in a trusted throwaway
-  repository with a local bare remote showed the following (#698):
+- **The fixed gates stop Grok's calls in a one-shot run.** On 2 Jan 2027,
+  with v0.44.0 installed, one-shot `-p --always-approve` runs in a trusted
+  throwaway repository with a local bare remote showed the following (#698):
   - The branch gate refused a file edit on `main` under `branchPolicy=ask`.
-    With the policy `off`, the same edit ran.
+    With the policy `off`, the same edit ran. Grok cut the refusal message
+    short before the hook's name, so the cause rests on that control.
   - The outward gate refused `git push`, and its reason named the hook.
   - The irreversible gate refused `git reset --hard`, and the uncommitted work
     survived.
   - Grok's "Hooks loaded with 6 errors" note means only that it ignores the
     hooks' `statusMessage` field, and the hooks still run.
+  - A one-shot run cannot prompt, so a gate's `ask` shows as a refusal. In an
+    interactive session it is a prompt a person can approve past, as above;
+    the fixed gates were not checked interactively.
   - Not reached: the account gate, which needs account routes, and the tool
     names `hashline_edit`, `StrReplace`, `EditNotebook` and `Shell`.
 - **Plan mode** stopped a file write only because the model followed its
@@ -383,7 +387,7 @@ detected wrapper failures and the inherited silent fail-open case. They execute
 no destructive action. The integration commands do not install Grok, Gemini
 or a model server, and the fixture results qualify none of them. No native Grok
 binary or live model was available for the 23 Dec 2026 implementation checks;
-the live checks above came later, on 29 Dec 2026.
+the live checks above came later, on 29 Dec 2026 and 2 Jan 2027.
 
 Before adopting a new path, run instruction discovery in the exact client,
 then the decision scenarios and execution checks above. In particular, the
