@@ -416,6 +416,10 @@ run "$d" explain
 [[ "$status" -eq 0 ]] || fail "explain must succeed: $output"
 [[ "$output" == *"Still manual"* ]] || fail "explain must print the manual steps: $output"
 [[ "$output" == *"onboard"* ]] || fail "explain must print the onboard hint: $output"
+# The validator has no host test (#843): explain names what it does check.
+[[ "$output" == *"carries no scheme (://), no @ and no known credential shape."* ]] ||
+  fail "explain must name what the validator checks: $output"
+[[ "$output" != *"scheme, host"* ]] || fail "explain must not claim a host check: $output"
 
 # --- an invalid declaration is rejected by the policy validator -------------
 # A lowercase entry is a value-shaped name and gets the NAMES message. A
